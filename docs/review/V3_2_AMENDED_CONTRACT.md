@@ -100,7 +100,7 @@ Each entry contains:
   > - the public result is ER25 **`INTERNAL_ERROR`** (redacted: no record content, no internal state);
   > - this is **not** `IDEMPOTENCY_CONFLICT` (ER24), which is reserved for a different `request_digest` under the same idempotency key (V32-06);
   > - `IMMUTABLE_PAYLOAD_CONFLICT` is an internal diagnostic, not a public error code.
-- **Breaking:** yes for `block_id` values, because every derived `block_id` changes once. `chunk_id` values change only through the V32-12 normalization version.
+- **Breaking:** yes for derived identifier values. `block_id` depends on `parser_run_id`, which includes source-variant identity, raw SHA, parser version and parser config. `chunk_id` remains lineage-bound under SC09; it can change with source/parser/chunk-config lineage, including normalization settings. Do not assume only the NFC version can change these IDs.
 - **Tests:** T-R1-a, T-R1-b, T-R1-d.
 
 ### V32-05 — HOLD remediation (N2-HOLD, N4, D1) · `REPLACE_WITH_D1_A`
@@ -365,9 +365,9 @@ Each entry contains:
 | T-R4-c | `CANDIDATE_BUILD` with caller `allowlisted_spans` → `INPUT_INVALID`. | 11 | R4 |
 | T-R4-d | `SANDBOX_DEV` on a non-synthetic source → `BUILD_MODE_DENIED`; no CLI flag escalates the mode. | 11 | R4, O3 |
 | T-R4-e | Valid signed admission, but requested spans/scopes exceed the approved scope → `SCOPE_DISALLOWED`, 0 chunks. | 11 | O3 |
-| T-R5-a | NFC and NFD Vietnamese inputs → identical `clean_sha256`, `block_id`, `chunk_id`; raw SHA values differ and the bytes are kept. | 12 | R5 |
+| T-R5-a | Two otherwise equivalent synthetic Vietnamese NFC/NFD raw artifacts are separately registered with immutable provenance. Their original bytes and `raw_sha256` differ, but their normalized `text_nfc`, derived clean text and `clean_sha256` match. Because raw SHA and variant identity are in `parser_run_id`, the corresponding `parser_run_id`, lineage-dependent `block_id` and `chunk_id` are **different**, not equal. Re-running the *same* artifact/config on two platforms must produce identical derived IDs and payloads (T-R1-a/b). | 12 | R5 |
 | T-R5-b | Changing `text_normalization.normalizer_version` changes `parser_config_hash` and `parser_run_id`; `schema_version` is unchanged. | 12 | R5 |
-| T-R5-c | NFC equality also holds on Windows (covered by T-R1-b). | 12 | R5, D5 |
+| T-R5-c | The normalized-content/`clean_sha256` equivalence for NFC versus NFD holds on both Windows and Ubuntu; within each raw artifact/config, the deterministic lineage IDs and complete payload are identical across OSes (T-R1-b). No assertion equates IDs across distinct raw artifacts. | 12 | R5, D5 |
 | T-R3-a | Unruled table with Undergraduate/GPA group and note `(1)` → `UNVERIFIED_TABLE_STRUCTURE` with locator, SC34 HOLD, 0 chunks. | — | R3, D4 |
 | T-R3-b | All current ruled-table fixtures still PASS (regression). | — | R3 |
 | T-R3-c | Labelled synthetic set: the FP/FN rates are reported in `reports/r3_table_detection.json`; a false positive on an ordinary paragraph is logged, not failed. | — | D4 |
