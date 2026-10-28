@@ -33,12 +33,13 @@ class IngestionResult(BaseModel):
     run: ParserRun
     document: CanonicalDocument
     qa: ParseQA
-    assessment: QAAssessment
+    assessment: QAAssessment  # the record this ingest wrote (any registered profile)
+    effective: QAAssessment | None  # what decides indexability (active profile, V32-07)
 
     @property
     def status(self) -> LegacyStatus:
         """Derived V3.1 ST01 view (PARSED = indexable, HOLD = extracted but held)."""
-        return legacy_status(self.run, self.assessment)
+        return legacy_status(self.run, self.effective)
 
     @property
     def indexable(self) -> bool:
@@ -84,4 +85,10 @@ class IngestionPipeline:
         qa = self._quality.assess(document, variant, scopes[0], profile)
         assessment = self._assessments.record(document.parser_run_id, profile, qa)
         run = self._runs.get(document.parser_run_id)
-        return IngestionResult(run=run, document=document, qa=qa, assessment=assessment)
+        return IngestionResult(
+            run=run,
+            document=document,
+            qa=qa,
+            assessment=assessment,
+            effective=self._assessments.effective(run.parser_run_id),
+        )

@@ -193,7 +193,8 @@ class StructureAwareChunker:
             )
         return list(decision.allowlisted_spans)
 
-    def _indexable_document(self, run: ParserRun) -> CanonicalDocument:
+    def _indexable_document(self, run: ParserRun) -> tuple[CanonicalDocument, list[TypedLocator]]:
+        """The document plus the locators its effective assessment excludes from the index."""
         if run.extraction_state is ExtractionState.FAILED:
             raise ContractError(
                 ErrorCode.PARSE_FAILED, "extraction failed", {"parser_run_id": run.parser_run_id}
@@ -214,10 +215,24 @@ class StructureAwareChunker:
                     "critical_omissions": effective.critical_omissions if effective else [],
                 },
             )
+        excluded: list[TypedLocator] = []
+        for exclusion in effective.permitted_exclusions or []:
+            if not exclusion.excluded_from_index:
+                continue
+            for finding in effective.findings:
+                if not exclusion.covers(finding):
+                    continue
+                if finding.locator is None:  # cannot be located, so cannot be kept out
+                    raise ContractError(
+                        ErrorCode.QUALITY_HOLD,
+                        "an excluded_from_index finding has no locator",
+                        {"finding_code": finding.code},
+                    )
+                excluded.append(finding.locator)
         document = self._runs.document(run.parser_run_id)
         if document is None:
             raise ImmutablePayloadConflict("canonical_document", run.parser_run_id)
-        return document
+        return document, excluded
 
     def chunk(self, request: ChunkRequest | dict[str, Any]) -> ChunkSet:
         if not isinstance(request, ChunkRequest):
@@ -235,10 +250,13 @@ class StructureAwareChunker:
             )
         run = self._runs.get(request.parser_run_id)
         spans = self._resolve_spans(run, request)
-        document = self._indexable_document(run)
+        document, excluded = self._indexable_document(run)
 
         def allowed(loc: TypedLocator) -> bool:
-            return any(locator_within(loc, span) for span in spans)
+            # V32-07: permitted exclusions marked excluded_from_index never reach a chunk.
+            return any(locator_within(loc, span) for span in spans) and not any(
+                locator_within(loc, x) for x in excluded
+            )
 
         blocks = [b for b in document.blocks if allowed(b.locator)]
         if not blocks:
@@ -247,7 +265,9 @@ class StructureAwareChunker:
         notes = {
             m: b
             for b in reversed(document.blocks)
-            if b.kind is BlockKind.FOOTNOTE and (m := note_marker(b.text)) is not None
+            if b.kind is BlockKind.FOOTNOTE
+            and allowed(b.locator)
+            and (m := note_marker(b.text)) is not None
         }
         consumed: set[str] = set()
         for b in blocks:
@@ -294,10 +314,14 @@ class StructureAwareChunker:
             pending.append(b)
         flush()
 
-        return self._materialise(run, spans, units)
+        return self._materialise(run, spans, excluded, units)
 
     def _materialise(
-        self, run: ParserRun, spans: list[TypedLocator], units: list[_Unit]
+        self,
+        run: ParserRun,
+        spans: list[TypedLocator],
+        excluded: list[TypedLocator],
+        units: list[_Unit],
     ) -> ChunkSet:
         lineage = {
             "source_variant_id": str(run.source_variant_id),
@@ -308,7 +332,10 @@ class StructureAwareChunker:
             "clean_sha256": run.clean_sha256,
             "chunk_config_hash": self._config.config_hash,
         }
-        chunkset_id = content_id("chunkset", {**lineage, "allowlisted_spans": _locator_json(spans)})
+        identity: dict[str, Any] = {**lineage, "allowlisted_spans": _locator_json(spans)}
+        if excluded:  # a QA revision that changes exclusions yields a different chunk set
+            identity["excluded_from_index"] = _locator_json(excluded)
+        chunkset_id = content_id("chunkset", identity)
         chunks: list[Chunk] = []
         for ordinal, unit in enumerate(units):
             chunk_id = content_id(

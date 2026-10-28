@@ -91,6 +91,12 @@
       "mime": "text/html"
     },
     {
+      "path": "html/b1_nested_injection.html",
+      "sha256": "7658f6433e111a33b5ec8b5641b4c331d8465d6a7e0910e0a05ca424cd743b07",
+      "byte_length": 968,
+      "mime": "text/html"
+    },
+    {
       "path": "expected/t06_table_ok.json",
       "sha256": "fd930d3d60a8c4567ff350421fa14b948d9bfb18bc6380a4ff7814c1d1879da1",
       "byte_length": 13294,

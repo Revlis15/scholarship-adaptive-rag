@@ -20,7 +20,9 @@ from sarag.contracts.errors import (
 )
 from sarag.contracts.ids import new_uuid4
 from sarag.contracts.locators import BBox, PdfLocator
-from sarag.domain.index.models import BuildMode, ChunkRequest
+from sarag.domain.index.chunking import StructureAwareChunker
+from sarag.domain.index.models import BuildMode, ChunkConfig, ChunkRequest
+from sarag.domain.knowledge.assessment import InMemoryQAAssessmentRepository, QAAssessmentService
 from sarag.domain.knowledge.models import AssessorKind, ExtractionState, ParseQA, ParseRequest
 from test_v32_attempts import FlakyHtml
 
@@ -73,13 +75,30 @@ def test_qa_only_review_adds_a_revision_and_never_touches_the_extraction(
 @pytest.mark.contract("T-D1-c", "V32-07")
 def test_warn_without_permitted_exclusions_is_treated_as_hold(container: Container) -> None:
     result = ingest(container, "t32_lists_complete")
+    # Review B2: the no-exclusion profile must be registered and be the variant's active
+    # profile (an unregistered profile is now QA_PROFILE_UNKNOWN, a non-active one is ignored).
     no_exclusion = container.qa_profiles["SYN_HTML_LISTS_V1"].model_copy(
         update={"permitted_exclusions": [], "profile_version": "test-no-exclusions"}
     )
-    warn = container.assessments.record(result.run.parser_run_id, no_exclusion, result.qa)
+    service = QAAssessmentService(
+        container.runs,
+        InMemoryQAAssessmentRepository(),
+        [no_exclusion],
+        {result.run.source_variant_id: ("SYN_HTML_LISTS_V1", "test-no-exclusions")},
+    )
+    chunker = StructureAwareChunker(container.runs, container.registry, ChunkConfig(), service)
+    warn = service.record(result.run.parser_run_id, no_exclusion, result.qa)
     assert warn.status == "WARN" and not warn.allows_indexing
+    assert service.effective(result.run.parser_run_id) == warn
     with pytest.raises(ContractError) as exc:
-        _chunk(container, result.run.parser_run_id, result.document.locators)
+        chunker.chunk(
+            ChunkRequest(
+                parser_run_id=result.run.parser_run_id,
+                config_hash=chunker.config_hash,
+                allowlisted_spans=result.document.locators,
+                build_mode=BuildMode.SANDBOX_DEV,
+            )
+        )
     assert exc.value.code is ErrorCode.QUALITY_HOLD
 
 

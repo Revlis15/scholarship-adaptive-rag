@@ -1,14 +1,18 @@
 """SC34 QAAssessment: append-only, versioned QA disposition separate from extraction (D1, O6).
 
 Indexability is derived: extraction EXTRACTED and the effective assessment allows indexing.
-The "effective" assessment is the highest revision of the run's latest-assessed profile.
+The "effective" assessment is the highest revision for (run, active profile id, version)
+(V32-07). The active profile of a run is bound server-side to its source variant; an
+assessment under any other profile is kept in history but never decides indexability.
 """
 
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
 from pydantic import ValidationError
 
@@ -22,6 +26,7 @@ from sarag.domain.knowledge.models import (
     PermittedExclusion,
     QAAssessment,
     QAProfile,
+    Severity,
 )
 from sarag.domain.knowledge.ports import ExtractionRepository, QAAssessmentRepository
 
@@ -58,9 +63,16 @@ class InMemoryQAAssessmentRepository:
             == (parser_run_id, profile_id, profile_version)
         ]
 
-    def latest_for_run(self, parser_run_id: str) -> QAAssessment | None:
-        items = [a for a in self._items if a.parser_run_id == parser_run_id]
-        return items[-1] if items else None
+
+_PERMISSIVENESS = {"HOLD": 0, "WARN": 1, "PASS": 2}
+
+
+def _implied_status(qa: ParseQA) -> str:
+    if any(f.severity is Severity.CRITICAL for f in qa.findings):
+        return "HOLD"
+    if any(f.severity is Severity.WARN for f in qa.findings):
+        return "WARN"
+    return "PASS"
 
 
 def _submission_key(parser_run_id: str, profile: QAProfile, fields: dict[str, Any]) -> str:
@@ -76,9 +88,24 @@ def _submission_key(parser_run_id: str, profile: QAProfile, fields: dict[str, An
 
 
 class QAAssessmentService:
-    def __init__(self, runs: ExtractionRepository, assessments: QAAssessmentRepository) -> None:
+    """Gates (review B2): only registered profiles; AUTOMATED records take exclusions from the
+    profile only and may not be more permissive than their findings; a HOLD is lifted only by
+    HUMAN_REVIEW with evidence (V32-05)."""
+
+    def __init__(
+        self,
+        runs: ExtractionRepository,
+        assessments: QAAssessmentRepository,
+        profiles: Iterable[QAProfile],
+        active_profiles: Mapping[UUID, tuple[str, str]],
+    ) -> None:
         self._runs = runs
         self._assessments = assessments
+        self._profiles = {(p.profile_id, p.profile_version): p for p in profiles}
+        self._active = dict(active_profiles)
+        for variant_id, key in self._active.items():
+            if key not in self._profiles:
+                raise ValueError(f"active QA profile {key} of {variant_id} is not registered")
         self._lock = threading.Lock()
 
     def record(
@@ -93,6 +120,12 @@ class QAAssessmentService:
         evidence_ref: str | None = None,
         evidence_sha256: str | None = None,
     ) -> QAAssessment:
+        if self._profiles.get((profile.profile_id, profile.profile_version)) != profile:
+            raise ContractError(
+                ErrorCode.QA_PROFILE_UNKNOWN,
+                "QA profile is not registered",
+                {"profile_id": profile.profile_id, "profile_version": profile.profile_version},
+            )
         run = self._runs.get(parser_run_id)
         if run.extraction_state is ExtractionState.FAILED:
             raise ContractError(ErrorCode.PARSE_FAILED, "extraction failed; nothing to assess")
@@ -102,6 +135,22 @@ class QAAssessmentService:
                 "only an EXTRACTED extraction can be assessed",
                 {"extraction_state": run.extraction_state.value},
             )
+        automated = assessor_kind is AssessorKind.AUTOMATED
+        if automated:
+            if permitted_exclusions is not None and any(
+                e not in profile.permitted_exclusions for e in permitted_exclusions
+            ):
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID,
+                    "an AUTOMATED assessment may only apply the profile's permitted exclusions",
+                )
+            if _PERMISSIVENESS[qa.status] > _PERMISSIVENESS[_implied_status(qa)]:
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID,
+                    "AUTOMATED status is more permissive than its findings",
+                    {"status": qa.status, "implied": _implied_status(qa)},
+                )
+            permitted_exclusions = None
         if permitted_exclusions is None:
             permitted_exclusions = [
                 e for e in profile.permitted_exclusions if any(e.covers(f) for f in qa.findings)
@@ -122,6 +171,12 @@ class QAAssessmentService:
             history = self._assessments.history(
                 run.parser_run_id, profile.profile_id, profile.profile_version
             )
+            if automated and history and history[-1].status == "HOLD" and qa.status != "HOLD":
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID,
+                    "a HOLD is lifted only by a HUMAN_REVIEW assessment with evidence",
+                    {"assessment_revision": history[-1].assessment_revision},
+                )
             try:
                 assessment = QAAssessment(
                     qa_assessment_id=new_uuid4(),
@@ -149,4 +204,10 @@ class QAAssessmentService:
             return assessment
 
     def effective(self, parser_run_id: str) -> QAAssessment | None:
-        return self._assessments.latest_for_run(parser_run_id)
+        """Highest revision under the run's active profile; None (= HOLD) when unbound."""
+        run = self._runs.get(parser_run_id)
+        active = self._active.get(run.source_variant_id)
+        if active is None:
+            return None
+        history = self._assessments.history(run.parser_run_id, *active)
+        return history[-1] if history else None

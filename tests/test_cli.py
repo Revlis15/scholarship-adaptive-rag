@@ -16,8 +16,8 @@ def test_smoke_runs_all_synthetic_cases_as_expected(capsys: pytest.CaptureFixtur
     assert report["mode"] == "SANDBOX_DEV" and report["non_benchmark"] is True
     assert report["mismatches"] == []
     # 10 M1 cases + 5 M1-fix cases (t36_long_table, r3_unruled_table, r3_prose_control,
-    # r5_vi_nfc, r5_vi_nfd).
-    assert len(report["results"]) == 15
+    # r5_vi_nfc, r5_vi_nfd) + 1 review-B1 case (b1_nested_injection).
+    assert len(report["results"]) == 16
 
 
 def test_verify_fixtures_and_registry(capsys: pytest.CaptureFixture[str]) -> None:
@@ -43,7 +43,7 @@ def test_derived_manifest_is_deterministic_and_has_no_run_local_ids(
     second = capsys.readouterr().out
     assert first == second
     manifest = json.loads(first)
-    assert manifest["schema"] == "derived-manifest-v1" and len(manifest["cases"]) == 15
+    assert manifest["schema"] == "derived-manifest-v1" and len(manifest["cases"]) == 16
     ok = next(c for c in manifest["cases"] if c["case"] == "t06_table_ok")
     assert {"parser_run_id", "document_sha256", "block_ids", "chunk_payload_sha256"} <= set(ok)
     assert "execution_attempt_id" not in first and "qa_assessment_id" not in first

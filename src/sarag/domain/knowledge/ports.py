@@ -122,8 +122,6 @@ class QAAssessmentRepository(Protocol):
         self, parser_run_id: str, profile_id: str, profile_version: str
     ) -> list[QAAssessment]: ...
 
-    def latest_for_run(self, parser_run_id: str) -> QAAssessment | None: ...
-
 
 class RequeueAuthorizationPort(Protocol):
     """Server-side permission check for supervised requeue (O-12)."""

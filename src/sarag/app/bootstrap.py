@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
@@ -108,7 +109,16 @@ def build_container(
         requeue_auth=AllowListRequeueAuthorization(requeue_operators),
     )
     quality = SourceQualityService(qa_profiles.values())
-    assessments = QAAssessmentService(runs, InMemoryQAAssessmentRepository())
+    # Server-side binding variant -> active QA profile (V32-07 "active QA profile", review B2).
+    active: dict[UUID, tuple[str, str]] = {}
+    for b in doc["qa_profile_bindings"]:
+        variant_id = UUID(b["source_variant_id"])
+        if variant_id in active:
+            raise ValueError(f"variant {variant_id} has more than one active QA profile")
+        active[variant_id] = (b["qa_profile_id"], b["qa_profile_version"])
+    assessments = QAAssessmentService(
+        runs, InMemoryQAAssessmentRepository(), qa_profiles.values(), active
+    )
     return Container(
         settings=settings,
         registry=registry,

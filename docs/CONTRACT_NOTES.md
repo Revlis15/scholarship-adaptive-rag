@@ -74,11 +74,26 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
 - **Requeue (O5, O-12).** `ParserService.requeue(parser_run_id, requeue_ref, operator_id)`;
   authorization is a server-side operator allowlist checked before anything else
   (`AUTH_DENIED`); `requeue_ref` must match `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`.
-- **QA (D1, O6).** `QAAssessmentService.record` derives `submission_key` from run, profile and
-  the assessment payload; the effective assessment is the latest record of the run.
+- **QA (D1, O6; review B2).** `QAAssessmentService.record` derives `submission_key` from run,
+  profile and the assessment payload. Only registered profiles (exact id, version and content)
+  are accepted, otherwise `QA_PROFILE_UNKNOWN`. The *active* QA profile of a run is bound
+  server-side to its source variant (`registry.json` `qa_profile_bindings`); the effective
+  assessment is the highest revision for (run, active profile id, version). Records under
+  other registered profiles are kept but never decide indexability; an unbound variant has no
+  effective assessment (= HOLD). AUTOMATED records take `permitted_exclusions` from the
+  profile only and may not be more permissive than their findings (CRITICAL -> HOLD, WARN ->
+  not PASS); a HOLD is lifted only by a HUMAN_REVIEW record with evidence (V32-05).
   `QAProfile.permitted_exclusions` is the versioned place where a profile documents WARN
   findings that may still be indexed (V32-07); `SYN_HTML_LISTS_V1` moved to version 2 to
   document `INJECTED_CONTENT_REMOVED`.
+- **excluded_from_index (V32-07; review B2).** PC07 removes every block whose locator lies
+  within the locator of a finding covered by an effective exclusion with
+  `excluded_from_index=true`; a table whose note is excluded is `CRITICAL_CONTENT_LOSS`; such
+  an exclusion on a finding without a locator is `QUALITY_HOLD`. Non-empty exclusions are part
+  of the `chunkset_id` identity.
+- **HTML sanitising (T32; review B1).** Script/style/extension filters apply at every nesting
+  depth (inside `p`, `li`, headings and inline markup), each removal reported with the nested
+  element's locator. `stdlib-html-structured` moved to parser version 2.
 - **PC07 (V32-09/11).** Gate order: config, run, build mode/admission/scope, extraction state,
   QA. `AdmissionPort` defaults to deny-all (`DenyAllAdmission`); PC04 is not implemented.
   SCOPE_DISALLOWED for CANDIDATE_BUILD means the variant's registry scopes are not all
