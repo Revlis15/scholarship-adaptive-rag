@@ -35,6 +35,17 @@ def container() -> Container:
     return build_container(sleep=_no_sleep)
 
 
+REVIEWER = "reviewer-synthetic-A"
+# Server-side review evidence registry: evidence_ref -> stored SHA-256 (synthetic digests).
+EVIDENCE = {f"evidence://synthetic/review-{n}": str(n) * 64 for n in range(1, 6)}
+
+
+@pytest.fixture
+def reviewed() -> Container:
+    """Container whose review authority knows one reviewer and five evidence refs (RB2)."""
+    return build_container(sleep=_no_sleep, qa_reviewers=[REVIEWER], review_evidence=EVIDENCE)
+
+
 def ingest(c: Container, case_name: str) -> IngestionResult:
     case = next(k for k in c.cases if k.name == case_name)
     return c.pipeline.ingest(

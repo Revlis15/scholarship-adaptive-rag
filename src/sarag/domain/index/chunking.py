@@ -12,13 +12,20 @@ from pydantic import ValidationError
 
 from sarag.contracts.errors import ContractError, ErrorCode, ImmutablePayloadConflict
 from sarag.contracts.ids import canonical_json, content_id, sha256_hex
-from sarag.contracts.locators import BBox, PdfLocator, TypedLocator, locator_within
+from sarag.contracts.locators import (
+    BBox,
+    PdfLocator,
+    TypedLocator,
+    locator_within,
+    locators_overlap,
+)
 from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
 from sarag.domain.index.models import BuildMode, Chunk, ChunkConfig, ChunkRequest, ChunkSet
 from sarag.domain.knowledge.assessment import QAAssessmentService
 from sarag.domain.knowledge.footnotes import cell_markers, note_marker
 from sarag.domain.knowledge.models import (
     NOT_READY_STATES,
+    PARSER_REMOVED_FINDINGS,
     BlockKind,
     CanonicalBlock,
     CanonicalDocument,
@@ -193,8 +200,11 @@ class StructureAwareChunker:
             )
         return list(decision.allowlisted_spans)
 
-    def _indexable_document(self, run: ParserRun) -> tuple[CanonicalDocument, list[TypedLocator]]:
-        """The document plus the locators its effective assessment excludes from the index."""
+    def _indexable_document(
+        self, run: ParserRun
+    ) -> tuple[CanonicalDocument, list[tuple[TypedLocator, bool]]]:
+        """The document plus the locators its effective assessment excludes from the index,
+        each flagged True when the parser already removed that content from clean text."""
         if run.extraction_state is ExtractionState.FAILED:
             raise ContractError(
                 ErrorCode.PARSE_FAILED, "extraction failed", {"parser_run_id": run.parser_run_id}
@@ -215,7 +225,10 @@ class StructureAwareChunker:
                     "critical_omissions": effective.critical_omissions if effective else [],
                 },
             )
-        excluded: list[TypedLocator] = []
+        document = self._runs.document(run.parser_run_id)
+        if document is None:
+            raise ImmutablePayloadConflict("canonical_document", run.parser_run_id)
+        excluded: list[tuple[TypedLocator, bool]] = []
         for exclusion in effective.permitted_exclusions or []:
             if not exclusion.excluded_from_index:
                 continue
@@ -228,10 +241,10 @@ class StructureAwareChunker:
                         "an excluded_from_index finding has no locator",
                         {"finding_code": finding.code},
                     )
-                excluded.append(finding.locator)
-        document = self._runs.document(run.parser_run_id)
-        if document is None:
-            raise ImmutablePayloadConflict("canonical_document", run.parser_run_id)
+                # Only the extraction's own removal findings vouch that the content is
+                # already absent from the containing block's text (review B3).
+                removed = finding.code in PARSER_REMOVED_FINDINGS and finding in document.warnings
+                excluded.append((finding.locator, removed))
         return document, excluded
 
     def chunk(self, request: ChunkRequest | dict[str, Any]) -> ChunkSet:
@@ -250,7 +263,8 @@ class StructureAwareChunker:
             )
         run = self._runs.get(request.parser_run_id)
         spans = self._resolve_spans(run, request)
-        document, excluded = self._indexable_document(run)
+        document, exclusions = self._indexable_document(run)
+        excluded = [loc for loc, _ in exclusions]
 
         def allowed(loc: TypedLocator) -> bool:
             # V32-07: permitted exclusions marked excluded_from_index never reach a chunk.
@@ -261,6 +275,16 @@ class StructureAwareChunker:
         blocks = [b for b in document.blocks if allowed(b.locator)]
         if not blocks:
             raise ContractError(ErrorCode.SCOPE_DISALLOWED, "no block inside the allowlist")
+        # Blocks are never split: an exclusion covering only part of a block cannot be removed
+        # exactly, so the run is held rather than indexing the excluded part (review B3).
+        for b in blocks:
+            for x, removed in exclusions:
+                if not removed and locators_overlap(b.locator, x):
+                    raise ContractError(
+                        ErrorCode.QUALITY_HOLD,
+                        "an excluded_from_index locator covers only part of a block",
+                        {"block_id": b.block_id},
+                    )
 
         notes = {
             m: b

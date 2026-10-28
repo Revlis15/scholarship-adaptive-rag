@@ -123,6 +123,15 @@ class QAAssessmentRepository(Protocol):
     ) -> list[QAAssessment]: ...
 
 
+class QAReviewAuthorityPort(Protocol):
+    """Server-side HUMAN_REVIEW authority (review B3/RB2): who may review, and the stored
+    digest of each review evidence object. Never caller-declared."""
+
+    def may_review(self, reviewer_ref: str) -> bool: ...
+
+    def evidence_sha256(self, evidence_ref: str) -> str | None: ...
+
+
 class RequeueAuthorizationPort(Protocol):
     """Server-side permission check for supervised requeue (O-12)."""
 

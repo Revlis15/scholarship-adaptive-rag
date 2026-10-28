@@ -317,6 +317,20 @@ class QAProfile(BaseModel):
     permitted_exclusions: list[PermittedExclusion] = Field(default_factory=list)
 
 
+# Findings that record content the parser itself already removed from clean text (T32).
+PARSER_REMOVED_FINDINGS = frozenset({"INJECTED_CONTENT_REMOVED"})
+# CRITICAL findings raised by a heuristic with a measured false-positive rate (R3, D4); only
+# these may be adjudicated by HUMAN_REVIEW. Any other CRITICAL is material content loss or a
+# structural defect and needs a new extraction (V32-05).
+ADJUDICABLE_CRITICAL_FINDINGS = frozenset({"UNVERIFIED_TABLE_STRUCTURE"})
+
+
+def _adjudicated(finding: Finding, exclusions: list[PermittedExclusion]) -> bool:
+    return finding.code in ADJUDICABLE_CRITICAL_FINDINGS and any(
+        e.locator is not None and e.covers(finding) for e in exclusions
+    )
+
+
 QAStatus = Literal["PASS", "WARN", "HOLD"]
 
 
@@ -367,12 +381,20 @@ class QAAssessment(BaseModel):
 
     @property
     def allows_indexing(self) -> bool:
-        """PASS, or WARN where every WARN finding is covered by a permitted exclusion."""
-        if self.status == "PASS":
-            return True
-        if self.status != "WARN":
+        """PASS, or WARN where every WARN finding is covered by a permitted exclusion.
+
+        Never with critical omissions, and never with a CRITICAL finding unless it is an
+        adjudicable heuristic covered by an exact-locator adjudication (review B3)."""
+        if self.status == "HOLD" or self.critical_omissions:
             return False
         exclusions = self.permitted_exclusions or []
+        if any(
+            f.severity is Severity.CRITICAL and not _adjudicated(f, exclusions)
+            for f in self.findings
+        ):
+            return False
+        if self.status == "PASS":
+            return True
         warns = [f for f in self.findings if f.severity is Severity.WARN]
         return bool(exclusions) and all(any(e.covers(f) for e in exclusions) for f in warns)
 

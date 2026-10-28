@@ -9,7 +9,9 @@ from sarag.adapters.parsers.html import HtmlParserAdapter
 from sarag.app.bootstrap import Container
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.contracts.locators import HtmlLocator
-from sarag.domain.index.models import BuildMode, ChunkRequest
+from sarag.domain.index.chunking import StructureAwareChunker
+from sarag.domain.index.models import BuildMode, ChunkConfig, ChunkRequest
+from sarag.domain.knowledge.assessment import InMemoryQAAssessmentRepository, QAAssessmentService
 from sarag.domain.knowledge.models import (
     AssessorKind,
     BlockKind,
@@ -189,7 +191,10 @@ def test_automated_assessment_cannot_invent_permitted_exclusions(c: Container) -
 
 @pytest.mark.contract("REVIEW-B2", "V32-07", "PC07")
 @pytest.mark.parametrize("excluded", [True, False])
-def test_excluded_from_index_content_never_reaches_chunks(c: Container, excluded: bool) -> None:
+def test_excluded_from_index_content_never_reaches_chunks(
+    reviewed: Container, excluded: bool
+) -> None:
+    c = reviewed  # review B3: HUMAN_REVIEW needs an authorized reviewer and known evidence
     result = ingest(c, "t32_lists_complete")
     profile = c.qa_profiles["SYN_HTML_LISTS_V1"]
     lists = [b for b in result.document.blocks if b.kind is BlockKind.LIST]
@@ -229,28 +234,45 @@ def test_excluded_from_index_content_never_reaches_chunks(c: Container, excluded
         assert any("Thư giới thiệu" in ch.text for ch in chunks)
 
 
-@pytest.mark.contract("REVIEW-B2", "V32-07", "PC07")
+@pytest.mark.contract("REVIEW-B2", "RB4", "V32-07", "PC07")
 def test_excluded_from_index_finding_without_locator_holds(c: Container) -> None:
+    # Review B3: reviewer exclusions now need an exact locator, so the unlocated case is
+    # reached through a registered active profile (AUTOMATED) instead of HUMAN_REVIEW.
     result = ingest(c, "t32_lists_complete")
-    profile = c.qa_profiles["SYN_HTML_LISTS_V1"]
-    unlocated = Finding(code="REVIEWER_EXCLUDED", severity=Severity.WARN, message="somewhere")
-    c.assessments.record(
+    base = c.qa_profiles["SYN_HTML_LISTS_V1"]
+    profile = base.model_copy(
+        update={
+            "profile_version": "rb4",
+            "permitted_exclusions": [
+                *base.permitted_exclusions,
+                PermittedExclusion(
+                    finding_code="SYN_UNLOCATED", reason="cannot locate", excluded_from_index=True
+                ),
+            ],
+        }
+    )
+    service = QAAssessmentService(
+        c.runs,
+        InMemoryQAAssessmentRepository(),
+        [profile],
+        {result.run.source_variant_id: (profile.profile_id, profile.profile_version)},
+    )
+    unlocated = Finding(code="SYN_UNLOCATED", severity=Severity.WARN, message="somewhere")
+    service.record(
         result.run.parser_run_id,
         profile,
         ParseQA(status="WARN", findings=[*result.qa.findings, unlocated], critical_omissions=[]),
-        assessor_kind=AssessorKind.HUMAN_REVIEW,
-        permitted_exclusions=[
-            *profile.permitted_exclusions,
-            PermittedExclusion(
-                finding_code="REVIEWER_EXCLUDED", reason="cannot locate", excluded_from_index=True
-            ),
-        ],
-        reviewer_ref="reviewer-synthetic-A",
-        evidence_ref="evidence://synthetic/review-3",
-        evidence_sha256="3" * 64,
     )
+    chunker = StructureAwareChunker(c.runs, c.registry, ChunkConfig(), service)
     with pytest.raises(ContractError) as exc:
-        _chunk(c, result.run.parser_run_id, list(result.document.locators))
+        chunker.chunk(
+            ChunkRequest(
+                parser_run_id=result.run.parser_run_id,
+                config_hash=chunker.config_hash,
+                allowlisted_spans=result.document.locators,
+                build_mode=BuildMode.SANDBOX_DEV,
+            )
+        )
     assert exc.value.code is ErrorCode.QUALITY_HOLD
 
 

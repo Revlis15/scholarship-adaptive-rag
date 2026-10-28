@@ -88,3 +88,17 @@ def locator_within(inner: TypedLocator, outer: TypedLocator) -> bool:
     if isinstance(inner, XlsxLocator) and isinstance(outer, XlsxLocator):
         return inner == outer
     return False
+
+
+def locators_overlap(a: TypedLocator, b: TypedLocator) -> bool:
+    """True when ``a`` and ``b`` share any content: nested HTML elements either way, PDF boxes
+    on one page with a positive-area intersection, or the same XLSX cell."""
+    if isinstance(a, PdfLocator) and isinstance(b, PdfLocator):
+        return (
+            a.page == b.page
+            and min(a.bbox.x1, b.bbox.x1) > max(a.bbox.x0, b.bbox.x0)
+            and min(a.bbox.bottom, b.bbox.bottom) > max(a.bbox.top, b.bbox.top)
+        )
+    if isinstance(a, HtmlLocator) and isinstance(b, HtmlLocator):
+        return locator_within(a, b) or locator_within(b, a)
+    return a == b

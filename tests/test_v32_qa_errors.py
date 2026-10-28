@@ -9,7 +9,7 @@ from uuid import UUID
 
 import pytest
 
-from conftest import case_of, ingest, make_parser
+from conftest import EVIDENCE, REVIEWER, case_of, ingest, make_parser
 from sarag.app import cli
 from sarag.app.bootstrap import Container
 from sarag.app.errors import IncidentLog, public_envelope
@@ -23,7 +23,14 @@ from sarag.contracts.locators import BBox, PdfLocator
 from sarag.domain.index.chunking import StructureAwareChunker
 from sarag.domain.index.models import BuildMode, ChunkConfig, ChunkRequest
 from sarag.domain.knowledge.assessment import InMemoryQAAssessmentRepository, QAAssessmentService
-from sarag.domain.knowledge.models import AssessorKind, ExtractionState, ParseQA, ParseRequest
+from sarag.domain.knowledge.models import (
+    AssessorKind,
+    ExtractionState,
+    ParseQA,
+    ParseRequest,
+    PermittedExclusion,
+    Severity,
+)
 from test_v32_attempts import FlakyHtml
 
 
@@ -45,9 +52,14 @@ def _pass(qa_like: ParseQA) -> ParseQA:
 # D1 / O6 --------------------------------------------------------------------------------------
 @pytest.mark.contract("T-D1-b", "T-D1-c", "V32-05", "V32-07", "O6")
 def test_qa_only_review_adds_a_revision_and_never_touches_the_extraction(
-    container: Container,
+    reviewed: Container,
 ) -> None:
-    held = ingest(container, "t06_table_missing_note")
+    # Review B3: this used a PASS over the real lost note of t06_table_missing_note with
+    # unverified reviewer strings. Material loss now needs a new extraction; a QA-only review
+    # is shown on the R3 heuristic CRITICAL, adjudicated at its exact locator by an
+    # authorized reviewer with registered evidence.
+    container = reviewed
+    held = ingest(container, "r3_unruled_table")
     profile = container.qa_profiles["SYN_PDF_TABLE_V1"]
     before_run = container.runs.get(held.run.parser_run_id).model_dump(mode="json")
     before_doc = container.runs.document(held.run.parser_run_id)
@@ -55,14 +67,23 @@ def test_qa_only_review_adds_a_revision_and_never_touches_the_extraction(
         _chunk(container, held.run.parser_run_id, held.document.locators)
     assert exc.value.code is ErrorCode.QUALITY_HOLD
 
+    [critical] = [f for f in held.qa.findings if f.severity is Severity.CRITICAL]
     review = container.assessments.record(
         held.run.parser_run_id,
         profile,
         _pass(held.qa),
         assessor_kind=AssessorKind.HUMAN_REVIEW,
-        reviewer_ref="reviewer-synthetic-A",
+        permitted_exclusions=[
+            PermittedExclusion(
+                finding_code=critical.code,
+                locator=critical.locator,
+                reason="synthetic: reviewer documents a false positive",
+                excluded_from_index=False,
+            )
+        ],
+        reviewer_ref=REVIEWER,
         evidence_ref="evidence://synthetic/review-1",
-        evidence_sha256="1" * 64,
+        evidence_sha256=EVIDENCE["evidence://synthetic/review-1"],
     )
     assert review.assessment_revision == 2 and review.status == "PASS"
     assert review.qa_assessment_id != held.assessment.qa_assessment_id

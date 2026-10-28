@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.contracts.ids import content_id, new_uuid4
 from sarag.domain.knowledge.models import (
+    ADJUDICABLE_CRITICAL_FINDINGS,
     NOT_READY_STATES,
     AssessorKind,
     ExtractionState,
@@ -28,7 +29,11 @@ from sarag.domain.knowledge.models import (
     QAProfile,
     Severity,
 )
-from sarag.domain.knowledge.ports import ExtractionRepository, QAAssessmentRepository
+from sarag.domain.knowledge.ports import (
+    ExtractionRepository,
+    QAAssessmentRepository,
+    QAReviewAuthorityPort,
+)
 
 
 class InMemoryQAAssessmentRepository:
@@ -64,6 +69,23 @@ class InMemoryQAAssessmentRepository:
         ]
 
 
+class InMemoryQAReviewAuthority:
+    """Server configuration: authorized reviewers and digests of stored review evidence.
+    Empty by default, so HUMAN_REVIEW is denied unless explicitly configured."""
+
+    def __init__(
+        self, reviewer_refs: Iterable[str] = (), evidence: Mapping[str, str] | None = None
+    ) -> None:
+        self._reviewers = frozenset(reviewer_refs)
+        self._evidence = dict(evidence or {})
+
+    def may_review(self, reviewer_ref: str) -> bool:
+        return reviewer_ref in self._reviewers
+
+    def evidence_sha256(self, evidence_ref: str) -> str | None:
+        return self._evidence.get(evidence_ref)
+
+
 _PERMISSIVENESS = {"HOLD": 0, "WARN": 1, "PASS": 2}
 
 
@@ -90,7 +112,12 @@ def _submission_key(parser_run_id: str, profile: QAProfile, fields: dict[str, An
 class QAAssessmentService:
     """Gates (review B2): only registered profiles; AUTOMATED records take exclusions from the
     profile only and may not be more permissive than their findings; a HOLD is lifted only by
-    HUMAN_REVIEW with evidence (V32-05)."""
+    HUMAN_REVIEW with evidence (V32-05).
+
+    HUMAN_REVIEW (review B3, RB2): server-authorized reviewer, evidence digest verified against
+    the review authority, the run's active profile only, every superseded finding kept,
+    reviewer exclusions bound to an exact finding locator; a non-HOLD review has no critical
+    omissions and adjudicates each CRITICAL, which must be an adjudicable heuristic."""
 
     def __init__(
         self,
@@ -98,8 +125,10 @@ class QAAssessmentService:
         assessments: QAAssessmentRepository,
         profiles: Iterable[QAProfile],
         active_profiles: Mapping[UUID, tuple[str, str]],
+        reviewers: QAReviewAuthorityPort | None = None,
     ) -> None:
         self._runs = runs
+        self._reviewers = reviewers or InMemoryQAReviewAuthority()
         self._assessments = assessments
         self._profiles = {(p.profile_id, p.profile_version): p for p in profiles}
         self._active = dict(active_profiles)
@@ -151,6 +180,16 @@ class QAAssessmentService:
                     {"status": qa.status, "implied": _implied_status(qa)},
                 )
             permitted_exclusions = None
+        else:
+            self._check_human(
+                run.source_variant_id,
+                profile,
+                qa,
+                permitted_exclusions or [],
+                reviewer_ref,
+                evidence_ref,
+                evidence_sha256,
+            )
         if permitted_exclusions is None:
             permitted_exclusions = [
                 e for e in profile.permitted_exclusions if any(e.covers(f) for f in qa.findings)
@@ -175,6 +214,16 @@ class QAAssessmentService:
                 raise ContractError(
                     ErrorCode.INPUT_INVALID,
                     "a HOLD is lifted only by a HUMAN_REVIEW assessment with evidence",
+                    {"assessment_revision": history[-1].assessment_revision},
+                )
+            if (
+                not automated
+                and history
+                and any(f not in qa.findings for f in history[-1].findings)
+            ):
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID,
+                    "a HUMAN_REVIEW keeps every finding of the revision it supersedes",
                     {"assessment_revision": history[-1].assessment_revision},
                 )
             try:
@@ -202,6 +251,65 @@ class QAAssessmentService:
                 ) from None
             self._assessments.append(assessment)
             return assessment
+
+    def _check_human(
+        self,
+        variant_id: UUID,
+        profile: QAProfile,
+        qa: ParseQA,
+        exclusions: list[PermittedExclusion],
+        reviewer_ref: str | None,
+        evidence_ref: str | None,
+        evidence_sha256: str | None,
+    ) -> None:
+        """RB2 / review B3: trusted reviewer, verified evidence, exact scope, adjudication."""
+        if not (reviewer_ref and evidence_ref and evidence_sha256):
+            raise ContractError(
+                ErrorCode.INPUT_INVALID,
+                "HUMAN_REVIEW requires reviewer_ref, evidence_ref and evidence_sha256",
+            )
+        if not self._reviewers.may_review(reviewer_ref):
+            raise ContractError(ErrorCode.AUTH_DENIED, "reviewer is not authorized for QA review")
+        if self._reviewers.evidence_sha256(evidence_ref) != evidence_sha256:
+            raise ContractError(
+                ErrorCode.INPUT_INVALID, "review evidence is unknown or its digest does not match"
+            )
+        if self._active.get(variant_id) != (profile.profile_id, profile.profile_version):
+            raise ContractError(
+                ErrorCode.INPUT_INVALID, "HUMAN_REVIEW must use the run's active QA profile"
+            )
+        for e in exclusions:
+            if e in profile.permitted_exclusions:
+                continue
+            if e.locator is None or not any(
+                e.covers(f) and f.locator == e.locator for f in qa.findings
+            ):
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID,
+                    "a reviewer exclusion must name the exact locator of a finding",
+                    {"finding_code": e.finding_code},
+                )
+        if qa.status == "HOLD":
+            return
+        if qa.critical_omissions:
+            raise ContractError(
+                ErrorCode.INPUT_INVALID, "a non-HOLD review cannot keep critical omissions"
+            )
+        for f in qa.findings:
+            if f.severity is not Severity.CRITICAL:
+                continue
+            if f.code not in ADJUDICABLE_CRITICAL_FINDINGS:
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID,
+                    "material content loss needs a new extraction, not a QA-only review",
+                    {"finding_code": f.code},
+                )
+            if not any(e.locator is not None and e.covers(f) for e in exclusions):
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID,
+                    "every CRITICAL finding needs an exact-locator adjudication",
+                    {"finding_code": f.code},
+                )
 
     def effective(self, parser_run_id: str) -> QAAssessment | None:
         """Highest revision under the run's active profile; None (= HOLD) when unbound."""

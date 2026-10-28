@@ -86,9 +86,19 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
   `QAProfile.permitted_exclusions` is the versioned place where a profile documents WARN
   findings that may still be indexed (V32-07); `SYN_HTML_LISTS_V1` moved to version 2 to
   document `INJECTED_CONTENT_REMOVED`.
+- **HUMAN_REVIEW (V32-05; review D561 B3/RB2).** Server-side `QAReviewAuthorityPort`
+  (deny-all by default): authorized reviewer (`AUTH_DENIED`), `evidence_sha256` equal to the
+  stored digest of `evidence_ref`, active profile only, every superseded finding kept,
+  reviewer exclusions bound to an exact finding locator. A non-HOLD review has no critical
+  omissions and adjudicates each CRITICAL at its exact locator; only
+  `UNVERIFIED_TABLE_STRUCTURE` is adjudicable, other CRITICALs need a new extraction.
+  `QAAssessment.allows_indexing` re-checks this. See `docs/review/PR2_REVIEW_D561_FOLLOWUP.md`.
 - **excluded_from_index (V32-07; review B2).** PC07 removes every block whose locator lies
   within the locator of a finding covered by an effective exclusion with
-  `excluded_from_index=true`; a table whose note is excluded is `CRITICAL_CONTENT_LOSS`; such
+  `excluded_from_index=true`; a block that only partly overlaps such a locator is
+  `QUALITY_HOLD` (blocks are never split), unless the finding is the extraction's own
+  `INJECTED_CONTENT_REMOVED` (content already absent); a table whose note is excluded is
+  `CRITICAL_CONTENT_LOSS`; such
   an exclusion on a finding without a locator is `QUALITY_HOLD`. Non-empty exclusions are part
   of the `chunkset_id` identity.
 - **HTML sanitising (T32; review B1).** Script/style/extension filters apply at every nesting

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,11 @@ from sarag.app.settings import Settings
 from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
 from sarag.domain.index.chunking import StructureAwareChunker
 from sarag.domain.index.models import ChunkConfig
-from sarag.domain.knowledge.assessment import InMemoryQAAssessmentRepository, QAAssessmentService
+from sarag.domain.knowledge.assessment import (
+    InMemoryQAAssessmentRepository,
+    InMemoryQAReviewAuthority,
+    QAAssessmentService,
+)
 from sarag.domain.knowledge.models import QAProfile
 from sarag.domain.knowledge.parsing import (
     AllowListRequeueAuthorization,
@@ -84,6 +88,8 @@ def build_container(
     *,
     admissions: AdmissionPort | None = None,
     requeue_operators: Iterable[str] = (),
+    qa_reviewers: Iterable[str] = (),
+    review_evidence: Mapping[str, str] | None = None,
     retry: RetryPolicy | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Container:
@@ -117,7 +123,11 @@ def build_container(
             raise ValueError(f"variant {variant_id} has more than one active QA profile")
         active[variant_id] = (b["qa_profile_id"], b["qa_profile_version"])
     assessments = QAAssessmentService(
-        runs, InMemoryQAAssessmentRepository(), qa_profiles.values(), active
+        runs,
+        InMemoryQAAssessmentRepository(),
+        qa_profiles.values(),
+        active,
+        InMemoryQAReviewAuthority(qa_reviewers, review_evidence),
     )
     return Container(
         settings=settings,
