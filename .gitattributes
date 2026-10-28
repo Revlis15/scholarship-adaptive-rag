@@ -1,0 +1,6 @@
+# Keep line endings stable across Windows/Linux.
+* text=auto eol=lf
+# Synthetic fixtures are hashed byte-for-byte (MANIFEST.json): never convert them.
+fixtures/** -text
+*.pdf binary
+*.zip binary

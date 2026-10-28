@@ -1,0 +1,38 @@
+# Python / tooling
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Generated test reports (CI uploads them as artifacts)
+reports/
+
+# Secrets and local configuration - never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+token.json
+client_secret*.json
+
+# Data that must never enter this repository (M0-M1: synthetic only)
+data/
+input/
+raw/
+gold/
+qrels/
+corpus/
+*.local.*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
