@@ -1,0 +1,64 @@
+{
+  "files": [
+    {
+      "path": "pdf/t06_table_ok.pdf",
+      "sha256": "06ec6b1e31ddeca65bd8cd07258ef4f36287b056056b0ee8fae351baa979bf1f",
+      "byte_length": 2301,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/t06_table_missing_note.pdf",
+      "sha256": "e88191f851dd3f77ecf9ccb4ac7c5e0179cacf6a4426de983887c2d28933e1d4",
+      "byte_length": 2243,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/t06_table_missing_header.pdf",
+      "sha256": "22261b86a409f871fadab20de32d2bba269fe26d6f7b61c3c93d9a9782aa513f",
+      "byte_length": 2297,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/t36_cross_page_note.pdf",
+      "sha256": "f5771f77832977226f79014c862084ed2ab32a0c0ded1f4a231727c67965b744",
+      "byte_length": 2646,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "html/t32_lists_complete.html",
+      "sha256": "1c4a76003110d2fed6fa9b66282b0a48aa9c8611fa6d9e231a5b0c6a5d7ca071",
+      "byte_length": 1026,
+      "mime": "text/html"
+    },
+    {
+      "path": "html/t32_lists_missing_one.html",
+      "sha256": "a387b61a1558feb054944fcec31e89c67cf1d8748645ff8a5b8841edf9ad457c",
+      "byte_length": 903,
+      "mime": "text/html"
+    },
+    {
+      "path": "html/t03_alias_capture.html",
+      "sha256": "ec47555ba98836f3e448813c97dc8f2f69eacbfda58e83b57e3aea45eb6447f4",
+      "byte_length": 122,
+      "mime": "text/html"
+    },
+    {
+      "path": "broken/t05_truncated.pdf",
+      "sha256": "c4178a16b2b7ed6cfdcfbfaa5be9d30d2e880e4adc50a3280f96df907a4dd3bb",
+      "byte_length": 767,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "broken/t05_archive.zip",
+      "sha256": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+      "byte_length": 22,
+      "mime": "application/zip"
+    },
+    {
+      "path": "broken/t05_html_declared_pdf.pdf",
+      "sha256": "9dcbc0273179f211bbf4cc08c2fa6bf8df6099431695e3f22a1cf6d4fd5c5c2c",
+      "byte_length": 58,
+      "mime": "application/pdf"
+    }
+  ]
+}
