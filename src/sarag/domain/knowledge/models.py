@@ -384,7 +384,9 @@ class QAAssessment(BaseModel):
         """PASS, or WARN where every WARN finding is covered by a permitted exclusion.
 
         Never with critical omissions, and never with a CRITICAL finding unless it is an
-        adjudicable heuristic covered by an exact-locator adjudication (review B3)."""
+        adjudicable heuristic covered by an exact-locator adjudication (review B3). A WARN
+        finding must be covered by a permitted exclusion whatever the status, so a PASS label
+        cannot make an uncovered WARN indexable (review B4)."""
         if self.status == "HOLD" or self.critical_omissions:
             return False
         exclusions = self.permitted_exclusions or []
@@ -393,10 +395,10 @@ class QAAssessment(BaseModel):
             for f in self.findings
         ):
             return False
-        if self.status == "PASS":
-            return True
         warns = [f for f in self.findings if f.severity is Severity.WARN]
-        return bool(exclusions) and all(any(e.covers(f) for e in exclusions) for f in warns)
+        if not all(any(e.covers(f) for e in exclusions) for f in warns):
+            return False
+        return self.status == "PASS" or bool(exclusions)
 
 
 class LegacyStatus(StrEnum):

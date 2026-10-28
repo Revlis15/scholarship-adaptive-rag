@@ -181,11 +181,15 @@ class QAAssessmentService:
                 )
             permitted_exclusions = None
         else:
+            if permitted_exclusions is None:  # same profile-derived default as AUTOMATED
+                permitted_exclusions = [
+                    e for e in profile.permitted_exclusions if any(e.covers(f) for f in qa.findings)
+                ]
             self._check_human(
                 run.source_variant_id,
                 profile,
                 qa,
-                permitted_exclusions or [],
+                permitted_exclusions,
                 reviewer_ref,
                 evidence_ref,
                 evidence_sha256,
@@ -296,6 +300,12 @@ class QAAssessmentService:
                 ErrorCode.INPUT_INVALID, "a non-HOLD review cannot keep critical omissions"
             )
         for f in qa.findings:
+            if f.severity is Severity.WARN and not any(e.covers(f) for e in exclusions):
+                raise ContractError(  # review B4: PASS/WARN never hides an uncovered WARN
+                    ErrorCode.INPUT_INVALID,
+                    "every WARN finding of a non-HOLD review needs a permitted exclusion",
+                    {"finding_code": f.code},
+                )
             if f.severity is not Severity.CRITICAL:
                 continue
             if f.code not in ADJUDICABLE_CRITICAL_FINDINGS:

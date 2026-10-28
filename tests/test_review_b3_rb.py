@@ -309,8 +309,10 @@ def test_human_exclusion_must_be_scoped_to_a_located_finding(reviewed: Container
         finding_code="LIST_COUNT_BELOW_CAPTURE", reason="blanket", excluded_from_index=False
     )
     qa = ParseQA(status="WARN", findings=result.qa.findings, critical_omissions=[])
+    # The profile exclusion keeps the parser WARN covered (B4 gate), so only scope can fail.
+    profile = reviewed.qa_profiles["SYN_HTML_LISTS_V1"]
     with pytest.raises(ContractError) as exc:
-        _human(reviewed, result, qa, exclusions=[blanket])
+        _human(reviewed, result, qa, exclusions=[*profile.permitted_exclusions, blanket])
     assert exc.value.code is ErrorCode.INPUT_INVALID
 
 

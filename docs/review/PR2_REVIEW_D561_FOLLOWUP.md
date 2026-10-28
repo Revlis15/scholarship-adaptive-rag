@@ -27,6 +27,21 @@ approval"). None is recorded as owner-approved.
 | RB-4 | `excluded_from_index=true` on a finding without locator → `QUALITY_HOLD`. | As recommended (since `343466b`); test now via an AUTOMATED profile exclusion because reviewer exclusions require a locator. | PENDING owner |
 | RB-5 | Add `chunkset_id` + full immutable fields to `chunk_id`; keep one-set ownership; versioned r3.2. | Not implemented. Proposal: `docs/review/V3_2_R3_2_RB5_AMENDMENT_PROPOSED.md`. | OWNER VERSION SIGNOFF REQUIRED |
 
+## D565 follow-up
+
+- **B4 (fixed).** `QAAssessment.allows_indexing` returned `True` for any PASS and
+  `_check_human` did not require WARN coverage, so an authorized HUMAN_REVIEW PASS made an
+  uncovered WARN indexable. Now every WARN must be covered by a permitted exclusion whatever
+  the status (model, read time) and a non-HOLD HUMAN_REVIEW with an uncovered WARN is
+  `INPUT_INVALID` (service). Tests `tests/test_review_b4.py`: 4/4 failed at `3cfe51a`, pass
+  after the fix; both halves mutation-checked.
+- **RB-1..RB-9.** D565 records reviewer recommendations (RB1/3/4/6/7/8 approve, RB2
+  conditional, RB9 defer to pre-beta). They match the current implementation and remain
+  **owner pending**; none is recorded here as approved.
+- **RB-5.** Amendment completed with canonical encoding (ordering/dedup, null fields,
+  per-kind `schema_version`): `docs/review/V3_2_R3_2_RB5_AMENDMENT_PROPOSED.md`, still
+  PROPOSED_NOT_EFFECTIVE and not implemented.
+
 ## Further owner decisions raised here
 
 | ID | Question | Current fail-closed choice |
