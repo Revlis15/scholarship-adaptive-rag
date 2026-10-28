@@ -15,14 +15,26 @@ concurrency:
 
 jobs:
   test:
-    name: lint, types, tests (synthetic only)
-    runs-on: ubuntu-latest
+    name: lint, types, tests (${{ matrix.os }}, synthetic only)
+    strategy:
+      fail-fast: false
+      matrix:
+        # D5: deterministic IDs/hashes are compared across both OSes (cross-os-compare).
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+      PYTHONHASHSEED: "0"
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
+          version: "0.11.21"
+          python-version: "3.12.13"
           enable-cache: true
       - run: uv sync --locked
       - name: Repository hygiene (no secrets, corpus, Gold or unlisted fixtures)
@@ -32,19 +44,42 @@ jobs:
       - run: uv run mypy
       - name: Synthetic fixture integrity
         run: uv run sarag verify-fixtures
-      - name: Tests (linked to V3.1 T-IDs)
+      - name: Tests (linked to V3.1 T-IDs and V3.2 test IDs)
         run: uv run pytest --junitxml=reports/junit.xml
       - name: E00 SANDBOX smoke (NON_BENCHMARK)
         run: uv run sarag smoke > reports/e00_smoke.json
+      - name: Derived-ID manifest for cross-OS comparison
+        run: uv run sarag manifest > reports/derived_manifest.json
       - name: Contract result summary
         if: always()
         run: cat reports/contract_results.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-reports
+          name: test-reports-${{ matrix.os }}
           path: reports/
           retention-days: 30
+
+  cross-os-compare:
+    name: cross-os-compare (derived IDs, hashes, payload digests)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-reports-ubuntu-latest
+          path: ubuntu
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-reports-windows-latest
+          path: windows
+      - name: Compare manifests (fails on any difference)
+        run: |
+          python3 scripts/compare_manifests.py ubuntu/derived_manifest.json \
+            windows/derived_manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
 
   secret-scan:
     name: gitleaks secret scan
