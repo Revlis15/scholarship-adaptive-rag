@@ -2,9 +2,11 @@
 
 DATN 2026 — Adaptive RAG (scholarship pilot). Python modular monolith, hexagonal ports,
 CLI-first, implementing the frozen **V3.1 P0 contracts** (Decision Log tabs 61, 67–71,
-freeze tag `V3.1-P0-GATE-A-20261022`) under infrastructure decision **ADR-002** ($0/month).
+freeze tag `V3.1-P0-GATE-A-20261022`) as amended by the approved **V3.2 r3.1** contract
+(`docs/review/V3_2_AMENDED_CONTRACT.md`, SHA-256 `1547e5b1…e19a`, Decision Log D556)
+under infrastructure decision **ADR-002** ($0/month).
 
-> **Scope of this repository state: SIG-12 M0–M1 only, SYNTHETIC data only.**
+> **Scope of this repository state: SIG-12 M0–M1 + M1-fix (V3.2), SYNTHETIC data only.**
 > No real corpus, no Gold/qrels, no source admission, no index build, no retrieval,
 > no LLM, no HTTP API, no deployment, no benchmark numbers.
 
@@ -14,6 +16,7 @@ freeze tag `V3.1-P0-GATE-A-20261022`) under infrastructure decision **ADR-002** 
 |---|---|---|
 | M0 | Typed contracts, canonical IDs/hashing, error envelope, ports, CLI, CI | SC28, SC29, ER01–ER24, DF12, DF13 |
 | M1 | Synthetic source registry, raw-artifact intake, PDF/HTML parser, QA, structure-aware chunking, provenance | PC03, PC05, PC06, PC07, SC01–SC09, SC31, ST01 |
+| M1-fix | V3.2 r3.1: deterministic extraction IDs, NFC, SC33 attempts/requeue, SC34 QA assessments, PC07 admission/mode guard, unruled-table fail-closed, T06/T36 evidence, cross-OS CI | V32-01..V32-12, SC33, SC34, ER25, ER26 |
 
 ## Layout
 
@@ -21,12 +24,14 @@ freeze tag `V3.1-P0-GATE-A-20261022`) under infrastructure decision **ADR-002** 
 src/sarag/
   contracts/        SC28 ids & hashing, SC29 envelope, ER codes, SC07 TypedLocator
   domain/source/    M06 registry (PC03), SC01-SC04 models, raw artifact intake
-  domain/knowledge/ M08 parser service (PC05), M09 quality (PC06), ingestion pipeline, ST01
-  domain/index/     M10 chunker (PC07), SC08/SC09 models
+  domain/knowledge/ M08 parser service (PC05, SC33 attempts), M09 quality (PC06), SC34 QA
+                    assessments, NFC normalization, ingestion pipeline, ST01 (V3.2)
+  domain/index/     M10 chunker (PC07) with V3.2 admission/mode/QA gates, SC08/SC09 models
+  domain/admission/ SC05 AdmissionDecision + server-side lookup port (deny-all in M1)
   adapters/         pdfplumber PDF parser, stdlib HTML parser, local artifact store
   app/              settings (env), composition root, CLI
 fixtures/synthetic/ generated synthetic PDFs/HTML + registry.json + MANIFEST.json
-scripts/            fixture generator, repo hygiene guard
+scripts/            fixture generator, repo hygiene guard, cross-OS manifest comparison
 tests/              pytest, each test linked to V3.1 test IDs via @pytest.mark.contract
 ```
 
@@ -42,11 +47,14 @@ uv run sarag verify-fixtures     # synthetic fixture SHA-256 vs MANIFEST.json
 uv run sarag registry            # synthetic registry summary (approved_sources is always 0)
 uv run sarag ingest t06_table_ok --chunk
 uv run sarag smoke               # E00 SANDBOX_DEV smoke, NON_BENCHMARK
+uv run sarag manifest            # deterministic derived-ID manifest (cross-OS check)
 uv run pytest                    # writes reports/contract_results.{json,md}
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
-`reports/contract_results.md` lists every T01–T36 ID as PASS, FAIL or NOT_RUN.
+`reports/contract_results.md` lists every T01–T36 ID as PASS, FAIL or NOT_RUN, with the
+evidence level (FULL only when a test meeting the tab-70 evidence requirement passed);
+`reports/r3_table_detection.json` holds the R3 false-positive/negative measurement.
 
 ## Data rules
 
