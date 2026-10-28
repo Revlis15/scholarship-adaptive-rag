@@ -59,6 +59,48 @@
       "sha256": "9dcbc0273179f211bbf4cc08c2fa6bf8df6099431695e3f22a1cf6d4fd5c5c2c",
       "byte_length": 58,
       "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/t36_long_table.pdf",
+      "sha256": "e4c8e1366251ef163d0f8faf6845e5ba8a5ff6c813749d174686f91472c6bec5",
+      "byte_length": 3733,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/r3_unruled_table.pdf",
+      "sha256": "9683f9fef2fad548b91eaf2ee897cc538c53e70fc31618fa1fe4a60e00b6a669",
+      "byte_length": 1867,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/r3_prose_control.pdf",
+      "sha256": "312dba0e6886c09a36bc10d36f3dff5da6f8cc0fda50cf7f462c30bf143f6a63",
+      "byte_length": 1906,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "html/r5_vi_nfc.html",
+      "sha256": "a6436e607d94446dc787bc2537cbb61505f3a31ab9db6e040a295f56d08cb991",
+      "byte_length": 327,
+      "mime": "text/html"
+    },
+    {
+      "path": "html/r5_vi_nfd.html",
+      "sha256": "bbbf03c1d95b893f1ae0a34867f907388ec9db8e26778cdc45fb9e8d75ba08d5",
+      "byte_length": 373,
+      "mime": "text/html"
+    },
+    {
+      "path": "expected/t06_table_ok.json",
+      "sha256": "fd930d3d60a8c4567ff350421fa14b948d9bfb18bc6380a4ff7814c1d1879da1",
+      "byte_length": 13294,
+      "mime": "application/json"
+    },
+    {
+      "path": "expected/t36_long_table.json",
+      "sha256": "bb506eceb9cf465275675ee80a4c94da11bff4a6c8b40f25f2abf8d4ce40dd01",
+      "byte_length": 38686,
+      "mime": "application/json"
     }
   ]
 }

@@ -11,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from sarag.app.settings import Environment, Settings
 from sarag.contracts.envelope import RequestEnvelope
-from sarag.contracts.errors import ContractError, ErrorCode, ErrorEnvelope
+from sarag.contracts.errors import V31_ERROR_CODES, ContractError, ErrorCode, ErrorEnvelope
 from sarag.contracts.ids import SHA256Hex, SourceId, canonical_json, content_id, new_uuid4
 from sarag.contracts.locators import BBox, PdfLocator
 
@@ -56,10 +56,16 @@ def test_request_envelope_is_versioned_and_closed() -> None:
         RequestEnvelope(trace_id=new_uuid4(), locale="en-US")  # type: ignore[arg-type]
 
 
-@pytest.mark.contract("DF12")
+@pytest.mark.contract("DF12", "T-N5-b")
 def test_error_envelope_shape_and_codes() -> None:
-    # Every public code named in ER01-ER24, exactly once.
-    assert len(ErrorCode) == len({c.value for c in ErrorCode}) == 44
+    # V3.2 r3.1: the 44 V3.1 codes (ER01-ER24) are unchanged; ER25 + ER26 make 46.
+    # Changed from "== 44" because V32-08 / O-11 add two public codes.
+    assert len(ErrorCode) == len({c.value for c in ErrorCode}) == 46
+    assert len(V31_ERROR_CODES) == 44
+    assert set(ErrorCode) - V31_ERROR_CODES == {
+        ErrorCode.INTERNAL_ERROR,
+        ErrorCode.EXTRACTION_NOT_READY,
+    }
     trace = new_uuid4()
     err = ContractError(ErrorCode.HASH_MISMATCH, "bytes differ", {"expected": "x"})
     env = err.envelope(trace)

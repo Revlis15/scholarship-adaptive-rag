@@ -1,13 +1,23 @@
-"""SC06 ParserRun, SC07 CanonicalBlock, SC31 TableContextSpec, PC05/PC06 DTOs, ST01."""
+"""V3.2 r3.1: SC06 ParserRun (logical extraction), SC07 CanonicalBlock, SC31 TableContextSpec,
+SC33 ParserAttempt, SC34 QAAssessment, PC05/PC06 DTOs and ST01 (V3.2 extraction lifecycle)."""
 
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    StringConstraints,
+    model_validator,
+)
 
-from sarag.contracts.errors import IllegalTransitionError
+from sarag.contracts.errors import ErrorCode, IllegalTransitionError
 from sarag.contracts.ids import UUID4, NonEmptyStr, SHA256Hex
 from sarag.contracts.locators import BBox, TypedLocator
 
@@ -118,12 +128,12 @@ class TableGeometry(BaseModel):
 
 
 class CanonicalBlock(BaseModel):
-    """SC07."""
+    """SC07. ``block_id`` is stable across rebuilds (V32-04)."""
 
     model_config = _FROZEN
 
     block_id: SHA256Hex
-    parser_run_id: UUID4
+    parser_run_id: SHA256Hex
     kind: BlockKind
     text: str
     locator: TypedLocator
@@ -136,75 +146,159 @@ class CanonicalBlock(BaseModel):
     generated: bool | None = None
 
 
-class ParserState(StrEnum):
-    """ST01: QUEUED -> RUNNING -> PARSED | FAILED | HOLD."""
+def canonical_variant_field(data: Any) -> Any:
+    """V32-01: ``variant_id`` is a read alias of ``source_variant_id``; never a second ID."""
+    if isinstance(data, dict) and "variant_id" in data:
+        data = dict(data)
+        legacy = data.pop("variant_id")
+        if "source_variant_id" in data and str(data["source_variant_id"]) != str(legacy):
+            raise ValueError("variant_id and source_variant_id carry different values")
+        data.setdefault("source_variant_id", legacy)
+    return data
+
+
+class ExtractionState(StrEnum):
+    """ST01 (V3.2): extraction lifecycle, separate from QA disposition (D1)."""
 
     QUEUED = "QUEUED"
     RUNNING = "RUNNING"
-    PARSED = "PARSED"
+    EXTRACTED = "EXTRACTED"
     FAILED = "FAILED"
-    HOLD = "HOLD"
+    RETRY_EXHAUSTED = "RETRY_EXHAUSTED"
 
 
-PARSER_TRANSITIONS: dict[ParserState, frozenset[ParserState]] = {
-    ParserState.QUEUED: frozenset({ParserState.RUNNING}),
-    ParserState.RUNNING: frozenset({ParserState.PARSED, ParserState.FAILED, ParserState.HOLD}),
-    # Terminal: remediation is a new ParserRun, never an in-place status change.
-    ParserState.PARSED: frozenset(),
-    ParserState.FAILED: frozenset(),
-    ParserState.HOLD: frozenset(),
+EXTRACTION_TRANSITIONS: dict[ExtractionState, frozenset[ExtractionState]] = {
+    ExtractionState.QUEUED: frozenset({ExtractionState.RUNNING}),
+    ExtractionState.RUNNING: frozenset(
+        {ExtractionState.EXTRACTED, ExtractionState.FAILED, ExtractionState.RETRY_EXHAUSTED}
+    ),
+    # Only an authorized supervised requeue takes this edge (V32-03, O5).
+    ExtractionState.RETRY_EXHAUSTED: frozenset({ExtractionState.QUEUED}),
+    ExtractionState.EXTRACTED: frozenset(),
+    ExtractionState.FAILED: frozenset(),
 }
+NOT_READY_STATES = frozenset(
+    {ExtractionState.QUEUED, ExtractionState.RUNNING, ExtractionState.RETRY_EXHAUSTED}
+)
 
 
 class ParserRun(BaseModel):
-    """SC06."""
+    """SC06 (V3.2): the logical extraction result, identified by a deterministic SHA-256."""
 
     model_config = _FROZEN
 
-    parser_run_id: UUID4
-    variant_id: UUID4
+    parser_run_id: SHA256Hex
+    source_variant_id: UUID4
     artifact_id: UUID4
+    raw_sha256: SHA256Hex
     parser_id: NonEmptyStr
     parser_version: NonEmptyStr
     config_hash: SHA256Hex
-    status: ParserState
+    request_digest: SHA256Hex
+    extraction_state: ExtractionState
     clean_sha256: SHA256Hex | None = None
     warnings: list[Finding] | None = None
-    normalized_at: AwareDatetime | None = None
 
-    def transition(
-        self, new_status: ParserState, *, critical_findings: int = 0, **changes: object
-    ) -> ParserRun:
-        if new_status not in PARSER_TRANSITIONS[self.status]:
-            raise IllegalTransitionError("ParserRun", self.status, new_status)
-        if new_status is ParserState.PARSED and critical_findings > 0:
-            # ST01: critical loss -> HOLD; PARSED is never forced past an omission.
-            raise IllegalTransitionError("ParserRun", self.status, new_status)
-        return self.model_copy(update={"status": new_status, **changes})
+    _variant_alias = model_validator(mode="before")(canonical_variant_field)
+
+    @property
+    def variant_id(self) -> UUID4:
+        return self.source_variant_id
+
+    def transition(self, new_state: ExtractionState, **changes: object) -> ParserRun:
+        if new_state not in EXTRACTION_TRANSITIONS[self.extraction_state]:
+            raise IllegalTransitionError("Extraction", self.extraction_state, new_state)
+        return self.model_copy(update={"extraction_state": new_state, **changes})
 
 
-class ParseRequest(BaseModel):
-    """PC05 input."""
+class AttemptState(StrEnum):
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED_TRANSIENT = "FAILED_TRANSIENT"
+    FAILED_DETERMINISTIC = "FAILED_DETERMINISTIC"
+
+
+class BatchState(StrEnum):
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+
+
+class ErrorClass(StrEnum):
+    TRANSIENT = "TRANSIENT"
+    DETERMINISTIC = "DETERMINISTIC"
+
+
+RequeueRef = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")]
+
+
+class ParserAttempt(BaseModel):
+    """SC33. Append-only: 1 extraction -> N batches -> N attempts per batch."""
 
     model_config = _FROZEN
 
-    variant_id: UUID4
+    execution_attempt_id: UUID4
+    execution_batch_id: UUID4
+    batch_no: PositiveInt
+    parser_run_id: SHA256Hex
+    attempt_no: PositiveInt
+    attempt_state: AttemptState
+    batch_state: BatchState
+    started_at: AwareDatetime
+    finished_at: AwareDatetime | None = None
+    error_code: ErrorCode | None = None
+    error_class: ErrorClass | None = None
+    requeue_ref: RequeueRef | None = None
+
+    @model_validator(mode="after")
+    def _requeue_ref_rule(self) -> Self:
+        if (self.batch_no > 1) != (self.requeue_ref is not None):
+            raise ValueError("requeue_ref is required exactly when batch_no > 1")
+        return self
+
+
+class ParseRequest(BaseModel):
+    """PC05 input (``variant_id`` accepted as the legacy alias, V32-01)."""
+
+    model_config = _FROZEN
+
+    source_variant_id: UUID4
     artifact_id: UUID4
     sha256: SHA256Hex
     mime: NonEmptyStr
     parser_config_hash: SHA256Hex
 
+    _variant_alias = model_validator(mode="before")(canonical_variant_field)
+
+    @property
+    def variant_id(self) -> UUID4:
+        return self.source_variant_id
+
 
 class CanonicalDocument(BaseModel):
-    """PC05 output."""
+    """PC05 output; returned only for an EXTRACTED extraction. Immutable."""
 
     model_config = _FROZEN
 
-    parser_run_id: UUID4
+    parser_run_id: SHA256Hex
     blocks: list[CanonicalBlock]
     locators: list[TypedLocator]
     warnings: list[Finding]
     clean_sha256: SHA256Hex
+
+
+class PermittedExclusion(BaseModel):
+    model_config = _FROZEN
+
+    finding_code: NonEmptyStr
+    locator: TypedLocator | None = None
+    reason: NonEmptyStr
+    excluded_from_index: bool
+
+    def covers(self, finding: Finding) -> bool:
+        return self.finding_code == finding.code and (
+            self.locator is None or self.locator == finding.locator
+        )
 
 
 class QAProfile(BaseModel):
@@ -218,13 +312,86 @@ class QAProfile(BaseModel):
     require_table_header_lineage: bool = True
     require_footnote_resolution: bool = True
     expected_list_count: NonNegativeInt | None = None
+    expected_table_count: NonNegativeInt | None = None
+    # Versioned policy: WARN findings this profile documents as permitted (V32-07).
+    permitted_exclusions: list[PermittedExclusion] = Field(default_factory=list)
+
+
+QAStatus = Literal["PASS", "WARN", "HOLD"]
 
 
 class ParseQA(BaseModel):
-    """PC06 output. Technical QA status never equals human source approval."""
+    """PC06 technical result; becomes the payload of an SC34 assessment."""
 
     model_config = _FROZEN
 
-    status: Literal["PASS", "WARN", "HOLD"]
+    status: QAStatus
     findings: list[Finding]
     critical_omissions: list[str]
+
+
+class AssessorKind(StrEnum):
+    AUTOMATED = "AUTOMATED"
+    HUMAN_REVIEW = "HUMAN_REVIEW"
+
+
+class QAAssessment(BaseModel):
+    """SC34. Append-only, versioned QA disposition of one extraction (D1, O6)."""
+
+    model_config = _FROZEN
+
+    qa_assessment_id: UUID4
+    parser_run_id: SHA256Hex
+    qa_profile_id: NonEmptyStr
+    qa_profile_version: NonEmptyStr
+    assessment_revision: PositiveInt
+    submission_key: SHA256Hex
+    status: QAStatus
+    findings: list[Finding]
+    critical_omissions: list[str]
+    assessor_kind: AssessorKind
+    assessed_at: AwareDatetime
+    permitted_exclusions: list[PermittedExclusion] | None = None
+    reviewer_ref: NonEmptyStr | None = None
+    supersedes_qa_assessment_id: UUID4 | None = None
+    evidence_ref: NonEmptyStr | None = None
+    evidence_sha256: SHA256Hex | None = None
+
+    @model_validator(mode="after")
+    def _human_review_evidence(self) -> Self:
+        if self.assessor_kind is AssessorKind.HUMAN_REVIEW and not (
+            self.reviewer_ref and self.evidence_ref and self.evidence_sha256
+        ):
+            raise ValueError("HUMAN_REVIEW requires reviewer_ref, evidence_ref and evidence_sha256")
+        return self
+
+    @property
+    def allows_indexing(self) -> bool:
+        """PASS, or WARN where every WARN finding is covered by a permitted exclusion."""
+        if self.status == "PASS":
+            return True
+        if self.status != "WARN":
+            return False
+        exclusions = self.permitted_exclusions or []
+        warns = [f for f in self.findings if f.severity is Severity.WARN]
+        return bool(exclusions) and all(any(e.covers(f) for e in exclusions) for f in warns)
+
+
+class LegacyStatus(StrEnum):
+    """V3.1 ST01 labels kept only as a derived compatibility view (contract §3.3)."""
+
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    PARSED = "PARSED"
+    HOLD = "HOLD"
+    FAILED = "FAILED"
+
+
+def legacy_status(run: ParserRun, effective: QAAssessment | None) -> LegacyStatus:
+    state = run.extraction_state
+    if state is ExtractionState.EXTRACTED:
+        indexable = effective is not None and effective.allows_indexing
+        return LegacyStatus.PARSED if indexable else LegacyStatus.HOLD
+    if state in (ExtractionState.FAILED, ExtractionState.RETRY_EXHAUSTED):
+        return LegacyStatus.FAILED
+    return LegacyStatus(state.value)

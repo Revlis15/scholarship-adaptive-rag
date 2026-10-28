@@ -13,6 +13,7 @@ from sarag.contracts.ids import content_id
 from sarag.contracts.locators import HtmlLocator
 from sarag.domain.knowledge.footnotes import note_marker
 from sarag.domain.knowledge.models import BlockKind, Finding, Severity
+from sarag.domain.knowledge.normalization import TEXT_NORMALIZATION
 from sarag.domain.knowledge.ports import BlockDraft, Extraction
 
 PARSER_ID = "stdlib-html-structured"
@@ -89,7 +90,12 @@ class HtmlParserAdapter:
     def config_hash(self) -> str:
         return content_id(
             "parser_config",
-            {"parser_id": self.parser_id, "parser_version": self.parser_version, "options": {}},
+            {
+                "parser_id": self.parser_id,
+                "parser_version": self.parser_version,
+                "options": {},
+                "text_normalization": TEXT_NORMALIZATION,
+            },
         )
 
     def sniff(self, data: bytes) -> bool:

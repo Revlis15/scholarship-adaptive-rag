@@ -28,6 +28,9 @@ _FROZEN = ConfigDict(frozen=True, extra="forbid")
 class SourceType(StrEnum):
     # V3.1 names the type but not its values; M0-M1 only registers synthetic fixtures.
     SYNTHETIC_FIXTURE = "SYNTHETIC_FIXTURE"
+    # Reserved so PC07 can deny SANDBOX_DEV on non-synthetic sources (V32-11); no such
+    # source is registered in M1 (tests construct one in memory only).
+    EXTERNAL_PUBLICATION = "EXTERNAL_PUBLICATION"
 
 
 class CaptureKind(StrEnum):

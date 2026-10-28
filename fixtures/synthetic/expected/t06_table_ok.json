@@ -1,0 +1,662 @@
+{
+  "case": "t06_table_ok",
+  "provenance": "generator data + layout recorded from reportlab drawOn; independent of the parser (R6 evidence)",
+  "header_rows": 1,
+  "tables": [
+    {
+      "page": 1,
+      "bbox": [
+        112.64,
+        108.0,
+        482.64,
+        270.0
+      ],
+      "grid": [
+        9,
+        4
+      ],
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Applicant group",
+          "col_headers": [],
+          "row_headers": [],
+          "bbox": [
+            112.64,
+            108.0,
+            232.64,
+            126.0
+          ]
+        },
+        {
+          "row": 0,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Criterion",
+          "col_headers": [],
+          "row_headers": [],
+          "bbox": [
+            232.64,
+            108.0,
+            342.64,
+            126.0
+          ]
+        },
+        {
+          "row": 0,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Minimum",
+          "col_headers": [],
+          "row_headers": [],
+          "bbox": [
+            342.64,
+            108.0,
+            422.64,
+            126.0
+          ]
+        },
+        {
+          "row": 0,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Notes",
+          "col_headers": [],
+          "row_headers": [],
+          "bbox": [
+            422.64,
+            108.0,
+            482.64,
+            126.0
+          ]
+        },
+        {
+          "row": 1,
+          "col": 0,
+          "rowspan": 2,
+          "colspan": 1,
+          "text": "Undergraduate (domestic)",
+          "col_headers": [
+            "Applicant group"
+          ],
+          "row_headers": [],
+          "bbox": [
+            112.64,
+            126.0,
+            232.64,
+            162.0
+          ]
+        },
+        {
+          "row": 1,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "GPA (4.0 scale)",
+          "col_headers": [
+            "Criterion"
+          ],
+          "row_headers": [
+            "Undergraduate (domestic)"
+          ],
+          "bbox": [
+            232.64,
+            126.0,
+            342.64,
+            144.0
+          ]
+        },
+        {
+          "row": 1,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "3.2",
+          "col_headers": [
+            "Minimum"
+          ],
+          "row_headers": [
+            "Undergraduate (domestic)"
+          ],
+          "bbox": [
+            342.64,
+            126.0,
+            422.64,
+            144.0
+          ]
+        },
+        {
+          "row": 1,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "",
+          "col_headers": [
+            "Notes"
+          ],
+          "row_headers": [
+            "Undergraduate (domestic)"
+          ],
+          "bbox": [
+            422.64,
+            126.0,
+            482.64,
+            144.0
+          ]
+        },
+        {
+          "row": 2,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "English",
+          "col_headers": [
+            "Criterion"
+          ],
+          "row_headers": [
+            "Undergraduate (domestic)"
+          ],
+          "bbox": [
+            232.64,
+            144.0,
+            342.64,
+            162.0
+          ]
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "IELTS 6.0",
+          "col_headers": [
+            "Minimum"
+          ],
+          "row_headers": [
+            "Undergraduate (domestic)"
+          ],
+          "bbox": [
+            342.64,
+            144.0,
+            422.64,
+            162.0
+          ]
+        },
+        {
+          "row": 2,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "(1)",
+          "col_headers": [
+            "Notes"
+          ],
+          "row_headers": [
+            "Undergraduate (domestic)"
+          ],
+          "bbox": [
+            422.64,
+            144.0,
+            482.64,
+            162.0
+          ]
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Undergraduate (intl)",
+          "col_headers": [
+            "Applicant group"
+          ],
+          "row_headers": [],
+          "bbox": [
+            112.64,
+            162.0,
+            232.64,
+            180.0
+          ]
+        },
+        {
+          "row": 3,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "GPA (4.0 scale)",
+          "col_headers": [
+            "Criterion"
+          ],
+          "row_headers": [
+            "Undergraduate (intl)"
+          ],
+          "bbox": [
+            232.64,
+            162.0,
+            342.64,
+            180.0
+          ]
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "3.4",
+          "col_headers": [
+            "Minimum"
+          ],
+          "row_headers": [
+            "Undergraduate (intl)"
+          ],
+          "bbox": [
+            342.64,
+            162.0,
+            422.64,
+            180.0
+          ]
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "",
+          "col_headers": [
+            "Notes"
+          ],
+          "row_headers": [
+            "Undergraduate (intl)"
+          ],
+          "bbox": [
+            422.64,
+            162.0,
+            482.64,
+            180.0
+          ]
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "rowspan": 2,
+          "colspan": 1,
+          "text": "Master (research)",
+          "col_headers": [
+            "Applicant group"
+          ],
+          "row_headers": [],
+          "bbox": [
+            112.64,
+            180.0,
+            232.64,
+            216.0
+          ]
+        },
+        {
+          "row": 4,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "GPA (4.0 scale)",
+          "col_headers": [
+            "Criterion"
+          ],
+          "row_headers": [
+            "Master (research)"
+          ],
+          "bbox": [
+            232.64,
+            180.0,
+            342.64,
+            198.0
+          ]
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "3.0",
+          "col_headers": [
+            "Minimum"
+          ],
+          "row_headers": [
+            "Master (research)"
+          ],
+          "bbox": [
+            342.64,
+            180.0,
+            422.64,
+            198.0
+          ]
+        },
+        {
+          "row": 4,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "",
+          "col_headers": [
+            "Notes"
+          ],
+          "row_headers": [
+            "Master (research)"
+          ],
+          "bbox": [
+            422.64,
+            180.0,
+            482.64,
+            198.0
+          ]
+        },
+        {
+          "row": 5,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Publications",
+          "col_headers": [
+            "Criterion"
+          ],
+          "row_headers": [
+            "Master (research)"
+          ],
+          "bbox": [
+            232.64,
+            198.0,
+            342.64,
+            216.0
+          ]
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "1",
+          "col_headers": [
+            "Minimum"
+          ],
+          "row_headers": [
+            "Master (research)"
+          ],
+          "bbox": [
+            342.64,
+            198.0,
+            422.64,
+            216.0
+          ]
+        },
+        {
+          "row": 5,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "*",
+          "col_headers": [
+            "Notes"
+          ],
+          "row_headers": [
+            "Master (research)"
+          ],
+          "bbox": [
+            422.64,
+            198.0,
+            482.64,
+            216.0
+          ]
+        },
+        {
+          "row": 6,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Master (coursework)",
+          "col_headers": [
+            "Applicant group"
+          ],
+          "row_headers": [],
+          "bbox": [
+            112.64,
+            216.0,
+            232.64,
+            234.0
+          ]
+        },
+        {
+          "row": 6,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "GPA (4.0 scale)",
+          "col_headers": [
+            "Criterion"
+          ],
+          "row_headers": [
+            "Master (coursework)"
+          ],
+          "bbox": [
+            232.64,
+            216.0,
+            342.64,
+            234.0
+          ]
+        },
+        {
+          "row": 6,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "3.3",
+          "col_headers": [
+            "Minimum"
+          ],
+          "row_headers": [
+            "Master (coursework)"
+          ],
+          "bbox": [
+            342.64,
+            216.0,
+            422.64,
+            234.0
+          ]
+        },
+        {
+          "row": 6,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "",
+          "col_headers": [
+            "Notes"
+          ],
+          "row_headers": [
+            "Master (coursework)"
+          ],
+          "bbox": [
+            422.64,
+            216.0,
+            482.64,
+            234.0
+          ]
+        },
+        {
+          "row": 7,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "PhD",
+          "col_headers": [
+            "Applicant group"
+          ],
+          "row_headers": [],
+          "bbox": [
+            112.64,
+            234.0,
+            232.64,
+            252.0
+          ]
+        },
+        {
+          "row": 7,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Research proposal",
+          "col_headers": [
+            "Criterion"
+          ],
+          "row_headers": [
+            "PhD"
+          ],
+          "bbox": [
+            232.64,
+            234.0,
+            342.64,
+            252.0
+          ]
+        },
+        {
+          "row": 7,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Required",
+          "col_headers": [
+            "Minimum"
+          ],
+          "row_headers": [
+            "PhD"
+          ],
+          "bbox": [
+            342.64,
+            234.0,
+            422.64,
+            252.0
+          ]
+        },
+        {
+          "row": 7,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "",
+          "col_headers": [
+            "Notes"
+          ],
+          "row_headers": [
+            "PhD"
+          ],
+          "bbox": [
+            422.64,
+            234.0,
+            482.64,
+            252.0
+          ]
+        },
+        {
+          "row": 8,
+          "col": 0,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Exchange",
+          "col_headers": [
+            "Applicant group"
+          ],
+          "row_headers": [],
+          "bbox": [
+            112.64,
+            252.0,
+            232.64,
+            270.0
+          ]
+        },
+        {
+          "row": 8,
+          "col": 1,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Nomination letter",
+          "col_headers": [
+            "Criterion"
+          ],
+          "row_headers": [
+            "Exchange"
+          ],
+          "bbox": [
+            232.64,
+            252.0,
+            342.64,
+            270.0
+          ]
+        },
+        {
+          "row": 8,
+          "col": 2,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "Required",
+          "col_headers": [
+            "Minimum"
+          ],
+          "row_headers": [
+            "Exchange"
+          ],
+          "bbox": [
+            342.64,
+            252.0,
+            422.64,
+            270.0
+          ]
+        },
+        {
+          "row": 8,
+          "col": 3,
+          "rowspan": 1,
+          "colspan": 1,
+          "text": "(1)",
+          "col_headers": [
+            "Notes"
+          ],
+          "row_headers": [
+            "Exchange"
+          ],
+          "bbox": [
+            422.64,
+            252.0,
+            482.64,
+            270.0
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "text": "(1) Exception: applicants from partner universities are exempt from this requirement.",
+      "page": 1,
+      "frame_bbox": [
+        78.0,
+        278.0,
+        517.28,
+        290.0
+      ]
+    },
+    {
+      "text": "* Exception: publications under review count only with editor confirmation.",
+      "page": 1,
+      "frame_bbox": [
+        78.0,
+        290.0,
+        517.28,
+        302.0
+      ]
+    }
+  ]
+}

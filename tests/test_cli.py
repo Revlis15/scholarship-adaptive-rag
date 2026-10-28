@@ -1,4 +1,4 @@
-"""CLI-first smoke (DF14 / E00 SANDBOX, NON_BENCHMARK)."""
+"""CLI-first smoke (DF14 / E00 SANDBOX, NON_BENCHMARK) and the cross-OS manifest (D5)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ def test_smoke_runs_all_synthetic_cases_as_expected(capsys: pytest.CaptureFixtur
     report = json.loads(capsys.readouterr().out)
     assert report["mode"] == "SANDBOX_DEV" and report["non_benchmark"] is True
     assert report["mismatches"] == []
-    assert len(report["results"]) == 10
+    # 10 M1 cases + 5 M1-fix cases (t36_long_table, r3_unruled_table, r3_prose_control,
+    # r5_vi_nfc, r5_vi_nfd).
+    assert len(report["results"]) == 15
 
 
 def test_verify_fixtures_and_registry(capsys: pytest.CaptureFixture[str]) -> None:
@@ -29,3 +31,19 @@ def test_verify_fixtures_and_registry(capsys: pytest.CaptureFixture[str]) -> Non
 def test_ingest_unknown_case_is_a_usage_error() -> None:
     with pytest.raises(SystemExit):
         main(["ingest", "no-such-case"])
+
+
+@pytest.mark.contract("T-R1-b", "D5")
+def test_derived_manifest_is_deterministic_and_has_no_run_local_ids(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["manifest"]) == 0
+    first = capsys.readouterr().out
+    assert main(["manifest"]) == 0
+    second = capsys.readouterr().out
+    assert first == second
+    manifest = json.loads(first)
+    assert manifest["schema"] == "derived-manifest-v1" and len(manifest["cases"]) == 15
+    ok = next(c for c in manifest["cases"] if c["case"] == "t06_table_ok")
+    assert {"parser_run_id", "document_sha256", "block_ids", "chunk_payload_sha256"} <= set(ok)
+    assert "execution_attempt_id" not in first and "qa_assessment_id" not in first

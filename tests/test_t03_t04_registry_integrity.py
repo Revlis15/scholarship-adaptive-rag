@@ -24,6 +24,7 @@ def _case(c: Container, name: str) -> tuple[str, UUID]:
 
 
 @pytest.mark.contract("T03", "PC03")
+@pytest.mark.evidence("T03")
 def test_alias_resolves_without_inflating_registry(container: Container) -> None:
     reg = container.registry
     count = reg.source_count
@@ -66,6 +67,7 @@ def test_registry_rejects_variant_hash_differing_from_artifact(container: Contai
 
 
 @pytest.mark.contract("T04")
+@pytest.mark.evidence("T04")
 def test_one_byte_change_is_quarantined_and_archive_recovery_accepted(
     container: Container,
 ) -> None:

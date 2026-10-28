@@ -6,6 +6,7 @@ Locators keep the physical 1-based page and a bbox in PDF points (top-left origi
 from __future__ import annotations
 
 import io
+import itertools
 from typing import Any
 
 import pdfplumber
@@ -13,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, NonNegativeInt
 
 from sarag.contracts.ids import content_id
 from sarag.contracts.locators import BBox, PdfLocator
-from sarag.domain.knowledge.footnotes import note_marker
+from sarag.domain.knowledge.footnotes import cell_markers, note_marker
 from sarag.domain.knowledge.models import (
     BlockKind,
     CellRange,
@@ -25,11 +26,17 @@ from sarag.domain.knowledge.models import (
     TableContextSpec,
     TableGeometry,
 )
+from sarag.domain.knowledge.normalization import TEXT_NORMALIZATION
 from sarag.domain.knowledge.ports import BlockDraft, Extraction
 
 PARSER_ID = "pdfplumber-structured"
-PARSER_VERSION = "1"
+# 2: NFC-normalized output and the R3 unverified-table finding (V3.2 r3.1).
+PARSER_VERSION = "2"
 _EDGE_TOLERANCE = 1.0
+# R3: a gap of >= 0.9 line height separates cells (measured: word gaps ~0.28 h, synthetic
+# unruled-table column gaps 1.2-5 h); cell starts align within 2 pt.
+_COLUMN_GAP = 0.9
+_ALIGN_TOLERANCE = 2.0
 
 
 class PdfParserConfig(BaseModel):
@@ -80,6 +87,80 @@ def _paragraphs(lines: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return paras
 
 
+def _line_words(line: dict[str, Any], words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    mid = (line["top"] + line["bottom"]) / 2
+    inside = [w for w in words if w["top"] <= mid <= w["bottom"]]
+    return sorted(inside, key=lambda w: w["x0"])
+
+
+def _column_starts(line: dict[str, Any], words: list[dict[str, Any]]) -> list[float] | None:
+    """Start x of each cell when the line has at least one column-sized gap, else None."""
+    height = line["bottom"] - line["top"]
+    ws = _line_words(line, words)
+    if len(ws) < 2:
+        return None
+    starts = [ws[0]["x0"]]
+    for prev, cur in itertools.pairwise(ws):
+        if cur["x0"] - prev["x1"] >= _COLUMN_GAP * height:
+            starts.append(cur["x0"])
+    return starts if len(starts) >= 2 else None
+
+
+def _shared(a: list[float], b: list[float]) -> int:
+    return sum(1 for x in a if any(abs(x - y) <= _ALIGN_TOLERANCE for y in b))
+
+
+def _unverified_tables(
+    page_no: int, lines: list[dict[str, Any]], words: list[dict[str, Any]], notes: set[str]
+) -> list[Finding]:
+    """R3 fail-closed heuristic for table-like text outside a ruled grid (D4).
+
+    Signals: (a) two or more vertically adjacent lines with column-sized gaps whose cell
+    starts align in at least two columns; (b) a single column-gapped line carrying a note
+    marker that resolves to a real note. False positives are accepted (QA HOLD for manual
+    review); zero false negatives is not claimed.
+    """
+    findings: list[Finding] = []
+    ordered = sorted(lines, key=lambda ln: (ln["top"], ln["x0"]))
+    tabular = [(ln, _column_starts(ln, words)) for ln in ordered]
+
+    def flag(region: list[dict[str, Any]], reason: str) -> None:
+        box = BBox.union([_bbox(r["x0"], r["top"], r["x1"], r["bottom"]) for r in region])
+        findings.append(
+            Finding(
+                code="UNVERIFIED_TABLE_STRUCTURE",
+                severity=Severity.CRITICAL,
+                message=f"table-like text without verified row/header/exception structure: "
+                f"{reason}",
+                locator=PdfLocator(page=page_no, bbox=box),
+            )
+        )
+
+    run: list[tuple[dict[str, Any], list[float]]] = []
+
+    def close_run() -> None:
+        if len(run) >= 2:
+            flag([r[0] for r in run], f"{len(run)} lines with aligned columns")
+        elif len(run) == 1:
+            line = run[0][0]
+            if set(cell_markers(line["text"])) & notes:
+                flag([line], "column-gapped line references a note/exception marker")
+        run.clear()
+
+    for line, starts in tabular:
+        if starts is None:
+            close_run()
+            continue
+        if run:
+            prev_line, prev_starts = run[-1]
+            adjacent = line["top"] - prev_line["bottom"] <= 1.5 * (line["bottom"] - line["top"])
+            if not adjacent or _shared(starts, prev_starts) < 2:
+                close_run()
+        run.append((line, starts))
+    close_run()
+    return findings
+
+
 class PdfParserAdapter:
     parser_id = PARSER_ID
     parser_version = PARSER_VERSION
@@ -96,6 +177,7 @@ class PdfParserAdapter:
                 "parser_id": self.parser_id,
                 "parser_version": self.parser_version,
                 "options": self.config.model_dump(mode="json"),
+                "text_normalization": TEXT_NORMALIZATION,
             },
         )
 
@@ -105,6 +187,7 @@ class PdfParserAdapter:
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         drafts: list[tuple[int, float, float, BlockDraft]] = []
         findings: list[Finding] = []
+        loose: list[tuple[int, list[dict[str, Any]], list[dict[str, Any]]]] = []
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             for page_no, page in enumerate(pdf.pages, start=1):
                 tables = page.find_tables(
@@ -121,7 +204,10 @@ class PdfParserAdapter:
                     cy = (obj["top"] + obj["bottom"]) / 2
                     return not any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in boxes)
 
-                for para in _paragraphs(page.filter(outside).extract_text_lines()):
+                outside_page = page.filter(outside)
+                lines = outside_page.extract_text_lines()
+                loose.append((page_no, lines, outside_page.extract_words()))
+                for para in _paragraphs(lines):
                     text = " ".join(p["text"].strip() for p in para)
                     kind = BlockKind.FOOTNOTE if note_marker(text) else BlockKind.PARAGRAPH
                     loc = PdfLocator(
@@ -132,6 +218,13 @@ class PdfParserAdapter:
                     )
                     draft = BlockDraft(kind=kind, text=text, locator=loc)
                     drafts.append((page_no, para[0]["top"], para[0]["x0"], draft))
+        notes = {
+            m
+            for _, _, _, d in drafts
+            if d.kind is BlockKind.FOOTNOTE and (m := note_marker(d.text)) is not None
+        }
+        for page_no, lines, words in loose:
+            findings += _unverified_tables(page_no, lines, words, notes)
         drafts.sort(key=lambda d: (d[0], round(d[1], 1), d[2]))
         return Extraction(blocks=[d[3] for d in drafts], findings=findings)
 

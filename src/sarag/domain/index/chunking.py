@@ -8,19 +8,26 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from sarag.contracts.errors import ContractError, ErrorCode
+from pydantic import ValidationError
+
+from sarag.contracts.errors import ContractError, ErrorCode, ImmutablePayloadConflict
 from sarag.contracts.ids import canonical_json, content_id, sha256_hex
 from sarag.contracts.locators import BBox, PdfLocator, TypedLocator, locator_within
-from sarag.domain.index.models import Chunk, ChunkConfig, ChunkRequest, ChunkSet
+from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
+from sarag.domain.index.models import BuildMode, Chunk, ChunkConfig, ChunkRequest, ChunkSet
+from sarag.domain.knowledge.assessment import QAAssessmentService
 from sarag.domain.knowledge.footnotes import cell_markers, note_marker
 from sarag.domain.knowledge.models import (
+    NOT_READY_STATES,
     BlockKind,
     CanonicalBlock,
+    CanonicalDocument,
+    ExtractionState,
     ParserRun,
-    ParserState,
     TableCellSpec,
 )
-from sarag.domain.knowledge.ports import ParserRunRepository
+from sarag.domain.knowledge.ports import ExtractionRepository
+from sarag.domain.source.models import SourceType
 from sarag.domain.source.ports import SourceRegistryPort
 
 
@@ -111,13 +118,26 @@ def _markers(slot: dict[tuple[int, int], TableCellSpec], r: int, c: int) -> list
 
 
 class StructureAwareChunker:
+    """PC07 with the V3.2 server-side gates (V32-09, V32-11); every rejection emits 0 chunks.
+
+    Gate order: config -> run -> build mode / admission / scope -> extraction state -> QA.
+    """
+
     def __init__(
-        self, runs: ParserRunRepository, registry: SourceRegistryPort, config: ChunkConfig
+        self,
+        runs: ExtractionRepository,
+        registry: SourceRegistryPort,
+        config: ChunkConfig,
+        assessments: QAAssessmentService,
+        admissions: AdmissionPort | None = None,
     ) -> None:
         self._runs = runs
         self._registry = registry
         self._config = config
+        self._assessments = assessments
+        self._admissions = admissions or DenyAllAdmission()
         self._chunks: dict[str, Chunk] = {}
+        self._chunksets: dict[str, ChunkSet] = {}
 
     @property
     def config_hash(self) -> str:
@@ -126,7 +146,87 @@ class StructureAwareChunker:
     def get_chunk(self, chunk_id: str) -> Chunk:
         return self._chunks[chunk_id]
 
-    def chunk(self, request: ChunkRequest) -> ChunkSet:
+    def _put(self, store: dict[str, Any], key: str, record: Any, kind: str) -> None:
+        existing = store.get(key)
+        if existing is not None and existing.model_dump(mode="json") != record.model_dump(
+            mode="json"
+        ):
+            raise ImmutablePayloadConflict(kind, key)
+        store.setdefault(key, record)
+
+    def _resolve_spans(self, run: ParserRun, request: ChunkRequest) -> list[TypedLocator]:
+        variant = self._registry.find_variant(run.source_variant_id)
+        if variant is None:
+            raise ContractError(ErrorCode.INPUT_INVALID, "extraction variant is not registered")
+        if request.build_mode is BuildMode.SANDBOX_DEV:
+            source = self._registry.get_source(variant.source_id)
+            if source.source_type is not SourceType.SYNTHETIC_FIXTURE:
+                raise ContractError(
+                    ErrorCode.BUILD_MODE_DENIED,
+                    "SANDBOX_DEV is limited to synthetic fixture sources",
+                    {"source_id": variant.source_id},
+                )
+            if not request.allowlisted_spans:
+                raise ContractError(ErrorCode.SCOPE_DISALLOWED, "empty span allowlist")
+            return list(request.allowlisted_spans)
+        # CANDIDATE_BUILD: the allowlist comes only from a signed, server-resolved admission.
+        if request.allowlisted_spans is not None:
+            raise ContractError(
+                ErrorCode.INPUT_INVALID, "CANDIDATE_BUILD does not accept caller allowlists"
+            )
+        if request.admission_ref is None:
+            raise ContractError(ErrorCode.ADMISSION_UNSIGNED, "admission_ref is required")
+        decision = self._admissions.resolve(request.admission_ref)
+        if (
+            decision is None
+            or not decision.is_signed_approval
+            or decision.source_variant_id != run.source_variant_id
+        ):
+            raise ContractError(
+                ErrorCode.ADMISSION_UNSIGNED, "no signed admission for this source variant"
+            )
+        variant_scopes = {s.scope_id for s in self._registry.scopes_for(variant.source_variant_id)}
+        approved = set(decision.approved_scopes or [])
+        if not decision.allowlisted_spans or not variant_scopes <= approved:
+            raise ContractError(
+                ErrorCode.SCOPE_DISALLOWED, "request exceeds the scope of the signed admission"
+            )
+        return list(decision.allowlisted_spans)
+
+    def _indexable_document(self, run: ParserRun) -> CanonicalDocument:
+        if run.extraction_state is ExtractionState.FAILED:
+            raise ContractError(
+                ErrorCode.PARSE_FAILED, "extraction failed", {"parser_run_id": run.parser_run_id}
+            )
+        if run.extraction_state in NOT_READY_STATES:
+            raise ContractError(
+                ErrorCode.EXTRACTION_NOT_READY,
+                "extraction is not EXTRACTED",
+                {"extraction_state": run.extraction_state.value},
+            )
+        effective = self._assessments.effective(run.parser_run_id)
+        if effective is None or not effective.allows_indexing:
+            raise ContractError(
+                ErrorCode.QUALITY_HOLD,
+                "no effective QA assessment allows indexing",
+                {
+                    "assessment_revision": effective.assessment_revision if effective else None,
+                    "critical_omissions": effective.critical_omissions if effective else [],
+                },
+            )
+        document = self._runs.document(run.parser_run_id)
+        if document is None:
+            raise ImmutablePayloadConflict("canonical_document", run.parser_run_id)
+        return document
+
+    def chunk(self, request: ChunkRequest | dict[str, Any]) -> ChunkSet:
+        if not isinstance(request, ChunkRequest):
+            try:
+                request = ChunkRequest.model_validate(request)
+            except ValidationError as exc:
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID, "malformed ChunkRequest", {"errors": exc.error_count()}
+                ) from None
         if request.config_hash != self._config.config_hash:
             raise ContractError(
                 ErrorCode.CHUNK_CONFIG_INVALID,
@@ -134,18 +234,11 @@ class StructureAwareChunker:
                 {"expected": self._config.config_hash, "got": request.config_hash},
             )
         run = self._runs.get(request.parser_run_id)
-        document = self._runs.document(run.parser_run_id)
-        if run.status is not ParserState.PARSED or document is None:
-            raise ContractError(
-                ErrorCode.CRITICAL_CONTENT_LOSS,
-                "only PARSED runs that passed QA may be chunked",
-                {"parser_run_id": str(run.parser_run_id), "status": run.status},
-            )
-        if not request.allowlisted_spans:
-            raise ContractError(ErrorCode.SCOPE_DISALLOWED, "empty span allowlist")
+        spans = self._resolve_spans(run, request)
+        document = self._indexable_document(run)
 
         def allowed(loc: TypedLocator) -> bool:
-            return any(locator_within(loc, span) for span in request.allowlisted_spans)
+            return any(locator_within(loc, span) for span in spans)
 
         blocks = [b for b in document.blocks if allowed(b.locator)]
         if not blocks:
@@ -201,23 +294,21 @@ class StructureAwareChunker:
             pending.append(b)
         flush()
 
-        return self._materialise(run, request, units)
+        return self._materialise(run, spans, units)
 
-    def _materialise(self, run: ParserRun, request: ChunkRequest, units: list[_Unit]) -> ChunkSet:
-        raw_sha = self._registry.get_artifact(run.artifact_id).sha256
+    def _materialise(
+        self, run: ParserRun, spans: list[TypedLocator], units: list[_Unit]
+    ) -> ChunkSet:
         lineage = {
-            "source_variant_id": str(run.variant_id),
-            "raw_sha256": raw_sha,
+            "source_variant_id": str(run.source_variant_id),
+            "raw_sha256": run.raw_sha256,
             "parser_id": run.parser_id,
             "parser_version": run.parser_version,
             "parser_config_hash": run.config_hash,
             "clean_sha256": run.clean_sha256,
             "chunk_config_hash": self._config.config_hash,
         }
-        chunkset_id = content_id(
-            "chunkset",
-            {**lineage, "allowlisted_spans": _locator_json(request.allowlisted_spans)},
-        )
+        chunkset_id = content_id("chunkset", {**lineage, "allowlisted_spans": _locator_json(spans)})
         chunks: list[Chunk] = []
         for ordinal, unit in enumerate(units):
             chunk_id = content_id(
@@ -234,7 +325,7 @@ class StructureAwareChunker:
                 Chunk(
                     chunk_id=chunk_id,
                     chunkset_id=chunkset_id,
-                    source_variant_id=run.variant_id,
+                    source_variant_id=run.source_variant_id,
                     text=unit.text,
                     locator_refs=unit.locators,
                     ordinal=ordinal,
@@ -244,9 +335,7 @@ class StructureAwareChunker:
                 )
             )
         ordered = [c.chunk_id for c in chunks]
-        for c in chunks:
-            self._chunks[c.chunk_id] = c
-        return ChunkSet(
+        chunkset = ChunkSet(
             chunkset_id=chunkset_id,
             parser_run_id=run.parser_run_id,
             chunk_config_hash=self._config.config_hash,
@@ -254,3 +343,7 @@ class StructureAwareChunker:
             set_hash=sha256_hex(canonical_json(ordered)),
             ordered_chunk_ids=ordered,
         )
+        for c in chunks:
+            self._put(self._chunks, c.chunk_id, c, "chunk")
+        self._put(self._chunksets, chunkset.chunkset_id, chunkset, "chunkset")
+        return chunkset

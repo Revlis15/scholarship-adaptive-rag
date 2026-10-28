@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
-from sarag.contracts.ids import UUID4, SHA256Hex, content_id
+from sarag.contracts.ids import UUID4, NonEmptyStr, SHA256Hex, content_id
 from sarag.contracts.locators import TypedLocator
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
@@ -36,14 +36,15 @@ class ChunkConfig(BaseModel):
 
 
 class ChunkRequest(BaseModel):
-    """PC07 input."""
+    """PC07 input (V32-11). CANDIDATE_BUILD spans come only from the resolved admission."""
 
     model_config = _FROZEN
 
-    parser_run_id: UUID4
+    parser_run_id: SHA256Hex
     config_hash: SHA256Hex
-    allowlisted_spans: list[TypedLocator]
     build_mode: BuildMode
+    admission_ref: NonEmptyStr | None = None
+    allowlisted_spans: list[TypedLocator] | None = None
 
 
 class Chunk(BaseModel):
@@ -69,7 +70,7 @@ class ChunkSet(BaseModel):
     model_config = _FROZEN
 
     chunkset_id: SHA256Hex
-    parser_run_id: UUID4
+    parser_run_id: SHA256Hex
     chunk_config_hash: SHA256Hex
     strategy: ChunkStrategy
     set_hash: SHA256Hex

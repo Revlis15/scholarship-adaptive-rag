@@ -1,4 +1,9 @@
-"""Ingestion orchestration: PC03 -> PC05 -> PC06, then ST01 finalisation (PARSED | HOLD)."""
+"""Ingestion orchestration: PC03 -> PC05 (extraction) -> PC06 (QA) -> SC34 assessment.
+
+Extraction state and QA disposition stay separate (D1). A crash between extraction and QA
+is recovered by the next ingest: PC05 replays the EXTRACTED document (no re-extraction)
+and only the missing assessment is recorded (submission_key makes replays idempotent).
+"""
 
 from __future__ import annotations
 
@@ -7,16 +12,18 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 from sarag.contracts.errors import ContractError, ErrorCode
+from sarag.domain.knowledge.assessment import QAAssessmentService
 from sarag.domain.knowledge.models import (
     CanonicalDocument,
+    LegacyStatus,
     ParseQA,
     ParseRequest,
     ParserRun,
-    ParserState,
+    QAAssessment,
     QAProfile,
-    Severity,
+    legacy_status,
 )
-from sarag.domain.knowledge.ports import ParserPort, ParserRunRepository, SourceQualityPort
+from sarag.domain.knowledge.ports import ExtractionRepository, ParserPort, SourceQualityPort
 from sarag.domain.source.ports import SourceRegistryPort
 
 
@@ -26,6 +33,16 @@ class IngestionResult(BaseModel):
     run: ParserRun
     document: CanonicalDocument
     qa: ParseQA
+    assessment: QAAssessment
+
+    @property
+    def status(self) -> LegacyStatus:
+        """Derived V3.1 ST01 view (PARSED = indexable, HOLD = extracted but held)."""
+        return legacy_status(self.run, self.assessment)
+
+    @property
+    def indexable(self) -> bool:
+        return self.status is LegacyStatus.PARSED
 
 
 class IngestionPipeline:
@@ -34,12 +51,14 @@ class IngestionPipeline:
         registry: SourceRegistryPort,
         parser: ParserPort,
         quality: SourceQualityPort,
-        runs: ParserRunRepository,
+        runs: ExtractionRepository,
+        assessments: QAAssessmentService,
     ) -> None:
         self._registry = registry
         self._parser = parser
         self._quality = quality
         self._runs = runs
+        self._assessments = assessments
 
     def ingest(
         self, source_id: str, variant_id: UUID, parser_config_hash: str, profile: QAProfile
@@ -51,11 +70,11 @@ class IngestionPipeline:
             raise ContractError(
                 ErrorCode.INPUT_INVALID,
                 "variant has no SourceScope record for QA",
-                {"variant_id": str(variant_id)},
+                {"source_variant_id": str(variant_id)},
             )
         document = self._parser.parse(
             ParseRequest(
-                variant_id=variant.source_variant_id,
+                source_variant_id=variant.source_variant_id,
                 artifact_id=artifact.artifact_id,
                 sha256=variant.raw_sha256,
                 mime=artifact.mime,
@@ -63,10 +82,6 @@ class IngestionPipeline:
             )
         )
         qa = self._quality.assess(document, variant, scopes[0], profile)
+        assessment = self._assessments.record(document.parser_run_id, profile, qa)
         run = self._runs.get(document.parser_run_id)
-        if run.status is ParserState.RUNNING:
-            critical = sum(1 for f in qa.findings if f.severity is Severity.CRITICAL)
-            target = ParserState.HOLD if qa.status == "HOLD" else ParserState.PARSED
-            run = run.transition(target, critical_findings=critical, warnings=qa.findings)
-            self._runs.save(run)
-        return IngestionResult(run=run, document=document, qa=qa)
+        return IngestionResult(run=run, document=document, qa=qa, assessment=assessment)
