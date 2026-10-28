@@ -4,8 +4,8 @@
 |---|---|
 | Status | **PROPOSED_NOT_EFFECTIVE**. Owner signoff: **NO** (all 12 rows `PENDING_OWNER_SIGNOFF`). |
 | Supersedes | Nothing. V3.1 tabs 67–71 (`V3.1-P0-GATE-A-20261022`) remain the only normative text until the owner signs this amendment (DF17, PROCESS-01). |
-| Inputs | Original proposal `docs/review/V3_2_CHANGE_PROPOSAL.md` @ `9bc3c4f`. Mandatory redlines from tab `V32_SOURCE_RECONCILIATION_20261028` (Decision Log D550). Owner decisions N1–N7, N2-HOLD, R1–R7, D1–D5, O1–O9 and O10_C1_C11 from tab `V32_TECH_DECISIONS_20261028` (Decision Log D551, D552). Imported rows from tab `V32_PROPOSAL_REVIEW_20261028`. All read on 2026-10-28. |
-| Revision | r2: resolves C1–C11 (listed in `M1_FIX_PLAN.md` §4 @ `f6ec618`) per O2–O7 and O10. r1 = `b3045e1`. |
+| Inputs | Original proposal `docs/review/V3_2_CHANGE_PROPOSAL.md` @ `9bc3c4f`. Mandatory redlines from tab `V32_SOURCE_RECONCILIATION_20261028` (Decision Log D550). Owner decisions N1–N7, N2-HOLD, R1–R7, D1–D5, O1–O9, O10_C1_C11 and the O11/O12 review decisions (pending owner signoff) from tab `V32_TECH_DECISIONS_20261028` (Decision Log D551, D552). Imported rows from tab `V32_PROPOSAL_REVIEW_20261028`. All read on 2026-10-28. |
+| Revision | **r3 review candidate:** closes O-11/O-12 with a typed not-ready code ER26 and requeue error mapping, subject to owner signoff. r2 = `1ee645b` (C1–C11); r1 = `b3045e1`. |
 | Precedence | Owner decisions > mandatory redline > original proposal text. Every place where the original text is overridden is listed in §1 under "Original → amended". |
 | Scope | Contract text only. No product code, tests, fixtures or V3.1 tabs are changed by this document. M1-fix and M2 remain unauthorized (CROSS-05). |
 | Language | Normative clauses are in English so they can be copied into the Decision Log. Explanations are in Vietnamese. |
@@ -22,7 +22,8 @@
 | SC33 | — | **`ParserAttempt`** (new; reserved only if the owner approves) |
 | SC34 | — | **`QAAssessment`** (new; reserved only if the owner approves) |
 | ST01 | `ParserRun: QUEUED→RUNNING→PARSED\|FAILED\|HOLD` | **`Extraction: QUEUED→RUNNING→EXTRACTED\|FAILED`, plus `RUNNING→RETRY_EXHAUSTED` and `RETRY_EXHAUSTED→QUEUED` (authorized requeue only)** (§1 V32-03, V32-07). The V3.1 row is kept as history with the compatibility mapping in §3.3. |
-| ER25 | — | **`INTERNAL_ERROR`** (new; number decided by O4, pending signoff). |
+| ER25 | — | **`INTERNAL_ERROR`** (unexpected fault/integrity failure only; number decided by O4, pending signoff). |
+| ER26 | — | **`EXTRACTION_NOT_READY`** (new for PC05/PC07 nonterminal extraction state; O-11 review decision, pending owner signoff). |
 
 The original proposal's "SC32 ParserAttempt" (V32-03) is **withdrawn**.
 
@@ -80,7 +81,7 @@ Each entry contains:
   > A transient attempt failure leaves the batch `RUNNING` and the logical extraction `RUNNING`. Exhausting `max_attempts` with transient failures ends the **batch** `FAILED` and moves the logical extraction to `RETRY_EXHAUSTED` (non-terminal). It does **not** make the extraction `FAILED`.
   > **Supervised requeue (O5).** An explicit, authorized operator action (with `requeue_ref`) on an extraction in `RETRY_EXHAUSTED` moves it to `QUEUED` and opens a new batch (`batch_no+1`, new `execution_batch_id`, new `execution_attempt_id`s) for the **same** `parser_run_id`. No parser-version or config change is required for an infrastructure fault.
   > Requeue is never automatic and is bounded by operator action (no loop). At most one batch per `parser_run_id` may be `RUNNING`.
-  > Requeue of an extraction in `EXTRACTED`, `FAILED`, `QUEUED` or `RUNNING` is rejected with `INPUT_INVALID`, and nothing changes.
+  > Requeue of an extraction in `EXTRACTED`, `FAILED`, `QUEUED` or `RUNNING` is rejected with `INPUT_INVALID`, and nothing changes. A missing/malformed `requeue_ref` is `INPUT_INVALID`; a caller without operator authorization gets `AUTH_DENIED` (ER02), with authorization checked before any state details are disclosed. No state mutation is performed in either case (O-12).
   > Requeue is an operator command; it does not change the PC05 request contract.
   > A successful attempt never overwrites an existing `EXTRACTED` result (V32-04, V32-06). Completed immutable outputs are never mutated by a requeue.
 - **Breaking:** no. This is a new schema.
@@ -120,7 +121,7 @@ Each entry contains:
 - **Normative text:**
   > Logical idempotency key of PC05 = `parser_run_id`.
   > `request_digest = SHA256(canonical_json(ParseRequest semantic fields: source_variant_id, artifact_id, sha256, mime, parser_config_hash))`. Trace ID, attempt ID and timestamps are excluded.
-  > Same `parser_run_id` + same `request_digest` → return the existing logical result (no new extraction). This also holds for concurrent requests, which require an atomic lock or unique constraint.
+  > Same `parser_run_id` + same `request_digest` → reuse the same logical extraction without creating a duplicate (including concurrent requests, protected by an atomic lock/unique constraint). When `EXTRACTED`, return its immutable document. When `QUEUED`, `RUNNING` or `RETRY_EXHAUSTED`, return the typed ER26 `EXTRACTION_NOT_READY`, not a fabricated completed result; do not implicitly requeue (O-11).
   > Same `parser_run_id` + different `request_digest` → **`IDEMPOTENCY_CONFLICT` (ER24)**: HTTP 409 at a public boundary, typed error internally. Nothing is overwritten.
   > A different **result payload** under an existing `parser_run_id` (with the same or a different digest) is not a request conflict. It is an integrity failure handled by V32-04: private `IMMUTABLE_PAYLOAD_CONFLICT`, public ER25 `INTERNAL_ERROR` (O2). A genuine SHA-256 collision is handled the same way.
   > ER24 "Mapped ports" becomes `PC05;PC23;PC24`.
@@ -137,7 +138,7 @@ Each entry contains:
   - r2 (O5, C3): adds the non-terminal state `RETRY_EXHAUSTED` and the guarded requeue edge. r1 said "No other edges exist" after `EXTRACTED|FAILED`.
 - **Normative text:**
   > **ST01 (V3.2) Extraction:** `QUEUED→RUNNING`; `RUNNING→EXTRACTED|FAILED|RETRY_EXHAUSTED`; `RETRY_EXHAUSTED→QUEUED` **only** by an authorized requeue (V32-03, O5). `EXTRACTED` and `FAILED` are terminal and immutable. `RETRY_EXHAUSTED` is non-terminal and never indexable. No other edges exist.
-  > PC05 returns `CanonicalDocument` only for `EXTRACTED`. For `FAILED` it returns the typed failure. For `RETRY_EXHAUSTED` it returns the typed error of the last transient attempt (code mapping: §6 O-11) and no document; the request is retried only via supervised requeue. PC06 creates an SC34 `QAAssessment` for that `parser_run_id`. PC05 and PC06 remain separable components.
+  > PC05 returns `CanonicalDocument` only for `EXTRACTED`; for `FAILED`, return the corresponding deterministic typed failure. For `QUEUED`, `RUNNING` or `RETRY_EXHAUSTED`, return **ER26 `EXTRACTION_NOT_READY`** with no document (O-11). In `QUEUED`/`RUNNING`, a client may check again later under a bounded policy; in `RETRY_EXHAUSTED`, resolution requires supervised operator requeue and the client must not automatically retry. The last transient attempt's detailed code remains in SC33/private diagnostics and is never substituted for ER26 or ER25. PC06 creates an SC34 `QAAssessment` for that `parser_run_id`. PC05 and PC06 remain separable components.
   > A crash between extraction and QA never re-extracts an `EXTRACTED` result. The next run only creates the missing assessment.
   > **Indexable** (derived, not stored) = `extraction_state=EXTRACTED` AND the effective SC34 for the active QA profile has status `PASS`, or `WARN` where every WARN finding is covered by a `permitted_exclusions` entry. Otherwise the result is treated as HOLD.
   > "Effective" = the highest `assessment_revision` for `(parser_run_id, qa_profile_id, qa_profile_version)`.
@@ -168,7 +169,8 @@ Each entry contains:
   > Public behaviour: HTTP 500 with the DF12 envelope `{code, message, trace_id}`. The message is sanitized: no stack trace, no internal state names, no secrets. Full diagnostics are kept privately under `trace_id`.
   > Source, QA, auth, admission and parser errors are never converted to `INTERNAL_ERROR`.
   > The immutable-payload integrity failure of V32-04 (private diagnostic `IMMUTABLE_PAYLOAD_CONFLICT`) is reported publicly as `INTERNAL_ERROR` (O2).
-  > The historical V3.1 catalog of 44 public codes is preserved. V3.2 has 45.
+  > ER25 is not a fallback for recognized extraction lifecycle states or invalid operator commands: they use typed ER26/ER01/ER02 as applicable (O-11/O-12).
+  > The historical V3.1 catalog of 44 public codes is preserved. V3.2 r3 proposes **46** (ER25 and ER26 added).
 - **Breaking:** no (additive).
 - **Tests:** T-N5-a, T-N5-b.
 
@@ -176,9 +178,9 @@ Each entry contains:
 
 - **Original → amended:** the open choice for a FAILED extraction is resolved by D2 (`PARSE_FAILED`). `CRITICAL_CONTENT_LOSS` is restricted to omissions at the chunk stage.
 - **Normative text:**
-  > PC07 failure codes (V3.2): `INPUT_INVALID; PARSE_FAILED; QUALITY_HOLD; CHUNK_CONFIG_INVALID; SCOPE_DISALLOWED; ADMISSION_UNSIGNED; BUILD_MODE_DENIED; CRITICAL_CONTENT_LOSS` (the admission, scope and mode codes are defined in V32-11).
+  > PC07 failure codes (V3.2): `INPUT_INVALID; EXTRACTION_NOT_READY; PARSE_FAILED; QUALITY_HOLD; CHUNK_CONFIG_INVALID; SCOPE_DISALLOWED; ADMISSION_UNSIGNED; BUILD_MODE_DENIED; CRITICAL_CONTENT_LOSS` (the admission, scope and mode codes are defined in V32-11).
   > Unknown `parser_run_id` or malformed request → `INPUT_INVALID`.
-  > Extraction not yet finished (`QUEUED`, `RUNNING`, `RETRY_EXHAUSTED`) → `INPUT_INVALID` (precondition "extraction is `EXTRACTED`" not met).
+  > Extraction exists but is not yet `EXTRACTED` (`QUEUED`, `RUNNING`, `RETRY_EXHAUSTED`) → ER26 `EXTRACTION_NOT_READY` (a valid request in an unavailable lifecycle state, **not** malformed input); zero chunks. For `RETRY_EXHAUSTED`, only an authorized requeue can resume extraction, not an automatic PC07 retry (O-11).
   > `extraction_state=FAILED` → `PARSE_FAILED`.
   > Extraction exists but is not indexable (effective QA HOLD, or missing assessment) → `QUALITY_HOLD`; the assessment's findings carry `CRITICAL_CONTENT_LOSS` where material content was lost.
   > `CRITICAL_CONTENT_LOSS` as a PC07 error only for chunk-stage omissions, for example a table note or exception outside the resolved allowlist.
@@ -191,7 +193,7 @@ Each entry contains:
 
 - **Original → amended:** the alternative "keep `PARSER_UNSUPPORTED` for both" is rejected. `INPUT_INVALID` is added.
 - **Normative text:**
-  > PC05 failure codes (V3.2): `INPUT_INVALID; CONFIG_MISMATCH; HASH_MISMATCH; PARSER_UNSUPPORTED; PARSE_FAILED; IDEMPOTENCY_CONFLICT`.
+  > PC05 failure codes (V3.2): `INPUT_INVALID; CONFIG_MISMATCH; HASH_MISMATCH; PARSER_UNSUPPORTED; PARSE_FAILED; IDEMPOTENCY_CONFLICT; EXTRACTION_NOT_READY`.
   > Unregistered or unpinned `parser_config_hash` → `CONFIG_MISMATCH` (ER09; ER09 "Mapped ports" adds PC05).
   > Valid request but unsupported MIME/magic → `PARSER_UNSUPPORTED` (ER05).
   > Malformed request → `INPUT_INVALID`.
@@ -285,14 +287,16 @@ Each entry contains:
 | `IDEMPOTENCY_CONFLICT` (ER24) | PC23–PC24 | **PC05**, PC23, PC24; only for a different `request_digest` under the same key, never for payload corruption (O2) | yes (PC05 adds a code) |
 | `CONFIG_MISMATCH` (ER09) | PC07–PC14 | **PC05**, PC07–PC14 | yes (PC05 code changes for unknown config) |
 | `PARSER_UNSUPPORTED` (ER05) | PC05 (MIME *and*, in M1 code, unknown config) | PC05 MIME/magic only | yes |
-| `INPUT_INVALID` (ER01) | PC01 | **PC05, PC07** added; also rejected requeue (V32-03) | yes |
+| `INPUT_INVALID` (ER01) | PC01 | **PC05, PC07** for malformed/unknown requests; requeue into wrong lifecycle state or malformed requeue command (O-12) | yes |
 | `PARSE_FAILED` (ER05) | PC05 | PC05, **PC07** (FAILED extraction) | yes |
 | `QUALITY_HOLD` (ER06) | PC05–PC07 (never emitted in M1 code) | **PC07** for non-indexable extraction | yes |
 | `CRITICAL_CONTENT_LOSS` (ER06) | PC05–PC07 error | PC07 chunk-stage error only; otherwise a SC34 finding | yes |
 | `ADMISSION_UNSIGNED` (ER07) | PC04/PC08 | **PC07** added (missing/unsigned/unbound admission) | yes |
 | `SCOPE_DISALLOWED` (ER08) | PC04/PC11/PC14 (+PC07 in V3.1 port row) | PC07: request exceeds the scope of a valid admission (O3) | no (clarified) |
 | `BUILD_MODE_DENIED` (ER10) | PC01/PC08/PC11 | **PC07** added for a prohibited mode or sandbox policy (O3) | yes |
-| `INTERNAL_ERROR` | — | **ER25 new** (O4); includes private `IMMUTABLE_PAYLOAD_CONFLICT` incidents (O2) | no (additive) |
+| `INTERNAL_ERROR` | — | **ER25 new** (O4); includes private `IMMUTABLE_PAYLOAD_CONFLICT` incidents (O2); never used for known not-ready states | no (additive) |
+| `EXTRACTION_NOT_READY` | — | **ER26 new** (O-11): PC05 and PC07 on `QUEUED`, `RUNNING`, `RETRY_EXHAUSTED`; internal typed error / HTTP 409 at a later exposed boundary; no document/chunks, no automatic requeue. Private or authorized state may distinguish WAIT versus OPERATOR_REQUEUE_REQUIRED without exposing raw provider details. | no (additive; port mapping change) |
+| `AUTH_DENIED` (ER02) | PC01/02/04 | Authorized requeue operator required: unauthorized command → `AUTH_DENIED`, not `INPUT_INVALID` (O-12); verify permissions before revealing state | no (clarified) |
 
 ### 3.3 States (ST01 compatibility mapping)
 
@@ -336,7 +340,7 @@ Each entry contains:
 | T-R7-b | A corrupt PDF gets exactly 1 attempt (DETERMINISTIC), the extraction is `FAILED` and requeue is rejected; wrong MIME or unknown config gets 0 attempts; QA HOLD is never retried. | 03 | R7, O5 |
 | T-R7-c | After `max_attempts` transient failures the **batch** is `FAILED` and the extraction is `RETRY_EXHAUSTED` (not `FAILED`); backoff is bounded; no automatic requeue. | 03, 07 | R7, O5 |
 | T-O5-a | Supervised requeue after an outage: new batch (`batch_no+1`, new `execution_batch_id`, `requeue_ref` set), **same** `parser_run_id`, new attempts; success **without** a parser-version or config change; exactly one result; the old FAILED batch is retained. | 03, 07 | O5 |
-| T-O5-b | Requeue of an `EXTRACTED` or `FAILED` (deterministic) extraction is rejected (`INPUT_INVALID`); a completed result is never overwritten. | 03, 07 | O5 |
+| T-O5-b | Requeue in `EXTRACTED`, `FAILED` (deterministic), `QUEUED` or `RUNNING` is rejected as `INPUT_INVALID`; absent/malformed `requeue_ref` rejected as `INPUT_INVALID`. No state changes or completed-result overwrite. | 03, 07 | O5, O-12 |
 | T-N3-a | Repeated and concurrent identical requests produce one logical extraction. | 06 | N3, D3 |
 | T-N3-b | Same `parser_run_id` with a different `request_digest` → `IDEMPOTENCY_CONFLICT` (409), nothing overwritten. | 06 | D3, O7 |
 | T-N3-c | Trace, attempt or timestamp changes do not change `request_digest`; the digest is identical on both OSes. | 06 | D3, O7 |
@@ -347,11 +351,14 @@ Each entry contains:
 | T-D1-d | A crash between extraction and QA: the next run adds the assessment and never re-extracts. | 07 | N4 |
 | T-O6-a | The same `submission_key` submitted twice (also concurrently) → one assessment; `assessment_revision` strictly increasing, unique, no gaps; a HUMAN_REVIEW without `reviewer_ref`/`evidence_sha256` is rejected. | 05, 07 | O6 |
 | T-N5-a | Unexpected exception → ER25 `INTERNAL_ERROR`, sanitized envelope with `trace_id`, no stack or state names. | 08 | N5, O4 |
-| T-N5-b | Typed domain errors keep their own codes and are never masked as `INTERNAL_ERROR`; the 44 V3.1 codes are unchanged and V3.2 has 45. | 08 | N5, O4 |
+| T-N5-b | Typed domain errors keep their own codes and are never masked as `INTERNAL_ERROR`; the 44 V3.1 codes are unchanged and V3.2 r3 proposes **46** (ER25, ER26). | 08 | N5, O4, O-11 |
 | T-R2-a | PC07 on a FAILED extraction → `PARSE_FAILED`, 0 chunks. | 09 | D2 |
 | T-R2-b | PC07 on a QA-HOLD extraction (missing note / missing header / missing list) → `QUALITY_HOLD`, 0 chunks; findings include `CRITICAL_CONTENT_LOSS` where applicable. | 09 | R2, D2, T06, T32 |
-| T-R2-c | PC07 malformed request, unknown `parser_run_id`, or extraction not yet `EXTRACTED` (`QUEUED`/`RUNNING`/`RETRY_EXHAUSTED`) → `INPUT_INVALID`, 0 chunks. | 09 | N6, O5 |
+| T-R2-c | PC07 malformed request/unknown `parser_run_id` → `INPUT_INVALID`; existing extraction `QUEUED`/`RUNNING`/`RETRY_EXHAUSTED` → **ER26 `EXTRACTION_NOT_READY`**; all return zero chunks. | 09 | N6, O5, O-11 |
 | T-R2-d | A table note outside the resolved allowlist → `CRITICAL_CONTENT_LOSS` (chunk stage), 0 chunks. | 09 | T36 |
+| T-O11-a | PC05 replay of existing logical parse in `QUEUED`/`RUNNING` → ER26; in `RETRY_EXHAUSTED` → ER26 with operator-only requeue policy, never last-attempt provider code or ER25; no duplicate parse/document created. | 03, 06, 07, 10 | O-11 |
+| T-O11-b | ER26 is typed, sanitized and mapped for PC05/PC07 (HTTP 409 if exposed); ER25 remains reserved for unexpected faults and immutable corruption. No automatic retry of `RETRY_EXHAUSTED`. | 07, 08, 09, 10 | O-11 |
+| T-O12-a | Unauthorized requeue returns `AUTH_DENIED` even if the extraction state would otherwise be invalid, and reveals no state; authorized wrong-state or malformed requeue returns `INPUT_INVALID`. All leave state unchanged. | 03, 07 | O-12 |
 | T-N7-a / b / c | PC05: unknown config → `CONFIG_MISMATCH`; unsupported MIME/magic → `PARSER_UNSUPPORTED`; malformed → `INPUT_INVALID`; never EXTRACTED; no fallback parser. | 10 | N7 |
 | T-R4-a | Direct PC07 `CANDIDATE_BUILD` without `admission_ref` → `ADMISSION_UNSIGNED`, 0 chunks. | 11 | R4, O3 |
 | T-R4-b | Unsigned, PENDING, or not bound to this variant admission → `ADMISSION_UNSIGNED`. | 11 | R4, O3 |
@@ -371,8 +378,8 @@ Each entry contains:
 - Each of V32-01 to V32-12 has at least 2 tests.
 - Each of R1 to R7 has at least 2 tests.
 - Each of D1 to D5 is referenced at least once: D1 → T-D1-*; D2 → T-R2-*; D3 → T-N3-*; D4 → T-R3-c; D5 → T-R1-b.
-- O2 → T-R1-d; O3 → T-R4-a/b/d/e; O4 → T-N5-a/b; O5 → T-R7-b/c, T-O5-a/b, T-D1-a, T-R2-c; O6 → T-D1-b, T-O6-a; O7 → T-O7-a, T-N3-b/c.
-- The test IDs and assertions match `M1_FIX_PLAN.md` §3 @ `f6ec618`, except the T-R2-c and T-O5-b precisions listed in §5.
+  - O2 → T-R1-d; O3 → T-R4-a/b/d/e; O4 → T-N5-a/b; O5 → T-R7-b/c, T-O5-a/b, T-D1-a, T-R2-c; O6 → T-D1-b, T-O6-a; O7 → T-O7-a, T-N3-b/c; O-11 → T-O11-a/b and T-R2-c; O-12 → T-O12-a and T-O5-b.
+  - The contract adds the O-11/O-12 test precisions, including T-O11-a/b and T-O12-a. These require an exactly scoped docs-only update to `M1_FIX_PLAN.md` before implementation; source code is unchanged.
 
 ---
 
@@ -380,12 +387,12 @@ Each entry contains:
 
 The plan at `f6ec618` already applies the six r1 deltas (plan §2.1) and O2–O7 (plan §1–§3). This r2 resolves the plan's redline list C1–C11 (plan §4). After r2, the plan's steps 1–12 and its test table agree with this contract on: SC33 (incl. batch fields), SC34 (incl. `submission_key`, `evidence_sha256`, strict revision), ST01 V3.2 (incl. `RETRY_EXHAUSTED`), SC06 (`raw_sha256` checked against SC02, `request_digest`), ER24 vs ER25, and the PC07 code separation.
 
-Two remaining precision deltas, both consequences of O5. The plan text is not edited (authorization covered this file only). **This contract governs.**
+O-11/O-12 decisions resolve the two former precision deltas from O5. The plan at `f6ec618` predates these decisions and is **not** edited in this reviewed r3 file. It must be aligned in a separate docs-only change before M1-fix code; **this proposed contract is not effective until owner signoff.**
 
 | Plan location | Plan text | Contract rule | Effect |
 |---|---|---|---|
-| Step 6, test T-R2-c | PC07: "run không tồn tại hoặc request sai → `INPUT_INVALID`" | Also: extraction in `QUEUED`/`RUNNING`/`RETRY_EXHAUSTED` → `INPUT_INVALID` (V32-09). This follows from O5 introducing `RETRY_EXHAUSTED`; the plan does not state a code for a not-yet-finished extraction. | Add the case to T-R2-c when M1-fix starts. Pending owner confirmation (§6 O-11). |
-| Step 3, test T-O5-b | "Requeue một extraction `EXTRACTED` hoặc `FAILED` … bị từ chối" (no code) | Rejected requeue → `INPUT_INVALID`, also for `QUEUED`/`RUNNING` (V32-03). | Add the code to T-O5-b when M1-fix starts. Pending owner confirmation (§6 O-12). |
+| Step 6, test T-R2-c | PC07: "run không tồn tại hoặc request sai → `INPUT_INVALID`" | Keep that for malformed/unknown requests; for existing `QUEUED`/`RUNNING`/`RETRY_EXHAUSTED` extraction, use ER26 `EXTRACTION_NOT_READY`. | Update T-R2-c and add T-O11-a/b to plan before code. O-11 technical decision made, pending owner signoff. |
+| Step 3, test T-O5-b | "Requeue một extraction `EXTRACTED` hoặc `FAILED` … bị từ chối" (no code) | Authorized wrong-state/malformed requeue → `INPUT_INVALID`; unauthorized requeue → `AUTH_DENIED` (check permission first). Also covers `QUEUED`/`RUNNING`. | Update T-O5-b and add T-O12-a to plan before code. O-12 technical decision made, pending owner signoff. |
 
 ---
 
@@ -405,7 +412,7 @@ All rows: **decided technically, pending owner signoff**. Nothing here is effect
 | O-8 | Docs-only plan update | Done: `M1_FIX_PLAN.md` @ `f6ec618` (O8). | §5 |
 | O-9 | Independent GitHub verification | `BLOCKED_GITHUB_APP_SCOPE` (O9): the ChatGPT GitHub App has no access to `Revlis15/scholarship-adaptive-rag`. Owner must grant access or upload this file. No claim of independent verification is made. | header, CROSS-04 |
 | O-10 | C1–C11 docs-only redline | Done in this r2 (O10_C1_C11, D552). | §0–§6 |
-| O-11 | Codes for an extraction that is not yet `EXTRACTED` (`QUEUED`/`RUNNING`/`RETRY_EXHAUSTED`) | **Open.** Consequence of O5. PC07: proposed `INPUT_INVALID` (precondition unmet). PC05 replay while `RETRY_EXHAUSTED`: V32-07 returns "the typed error of the last transient attempt", but V3.1 has no parser-specific transient code. Proposed: return that attempt's `error_code` if it is a catalog code, otherwise `INTERNAL_ERROR` (ER25). The plan does not yet state either. | V32-07, V32-09, T-R2-c |
-| O-12 | Error code for a rejected requeue (`EXTRACTED`, `FAILED`, `QUEUED` or `RUNNING`) | **Open.** Consequence of O5. Proposed `INPUT_INVALID`; the plan says only "bị từ chối". | V32-03, §3.2, T-O5-b |
+| O-11 | Codes for an extraction that is not yet `EXTRACTED` (`QUEUED`/`RUNNING`/`RETRY_EXHAUSTED`) | **Technically decided (pending owner signoff):** add ER26 `EXTRACTION_NOT_READY` for PC05/PC07 on an existing but unfinished extraction. `INPUT_INVALID` remains for malformed/unknown input. Do not use last transient attempt code or ER25. `RETRY_EXHAUSTED` requires supervised requeue (no automatic retry). | §0, V32-06/07/08/09/10, §3.2, T-O11-a/b, T-R2-c |
+| O-12 | Error code for a rejected requeue (`EXTRACTED`, `FAILED`, `QUEUED` or `RUNNING`) | **Technically decided (pending owner signoff):** `INPUT_INVALID` for an authorized command in a disallowed state or malformed `requeue_ref`; `AUTH_DENIED` for unauthorized operator, evaluated before disclosing the extraction state; never mutate extraction or batch. | V32-03, §3.2, T-O5-b, T-O12-a |
 
 Not authorized by this document: product-code changes, edits to V3.1 tabs, merging PR #1, starting M1-fix, M2, deployment, or any corpus, Gold or qrel change.

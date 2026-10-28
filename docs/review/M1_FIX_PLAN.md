@@ -6,11 +6,11 @@
   2. Owner cho phép rõ ràng phạm vi code của PR này (M1-FIX: `CONDITIONAL_YES`, "Do not start now"). O8 chỉ cho phép sửa tài liệu.
 - **Văn bản V3.1 frozen giữ nguyên**, kể cả ST01, cho tới khi V3.2 được ký (D1).
 - **Nền tảng và thứ tự ưu tiên** (khi có điểm lệch, mục đứng trước được ưu tiên):
-  1. Quyết định trong `V32_TECH_DECISIONS_20261028`: N1–N7, N2-HOLD, R1–R7, D1–D5, O1–O9. Đọc ngày 2026-10-28, kèm D551.
-  2. `docs/review/V3_2_AMENDED_CONTRACT.md` @ `b3045e1` (PROPOSED_NOT_EFFECTIVE).
+  1. Quyết định trong `V32_TECH_DECISIONS_20261028`: N1–N7, N2-HOLD, R1–R7, D1–D5, O1–O10, O-11, O-12. Đọc ngày 2026-10-28, kèm D551–D553.
+  2. `docs/review/V3_2_AMENDED_CONTRACT.md` bản **r3** (SHA-256 `f1dc5d2bb4261f2cfce00bd4f21259cceffd30bf6c07ffc4494a1a61037e85cb`, PROPOSED_NOT_EFFECTIVE).
   3. Đề xuất gốc `docs/review/V3_2_CHANGE_PROPOSAL.md` @ `9bc3c4f`.
 
-  O2, O3, O5 và O6 khiến một số đoạn trong bản hợp đồng @ `b3045e1` cần sửa. Các đoạn này liệt kê ở **§4**. Kế hoạch này đi theo O1–O9. Bản hợp đồng **chưa được sửa** trong commit này.
+  Lịch sử hợp đồng: C1–C11 (§4) đã được giải quyết ở r2 `1ee645b`; O-11/O-12 đã đưa vào r3. Kế hoạch này đã đồng bộ với r3.
 - **Nhánh:**
   - `fix/m1-v32` tách từ `feat/m0-m1`; PR riêng, target `feat/m0-m1` (stacked).
   - PR #1 vẫn mở. Chỉ merge PR #1 sau khi R1, R3, R4 đã sửa và kiểm chứng, CI xanh trên đúng commit được review, và đã có review độc lập (PR1-MERGE: HOLD).
@@ -37,6 +37,8 @@
 | O6 | `qa_assessment_id` là UUIDv4 cho mỗi sự kiện. Revision tăng nghiêm ngặt theo `(parser_run_id, QA profile)`. Có hash của evidence và khóa idempotent cho lần nộp. Indexability do QA hợp lệ mới nhất quyết định, không phải parse ID. | 5 |
 | O7 | SC06 có `raw_sha256` (kiểm khớp SC02) và `request_digest` canonical, lấy từ đầu vào ngữ nghĩa. `parser_run_id` dẫn xuất từ lineage + version + config đã pin (gồm chuẩn hóa). Không dựng migration DB giả. | 2, 4 |
 | O9 | Xác minh độc lập qua GitHub App đang bị chặn (App chưa được cấp quyền vào repo). Không ghi "đã xác minh độc lập". | Báo cáo |
+| O-11 | Thêm **ER26 `EXTRACTION_NOT_READY`**. PC05 và PC07 trả mã này khi extraction **đã tồn tại** nhưng chưa `EXTRACTED` (`QUEUED`, `RUNNING`, `RETRY_EXHAUSTED`): không có document hay chunk, không tự requeue. Request sai hoặc không tồn tại vẫn là `INPUT_INVALID`. Không dùng mã của attempt tạm thời cuối cùng, cũng không dùng ER25. ER25 chỉ dành cho lỗi nội bộ bất thường. V3.2 có **46** mã công khai. | 3, 4, 6 |
+| O-12 | Requeue: operator không đủ quyền → `AUTH_DENIED` (ER02), kiểm quyền **trước** khi tiết lộ trạng thái. Có quyền nhưng sai trạng thái (`EXTRACTED`, `FAILED`, `QUEUED`, `RUNNING`) hoặc `requeue_ref` thiếu/sai → `INPUT_INVALID`. Không làm thay đổi extraction hay batch. | 3 |
 
 ## 2. Thứ tự commit (mỗi bước có test riêng và CI phải xanh)
 
@@ -44,10 +46,10 @@
 |---|---|---|---|---|
 | 1 | Chuẩn hóa NFC, version nằm trong config | V32-12 / R5 | Khối `text_normalization{form:"NFC", normalizer_version, unicode_version}` đưa vào `parser_config_hash` của mọi adapter. **Không** có trường version chuẩn hóa riêng, **không** tăng `schema_version`. Áp NFC sau khi kiểm SHA và magic, trước `clean_sha256`, `block_id`, danh tính chunk và mọi bước tokenize. Raw bytes và locator vật lý giữ nguyên. | Làm đổi mọi hash dẫn xuất, nên làm trước để hash expected chỉ cập nhật một lần. |
 | 2 | Danh tính extraction xác định | V32-02, 04 / R1, O2, O7, D5 | `parser_run_id: SHA256Hex = SHA256(canonical_json{schema_version, source_variant_id, raw_sha256, parser_id, parser_version, parser_config_hash})`; tên trường giữ nguyên, chuẩn hóa nằm sẵn trong `parser_config_hash`. SC06 có thêm `raw_sha256` (kiểm khớp artifact SC02) và `request_digest`. `block_id` băm theo `parser_run_id`, không có UUID nào trong đầu vào. Repository từ chối khi cùng ID mà payload khác: incident nội bộ `IMMUTABLE_PAYLOAD_CONFLICT`, bên ngoài `INTERNAL_ERROR`. | Blocker trước merge. Bước 3 đến 9 phụ thuộc bước này. |
-| 3 | **SC33** ParserAttempt và đợt thực thi | V32-03 / R7, O5 | `ParserAttempt{execution_attempt_id:UUIDv4, execution_batch_id:UUIDv4, parser_run_id, attempt_no, attempt_state, error_code?, error_class?}`. Một **đợt thực thi** (batch) gồm các attempt có retry tự động trong giới hạn, có backoff. Hết ngân sách do lỗi tạm thời: **batch** kết thúc `FAILED` (append-only); extraction logic **không** thành FAILED mà sang `RETRY_EXHAUSTED`. Requeue có kiểm soát (thao tác rõ ràng của operator, có `requeue_ref`) tạo batch mới, cùng `parser_run_id`, attempt mới. Không tự requeue. Lỗi `DETERMINISTIC` (file hỏng, MIME sai, config lạ) → extraction `FAILED`, không được requeue cho tới khi đầu vào đổi (tức fingerprint mới). | Cần ID ở bước 2. Mô hình trạng thái ở bước 5. |
-| 4 | Idempotency theo request_digest | V32-06 / N3, D3, O2, O7 | `request_digest` = canonical ParseRequest (source_variant_id, artifact_id, sha256, mime, parser_config_hash), không gồm trace, attempt hay thời gian. Cùng `parser_run_id` + cùng digest → trả kết quả hiện có. Cùng `parser_run_id` + **digest khác** → `IDEMPOTENCY_CONFLICT` (ER24). **Payload kết quả khác dưới cùng ID** là lỗi toàn vẹn theo O2 (`INTERNAL_ERROR`), không phải ER24. Có lock nguyên tử (in-memory: một lock; DB sau này: unique constraint). | Cần ID ở bước 2. |
+| 3 | **SC33** ParserAttempt và đợt thực thi | V32-03 / R7, O5, O-12 | `ParserAttempt{execution_attempt_id:UUIDv4, execution_batch_id:UUIDv4, batch_no, parser_run_id, attempt_no, attempt_state, batch_state, error_code?, error_class?, requeue_ref?}`; `requeue_ref` bắt buộc khi `batch_no>1`; mỗi `parser_run_id` có tối đa 1 batch RUNNING. Một **đợt thực thi** (batch) gồm các attempt có retry tự động trong giới hạn, có backoff. Hết ngân sách do lỗi tạm thời: **batch** kết thúc `FAILED` (append-only); extraction logic **không** thành FAILED mà sang `RETRY_EXHAUSTED`. Requeue có kiểm soát (thao tác rõ ràng của operator, có `requeue_ref`) tạo batch mới, cùng `parser_run_id`, attempt mới. Không tự requeue. Lỗi `DETERMINISTIC` (file hỏng, MIME sai, config lạ) → extraction `FAILED`, không được requeue cho tới khi đầu vào đổi (tức fingerprint mới). Lệnh requeue (O-12): không đủ quyền → `AUTH_DENIED`, kiểm trước khi lộ trạng thái; có quyền nhưng sai trạng thái hoặc `requeue_ref` thiếu/sai → `INPUT_INVALID`; không đổi trạng thái. | Cần ID ở bước 2. Mô hình trạng thái ở bước 5. |
+| 4 | Idempotency theo request_digest | V32-06 / N3, D3, O2, O7 | `request_digest` = canonical ParseRequest (source_variant_id, artifact_id, sha256, mime, parser_config_hash), không gồm trace, attempt hay thời gian. Cùng `parser_run_id` + cùng digest → dùng lại extraction logic hiện có, không tạo bản trùng: nếu `EXTRACTED` thì trả document bất biến; nếu `QUEUED`/`RUNNING`/`RETRY_EXHAUSTED` thì trả **ER26 `EXTRACTION_NOT_READY`**, không tự requeue (O-11). Cùng `parser_run_id` + **digest khác** → `IDEMPOTENCY_CONFLICT` (ER24). **Payload kết quả khác dưới cùng ID** là lỗi toàn vẹn theo O2 (`INTERNAL_ERROR`), không phải ER24. Có lock nguyên tử (in-memory: một lock; DB sau này: unique constraint). | Cần ID ở bước 2. |
 | 5 | Tách extraction khỏi **SC34** QAAssessment | V32-05, 07 / D1, N2-HOLD, N4, O5, O6 | Vòng đời extraction: `QUEUED→RUNNING→EXTRACTED\|FAILED`, cộng `RUNNING→RETRY_EXHAUSTED→QUEUED`; cạnh quay lại chỉ đi được bằng requeue có kiểm soát (O5). `EXTRACTED` và `FAILED` là trạng thái cuối. `QAAssessment{qa_assessment_id:UUIDv4, parser_run_id, qa_profile_id, qa_profile_version, assessment_revision, submission_key, status, findings, permitted_exclusions?, evidence_sha256?, …}` append-only. Revision tăng nghiêm ngặt và duy nhất theo `(parser_run_id, qa_profile_id, qa_profile_version)`. Cùng `submission_key` thì dedup. "Indexable" là trạng thái suy ra: EXTRACTED **và** QA hiệu lực mới nhất là PASS, hoặc WARN mà **mọi** finding WARN đều có `permitted_exclusions`; **WARN thiếu exclusion coi như HOLD**. Review chỉ đổi QA → revision mới, `parser_run_id` và bản ghi extraction giữ nguyên. Nội dung dẫn xuất đổi → fingerprint mới. Có bảng ánh xạ ST01 V3.1 → V3.2 để báo cáo T25. | Phụ thuộc bước 2 và 3. |
-| 6 | Mã lỗi | V32-08, 09, 10 / R2, N5–N7, D2, O2, O4 | Thêm **ER25 `INTERNAL_ERROR`** (500 đã làm sạch, chỉ cho lỗi bất ngờ, gồm cả `IMMUTABLE_PAYLOAD_CONFLICT`). **PC07:** run không tồn tại hoặc request sai → `INPUT_INVALID`; extraction FAILED → `PARSE_FAILED`; không indexable → `QUALITY_HOLD` (finding `CRITICAL_CONTENT_LOSS` nằm trong QA khi áp dụng); `CRITICAL_CONTENT_LOSS` **chỉ** là lỗi PC07 khi thiếu sót xảy ra ở giai đoạn chunk (ví dụ ghi chú nằm ngoài allowlist đã resolve). **PC05:** `INPUT_INVALID; CONFIG_MISMATCH; HASH_MISMATCH; PARSER_UNSUPPORTED; PARSE_FAILED; IDEMPOTENCY_CONFLICT`; `CRITICAL_CONTENT_LOSS` **không còn** là lỗi PC05; không có parser dự phòng. CLI bọc mọi lỗi bất ngờ thành envelope đã làm sạch. | Bám vào model của bước 5. |
+| 6 | Mã lỗi | V32-08, 09, 10 / R2, N5–N7, D2, O2, O4, O-11 | Thêm **ER25 `INTERNAL_ERROR`** (500 đã làm sạch, chỉ cho lỗi bất ngờ, gồm cả `IMMUTABLE_PAYLOAD_CONFLICT`; không dùng cho trạng thái chưa sẵn sàng hay lệnh sai) và **ER26 `EXTRACTION_NOT_READY`** (typed nội bộ / HTTP 409 nếu sau này mở ra ngoài). Danh mục công khai: 44 mã V3.1 giữ nguyên, V3.2 có **46**. **PC07:** run không tồn tại hoặc request sai → `INPUT_INVALID`; extraction tồn tại nhưng `QUEUED`/`RUNNING`/`RETRY_EXHAUSTED` → `EXTRACTION_NOT_READY`; extraction FAILED → `PARSE_FAILED`; không indexable → `QUALITY_HOLD` (finding `CRITICAL_CONTENT_LOSS` nằm trong QA khi áp dụng); `CRITICAL_CONTENT_LOSS` **chỉ** là lỗi PC07 khi thiếu sót xảy ra ở giai đoạn chunk (ví dụ ghi chú nằm ngoài allowlist đã resolve). **PC05:** `INPUT_INVALID; CONFIG_MISMATCH; HASH_MISMATCH; PARSER_UNSUPPORTED; PARSE_FAILED; IDEMPOTENCY_CONFLICT; EXTRACTION_NOT_READY`; `CRITICAL_CONTENT_LOSS` **không còn** là lỗi PC05; không có parser dự phòng. CLI bọc mọi lỗi bất ngờ thành envelope đã làm sạch. | Bám vào model của bước 5. |
 | 7 | Gate admission ở PC07 | V32-11 / R4, O3 | `ChunkRequest{parser_run_id, config_hash, build_mode, admission_ref?, allowlisted_spans?}`. **CANDIDATE_BUILD:** server tra `admission_ref` sang SC05 `AdmissionDecision` APPROVED, có đủ chữ ký, cùng `source_variant_id`. Allowlist và scope **chỉ** lấy từ admission; caller gửi `allowlisted_spans` → `INPUT_INVALID`. Thiếu hoặc chưa ký → `ADMISSION_UNSIGNED`. Scope hoặc span yêu cầu vượt phạm vi đã duyệt → `SCOPE_DISALLOWED`. **SANDBOX_DEV:** chỉ nguồn `SYNTHETIC_FIXTURE`; ngược lại → `BUILD_MODE_DENIED`. Mọi lỗi đều 0 chunk. Không tin cờ CLI. | Blocker trước merge. PC04 đầy đủ không thuộc M1: dùng stub port, mặc định từ chối. PC08 để M2. |
 | 8 | Fail-closed cho bảng PDF nghi ngờ | — / R3, D4 | Cụm dòng có dạng bảng nằm ngoài bảng có kẻ, hoặc marker ghi chú `(n)`/`*` nằm trong PARAGRAPH → finding CRITICAL `UNVERIFIED_TABLE_STRUCTURE` kèm lý do và tọa độ; SC34 HOLD; chuyển sang review thủ công. Thêm tùy chọn `QAProfile.expected_table_count`. Ghi log từng ca nghi ngờ. | Blocker trước merge. Dùng SC34 của bước 5. |
 | 9 | Bằng chứng T06/T36 | — / R6 | `fixtures/synthetic/expected/*.json` chứa cell→header→bbox (dung sai ±0.5pt). Fixture T36 khoảng 31 dòng, kéo dài sang trang 2, header lặp lại, ghi chú ở trang 2. Báo cáo tách cột code PASS và coverage FULL/PARTIAL. | Sau khi hash expected đã ổn định. |
@@ -66,13 +68,13 @@
 | 3 | "WARN kèm exclusion được ghi rõ" | **WARN thiếu exclusion coi như HOLD** (bước 5). |
 | 4 | Không phân loại rõ `CRITICAL_CONTENT_LOSS` | Là finding QA; chỉ là lỗi PC07 ở giai đoạn chunk; không còn là lỗi PC05 (bước 6). |
 | 5 | "`ChunkRequest` nhận `admission_ref`" | Allowlist và scope do server resolve từ SC05; caller gửi span → `INPUT_INVALID`; phân biệt `ADMISSION_UNSIGNED` / `SCOPE_DISALLOWED` / `BUILD_MODE_DENIED` (bước 7, O3). |
-| 6 | Danh sách lỗi PC05 chưa đầy đủ | `INPUT_INVALID; CONFIG_MISMATCH; HASH_MISMATCH; PARSER_UNSUPPORTED; PARSE_FAILED; IDEMPOTENCY_CONFLICT` (bước 6). |
+| 6 | Danh sách lỗi PC05 chưa đầy đủ | `INPUT_INVALID; CONFIG_MISMATCH; HASH_MISMATCH; PARSER_UNSUPPORTED; PARSE_FAILED; IDEMPOTENCY_CONFLICT` (+ `EXTRACTION_NOT_READY` từ O-11) (bước 6). |
 
 Ngoài 6 điểm trên còn có thay đổi theo **O5**: bản trước ghi "Vượt `max_attempts` thì dừng", ngụ ý extraction FAILED vĩnh viễn. Nay chỉ batch FAILED, còn extraction được requeue có kiểm soát (bước 3, 5).
 
 ## 3. Crosswalk và bộ test hồi quy
 
-Mỗi test gắn marker `contract(...)` để vào bảng T-ID. Mã test khớp với §4 của `V3_2_AMENDED_CONTRACT.md`. Các test **mới** hoặc **đổi** theo O2–O7 được đánh dấu ★.
+Mỗi test gắn marker `contract(...)` để vào bảng T-ID. Mã test khớp với §4 của `V3_2_AMENDED_CONTRACT.md`. Các test **mới** hoặc **đổi** theo O2–O7 được đánh dấu ★; theo O-11/O-12 được đánh dấu ☆.
 
 | Test | Khẳng định | V32 | Quyết định |
 |---|---|---|---|
@@ -87,7 +89,8 @@ Mỗi test gắn marker `contract(...)` để vào bảng T-ID. Mã test khớp 
 | T-R7-b | PDF hỏng: đúng 1 attempt, extraction `FAILED` (DETERMINISTIC), không requeue được; MIME sai hoặc config lạ: 0 attempt; QA HOLD không bao giờ retry. | 03 | R7, O5 |
 | ★ T-R7-c | Hết `max_attempts` do lỗi tạm thời: **batch** `FAILED`, extraction `RETRY_EXHAUSTED` (không FAILED); backoff có giới hạn; không tự requeue. | 03, 07 | R7, O5 |
 | ★ T-O5-a | Requeue có kiểm soát sau sự cố: batch mới, **cùng** `parser_run_id`, attempt mới, thành công **không cần** đổi parser version hay config; chỉ một kết quả; batch FAILED cũ vẫn được giữ. | 03, 07 | O5 |
-| ★ T-O5-b | Requeue một extraction `EXTRACTED` hoặc `FAILED` (DETERMINISTIC) bị từ chối; kết quả thành công không bao giờ bị ghi đè. | 03, 07 | O5 |
+| ★☆ T-O5-b | Requeue (có quyền) khi extraction ở `EXTRACTED`, `FAILED` (DETERMINISTIC), `QUEUED` hoặc `RUNNING` → `INPUT_INVALID`; `requeue_ref` thiếu hoặc sai → `INPUT_INVALID`. Không đổi trạng thái, không ghi đè kết quả đã hoàn tất. | 03, 07 | O5, O-12 |
+| ☆ T-O12-a | Requeue không đủ quyền → `AUTH_DENIED`, kể cả khi trạng thái cũng sai, và không tiết lộ trạng thái; có quyền nhưng sai trạng thái hoặc lệnh sai → `INPUT_INVALID`. Mọi trường hợp đều không đổi trạng thái. | 03, 07 | O-12 |
 | T-N3-a | Request lặp lại hoặc song song cùng nội dung → một extraction logic. | 06 | N3, D3 |
 | T-N3-b | Cùng `parser_run_id`, `request_digest` khác → `IDEMPOTENCY_CONFLICT` (409), không ghi đè. | 06 | D3, O7 |
 | T-N3-c | Đổi trace, attempt hoặc thời gian không làm đổi `request_digest`; digest giống nhau trên hai OS. | 06 | D3, O7 |
@@ -97,11 +100,13 @@ Mỗi test gắn marker `contract(...)` để vào bảng T-ID. Mã test khớp 
 | T-D1-c | Không có QA hiệu lực PASS, hoặc WARN có đủ exclusion → không indexable, PC07 trả `QUALITY_HOLD`; WARN thiếu exclusion coi như HOLD. | 05, 07, 09 | D1, N4 |
 | T-D1-d | Crash giữa extraction và QA: lần chạy sau chỉ bổ sung assessment, không extract lại. | 07 | N4 |
 | ★ T-O6-a | Nộp cùng `submission_key` hai lần (kể cả song song) → một assessment. Revision tăng nghiêm ngặt, không trùng, không nhảy ngược. Review HUMAN có `reviewer_ref` và `evidence_sha256`. | 05, 07 | O6 |
-| T-N5-a/b | Lỗi bất ngờ → `INTERNAL_ERROR` (ER25), envelope sạch có `trace_id`; lỗi có kiểu giữ mã riêng; danh mục 44 mã cũ không đổi, V3.2 là 45. | 08 | N5, O4 |
+| ☆ T-N5-a/b | Lỗi bất ngờ → `INTERNAL_ERROR` (ER25), envelope sạch có `trace_id`; lỗi có kiểu giữ mã riêng; danh mục 44 mã cũ không đổi, V3.2 có **46** (ER25, ER26). | 08 | N5, O4, O-11 |
 | T-R2-a | PC07 với extraction FAILED → `PARSE_FAILED`, 0 chunk. | 09 | D2 |
 | T-R2-b | PC07 với QA HOLD (thiếu ghi chú, header hoặc list) → `QUALITY_HOLD`, 0 chunk; findings có `CRITICAL_CONTENT_LOSS` khi áp dụng. | 09 | R2, D2 |
-| T-R2-c | PC07 request sai hoặc `parser_run_id` không tồn tại → `INPUT_INVALID`, 0 chunk. | 09 | N6 |
+| ☆ T-R2-c | PC07 request sai hoặc `parser_run_id` không tồn tại → `INPUT_INVALID`; extraction tồn tại nhưng `QUEUED`/`RUNNING`/`RETRY_EXHAUSTED` → **ER26 `EXTRACTION_NOT_READY`**; mọi trường hợp 0 chunk. | 09 | N6, O5, O-11 |
 | T-R2-d | Ghi chú bảng nằm ngoài allowlist đã resolve → `CRITICAL_CONTENT_LOSS` (giai đoạn chunk), 0 chunk. | 09 | T36 |
+| ☆ T-O11-a | PC05 gọi lại một parse logic đang `QUEUED`/`RUNNING` → ER26; đang `RETRY_EXHAUSTED` → ER26, chỉ requeue bởi operator; không bao giờ trả mã của attempt tạm thời cuối hay ER25; không tạo parse hay document trùng. | 03, 06, 07, 10 | O-11 |
+| ☆ T-O11-b | ER26 có kiểu, đã làm sạch và được ánh xạ cho PC05/PC07 (HTTP 409 nếu mở ra ngoài); ER25 chỉ dùng cho lỗi bất ngờ và hỏng bản ghi bất biến; `RETRY_EXHAUSTED` không bao giờ tự retry. | 07, 08, 09, 10 | O-11 |
 | T-N7-a/b/c | PC05: config lạ → `CONFIG_MISMATCH`; MIME/magic → `PARSER_UNSUPPORTED`; request sai → `INPUT_INVALID`; không bao giờ EXTRACTED; không có parser dự phòng. | 10 | N7 |
 | T-R4-a | `CANDIDATE_BUILD` không có `admission_ref` → `ADMISSION_UNSIGNED`, 0 chunk. | 11 | R4, O3 |
 | T-R4-b | Admission chưa ký, PENDING, hoặc không gắn với variant này → `ADMISSION_UNSIGNED`. | 11 | R4, O3 |
@@ -119,9 +124,9 @@ Mỗi test gắn marker `contract(...)` để vào bảng T-ID. Mã test khớp 
 - T07 ghi `PARTIAL (PC07 gate only)`.
 - 29 T-ID NOT_RUN còn lại giữ nguyên. Không đổi trạng thái T-ID nào chỉ vì sửa tài liệu.
 
-## 4. Đề xuất redline cho `V3_2_AMENDED_CONTRACT.md` @ `b3045e1`
+## 4. Lịch sử redline C1–C11 (đã đóng)
 
-**Chưa áp dụng vào file hợp đồng.** Danh sách dưới đây là những đoạn hiện mâu thuẫn với O2, O3, O5 hoặc O6, cùng bản sửa đề xuất. Cần một lần cho phép riêng để sửa file hợp đồng.
+**Trạng thái: đã áp dụng** vào `V3_2_AMENDED_CONTRACT.md` r2 `1ee645b` (O10_C1_C11, D552). Bảng dưới giữ lại để truy vết; cột "Đoạn hiện tại" là văn bản của r1 `b3045e1`. Hai điểm phát sinh sau đó là O-11 và O-12; cả hai đã đóng ở r3 (ER26 và ánh xạ lỗi requeue).
 
 | # | Vị trí trong hợp đồng | Đoạn hiện tại (trích) | Mâu thuẫn với | Redline đề xuất |
 |---|---|---|---|---|
@@ -137,4 +142,4 @@ Mỗi test gắn marker `contract(...)` để vào bảng T-ID. Mã test khớp 
 | C10 | §1 V32-02 / SC06 | `raw_sha256` được thêm nhưng chưa nói kiểm với SC02 | O7 | "`raw_sha256` must equal SC02 `RawArtifact.sha256`; mismatch → `HASH_MISMATCH`." Thêm T-O7-a. |
 | C11 | §6 bảng điểm mở | O-2…O-7 ghi "Proposal…" | O2–O7 | Chuyển thành "Decided (V32_TECH_DECISIONS O2–O7, D551), pending signoff". O-5 đổi hẳn theo C1–C5. O-9 ghi `BLOCKED_GITHUB_APP_SCOPE`. |
 
-Các mục khác trong hợp đồng đã khớp với O1–O9: ER25 (O4), UUIDv4 cho QA (O6), `raw_sha256` và `request_digest` (O7), NFC trong config.
+Sau r3, kế hoạch này và hợp đồng khớp nhau về trạng thái (ST01 có `RETRY_EXHAUSTED`), schema (SC06, SC33, SC34), mã lỗi (ER24, ER25, ER26, `AUTH_DENIED`, `INPUT_INVALID`; tổng 46) và mã test (gồm T-O11-a/b, T-O12-a). Mọi mục vẫn PROPOSED_NOT_EFFECTIVE, chờ owner ký.
