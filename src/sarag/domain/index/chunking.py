@@ -16,11 +16,19 @@ from sarag.contracts.locators import (
     BBox,
     PdfLocator,
     TypedLocator,
+    canonical_locator_set,
     locator_within,
     locators_overlap,
 )
 from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
-from sarag.domain.index.models import BuildMode, Chunk, ChunkConfig, ChunkRequest, ChunkSet
+from sarag.domain.index.models import (
+    BuildMode,
+    Chunk,
+    ChunkConfig,
+    ChunkRequest,
+    ChunkSet,
+    chunk_identity,
+)
 from sarag.domain.knowledge.assessment import QAAssessmentService
 from sarag.domain.knowledge.footnotes import cell_markers, note_marker
 from sarag.domain.knowledge.models import (
@@ -54,10 +62,6 @@ class _Unit:
         self.locators = locators
         self.blocks = blocks
         self.header_context = header_context
-
-
-def _locator_json(locators: list[TypedLocator]) -> list[Any]:
-    return [loc.model_dump(mode="json") for loc in locators]
 
 
 def _table_units(block: CanonicalBlock, notes: dict[str, CanonicalBlock]) -> list[_Unit]:
@@ -154,6 +158,10 @@ class StructureAwareChunker:
         return self._chunks[chunk_id]
 
     def _put(self, store: dict[str, Any], key: str, record: Any, kind: str) -> None:
+        # r3.2: identity implies content by construction; a chunk whose fields do not hash
+        # to its chunk_id is an integrity failure, like a same-ID/different-payload write.
+        if isinstance(record, Chunk) and chunk_identity(record) != key:
+            raise ImmutablePayloadConflict(kind, key)
         existing = store.get(key)
         if existing is not None and existing.model_dump(mode="json") != record.model_dump(
             mode="json"
@@ -347,44 +355,33 @@ class StructureAwareChunker:
         excluded: list[TypedLocator],
         units: list[_Unit],
     ) -> ChunkSet:
-        lineage = {
-            "source_variant_id": str(run.source_variant_id),
-            "raw_sha256": run.raw_sha256,
-            "parser_id": run.parser_id,
-            "parser_version": run.parser_version,
-            "parser_config_hash": run.config_hash,
-            "clean_sha256": run.clean_sha256,
-            "chunk_config_hash": self._config.config_hash,
-        }
-        identity: dict[str, Any] = {**lineage, "allowlisted_spans": _locator_json(spans)}
-        if excluded:  # a QA revision that changes exclusions yields a different chunk set
-            identity["excluded_from_index"] = _locator_json(excluded)
-        chunkset_id = content_id("chunkset", identity)
+        # V32-04b (r3.2): parser_run_id binds variant/raw/parser lineage; the resolved spans
+        # and the applied exclusions are canonical sets (E5); [] is hashed, never omitted.
+        # Nothing derived from chunks enters chunkset_id, so there is no ID cycle.
+        chunkset_id = content_id(
+            "chunkset",
+            {
+                "parser_run_id": run.parser_run_id,
+                "clean_sha256": run.clean_sha256,
+                "chunk_config_hash": self._config.config_hash,
+                "allowlisted_spans": canonical_locator_set(spans),
+                "excluded_from_index": canonical_locator_set(excluded),
+            },
+        )
         chunks: list[Chunk] = []
         for ordinal, unit in enumerate(units):
-            chunk_id = content_id(
-                "chunk",
-                {
-                    **lineage,
-                    "ordinal": ordinal,
-                    "locator_refs": _locator_json(unit.locators),
-                    "header_context": unit.header_context,
-                    "text": unit.text,
-                },
+            draft = Chunk(
+                chunk_id="0" * 64,  # placeholder; V32-04c hashes every other field
+                chunkset_id=chunkset_id,
+                source_variant_id=run.source_variant_id,
+                text=unit.text,
+                locator_refs=unit.locators,
+                ordinal=ordinal,
+                block_ids=[b.block_id for b in unit.blocks],
+                text_sha256=sha256_hex(unit.text.encode("utf-8")),
+                header_context=unit.header_context,
             )
-            chunks.append(
-                Chunk(
-                    chunk_id=chunk_id,
-                    chunkset_id=chunkset_id,
-                    source_variant_id=run.source_variant_id,
-                    text=unit.text,
-                    locator_refs=unit.locators,
-                    ordinal=ordinal,
-                    block_ids=[b.block_id for b in unit.blocks],
-                    text_sha256=sha256_hex(unit.text.encode("utf-8")),
-                    header_context=unit.header_context,
-                )
-            )
+            chunks.append(draft.model_copy(update={"chunk_id": chunk_identity(draft)}))
         ordered = [c.chunk_id for c in chunks]
         chunkset = ChunkSet(
             chunkset_id=chunkset_id,

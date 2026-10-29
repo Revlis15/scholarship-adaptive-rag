@@ -64,6 +64,12 @@ class Chunk(BaseModel):
     scope_ids: list[UUID4] | None = None
 
 
+def chunk_identity(chunk: Chunk) -> str:
+    """V32-04c (r3.2): E1 over every SC09 field except ``chunk_id`` itself, including
+    ``chunkset_id``; unset optional fields are hashed as explicit nulls (E3)."""
+    return content_id("chunk", chunk.model_dump(mode="json", exclude={"chunk_id"}))
+
+
 class ChunkSet(BaseModel):
     """SC08 (PC07 output exposes chunkset_id, chunk_ids, set_hash)."""
 

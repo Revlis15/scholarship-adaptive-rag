@@ -53,6 +53,14 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
 - **Identity (V32-02/04).** `parser_run_id = content_id("parser_run", {source_variant_id,
   raw_sha256, parser_id, parser_version, parser_config_hash})`; `block_id` hashes exactly the
   V32-04 field list (run id, ordinal, kind, NFC text, locator, table context, geometry).
+- **ChunkSet / Chunk identity (r3.2 V32-04a/b/c, RB-5).** `content_id` uses the per-kind
+  `KIND_SCHEMA_VERSIONS` (`chunkset`, `chunk` -> `v2`; every other kind `v1`, values
+  unchanged). `chunkset_id` hashes `{parser_run_id, clean_sha256, chunk_config_hash,
+  allowlisted_spans, excluded_from_index}` with both locator lists canonicalized by
+  `canonical_locator_set` (exact dedup, sorted by canonical JSON bytes; `[]` never omitted).
+  `chunk_id = chunk_identity(chunk)` hashes every SC09 field except `chunk_id`, including
+  `chunkset_id`, with unset optionals as explicit `null`. The chunk store rejects a chunk whose
+  fields do not hash to its ID. Derived manifest schema `derived-manifest-v2`.
 - **Normalization (V32-12).** `TEXT_NORMALIZATION = {form: NFC, normalizer_version: "1",
   unicode_version: unicodedata.unidata_version}` is part of every adapter `config_hash`.
   NFC runs in `ParserService` on every string of an adapter draft, so all adapters comply.
@@ -101,8 +109,8 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
   `QUALITY_HOLD` (blocks are never split), unless the finding is the extraction's own
   `INJECTED_CONTENT_REMOVED` (content already absent); a table whose note is excluded is
   `CRITICAL_CONTENT_LOSS`; such
-  an exclusion on a finding without a locator is `QUALITY_HOLD`. Non-empty exclusions are part
-  of the `chunkset_id` identity.
+  an exclusion on a finding without a locator is `QUALITY_HOLD`. The applied exclusions are
+  part of the `chunkset_id` identity (r3.2 V32-04b).
 - **HTML sanitising (T32; review B1).** Script/style/extension filters apply at every nesting
   depth (inside `p`, `li`, headings and inline markup), each removal reported with the nested
   element's locator. `stdlib-html-structured` moved to parser version 2.

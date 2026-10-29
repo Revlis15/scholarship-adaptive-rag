@@ -33,7 +33,7 @@ def test_ingest_unknown_case_is_a_usage_error() -> None:
         main(["ingest", "no-such-case"])
 
 
-@pytest.mark.contract("T-R1-b", "D5")
+@pytest.mark.contract("T-R1-b", "D5", "T-RB5-h")
 def test_derived_manifest_is_deterministic_and_has_no_run_local_ids(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -43,7 +43,8 @@ def test_derived_manifest_is_deterministic_and_has_no_run_local_ids(
     second = capsys.readouterr().out
     assert first == second
     manifest = json.loads(first)
-    assert manifest["schema"] == "derived-manifest-v1" and len(manifest["cases"]) == 16
+    # RB-5 (r3.2): chunk/chunkset identities changed, so the manifest schema is v2.
+    assert manifest["schema"] == "derived-manifest-v2" and len(manifest["cases"]) == 16
     ok = next(c for c in manifest["cases"] if c["case"] == "t06_table_ok")
     assert {"parser_run_id", "document_sha256", "block_ids", "chunk_payload_sha256"} <= set(ok)
     assert "execution_attempt_id" not in first and "qa_assessment_id" not in first

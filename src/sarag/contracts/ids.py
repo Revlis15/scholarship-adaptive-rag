@@ -17,12 +17,16 @@ from typing import Annotated, Any
 from pydantic import UUID4, StringConstraints
 
 SCHEMA_VERSION = "v1"
+# V3.2 r3.2 V32-04a E6: schema_version per derived-record kind. Kinds not listed keep
+# SCHEMA_VERSION; a change to a kind's payload field list must bump that kind's version.
+KIND_SCHEMA_VERSIONS = {"chunkset": "v2", "chunk": "v2"}
 
 SHA256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 SourceId = Annotated[str, StringConstraints(pattern=r"^SRC\d{3}$")]
 NonEmptyStr = Annotated[str, StringConstraints(min_length=1)]
 
 __all__ = [
+    "KIND_SCHEMA_VERSIONS",
     "SCHEMA_VERSION",
     "UUID4",
     "NonEmptyStr",
@@ -47,10 +51,9 @@ def sha256_hex(data: bytes) -> str:
 
 
 def content_id(kind: str, payload: Any) -> str:
-    """Deterministic SHA-256 identity of a canonical, schema-versioned payload."""
-    return sha256_hex(
-        canonical_json({"schema_version": SCHEMA_VERSION, "kind": kind, "payload": payload})
-    )
+    """Deterministic SHA-256 identity of a canonical, schema-versioned payload (E1)."""
+    version = KIND_SCHEMA_VERSIONS.get(kind, SCHEMA_VERSION)
+    return sha256_hex(canonical_json({"schema_version": version, "kind": kind, "payload": payload}))
 
 
 def new_uuid4() -> uuid.UUID:

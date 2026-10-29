@@ -14,7 +14,7 @@ from sarag.contracts.errors import ContractError
 from sarag.contracts.ids import canonical_json, new_uuid4, sha256_hex
 from sarag.domain.index.models import BuildMode, ChunkRequest
 
-MANIFEST_SCHEMA = "derived-manifest-v1"
+MANIFEST_SCHEMA = "derived-manifest-v2"  # RB-5, V3.2 r3.2: chunk/chunkset IDs v2
 
 
 def _print(payload: Any) -> None:
