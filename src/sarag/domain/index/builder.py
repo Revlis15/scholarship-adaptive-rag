@@ -1,0 +1,647 @@
+"""PC08 IndexBuilder (M2A): sandbox manifests, atomic staged builds, immutable membership.
+
+Gate order for ``build``: request -> config -> manifest -> mode / admission policy. A gate
+failure creates no build record. After that the build is STAGING -> BUILDING and either
+reaches VALIDATED with every stage checked, or ends FAILED with all staged data discarded;
+membership becomes readable only at VALIDATED. Nothing here publishes a build (PC09).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from typing import Any, NoReturn, Protocol
+
+from pydantic import BaseModel, ConfigDict, NonNegativeInt, ValidationError
+
+from sarag.contracts.errors import ContractError, ErrorCode, ImmutablePayloadConflict
+from sarag.contracts.ids import NonEmptyStr, SHA256Hex, canonical_json, content_id, sha256_hex
+from sarag.contracts.locators import canonical_locator_set, locator_within
+from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
+from sarag.domain.index.builds import (
+    INDEX_NAMESPACES,
+    REQUIRED_POSTBUILD_CHECKS,
+    SANDBOX_POLICY,
+    SANDBOX_ROLE,
+    ApprovedSourceManifest,
+    ApprovedVariantEntry,
+    BuildConfig,
+    BuildEvent,
+    BuildRequest,
+    BuildState,
+    CheckKind,
+    CheckRef,
+    IndexBuild,
+    IndexedChunkRef,
+    ManifestPolicy,
+    SandboxEntryRequest,
+    StageSpec,
+    VersionedModelSpec,
+    build_identity,
+    chunk_ids_sha256,
+    membership_sha256,
+)
+from sarag.domain.index.chunking import StructureAwareChunker
+from sarag.domain.index.models import BuildMode, Chunk, ChunkRequest, chunk_identity
+from sarag.domain.knowledge.ports import ExtractionRepository
+from sarag.domain.source.models import SourceType
+from sarag.domain.source.ports import SourceRegistryPort
+
+# Codes a failed build reports as themselves; any other failure is INDEX_BUILD_FAILED (ER11).
+_SPECIFIC_BUILD_CODES = frozenset({ErrorCode.CONFIG_MISMATCH, ErrorCode.VECTOR_VERSION_MISMATCH})
+
+
+class StageReport(BaseModel):
+    """What a stage claims it staged; the builder checks it before VALIDATED (A05)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: NonEmptyStr
+    version: NonEmptyStr
+    entry_count: NonNegativeInt
+    chunk_ids_sha256: SHA256Hex
+    tokenizer_id: NonEmptyStr | None = None
+    model: VersionedModelSpec | None = None
+
+
+class IndexStage(Protocol):
+    """One lexical/vector/snapshot index stage. Staged data is keyed by build and is never
+    served by itself: the builder exposes a build only once it is VALIDATED."""
+
+    @property
+    def spec(self) -> StageSpec: ...
+
+    def stage(self, build_id: str, chunks: Sequence[Chunk]) -> StageReport: ...
+
+    def discard(self, build_id: str) -> None: ...
+
+
+class ChunkSnapshotStage:
+    """M2A stage: an immutable snapshot of the staged chunk payload digests per build.
+
+    It is not a retriever and computes no score; BM25 and dense stages are M2B.
+    """
+
+    spec = StageSpec(name="chunk_snapshot", version="1")
+
+    def __init__(self) -> None:
+        self._staged: dict[str, dict[str, str]] = {}
+
+    def stage(self, build_id: str, chunks: Sequence[Chunk]) -> StageReport:
+        entries = {
+            c.chunk_id: sha256_hex(canonical_json(c.model_dump(mode="json"))) for c in chunks
+        }
+        self._staged[build_id] = entries
+        return StageReport(
+            name=self.spec.name,
+            version=self.spec.version,
+            entry_count=len(entries),
+            chunk_ids_sha256=chunk_ids_sha256(list(entries)),
+        )
+
+    def discard(self, build_id: str) -> None:
+        self._staged.pop(build_id, None)
+
+    def staged(self, build_id: str) -> dict[str, str]:
+        return dict(self._staged.get(build_id, {}))
+
+
+def default_build_config(chunk_config_hash: str) -> BuildConfig:
+    return BuildConfig(chunk_config_hash=chunk_config_hash, stages=[ChunkSnapshotStage.spec])
+
+
+class ManifestAuthorityPort(Protocol):
+    def is_signed(self, manifest_id: str, auth_ref: str) -> bool:
+        """Server-side check that ``auth_ref`` is a signed release of this manifest (SC11)."""
+        ...
+
+
+class DenyAllManifestAuthority:
+    """M2A default: no manifest signing workflow exists (PC04), so nothing is signed."""
+
+    def is_signed(self, manifest_id: str, auth_ref: str) -> bool:
+        return False
+
+
+class _BuildFailure(Exception):
+    def __init__(self, cause: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(cause)
+        self.cause = cause
+        self.details = details or {}
+
+
+class IndexBuilder:
+    """PC08 ``IndexBuilder.build`` plus the M2A read side and the PC09 negative guard."""
+
+    def __init__(
+        self,
+        chunker: StructureAwareChunker,
+        runs: ExtractionRepository,
+        registry: SourceRegistryPort,
+        config: BuildConfig,
+        stages: Iterable[IndexStage],
+        *,
+        admissions: AdmissionPort | None = None,
+        manifest_authority: ManifestAuthorityPort | None = None,
+        candidate_policies: Iterable[ManifestPolicy] = (),
+    ) -> None:
+        by_name = {s.spec.name: s for s in stages}
+        if [s.name for s in config.stages if by_name.get(s.name) is None]:
+            raise ValueError("build config names a stage that is not wired")
+        if any(by_name[s.name].spec != s for s in config.stages):
+            raise ValueError("wired stage version differs from the build config")
+        self._chunker = chunker
+        self._runs = runs
+        self._registry = registry
+        self._config = config
+        self._stages = [by_name[s.name] for s in config.stages]
+        self._admissions = admissions or DenyAllAdmission()
+        self._authority = manifest_authority or DenyAllManifestAuthority()
+        self._candidate_policies = {
+            p.policy_hash: p
+            for p in candidate_policies
+            if p.build_mode is BuildMode.CANDIDATE_BUILD
+        }
+        self._manifests: dict[str, ApprovedSourceManifest] = {}
+        self._builds: dict[str, IndexBuild] = {}
+        self._events: dict[str, list[BuildEvent]] = {}
+        self._members: dict[str, dict[str, IndexedChunkRef]] = {}
+        self._reports: dict[str, list[StageReport]] = {}
+        self._checks: dict[str, CheckRef] = {}
+
+    @property
+    def config(self) -> BuildConfig:
+        return self._config
+
+    @property
+    def config_hash(self) -> str:
+        return self._config.config_hash
+
+    # --- SC11 manifests ---------------------------------------------------------------
+
+    def create_sandbox_manifest(
+        self,
+        entries: Iterable[SandboxEntryRequest | dict[str, Any]],
+        snapshot_name: str | None = None,
+    ) -> ApprovedSourceManifest:
+        """A02: a SANDBOX_DEV manifest from registered synthetic extractions only. Hashes,
+        chunk set, role and scopes are derived server-side; callers give run + spans."""
+        try:
+            requests = [
+                e if isinstance(e, SandboxEntryRequest) else SandboxEntryRequest.model_validate(e)
+                for e in entries
+            ]
+        except ValidationError as exc:
+            raise ContractError(
+                ErrorCode.INPUT_INVALID,
+                "malformed sandbox manifest entry",
+                {"errors": exc.error_count()},
+            ) from None
+        built: list[ApprovedVariantEntry] = []
+        for req in requests:
+            run = self._runs.get(req.parser_run_id)
+            chunkset = self._chunker.chunk(
+                ChunkRequest(
+                    parser_run_id=run.parser_run_id,
+                    config_hash=self._config.chunk_config_hash,
+                    build_mode=BuildMode.SANDBOX_DEV,
+                    allowlisted_spans=req.allowlisted_spans,
+                )
+            )
+            assert run.clean_sha256 is not None  # the chunker only accepts EXTRACTED runs
+            built.append(
+                ApprovedVariantEntry(
+                    source_variant_id=run.source_variant_id,
+                    raw_sha256=run.raw_sha256,
+                    clean_sha256=run.clean_sha256,
+                    parser_run_id=run.parser_run_id,
+                    chunkset_id=chunkset.chunkset_id,
+                    role=SANDBOX_ROLE,
+                    allowlisted_spans=req.allowlisted_spans,
+                    scope_ids=[
+                        s.scope_id for s in self._registry.scopes_for(run.source_variant_id)
+                    ],
+                )
+            )
+        if not built or len({e.source_variant_id for e in built}) != len(built):
+            raise ContractError(
+                ErrorCode.INPUT_INVALID, "a sandbox manifest needs one entry per variant"
+            )
+        return self.put_manifest(
+            ApprovedSourceManifest.create(SANDBOX_POLICY, built, snapshot_name)
+        )
+
+    def put_manifest(self, manifest: ApprovedSourceManifest) -> ApprovedSourceManifest:
+        """Stores an immutable manifest. Storing is not authorization: ``build`` re-checks it."""
+        existing = self._manifests.setdefault(manifest.manifest_id, manifest)
+        if existing != manifest:
+            raise ImmutablePayloadConflict("approved_source_manifest", manifest.manifest_id)
+        return manifest
+
+    def get_manifest(self, manifest_id: str) -> ApprovedSourceManifest:
+        manifest = self._manifests.get(manifest_id)
+        if manifest is None:
+            raise ContractError(
+                ErrorCode.INPUT_INVALID, "unknown manifest_id", {"manifest_id": manifest_id}
+            )
+        return manifest
+
+    # --- PC08 ---------------------------------------------------------------------------
+
+    def build(
+        self, request: BuildRequest | dict[str, Any]
+    ) -> tuple[IndexBuild, list[IndexedChunkRef]]:
+        if not isinstance(request, BuildRequest):
+            try:
+                request = BuildRequest.model_validate(request)
+            except ValidationError as exc:
+                raise ContractError(
+                    ErrorCode.INPUT_INVALID, "malformed BuildRequest", {"errors": exc.error_count()}
+                ) from None
+        if request.config_hash != self.config_hash or (
+            self._config.chunk_config_hash != self._chunker.config_hash
+        ):
+            raise ContractError(
+                ErrorCode.BUILD_CONFIG_INVALID,
+                "config_hash does not match the index builder configuration",
+                {"expected": self.config_hash, "got": request.config_hash},
+            )
+        manifest = self.get_manifest(request.manifest_id)
+        self._authorize(request, manifest)
+
+        build_id = build_identity(manifest.manifest_id, self.config_hash, request.mode)
+        if build_id in self._builds:  # PC08 idempotency: same manifest + config + mode
+            current = self.get(build_id)
+            if current.status is BuildState.VALIDATED:
+                return current, self.members(build_id)
+            raise ContractError(
+                ErrorCode.INDEX_BUILD_FAILED,
+                "this build did not validate; a new attempt needs a changed manifest or config",
+                {"build_id": build_id, "status": current.status.value},
+            )
+
+        self._builds[build_id] = IndexBuild(
+            build_id=build_id,
+            mode=request.mode,
+            manifest_hash=manifest.manifest_id,
+            config_hash=self.config_hash,
+            status=BuildState.STAGING,
+            model_versions=self._config.model_versions,
+            tokenizer_id=self._config.tokenizer_id,
+        )
+        self._events[build_id] = [
+            BuildEvent(build_id=build_id, seq=0, from_state=None, to_state=BuildState.STAGING)
+        ]
+        try:
+            self._advance(build_id, BuildState.BUILDING)
+            refs, chunks = self._derive_members(build_id, manifest, request.mode)
+            reports = self._stage(build_id, chunks)
+            self._validate(refs, reports)
+        except Exception as exc:
+            for stage in self._stages:
+                stage.discard(build_id)
+            if isinstance(exc, ContractError) and exc.code in _SPECIFIC_BUILD_CODES:
+                self._advance(build_id, BuildState.FAILED, exc.code, exc.code.value)
+                raise
+            if isinstance(exc, _BuildFailure):
+                cause, details = exc.cause, exc.details
+            elif isinstance(exc, ContractError):
+                cause, details = exc.code.value, exc.details or {}
+            else:  # integrity faults (O2) stay private and surface as redacted ER25
+                self._advance(build_id, BuildState.FAILED, ErrorCode.INTERNAL_ERROR, "INTERNAL")
+                raise
+            self._advance(build_id, BuildState.FAILED, ErrorCode.INDEX_BUILD_FAILED, cause)
+            raise ContractError(
+                ErrorCode.INDEX_BUILD_FAILED,
+                "index build failed; no partial index is readable",
+                {"build_id": build_id, "cause": cause, **details},
+            ) from None
+        # Atomic commit: membership and reports become visible together with VALIDATED.
+        self._members[build_id] = refs
+        self._reports[build_id] = reports
+        self._advance(build_id, BuildState.VALIDATED)
+        return self.get(build_id), self.members(build_id)
+
+    def _authorize(self, request: BuildRequest, manifest: ApprovedSourceManifest) -> None:
+        if request.mode is BuildMode.SANDBOX_DEV:
+            if request.auth_ref is not None:
+                raise ContractError(ErrorCode.INPUT_INVALID, "SANDBOX_DEV takes no auth_ref")
+            if manifest.policy_hash != SANDBOX_POLICY.policy_hash:
+                raise ContractError(
+                    ErrorCode.BUILD_MODE_DENIED, "manifest is not a sandbox manifest"
+                )
+            for entry in manifest.sources:
+                variant = self._registry.find_variant(entry.source_variant_id)
+                source = self._registry.get_source(variant.source_id) if variant else None
+                if (
+                    source is None
+                    or source.source_type is not SourceType.SYNTHETIC_FIXTURE
+                    or entry.role != SANDBOX_ROLE
+                    or entry.admission_ref is not None
+                ):
+                    raise ContractError(
+                        ErrorCode.BUILD_MODE_DENIED,
+                        "SANDBOX_DEV is limited to registered synthetic fixture variants",
+                        {"source_variant_id": str(entry.source_variant_id)},
+                    )
+            return
+        # CANDIDATE_BUILD (V32-11 second stage): signed manifest, then a signed admission per
+        # entry that matches its variant, policy, spans, scopes and role exactly.
+        if request.auth_ref is None or not self._authority.is_signed(
+            manifest.manifest_id, request.auth_ref
+        ):
+            raise ContractError(ErrorCode.ADMISSION_UNSIGNED, "no signed manifest release")
+        policy = self._candidate_policies.get(manifest.policy_hash)
+        if policy is None:
+            raise ContractError(
+                ErrorCode.POLICY_VERSION_MISMATCH, "manifest policy is not a candidate policy"
+            )
+        for entry in manifest.sources:
+            decision = (
+                self._admissions.resolve(str(entry.admission_ref))
+                if entry.admission_ref is not None
+                else None
+            )
+            if (
+                decision is None
+                or not decision.is_signed_approval
+                or decision.source_variant_id != entry.source_variant_id
+            ):
+                raise ContractError(
+                    ErrorCode.ADMISSION_UNSIGNED,
+                    "no signed admission for a manifest entry",
+                    {"source_variant_id": str(entry.source_variant_id)},
+                )
+            if decision.policy_version != policy.policy_version:
+                raise ContractError(
+                    ErrorCode.POLICY_VERSION_MISMATCH,
+                    "admission policy differs from the manifest policy",
+                    {"source_variant_id": str(entry.source_variant_id)},
+                )
+            if (
+                decision.role != entry.role
+                or canonical_locator_set(decision.allowlisted_spans or [])
+                != canonical_locator_set(entry.allowlisted_spans)
+                or not set(entry.scope_ids) <= set(decision.approved_scopes or [])
+            ):
+                raise ContractError(
+                    ErrorCode.ADMISSION_UNSIGNED,
+                    "manifest entry is not covered by its signed admission",
+                    {"source_variant_id": str(entry.source_variant_id)},
+                )
+
+    def _derive_members(
+        self, build_id: str, manifest: ApprovedSourceManifest, mode: BuildMode
+    ) -> tuple[dict[str, IndexedChunkRef], list[Chunk]]:
+        """A04: re-derive every entry's chunk set through PC07 (extraction state, QA, exclusions,
+        admission/sandbox policy) and admit exactly the chunks it yields."""
+        refs: dict[str, IndexedChunkRef] = {}
+        chunks: list[Chunk] = []
+        for entry in manifest.sources:
+            where = {"source_variant_id": str(entry.source_variant_id)}
+            run = self._runs.get(entry.parser_run_id)
+            if (
+                run.source_variant_id != entry.source_variant_id
+                or run.raw_sha256 != entry.raw_sha256
+                or run.clean_sha256 != entry.clean_sha256
+            ):
+                raise _BuildFailure("MANIFEST_LINEAGE_MISMATCH", where)
+            sandbox = mode is BuildMode.SANDBOX_DEV
+            chunkset = self._chunker.chunk(
+                ChunkRequest(
+                    parser_run_id=run.parser_run_id,
+                    config_hash=self._config.chunk_config_hash,
+                    build_mode=mode,
+                    admission_ref=None if sandbox else str(entry.admission_ref),
+                    allowlisted_spans=entry.allowlisted_spans if sandbox else None,
+                )
+            )
+            if chunkset.chunkset_id != entry.chunkset_id:
+                raise _BuildFailure("STALE_CHUNKSET", where)
+            document = self._runs.document(run.parser_run_id)
+            blocks = {b.block_id: b for b in document.blocks} if document else {}
+            for chunk_id in chunkset.chunk_ids:
+                chunk = self._chunker.get_chunk(chunk_id)
+                if (
+                    chunk_identity(chunk) != chunk_id
+                    or chunk.chunkset_id != entry.chunkset_id
+                    or chunk.source_variant_id != entry.source_variant_id
+                ):
+                    raise _BuildFailure("CHUNK_IDENTITY_MISMATCH", {**where, "chunk_id": chunk_id})
+                if not chunk.block_ids or not all(
+                    b in blocks
+                    and any(locator_within(blocks[b].locator, s) for s in entry.allowlisted_spans)
+                    for b in chunk.block_ids
+                ):
+                    raise _BuildFailure("SPAN_NOT_ALLOWLISTED", {**where, "chunk_id": chunk_id})
+                if chunk_id in refs:
+                    raise _BuildFailure("DUPLICATE_MEMBERSHIP", {**where, "chunk_id": chunk_id})
+                refs[chunk_id] = IndexedChunkRef(
+                    build_id=build_id,
+                    chunk_id=chunk_id,
+                    source_variant_id=entry.source_variant_id,
+                    index_namespace=INDEX_NAMESPACES[mode],
+                    scope_role=entry.role,
+                    admission_ref=entry.admission_ref,
+                    allowed_scope_ids=list(entry.scope_ids),
+                    span_refs=list(chunk.locator_refs),
+                )
+                chunks.append(chunk)
+        if not refs:
+            raise _BuildFailure("EMPTY_BUILD")
+        return refs, chunks
+
+    def _stage(self, build_id: str, chunks: list[Chunk]) -> list[StageReport]:
+        reports = []
+        for stage in self._stages:
+            try:
+                reports.append(stage.stage(build_id, chunks))
+            except ContractError:
+                raise
+            except Exception as exc:
+                raise _BuildFailure(
+                    "STAGE_ERROR", {"stage": stage.spec.name, "error": type(exc).__name__}
+                ) from None
+        return reports
+
+    def _validate(self, refs: dict[str, IndexedChunkRef], reports: list[StageReport]) -> None:
+        """A05/A06: every stage indexed exactly the admitted chunks with the pinned config."""
+        expected = chunk_ids_sha256(list(refs))
+        for spec, report in zip(self._config.stages, reports, strict=True):
+            if (report.name, report.version) != (spec.name, spec.version) or (
+                report.tokenizer_id is not None and report.tokenizer_id != self._config.tokenizer_id
+            ):
+                raise ContractError(
+                    ErrorCode.CONFIG_MISMATCH,
+                    "stage output does not match the pinned build config",
+                    {"stage": spec.name},
+                )
+            if report.model is not None and report.model != self._config.model_versions:
+                raise ContractError(
+                    ErrorCode.VECTOR_VERSION_MISMATCH,
+                    "stage model/dimension differs from the pinned build config",
+                    {"stage": spec.name},
+                )
+            if report.entry_count != len(refs) or report.chunk_ids_sha256 != expected:
+                raise _BuildFailure(
+                    "INCOMPLETE_STAGE",
+                    {"stage": spec.name, "entries": report.entry_count, "expected": len(refs)},
+                )
+
+    def _advance(
+        self,
+        build_id: str,
+        state: BuildState,
+        reason_code: ErrorCode | None = None,
+        cause: str | None = None,
+    ) -> None:
+        events = self._events[build_id]
+        events.append(events[-1].next(state, reason_code, cause))
+
+    # --- read side ----------------------------------------------------------------------
+
+    def get(self, build_id: str) -> IndexBuild:
+        spec = self._builds.get(build_id)
+        if spec is None:
+            raise ContractError(
+                ErrorCode.BUILD_NOT_AVAILABLE, "unknown build", {"build_id": build_id}
+            )
+        checks = [c for c in self._checks.values() if c.build_id == build_id]
+        return spec.model_copy(
+            update={
+                "status": self._events[build_id][-1].to_state,
+                "postbuild_checks": sorted(checks, key=lambda c: c.kind.value) or None,
+            }
+        )
+
+    def events(self, build_id: str) -> list[BuildEvent]:
+        self.get(build_id)
+        return list(self._events[build_id])
+
+    def builds(self) -> list[IndexBuild]:
+        return [self.get(b) for b in sorted(self._builds)]
+
+    def require_validated(self, build_id: str, config_hash: str) -> IndexBuild:
+        """The check a reader (M2B retrievers) runs before using a build (T09)."""
+        build = self.get(build_id)
+        if build.config_hash != config_hash:
+            raise ContractError(
+                ErrorCode.CONFIG_MISMATCH,
+                "build config differs from the reader's config",
+                {"build_id": build_id},
+            )
+        if build.status is not BuildState.VALIDATED:
+            raise ContractError(
+                ErrorCode.BUILD_NOT_VALIDATED,
+                "build is not VALIDATED",
+                {"build_id": build_id, "status": build.status.value},
+            )
+        return build
+
+    def members(self, build_id: str) -> list[IndexedChunkRef]:
+        build = self.get(build_id)
+        if build.status is not BuildState.VALIDATED:  # no partial serving
+            raise ContractError(
+                ErrorCode.BUILD_NOT_VALIDATED, "build is not VALIDATED", {"build_id": build_id}
+            )
+        return sorted(self._members[build_id].values(), key=lambda r: r.chunk_id)
+
+    def member(self, build_id: str, chunk_id: str) -> IndexedChunkRef | None:
+        """SC10 lookup by its composite key; None when the chunk is not in that build."""
+        self.members(build_id)
+        return self._members[build_id].get(chunk_id)
+
+    def stage_reports(self, build_id: str) -> list[StageReport]:
+        self.members(build_id)
+        return list(self._reports[build_id])
+
+    # --- postbuild checks and the PC09 negative guard ------------------------------------
+
+    def run_postbuild_checks(self, build_id: str) -> list[CheckRef]:
+        """ER12 inputs, recorded server-side: rebuilding the membership from the manifest
+        reproduces it exactly, and every member still resolves to an admitted chunk."""
+        members = self.members(build_id)
+        build = self.get(build_id)
+        stored = membership_sha256(members)
+        results: list[tuple[CheckKind, bool, str | None, str | None]] = []
+        try:
+            refs, _ = self._derive_members(
+                build_id, self.get_manifest(build.manifest_hash), build.mode
+            )
+            rebuilt: str | None = membership_sha256(list(refs.values()))
+            failure = None if rebuilt == stored else "MEMBERSHIP_CHANGED"
+        except (ContractError, _BuildFailure) as exc:
+            rebuilt, failure = None, exc.code.value if isinstance(exc, ContractError) else exc.cause
+        results.append((CheckKind.REBUILD_IDENTICAL, failure is None, rebuilt, failure))
+        leak = self._leakage(build, members)
+        results.append((CheckKind.MEMBERSHIP_LEAKAGE, leak is None, stored, leak))
+
+        refs_out = []
+        for kind, passed, observed, why in results:
+            payload = {
+                "build_id": build_id,
+                "kind": kind.value,
+                "passed": passed,
+                "observed_sha256": observed,
+                "failure": why,
+            }
+            check = CheckRef(check_id=content_id("postbuild_check", payload), **payload)
+            self._checks.setdefault(check.check_id, check)
+            refs_out.append(check)
+        return refs_out
+
+    def _leakage(self, build: IndexBuild, members: list[IndexedChunkRef]) -> str | None:
+        manifest = self.get_manifest(build.manifest_hash)
+        entries = {e.source_variant_id: e for e in manifest.sources}
+        for ref in members:
+            entry = entries.get(ref.source_variant_id)
+            try:
+                chunk = self._chunker.get_chunk(ref.chunk_id)
+            except KeyError:
+                return "UNKNOWN_CHUNK"
+            if (
+                entry is None
+                or chunk_identity(chunk) != ref.chunk_id
+                or chunk.chunkset_id != entry.chunkset_id
+                or ref.index_namespace != INDEX_NAMESPACES[build.mode]
+                or ref.scope_role != entry.role
+                or ref.admission_ref != entry.admission_ref
+            ):
+                return "UNAUTHORIZED_MEMBER"
+            variant = self._registry.find_variant(ref.source_variant_id)
+            if build.mode is BuildMode.SANDBOX_DEV and (
+                variant is None
+                or self._registry.get_source(variant.source_id).source_type
+                is not SourceType.SYNTHETIC_FIXTURE
+            ):
+                return "NON_SYNTHETIC_IN_SANDBOX"
+        return None
+
+    def validate_publish(
+        self, build_id: str, postbuild_check_refs: Sequence[str], authorization_ref: str | None
+    ) -> NoReturn:
+        """PC09 guard only (M2A publishes nothing): every path fails closed, and no
+        PublicationRef or PUBLISHED transition is ever written."""
+        build = self.get(build_id)
+        if build.status is not BuildState.VALIDATED:
+            raise ContractError(
+                ErrorCode.BUILD_NOT_VALIDATED, "only a VALIDATED build may be published"
+            )
+        passed = {
+            check.kind
+            for ref in postbuild_check_refs
+            if (check := self._checks.get(ref)) is not None
+            and check.build_id == build_id
+            and check.passed
+        }
+        missing = sorted(k.value for k in REQUIRED_POSTBUILD_CHECKS - passed)
+        if missing:
+            raise ContractError(
+                ErrorCode.POSTBUILD_CHECK_FAILED,
+                "required postbuild checks are missing or failed",
+                {"build_id": build_id, "missing": missing},
+            )
+        if build.mode is BuildMode.SANDBOX_DEV:
+            raise ContractError(
+                ErrorCode.BUILD_MODE_DENIED, "a SANDBOX_DEV build is never serve-eligible"
+            )
+        raise ContractError(ErrorCode.AUTH_DENIED, "no publication authority exists in M2A")

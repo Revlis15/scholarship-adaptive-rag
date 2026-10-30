@@ -6,9 +6,9 @@ freeze tag `V3.1-P0-GATE-A-20261022`) as amended by the approved **V3.2 r3.1** c
 (`docs/review/V3_2_AMENDED_CONTRACT.md`, SHA-256 `1547e5b1…e19a`, Decision Log D556)
 under infrastructure decision **ADR-002** ($0/month).
 
-> **Scope of this repository state: SIG-12 M0–M1 + M1-fix (V3.2), SYNTHETIC data only.**
-> No real corpus, no Gold/qrels, no source admission, no index build, no retrieval,
-> no LLM, no HTTP API, no deployment, no benchmark numbers.
+> **Scope of this repository state: SIG-12 M0–M1 + M1-fix (V3.2) + M2A sandbox index build,
+> SYNTHETIC data only.** No real corpus, no Gold/qrels, no source admission, no index
+> publication, no retrieval (no BM25/dense), no LLM, no HTTP API, no deployment, no benchmark numbers.
 
 ## Milestones
 
@@ -17,6 +17,7 @@ under infrastructure decision **ADR-002** ($0/month).
 | M0 | Typed contracts, canonical IDs/hashing, error envelope, ports, CLI, CI | SC28, SC29, ER01–ER24, DF12, DF13 |
 | M1 | Synthetic source registry, raw-artifact intake, PDF/HTML parser, QA, structure-aware chunking, provenance | PC03, PC05, PC06, PC07, SC01–SC09, SC31, ST01 |
 | M1-fix | V3.2 r3.1: deterministic extraction IDs, NFC, SC33 attempts/requeue, SC34 QA assessments, PC07 admission/mode guard, unruled-table fail-closed, T06/T36 evidence, cross-OS CI | V32-01..V32-12, SC33, SC34, ER25, ER26 |
+| M2A | SANDBOX_DEV index build: sandbox manifest, deterministic build ID, ST02 STAGING→BUILDING→VALIDATED/FAILED, atomic staging, immutable (build_id, chunk_id) membership, postbuild checks, PC09 publish guard (fail-closed) | PC08, SC10–SC12, ST02 |
 
 ## Layout
 
@@ -26,7 +27,8 @@ src/sarag/
   domain/source/    M06 registry (PC03), SC01-SC04 models, raw artifact intake
   domain/knowledge/ M08 parser service (PC05, SC33 attempts), M09 quality (PC06), SC34 QA
                     assessments, NFC normalization, ingestion pipeline, ST01 (V3.2)
-  domain/index/     M10 chunker (PC07) with V3.2 admission/mode/QA gates, SC08/SC09 models
+  domain/index/     M10 chunker (PC07) with V3.2 admission/mode/QA gates, SC08/SC09 models;
+                    M11 index builder (PC08, M2A) with SC10-SC12 models and ST02
   domain/admission/ SC05 AdmissionDecision + server-side lookup port (deny-all in M1)
   adapters/         pdfplumber PDF parser, stdlib HTML parser, local artifact store
   app/              settings (env), composition root, CLI
@@ -48,6 +50,7 @@ uv run sarag registry            # synthetic registry summary (approved_sources 
 uv run sarag ingest t06_table_ok --chunk
 uv run sarag smoke               # E00 SANDBOX_DEV smoke, NON_BENCHMARK
 uv run sarag manifest            # deterministic derived-ID manifest (cross-OS check)
+uv run sarag index-sandbox       # M2A SANDBOX_DEV index build + postbuild checks, NON_BENCHMARK
 uv run pytest                    # writes reports/contract_results.{json,md}
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```

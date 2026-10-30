@@ -18,6 +18,7 @@ from sarag.adapters.parsers.pdf import PdfParserAdapter, PdfParserConfig
 from sarag.app.errors import IncidentLog
 from sarag.app.settings import Settings
 from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
+from sarag.domain.index.builder import ChunkSnapshotStage, IndexBuilder, default_build_config
 from sarag.domain.index.chunking import StructureAwareChunker
 from sarag.domain.index.models import ChunkConfig
 from sarag.domain.knowledge.assessment import (
@@ -61,6 +62,7 @@ class Container:
     assessments: QAAssessmentService
     pipeline: IngestionPipeline
     chunker: StructureAwareChunker
+    index_builder: IndexBuilder
     parser_profiles: dict[str, ParserAdapter]
     qa_profiles: dict[str, QAProfile]
     cases: list[FixtureCase]
@@ -129,6 +131,10 @@ def build_container(
         active,
         InMemoryQAReviewAuthority(qa_reviewers, review_evidence),
     )
+    admissions = admissions or DenyAllAdmission()
+    chunker = StructureAwareChunker(
+        runs, registry, chunk_config or ChunkConfig(), assessments, admissions
+    )
     return Container(
         settings=settings,
         registry=registry,
@@ -138,12 +144,16 @@ def build_container(
         quality=quality,
         assessments=assessments,
         pipeline=IngestionPipeline(registry, parser, quality, runs, assessments),
-        chunker=StructureAwareChunker(
+        chunker=chunker,
+        # PC08 (M2A): SANDBOX_DEV only in practice; CANDIDATE_BUILD meets a deny-all manifest
+        # authority and no candidate policy, so it is always ADMISSION_UNSIGNED here.
+        index_builder=IndexBuilder(
+            chunker,
             runs,
             registry,
-            chunk_config or ChunkConfig(),
-            assessments,
-            admissions or DenyAllAdmission(),
+            default_build_config(chunker.config_hash),
+            [ChunkSnapshotStage()],
+            admissions=admissions,
         ),
         parser_profiles=profiles,
         qa_profiles=qa_profiles,

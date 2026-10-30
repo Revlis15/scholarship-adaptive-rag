@@ -50,6 +50,8 @@ jobs:
         run: uv run sarag smoke > reports/e00_smoke.json
       - name: Derived-ID manifest for cross-OS comparison
         run: uv run sarag manifest > reports/derived_manifest.json
+      - name: M2A SANDBOX_DEV index build and postbuild checks (NON_BENCHMARK)
+        run: uv run sarag index-sandbox > reports/derived_index_manifest.json
       - name: Contract result summary
         if: always()
         run: cat reports/contract_results.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -79,7 +81,11 @@ jobs:
         run: |
           python3 scripts/compare_manifests.py ubuntu/derived_manifest.json \
             windows/derived_manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "${PIPESTATUS[0]}"
+          status="${PIPESTATUS[0]}"
+          python3 scripts/compare_manifests.py ubuntu/derived_index_manifest.json \
+            windows/derived_index_manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          index_status="${PIPESTATUS[0]}"
+          exit $(( status | index_status ))
 
   secret-scan:
     name: gitleaks secret scan

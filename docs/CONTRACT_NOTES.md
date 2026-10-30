@@ -1,4 +1,4 @@
-# Contract notes for M0–M1 and M1-fix (V3.1 frozen, V3.2 r3.1 approved)
+# Contract notes for M0–M1, M1-fix and M2A (V3.1 frozen, V3.2 r3.1/r3.2 approved)
 
 Normative source: Decision Log tabs `67_V31_P0_Port_Contracts`, `68_V31_Typed_Data_Schemas`,
 `69_V31_Error_State_Policy`, `70_V31_Contract_Test_Matrix`, `71_V31_Design_Freeze_Candidate`
@@ -126,8 +126,63 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
 - **Legacy view.** `legacy_status()` maps V3.2 state + SC34 onto the V3.1 labels for the
   smoke report and T25 (contract §3.3).
 
-## Out of M0–M1 scope (not implemented, reported NOT_RUN)
+## (d) M2A implementation choices (PC08, SC10–SC12, ST02; plan tab `M2_SANDBOX_PLAN_20261030`, D580)
 
-PC01/PC02 HTTP, PC04 admission, PC08–PC24 (index build, retrieval, evidence, conflict, trust,
-LLM, gap, eval, trace, admin/CLI ingest jobs). T-IDs other than T03–T06, T25, T32, T36;
-T07 is exercised only at the PC07 stage (PC08 belongs to M2).
+- **Types V3.1 names but does not define.** `SourceRole` stays a non-empty string (as SC05
+  `role`); sandbox membership uses `SYNTHETIC_FIXTURE`. `ApprovedVariantEntry =
+  {source_variant_id, raw_sha256, clean_sha256, parser_run_id, chunkset_id, role,
+  allowlisted_spans, scope_ids, admission_ref?}`. `VersionedModelSpec = {model_id, revision,
+  dimension}`. `CheckRef = {check_id, build_id, kind, passed, observed_sha256?, failure?}`.
+  `BuildState` = the ST02 states.
+- **SC11 manifest.** Content-addressed: `manifest_id = E1("approved_source_manifest", every
+  other field)`, so it is also the SC12 `manifest_hash`. One entry per variant, entries sorted
+  by `source_variant_id`, spans and scopes canonical sets (E5); a forged or non-canonical
+  manifest fails validation. `policy_hash` is the hash of a server-side `ManifestPolicy
+  {policy_id, policy_version, build_mode}`. Sandbox manifests are created only by
+  `create_sandbox_manifest` from `{parser_run_id, allowlisted_spans}`; hashes, chunk set,
+  role and scopes are derived server-side, so a caller cannot add other fields (Gold keys
+  -> `INPUT_INVALID`). There is no candidate-manifest workflow (PC04).
+- **Identity.** `config_hash = E1("index_build_config", {chunk_config_hash, stages[{name,
+  version}], tokenizer_id, model_versions})`; `build_id = E1("index_build", {manifest_hash,
+  config_hash, mode})`. New kinds use `schema_version` `v1`; existing IDs are unchanged
+  (derived manifest v2 SHA-256 unchanged).
+- **PC08 gates** (no build record on failure): malformed request / unknown manifest ->
+  `INPUT_INVALID`; config differs from the builder -> `BUILD_CONFIG_INVALID`;
+  SANDBOX_DEV: non-sandbox policy, non-synthetic variant, non-sandbox role or an admission
+  ref -> `BUILD_MODE_DENIED` (an `auth_ref` -> `INPUT_INVALID`); CANDIDATE_BUILD: no
+  `auth_ref` signed for this manifest (`ManifestAuthorityPort`, deny-all) ->
+  `ADMISSION_UNSIGNED`; manifest policy not a registered candidate policy, or an admission
+  of another policy version -> `POLICY_VERSION_MISMATCH`; an entry without a signed
+  admission bound to its variant, or whose role/spans/scopes it does not cover ->
+  `ADMISSION_UNSIGNED`. The shipped container has no candidate policy and a deny-all
+  authority, so CANDIDATE_BUILD is always `ADMISSION_UNSIGNED`.
+- **Lifecycle (ST02).** Append-only `BuildEvent`s; `IndexBuild.status` is the last event.
+  STAGING -> BUILDING -> VALIDATED, or -> FAILED with a reason code. FAILED is terminal: the
+  same request answers `INDEX_BUILD_FAILED` and never rebuilds in place (a new attempt
+  needs a changed manifest or config). VALIDATED -> PUBLISHED is reserved for PC09.
+- **Membership (A04).** Each entry's chunk set is re-derived through PC07 with the entry's
+  spans (sandbox) or admission (candidate), so extraction state, QA, exclusions and the mode
+  gate are re-applied; it must reproduce `chunkset_id` (else `STALE_CHUNKSET`), and every
+  chunk must recompute its V32-04c ID and come from blocks inside the entry spans.
+  `IndexedChunkRef` carries namespace `sandbox`/`candidate`, the entry role, admission ref,
+  scope IDs and the chunk locators; `index_entry_id` is unset.
+- **Atomic staging (A05/A06).** Stages implement `IndexStage` and report `{name, version,
+  entry_count, chunk_ids_sha256, tokenizer_id?, model?}`. A stage error or an incomplete stage
+  -> `INDEX_BUILD_FAILED`; a different tokenizer -> `CONFIG_MISMATCH`; a different model
+  revision/dimension -> `VECTOR_VERSION_MISMATCH`. On any failure every stage discards its
+  data. Membership and reports become readable only with VALIDATED (`BUILD_NOT_VALIDATED`
+  otherwise). M2A ships one stage, `chunk_snapshot`, which records payload digests and is
+  not a retriever.
+- **Postbuild checks and PC09 guard.** `run_postbuild_checks` records `REBUILD_IDENTICAL`
+  (re-deriving the membership reproduces it) and `MEMBERSHIP_LEAKAGE` (every member still
+  resolves to its manifest entry) server-side. `validate_publish` fails closed in this
+  order: not VALIDATED -> `BUILD_NOT_VALIDATED`; a required check missing, failed or of
+  another build -> `POSTBUILD_CHECK_FAILED`; SANDBOX_DEV -> `BUILD_MODE_DENIED`; otherwise
+  `AUTH_DENIED` (no publication authority in M2A). No `PublicationRef` is ever written.
+
+## Out of scope (not implemented, reported NOT_RUN)
+
+PC01/PC02 HTTP, PC04 admission, PC09 publication (only its negative guard exists), PC10–PC24
+(retrieval, evidence, conflict, trust, LLM, gap, eval, trace, admin/CLI ingest jobs). T-IDs
+other than T03–T07, T09, T11, T12, T25, T26, T31, T32, T36; T09, T11, T12 and T26 are PARTIAL
+(no search leg and no publication pointer yet).

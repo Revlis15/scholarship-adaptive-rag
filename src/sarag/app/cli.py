@@ -1,4 +1,4 @@
-"""CLI-first entry point (DF14). Synthetic SANDBOX_DEV only in M0-M1."""
+"""CLI-first entry point (DF14). Synthetic SANDBOX_DEV only (M0-M1, M2A)."""
 
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ from sarag.app.bootstrap import Container, FixtureCase, build_container
 from sarag.app.errors import public_envelope
 from sarag.contracts.errors import ContractError
 from sarag.contracts.ids import canonical_json, new_uuid4, sha256_hex
+from sarag.domain.index.builds import BuildRequest, SandboxEntryRequest, membership_sha256
 from sarag.domain.index.models import BuildMode, ChunkRequest
 
 MANIFEST_SCHEMA = "derived-manifest-v2"  # RB-5, V3.2 r3.2: chunk/chunkset IDs v2
+INDEX_MANIFEST_SCHEMA = "derived-index-manifest-v1"  # M2A sandbox build (PC08/SC10-SC12)
 
 
 def _print(payload: Any) -> None:
@@ -99,6 +101,71 @@ def derived_manifest(c: Container) -> dict[str, Any]:
     return {**body, "manifest_sha256": sha256_hex(canonical_json(body))}
 
 
+def sandbox_index(c: Container) -> dict[str, Any]:
+    """M2A smoke (A07): PC08 SANDBOX_DEV build over every indexable synthetic fixture, an
+    identical second request, and the postbuild checks. NON_BENCHMARK: no retrieval."""
+    names: dict[str, str] = {}
+    entries = []
+    for case in c.cases:
+        try:
+            ingested = c.pipeline.ingest(
+                case.source_id,
+                UUID(case.variant_id),
+                c.parser_profiles[case.parser_profile].config_hash,
+                c.qa_profiles[case.qa_profile],
+            )
+        except ContractError:
+            continue
+        if ingested.indexable:
+            names[str(ingested.run.source_variant_id)] = case.name
+            entries.append(
+                SandboxEntryRequest(
+                    parser_run_id=ingested.run.parser_run_id,
+                    allowlisted_spans=ingested.document.locators,
+                )
+            )
+    builder = c.index_builder
+    manifest = builder.create_sandbox_manifest(entries, snapshot_name="synthetic-fixtures")
+    request = BuildRequest(
+        mode=BuildMode.SANDBOX_DEV,
+        manifest_id=manifest.manifest_id,
+        config_hash=builder.config_hash,
+    )
+    build, members = builder.build(request)
+    again, again_members = builder.build(request)
+    checks = builder.run_postbuild_checks(build.build_id)
+    by_variant: dict[str, list[str]] = {}
+    for ref in members:
+        by_variant.setdefault(str(ref.source_variant_id), []).append(ref.chunk_id)
+    body = {
+        "schema": INDEX_MANIFEST_SCHEMA,
+        "experiment": "E00",
+        "mode": build.mode.value,
+        "non_benchmark": True,
+        "registry_version": c.registry_version,
+        "source_manifest_id": manifest.manifest_id,
+        "build_id": build.build_id,
+        "config_hash": build.config_hash,
+        "status": build.status.value,
+        "idempotent": (again, again_members) == (build, members),
+        "membership_sha256": membership_sha256(members),
+        "stage_reports": [r.model_dump(mode="json") for r in builder.stage_reports(build.build_id)],
+        "postbuild_checks": [
+            {"kind": k.kind.value, "passed": k.passed, "failure": k.failure} for k in checks
+        ],
+        "cases": [
+            {
+                "case": names[str(e.source_variant_id)],
+                "source_variant_id": str(e.source_variant_id),
+                "chunkset_id": e.chunkset_id,
+                "chunk_ids": sorted(by_variant.get(str(e.source_variant_id), [])),
+            }
+            for e in manifest.sources
+        ],
+    }
+    return {**body, "manifest_sha256": sha256_hex(canonical_json(body))}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sarag", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -109,6 +176,10 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--chunk", action="store_true")
     sub.add_parser("smoke", help="E00 SANDBOX smoke over all synthetic fixtures (NON_BENCHMARK)")
     sub.add_parser("manifest", help="deterministic derived-ID manifest for cross-OS comparison")
+    sub.add_parser(
+        "index-sandbox",
+        help="M2A: build and check the SANDBOX_DEV index over synthetic fixtures (NON_BENCHMARK)",
+    )
     args = parser.parse_args(argv)
 
     c = build_container()
@@ -136,6 +207,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "manifest":
             _print(derived_manifest(c))
             return 0
+        if args.command == "index-sandbox":
+            report = sandbox_index(c)
+            _print(report)
+            ok = report["idempotent"] and all(k["passed"] for k in report["postbuild_checks"])
+            return 0 if ok else 1
         results = [run_case(c, case, chunk=True) for case in c.cases]
         mismatches = [r["case"] for r in results if r["outcome"] != r["expected"]]
         _print(
