@@ -19,6 +19,7 @@ from sarag.app.errors import IncidentLog
 from sarag.app.settings import Settings
 from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
 from sarag.domain.index.builder import ChunkSnapshotStage, IndexBuilder, default_build_config
+from sarag.domain.index.builds import BuildConfig
 from sarag.domain.index.chunking import StructureAwareChunker
 from sarag.domain.index.models import ChunkConfig
 from sarag.domain.knowledge.assessment import (
@@ -36,6 +37,12 @@ from sarag.domain.knowledge.parsing import (
 from sarag.domain.knowledge.pipeline import IngestionPipeline
 from sarag.domain.knowledge.ports import ParserAdapter
 from sarag.domain.knowledge.quality import SourceQualityService
+from sarag.domain.retrieval.access import RetrievalAccessPort
+from sarag.domain.retrieval.dense import DenseStage, EmbeddingPort
+from sarag.domain.retrieval.lexical import Bm25Stage
+from sarag.domain.retrieval.models import baseline_retrieval_config
+from sarag.domain.retrieval.service import BaselineHybridRetriever
+from sarag.domain.retrieval.tokenizer import VietnameseTokenizer
 from sarag.domain.source.models import RawArtifact, RegisteredSource, SourceScope, SourceVariant
 from sarag.domain.source.registry import InMemorySourceRegistry
 
@@ -160,3 +167,45 @@ def build_container(
         cases=[FixtureCase.model_validate(c) for c in doc["cases"]],
         registry_version=doc["registry_version"],
     )
+
+
+@dataclass(frozen=True)
+class BaselineRetrieval:
+    """M2B: an IndexBuilder with chunk_snapshot + bm25 + dense stages and its retriever."""
+
+    builder: IndexBuilder
+    retriever: BaselineHybridRetriever
+
+
+def build_baseline_retrieval(
+    c: Container,
+    embedder: EmbeddingPort,
+    access: RetrievalAccessPort | None = None,
+    *,
+    clock: Callable[[], float] = time.perf_counter,
+) -> BaselineRetrieval:
+    """The fixed BM25 + dense + RRF baseline. The embedder is always passed explicitly (no
+    silent fake); retrieval access is deny-all unless server-side grants are given."""
+    tokenizer = VietnameseTokenizer()
+    lexical = Bm25Stage(tokenizer)
+    dense = DenseStage(embedder)
+    config = BuildConfig(
+        chunk_config_hash=c.chunker.config_hash,
+        stages=[ChunkSnapshotStage.spec, lexical.spec, dense.spec],
+        tokenizer_id=tokenizer.tokenizer_id,
+        model_versions=embedder.spec,
+    )
+    builder = IndexBuilder(
+        c.chunker, c.runs, c.registry, config, [ChunkSnapshotStage(), lexical, dense]
+    )
+    retriever = BaselineHybridRetriever(
+        builder,
+        c.chunker,
+        tokenizer,
+        lexical,
+        dense,
+        baseline_retrieval_config(config),
+        access=access,
+        clock=clock,
+    )
+    return BaselineRetrieval(builder=builder, retriever=retriever)

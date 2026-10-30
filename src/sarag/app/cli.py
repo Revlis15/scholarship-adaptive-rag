@@ -8,15 +8,26 @@ import sys
 from typing import Any
 from uuid import UUID
 
-from sarag.app.bootstrap import Container, FixtureCase, build_container
+from sarag.app.bootstrap import Container, FixtureCase, build_baseline_retrieval, build_container
 from sarag.app.errors import public_envelope
-from sarag.contracts.errors import ContractError
+from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.contracts.ids import canonical_json, new_uuid4, sha256_hex
-from sarag.domain.index.builds import BuildRequest, SandboxEntryRequest, membership_sha256
+from sarag.domain.index.builds import (
+    SANDBOX_ROLE,
+    BuildRequest,
+    SandboxEntryRequest,
+    VersionedModelSpec,
+    membership_sha256,
+)
 from sarag.domain.index.models import BuildMode, ChunkRequest
+from sarag.domain.retrieval.access import StaticRetrievalAccess
+from sarag.domain.retrieval.dense import EmbeddingPort, HashingTestEmbedder
+from sarag.domain.retrieval.lexical import SCORE_DECIMALS
+from sarag.domain.retrieval.models import RankedCandidate, ScopeFilter
 
 MANIFEST_SCHEMA = "derived-manifest-v2"  # RB-5, V3.2 r3.2: chunk/chunkset IDs v2
 INDEX_MANIFEST_SCHEMA = "derived-index-manifest-v1"  # M2A sandbox build (PC08/SC10-SC12)
+RETRIEVAL_SMOKE_SCHEMA = "retrieval-smoke-v1"  # M2B baseline (PC11-PC14), E00 only
 
 
 def _print(payload: Any) -> None:
@@ -101,9 +112,8 @@ def derived_manifest(c: Container) -> dict[str, Any]:
     return {**body, "manifest_sha256": sha256_hex(canonical_json(body))}
 
 
-def sandbox_index(c: Container) -> dict[str, Any]:
-    """M2A smoke (A07): PC08 SANDBOX_DEV build over every indexable synthetic fixture, an
-    identical second request, and the postbuild checks. NON_BENCHMARK: no retrieval."""
+def _indexable_entries(c: Container) -> tuple[list[SandboxEntryRequest], dict[str, str]]:
+    """Sandbox manifest entries for every indexable synthetic fixture, and variant -> case."""
     names: dict[str, str] = {}
     entries = []
     for case in c.cases:
@@ -124,6 +134,13 @@ def sandbox_index(c: Container) -> dict[str, Any]:
                     allowlisted_spans=ingested.document.locators,
                 )
             )
+    return entries, names
+
+
+def sandbox_index(c: Container) -> dict[str, Any]:
+    """M2A smoke (A07): PC08 SANDBOX_DEV build over every indexable synthetic fixture, an
+    identical second request, and the postbuild checks. NON_BENCHMARK: no retrieval."""
+    entries, names = _indexable_entries(c)
     builder = c.index_builder
     manifest = builder.create_sandbox_manifest(entries, snapshot_name="synthetic-fixtures")
     request = BuildRequest(
@@ -166,6 +183,178 @@ def sandbox_index(c: Container) -> dict[str, Any]:
     return {**body, "manifest_sha256": sha256_hex(canonical_json(body))}
 
 
+# M2B smoke queries over the synthetic fixtures (Vietnamese, English, NFC/NFD text).
+SMOKE_QUERIES = {
+    "q1_min_gpa_vi": "điểm trung bình tối thiểu",
+    "q2_documents_vi": "thư giới thiệu và bảng điểm",
+    "q3_exception_vi": "ngoại lệ khuyết tật được gia hạn",
+    "q4_phd_gpa_en": "GPA requirement for PhD applicants",
+    "q5_programme_vi": "học bổng tổng hợp SYN-07",
+}
+SANDBOX_READER = "sandbox-reader"
+NARROW_READER = "sandbox-reader-t32-only"
+NARROW_CASE = "t32_lists_complete"
+
+
+def _score(c: RankedCandidate | None) -> dict[str, Any] | None:
+    # Rounded so last-bit libm differences cannot make the cross-OS manifests differ.
+    return None if c is None else {"rank": c.rank, "score": round(c.score, SCORE_DECIMALS)}
+
+
+def _outcome(fn: Any) -> str:
+    try:
+        fn()
+    except ContractError as exc:
+        return exc.code.value
+    return "SERVED"
+
+
+def search_sandbox(c: Container, embedder: EmbeddingPort) -> dict[str, Any]:
+    """M2B smoke (B07/B09): a VALIDATED SANDBOX_DEV build with bm25 + dense stages, real BM25,
+    dense search with the named backend, fixed RRF, provenance, and fail-closed checks.
+    E00 NON_BENCHMARK: no Recall/MRR/nDCG, no Gold, no qrels."""
+    entries, names = _indexable_entries(c)
+    scopes = {v: [s.scope_id for s in c.registry.scopes_for(UUID(v))] for v in names}
+    narrow_variant = next(v for v, name in names.items() if name == NARROW_CASE)
+    access = StaticRetrievalAccess(
+        {
+            SANDBOX_READER: ScopeFilter(
+                scope_ids=[s for v in scopes.values() for s in v], roles=[SANDBOX_ROLE]
+            ),
+            NARROW_READER: ScopeFilter(scope_ids=scopes[narrow_variant], roles=[SANDBOX_ROLE]),
+        }
+    )
+    retrieval = build_baseline_retrieval(c, embedder, access)
+    builder, retriever = retrieval.builder, retrieval.retriever
+    manifest = builder.create_sandbox_manifest(entries, snapshot_name="synthetic-fixtures")
+    build, members = builder.build(
+        BuildRequest(
+            mode=BuildMode.SANDBOX_DEV,
+            manifest_id=manifest.manifest_id,
+            config_hash=builder.config_hash,
+        )
+    )
+
+    def request(query: str, principal: str = SANDBOX_READER, **extra: Any) -> dict[str, Any]:
+        return {"query": query, "principal_id": principal, "build_id": build.build_id, **extra}
+
+    cases = []
+    for key, query in SMOKE_QUERIES.items():
+        result = retriever.search(request(query, top_k=5))
+        again = retriever.search(request(query, top_k=5))
+        cases.append(
+            {
+                "case": key,
+                "query": query,
+                "repeatable": again.ranking_digest() == result.ranking_digest(),
+                "lexical_candidates": result.diagnostics.lexical_candidates,
+                "dense_candidates": result.diagnostics.dense_candidates,
+                "overlap": result.diagnostics.overlap,
+                "hits": [
+                    {
+                        "rank": h.rank,
+                        "fixture": names[str(h.source_variant_id)],
+                        "chunk_id": h.chunk_id,
+                        "chunkset_id": h.chunkset_id,
+                        "source_variant_id": str(h.source_variant_id),
+                        "span_refs": [s.model_dump(mode="json") for s in h.span_refs],
+                        "bm25": _score(h.lexical),
+                        "dense": _score(h.dense),
+                        "rrf": _score(h.fused),
+                    }
+                    for h in result.hits
+                ],
+            }
+        )
+    narrow = retriever.search(request(SMOKE_QUERIES["q2_documents_vi"], NARROW_READER))
+    other_scope = next(s for v, ids in scopes.items() if v != narrow_variant for s in ids)
+    widened = ScopeFilter(scope_ids=[*scopes[narrow_variant], other_scope], roles=[SANDBOX_ROLE])
+    query = SMOKE_QUERIES["q1_min_gpa_vi"]
+    checks = {
+        "unknown_principal": (
+            _outcome(lambda: retriever.search(request(query, "sandbox-nobody"))),
+            ErrorCode.AUTH_DENIED.value,
+        ),
+        "filter_widens_ceiling": (
+            _outcome(lambda: retriever.search(request(query, NARROW_READER, filters=widened))),
+            ErrorCode.SCOPE_DISALLOWED.value,
+        ),
+        "unknown_build": (
+            _outcome(lambda: retriever.search({**request(query), "build_id": "0" * 64})),
+            ErrorCode.BUILD_NOT_AVAILABLE.value,
+        ),
+        "m2a_snapshot_build_has_no_retrieval_pins": (
+            _outcome(
+                lambda: retriever.search({**request(query), "build_id": _m2a_build_id(c, entries)})
+            ),
+            ErrorCode.BUILD_NOT_AVAILABLE.value,
+        ),
+        "narrow_reader_sees_only_its_scope": (
+            "SERVED_IN_SCOPE"
+            if narrow.hits and {str(h.source_variant_id) for h in narrow.hits} == {narrow_variant}
+            else "LEAK_OR_EMPTY",
+            "SERVED_IN_SCOPE",
+        ),
+    }
+    model = embedder.spec
+    body = {
+        "schema": RETRIEVAL_SMOKE_SCHEMA,
+        "experiment": "E00",
+        "benchmark": "NON_BENCHMARK",
+        "mode": build.mode.value,
+        "registry_version": c.registry_version,
+        "method": "BM25+DENSE+RRF",
+        "dense_backend": {
+            "kind": embedder.backend,
+            "semantic_claim": embedder.backend == "LOCAL_MODEL",
+            **model.model_dump(mode="json"),
+        },
+        "build_id": build.build_id,
+        "build_status": build.status.value,
+        "build_config_hash": build.config_hash,
+        "retrieval_config_hash": retriever.config.config_hash,
+        "retrieval_config": retriever.config.model_dump(mode="json"),
+        "membership_sha256": membership_sha256(members),
+        "stage_reports": [r.model_dump(mode="json") for r in builder.stage_reports(build.build_id)],
+        "security_checks": [
+            {"check": name, "outcome": got, "expected": want, "passed": got == want}
+            for name, (got, want) in checks.items()
+        ],
+        "cases": cases,
+    }
+    return {**body, "manifest_sha256": sha256_hex(canonical_json(body))}
+
+
+def _m2a_build_id(c: Container, entries: list[SandboxEntryRequest]) -> str:
+    """A VALIDATED snapshot-only M2A build: another builder, so not servable by M2B."""
+    manifest = c.index_builder.create_sandbox_manifest(entries)
+    build, _ = c.index_builder.build(
+        BuildRequest(
+            mode=BuildMode.SANDBOX_DEV,
+            manifest_id=manifest.manifest_id,
+            config_hash=c.index_builder.config_hash,
+        )
+    )
+    return build.build_id
+
+
+def _embedder(args: argparse.Namespace) -> EmbeddingPort:
+    if args.embedder == "test-hashing":
+        return HashingTestEmbedder()
+    if not (args.model_id and args.revision and args.dimension):
+        raise SystemExit("local-model needs --model-id, --revision (40-hex) and --dimension")
+    from sarag.adapters.embeddings import SentenceTransformerEmbedder
+
+    spec = VersionedModelSpec(
+        model_id=args.model_id,
+        revision=args.revision,
+        dimension=args.dimension,
+        query_prefix=args.query_prefix,
+        passage_prefix=args.passage_prefix,
+    )
+    return SentenceTransformerEmbedder(spec, local_files_only=not args.allow_download)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sarag", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -180,6 +369,23 @@ def main(argv: list[str] | None = None) -> int:
         "index-sandbox",
         help="M2A: build and check the SANDBOX_DEV index over synthetic fixtures (NON_BENCHMARK)",
     )
+    search = sub.add_parser(
+        "search-sandbox",
+        help="M2B: BM25 + dense + RRF baseline smoke over synthetic fixtures (NON_BENCHMARK)",
+    )
+    search.add_argument(
+        "--embedder",
+        required=True,
+        choices=["test-hashing", "local-model"],
+        help="test-hashing = deterministic TEST DOUBLE (no semantic claim); "
+        "local-model = sentence-transformers model from the local cache (opt-in)",
+    )
+    search.add_argument("--model-id")
+    search.add_argument("--revision", help="immutable 40-hex model commit")
+    search.add_argument("--dimension", type=int)
+    search.add_argument("--query-prefix", default="")
+    search.add_argument("--passage-prefix", default="")
+    search.add_argument("--allow-download", action="store_true")
     args = parser.parse_args(argv)
 
     c = build_container()
@@ -211,6 +417,15 @@ def main(argv: list[str] | None = None) -> int:
             report = sandbox_index(c)
             _print(report)
             ok = report["idempotent"] and all(k["passed"] for k in report["postbuild_checks"])
+            return 0 if ok else 1
+        if args.command == "search-sandbox":
+            report = search_sandbox(c, _embedder(args))
+            _print(report)
+            ok = (
+                report["build_status"] == "VALIDATED"
+                and all(k["passed"] for k in report["security_checks"])
+                and all(q["hits"] and q["repeatable"] for q in report["cases"])
+            )
             return 0 if ok else 1
         results = [run_case(c, case, chunk=True) for case in c.cases]
         mismatches = [r["case"] for r in results if r["outcome"] != r["expected"]]
