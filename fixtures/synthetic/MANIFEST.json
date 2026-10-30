@@ -1,0 +1,112 @@
+{
+  "files": [
+    {
+      "path": "pdf/t06_table_ok.pdf",
+      "sha256": "06ec6b1e31ddeca65bd8cd07258ef4f36287b056056b0ee8fae351baa979bf1f",
+      "byte_length": 2301,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/t06_table_missing_note.pdf",
+      "sha256": "e88191f851dd3f77ecf9ccb4ac7c5e0179cacf6a4426de983887c2d28933e1d4",
+      "byte_length": 2243,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/t06_table_missing_header.pdf",
+      "sha256": "22261b86a409f871fadab20de32d2bba269fe26d6f7b61c3c93d9a9782aa513f",
+      "byte_length": 2297,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/t36_cross_page_note.pdf",
+      "sha256": "f5771f77832977226f79014c862084ed2ab32a0c0ded1f4a231727c67965b744",
+      "byte_length": 2646,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "html/t32_lists_complete.html",
+      "sha256": "1c4a76003110d2fed6fa9b66282b0a48aa9c8611fa6d9e231a5b0c6a5d7ca071",
+      "byte_length": 1026,
+      "mime": "text/html"
+    },
+    {
+      "path": "html/t32_lists_missing_one.html",
+      "sha256": "a387b61a1558feb054944fcec31e89c67cf1d8748645ff8a5b8841edf9ad457c",
+      "byte_length": 903,
+      "mime": "text/html"
+    },
+    {
+      "path": "html/t03_alias_capture.html",
+      "sha256": "ec47555ba98836f3e448813c97dc8f2f69eacbfda58e83b57e3aea45eb6447f4",
+      "byte_length": 122,
+      "mime": "text/html"
+    },
+    {
+      "path": "broken/t05_truncated.pdf",
+      "sha256": "c4178a16b2b7ed6cfdcfbfaa5be9d30d2e880e4adc50a3280f96df907a4dd3bb",
+      "byte_length": 767,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "broken/t05_archive.zip",
+      "sha256": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+      "byte_length": 22,
+      "mime": "application/zip"
+    },
+    {
+      "path": "broken/t05_html_declared_pdf.pdf",
+      "sha256": "9dcbc0273179f211bbf4cc08c2fa6bf8df6099431695e3f22a1cf6d4fd5c5c2c",
+      "byte_length": 58,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/t36_long_table.pdf",
+      "sha256": "e4c8e1366251ef163d0f8faf6845e5ba8a5ff6c813749d174686f91472c6bec5",
+      "byte_length": 3733,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/r3_unruled_table.pdf",
+      "sha256": "9683f9fef2fad548b91eaf2ee897cc538c53e70fc31618fa1fe4a60e00b6a669",
+      "byte_length": 1867,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "pdf/r3_prose_control.pdf",
+      "sha256": "312dba0e6886c09a36bc10d36f3dff5da6f8cc0fda50cf7f462c30bf143f6a63",
+      "byte_length": 1906,
+      "mime": "application/pdf"
+    },
+    {
+      "path": "html/r5_vi_nfc.html",
+      "sha256": "a6436e607d94446dc787bc2537cbb61505f3a31ab9db6e040a295f56d08cb991",
+      "byte_length": 327,
+      "mime": "text/html"
+    },
+    {
+      "path": "html/r5_vi_nfd.html",
+      "sha256": "bbbf03c1d95b893f1ae0a34867f907388ec9db8e26778cdc45fb9e8d75ba08d5",
+      "byte_length": 373,
+      "mime": "text/html"
+    },
+    {
+      "path": "html/b1_nested_injection.html",
+      "sha256": "7658f6433e111a33b5ec8b5641b4c331d8465d6a7e0910e0a05ca424cd743b07",
+      "byte_length": 968,
+      "mime": "text/html"
+    },
+    {
+      "path": "expected/t06_table_ok.json",
+      "sha256": "fd930d3d60a8c4567ff350421fa14b948d9bfb18bc6380a4ff7814c1d1879da1",
+      "byte_length": 13294,
+      "mime": "application/json"
+    },
+    {
+      "path": "expected/t36_long_table.json",
+      "sha256": "bb506eceb9cf465275675ee80a4c94da11bff4a6c8b40f25f2abf8d4ce40dd01",
+      "byte_length": 38686,
+      "mime": "application/json"
+    }
+  ]
+}
