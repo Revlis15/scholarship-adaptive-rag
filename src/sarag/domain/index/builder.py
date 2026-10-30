@@ -152,7 +152,7 @@ class IndexBuilder:
         self._chunker = chunker
         self._runs = runs
         self._registry = registry
-        self._config = config
+        self._config = BuildConfig.model_validate(config.model_dump(mode="json"))  # own copy
         self._stages = [by_name[s.name] for s in config.stages]
         self._admissions = admissions or DenyAllAdmission()
         self._authority = manifest_authority or DenyAllManifestAuthority()
@@ -231,19 +231,37 @@ class IndexBuilder:
         )
 
     def put_manifest(self, manifest: ApprovedSourceManifest) -> ApprovedSourceManifest:
-        """Stores an immutable manifest. Storing is not authorization: ``build`` re-checks it."""
-        existing = self._manifests.setdefault(manifest.manifest_id, manifest)
-        if existing != manifest:
-            raise ImmutablePayloadConflict("approved_source_manifest", manifest.manifest_id)
-        return manifest
+        """Stores an immutable manifest. Storing is not authorization: ``build`` re-checks it.
+
+        The stored record is a fresh object validated from the caller's JSON, so the caller
+        keeps no reference into the store and an object built without validation (or edited
+        after it) is rejected when its content does not hash to its ``manifest_id``.
+        """
+        try:
+            fresh = ApprovedSourceManifest.model_validate(manifest.model_dump(mode="json"))
+        except ValidationError as exc:
+            raise ContractError(
+                ErrorCode.INPUT_INVALID,
+                "manifest content does not match its manifest_id",
+                {"errors": exc.error_count()},
+            ) from None
+        existing = self._manifests.setdefault(fresh.manifest_id, fresh)
+        if existing != fresh:
+            raise ImmutablePayloadConflict("approved_source_manifest", fresh.manifest_id)
+        return existing.model_copy(deep=True)
 
     def get_manifest(self, manifest_id: str) -> ApprovedSourceManifest:
+        """The stored manifest, after re-checking that its content still hashes to its ID."""
         manifest = self._manifests.get(manifest_id)
         if manifest is None:
             raise ContractError(
                 ErrorCode.INPUT_INVALID, "unknown manifest_id", {"manifest_id": manifest_id}
             )
-        return manifest
+        try:
+            ApprovedSourceManifest.model_validate(manifest.model_dump(mode="json"))
+        except ValidationError:  # stored bytes changed under their ID: integrity fault (O2)
+            raise ImmutablePayloadConflict("approved_source_manifest", manifest_id) from None
+        return manifest.model_copy(deep=True)
 
     # --- PC08 ---------------------------------------------------------------------------
 
@@ -380,7 +398,7 @@ class IndexBuilder:
             if (
                 decision.role != entry.role
                 or canonical_locator_set(decision.allowlisted_spans or [])
-                != canonical_locator_set(entry.allowlisted_spans)
+                != canonical_locator_set(list(entry.allowlisted_spans))
                 or not set(entry.scope_ids) <= set(decision.approved_scopes or [])
             ):
                 raise ContractError(
@@ -412,7 +430,7 @@ class IndexBuilder:
                     config_hash=self._config.chunk_config_hash,
                     build_mode=mode,
                     admission_ref=None if sandbox else str(entry.admission_ref),
-                    allowlisted_spans=entry.allowlisted_spans if sandbox else None,
+                    allowlisted_spans=list(entry.allowlisted_spans) if sandbox else None,
                 )
             )
             if chunkset.chunkset_id != entry.chunkset_id:
@@ -442,8 +460,8 @@ class IndexBuilder:
                     index_namespace=INDEX_NAMESPACES[mode],
                     scope_role=entry.role,
                     admission_ref=entry.admission_ref,
-                    allowed_scope_ids=list(entry.scope_ids),
-                    span_refs=list(chunk.locator_refs),
+                    allowed_scope_ids=entry.scope_ids,
+                    span_refs=tuple(chunk.locator_refs),
                 )
                 chunks.append(chunk)
         if not refs:
@@ -453,8 +471,10 @@ class IndexBuilder:
     def _stage(self, build_id: str, chunks: list[Chunk]) -> list[StageReport]:
         reports = []
         for stage in self._stages:
+            # Each stage gets its own deep copies: a stage cannot alter stored chunks.
+            copies = [c.model_copy(deep=True) for c in chunks]
             try:
-                reports.append(stage.stage(build_id, chunks))
+                reports.append(stage.stage(build_id, copies))
             except ContractError:
                 raise
             except Exception as exc:
@@ -509,7 +529,7 @@ class IndexBuilder:
         return spec.model_copy(
             update={
                 "status": self._events[build_id][-1].to_state,
-                "postbuild_checks": sorted(checks, key=lambda c: c.kind.value) or None,
+                "postbuild_checks": tuple(sorted(checks, key=lambda c: c.kind.value)) or None,
             }
         )
 
@@ -543,12 +563,15 @@ class IndexBuilder:
             raise ContractError(
                 ErrorCode.BUILD_NOT_VALIDATED, "build is not VALIDATED", {"build_id": build_id}
             )
-        return sorted(self._members[build_id].values(), key=lambda r: r.chunk_id)
+        # Records are deeply immutable; copies also keep callers out of the store's objects.
+        stored = sorted(self._members[build_id].values(), key=lambda r: r.chunk_id)
+        return [r.model_copy(deep=True) for r in stored]
 
     def member(self, build_id: str, chunk_id: str) -> IndexedChunkRef | None:
         """SC10 lookup by its composite key; None when the chunk is not in that build."""
         self.members(build_id)
-        return self._members[build_id].get(chunk_id)
+        ref = self._members[build_id].get(chunk_id)
+        return ref.model_copy(deep=True) if ref is not None else None
 
     def stage_reports(self, build_id: str) -> list[StageReport]:
         self.members(build_id)
@@ -564,16 +587,22 @@ class IndexBuilder:
         stored = membership_sha256(members)
         results: list[tuple[CheckKind, bool, str | None, str | None]] = []
         try:
-            refs, _ = self._derive_members(
-                build_id, self.get_manifest(build.manifest_hash), build.mode
-            )
-            rebuilt: str | None = membership_sha256(list(refs.values()))
-            failure = None if rebuilt == stored else "MEMBERSHIP_CHANGED"
-        except (ContractError, _BuildFailure) as exc:
-            rebuilt, failure = None, exc.code.value if isinstance(exc, ContractError) else exc.cause
-        results.append((CheckKind.REBUILD_IDENTICAL, failure is None, rebuilt, failure))
-        leak = self._leakage(build, members)
-        results.append((CheckKind.MEMBERSHIP_LEAKAGE, leak is None, stored, leak))
+            manifest = self.get_manifest(build.manifest_hash)
+        except ImmutablePayloadConflict:  # both checks fail; nothing is derived from it
+            for kind in (CheckKind.REBUILD_IDENTICAL, CheckKind.MEMBERSHIP_LEAKAGE):
+                results.append((kind, False, None, "MANIFEST_INTEGRITY"))
+        else:
+            rebuilt: str | None
+            try:
+                refs, _ = self._derive_members(build_id, manifest, build.mode)
+                rebuilt = membership_sha256(list(refs.values()))
+                failure = None if rebuilt == stored else "MEMBERSHIP_CHANGED"
+            except (ContractError, _BuildFailure) as exc:
+                rebuilt = None
+                failure = exc.code.value if isinstance(exc, ContractError) else exc.cause
+            results.append((CheckKind.REBUILD_IDENTICAL, failure is None, rebuilt, failure))
+            leak = self._leakage(build, manifest, members)
+            results.append((CheckKind.MEMBERSHIP_LEAKAGE, leak is None, stored, leak))
 
         refs_out = []
         for kind, passed, observed, why in results:
@@ -589,8 +618,9 @@ class IndexBuilder:
             refs_out.append(check)
         return refs_out
 
-    def _leakage(self, build: IndexBuild, members: list[IndexedChunkRef]) -> str | None:
-        manifest = self.get_manifest(build.manifest_hash)
+    def _leakage(
+        self, build: IndexBuild, manifest: ApprovedSourceManifest, members: list[IndexedChunkRef]
+    ) -> str | None:
         entries = {e.source_variant_id: e for e in manifest.sources}
         for ref in members:
             entry = entries.get(ref.source_variant_id)
@@ -605,6 +635,8 @@ class IndexBuilder:
                 or ref.index_namespace != INDEX_NAMESPACES[build.mode]
                 or ref.scope_role != entry.role
                 or ref.admission_ref != entry.admission_ref
+                or ref.allowed_scope_ids != entry.scope_ids
+                or ref.span_refs != tuple(chunk.locator_refs)
             ):
                 return "UNAUTHORIZED_MEMBER"
             variant = self._registry.find_variant(ref.source_variant_id)

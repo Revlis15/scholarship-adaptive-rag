@@ -3,6 +3,10 @@
 V3.1 names ``SourceRole``, ``ApprovedVariantEntry``, ``VersionedModelSpec``, ``CheckRef`` and
 ``BuildState`` without defining them; the shapes below are the M2A choices recorded in
 ``docs/CONTRACT_NOTES.md``.
+
+Every collection field is a tuple of frozen models, so a record is immutable at every depth:
+``frozen=True`` alone leaves nested lists mutable (PR #3 review). JSON dumps, and therefore
+all content IDs, are the same as with lists.
 """
 
 from __future__ import annotations
@@ -70,8 +74,8 @@ class ApprovedVariantEntry(BaseModel):
     parser_run_id: SHA256Hex
     chunkset_id: SHA256Hex
     role: NonEmptyStr
-    allowlisted_spans: list[TypedLocator] = Field(min_length=1)
-    scope_ids: list[UUID4]
+    allowlisted_spans: tuple[TypedLocator, ...] = Field(min_length=1)
+    scope_ids: tuple[UUID4, ...]
     admission_ref: UUID4 | None = None
 
     _variant_alias = model_validator(mode="before")(canonical_variant_field)
@@ -80,7 +84,7 @@ class ApprovedVariantEntry(BaseModel):
         return self.model_validate(
             {
                 **self.model_dump(mode="json"),
-                "allowlisted_spans": canonical_locator_set(self.allowlisted_spans),
+                "allowlisted_spans": canonical_locator_set(list(self.allowlisted_spans)),
                 "scope_ids": sorted({str(s) for s in self.scope_ids}),
             }
         )
@@ -98,7 +102,7 @@ class ApprovedSourceManifest(BaseModel):
 
     manifest_id: SHA256Hex
     policy_hash: SHA256Hex
-    sources: list[ApprovedVariantEntry] = Field(min_length=1)
+    sources: tuple[ApprovedVariantEntry, ...] = Field(min_length=1)
     snapshot_name: str | None = None
     approved_at: AwareDatetime | None = None
 
@@ -163,7 +167,7 @@ class BuildConfig(BaseModel):
     model_config = _FROZEN
 
     chunk_config_hash: SHA256Hex
-    stages: list[StageSpec] = Field(min_length=1)
+    stages: tuple[StageSpec, ...] = Field(min_length=1)
     tokenizer_id: NonEmptyStr | None = None
     model_versions: VersionedModelSpec | None = None
 
@@ -253,7 +257,7 @@ class IndexBuild(BaseModel):
     status: BuildState
     model_versions: VersionedModelSpec | None = None
     tokenizer_id: NonEmptyStr | None = None
-    postbuild_checks: list[CheckRef] | None = None
+    postbuild_checks: tuple[CheckRef, ...] | None = None
     created_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
@@ -300,8 +304,8 @@ class IndexedChunkRef(BaseModel):
     scope_role: NonEmptyStr
     index_entry_id: NonEmptyStr | None = None
     admission_ref: UUID4 | None = None
-    allowed_scope_ids: list[UUID4] | None = None
-    span_refs: list[TypedLocator] | None = None
+    allowed_scope_ids: tuple[UUID4, ...] | None = None
+    span_refs: tuple[TypedLocator, ...] | None = None
 
     _variant_alias = model_validator(mode="before")(canonical_variant_field)
 

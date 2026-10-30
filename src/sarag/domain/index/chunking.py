@@ -155,7 +155,8 @@ class StructureAwareChunker:
         return self._config.config_hash
 
     def get_chunk(self, chunk_id: str) -> Chunk:
-        return self._chunks[chunk_id]
+        # SC09 lists are mutable inside the frozen model: never hand out the stored object.
+        return self._chunks[chunk_id].model_copy(deep=True)
 
     def _put(self, store: dict[str, Any], key: str, record: Any, kind: str) -> None:
         # r3.2: identity implies content by construction; a chunk whose fields do not hash
@@ -394,4 +395,4 @@ class StructureAwareChunker:
         for c in chunks:
             self._put(self._chunks, c.chunk_id, c, "chunk")
         self._put(self._chunksets, chunkset.chunkset_id, chunkset, "chunkset")
-        return chunkset
+        return chunkset.model_copy(deep=True)

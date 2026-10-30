@@ -200,7 +200,7 @@ def test_t31_membership_is_exactly_the_admitted_chunks_and_immutable(
             None,
         )
         assert sorted(str(s) for s in ref.allowed_scope_ids or []) == scopes
-        assert ref.span_refs == chunk.locator_refs
+        assert ref.span_refs == tuple(chunk.locator_refs)
     with pytest.raises(ValidationError):
         members[0].chunk_id = "0" * 64  # type: ignore[misc]
     members.clear()  # a caller's copy; the stored membership is unaffected

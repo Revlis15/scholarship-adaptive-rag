@@ -173,6 +173,16 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
   data. Membership and reports become readable only with VALIDATED (`BUILD_NOT_VALIDATED`
   otherwise). M2A ships one stage, `chunk_snapshot`, which records payload digests and is
   not a retriever.
+- **Deep immutability (PR #3 review).** `frozen=True` blocks field reassignment but not
+  edits to nested lists, so every M2A collection field is a tuple of frozen models (JSON
+  and all IDs unchanged). `put_manifest` stores a fresh object validated from the caller's
+  JSON (content must hash to `manifest_id`, else `INPUT_INVALID`); `get_manifest`
+  re-validates the stored record (a mismatch is a private `IMMUTABLE_PAYLOAD_CONFLICT`,
+  ER25, and fails both postbuild checks with `MANIFEST_INTEGRITY`). Manifests, memberships,
+  chunks and chunk sets are returned as deep copies, the builder keeps its own copy of the
+  build config, and each stage receives its own deep copies of the chunks. The leakage
+  check also compares each member's scope IDs and span locators with its manifest entry
+  and chunk.
 - **Postbuild checks and PC09 guard.** `run_postbuild_checks` records `REBUILD_IDENTICAL`
   (re-deriving the membership reproduces it) and `MEMBERSHIP_LEAKAGE` (every member still
   resolves to its manifest entry) server-side. `validate_publish` fails closed in this
