@@ -8,14 +8,20 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from conftest import EVIDENCE, REVIEWER, _no_sleep, case_of, ingest
 from sarag.app.bootstrap import Container, build_container
-from sarag.contracts.errors import ContractError, ErrorCode, IllegalTransitionError
+from sarag.app.errors import IncidentLog, public_envelope
+from sarag.contracts.errors import (
+    ContractError,
+    ErrorCode,
+    IllegalTransitionError,
+    ImmutablePayloadConflict,
+)
 from sarag.contracts.ids import new_uuid4
 from sarag.contracts.locators import BBox, PdfLocator
 from sarag.domain.admission.models import (
@@ -44,7 +50,10 @@ from sarag.domain.index.builds import (
     SandboxEntryRequest,
     StageSpec,
     VersionedModelSpec,
+    build_identity,
     chunk_ids_sha256,
+    manifest_identity,
+    membership_sha256,
 )
 from sarag.domain.index.models import BuildMode, Chunk, ChunkRequest
 from sarag.domain.knowledge.models import (
@@ -276,6 +285,12 @@ def test_tampered_or_unindexable_entries_fail_the_build_with_zero_members(
             "parser_run_id": hold.run.parser_run_id,
             "raw_sha256": hold.run.raw_sha256,
             "clean_sha256": hold.run.clean_sha256,
+            "scope_ids": tuple(
+                sorted(
+                    (s.scope_id for s in container.registry.scopes_for(hold.run.source_variant_id)),
+                    key=str,
+                )
+            ),
         }
     manifest = b.put_manifest(_tampered(good, **change))
     with pytest.raises(ContractError) as exc:
@@ -387,6 +402,8 @@ def _decision(c: Container, **overrides: Any) -> AdmissionDecision:
         ("policy_version", ErrorCode.POLICY_VERSION_MISMATCH),
         ("unsigned_manifest", ErrorCode.ADMISSION_UNSIGNED),
         ("unknown_policy", ErrorCode.POLICY_VERSION_MISMATCH),
+        # signed admission approves a scope the registry does not give the variant
+        ("extra_scope", ErrorCode.SCOPE_DISALLOWED),
     ],
 )
 def test_t07_candidate_gate_rechecks_every_signature(
@@ -402,6 +419,10 @@ def test_t07_candidate_gate_rechecks_every_signature(
         ),
         "policy_version": _decision(base, policy_version="SYN-POLICY-2"),
     }
+    extra = _decision(base)
+    decisions["extra_scope"] = extra.model_copy(
+        update={"approved_scopes": [*(extra.approved_scopes or []), new_uuid4()]}
+    )
     c = build_container(admissions=InMemoryAdmissionRegistry(decisions.values()), sleep=_no_sleep)
     result = ingest(c, "t06_table_ok")
     signed = decisions["signed"]
@@ -426,6 +447,8 @@ def test_t07_candidate_gate_rechecks_every_signature(
     }
     if variant in decisions and variant != "signed":
         entry["admission_ref"] = decisions[variant].approval_id
+        if variant == "extra_scope":
+            entry["scope_ids"] = decisions[variant].approved_scopes
     elif variant == "no_admission":
         entry["admission_ref"] = None
     elif variant == "other_spans":
@@ -735,3 +758,368 @@ def test_build_is_deterministic_and_idempotent_across_containers() -> None:
         return manifest.manifest_id, first[0].build_id, [r.chunk_id for r in first[1]]
 
     assert run(INDEXABLE) == run(list(reversed(INDEXABLE)))
+
+
+# --- PR #3 review: deep immutability, manifest identity, server-authoritative scopes --------
+# ``frozen=True`` only blocks field reassignment. These tests mutate nested collections and,
+# as a deliberate bypass, call ``object.__setattr__`` on returned or stored objects.
+
+
+def _build(b: IndexBuilder, manifest_id: str) -> Any:
+    return b.build(
+        BuildRequest(mode=BuildMode.SANDBOX_DEV, manifest_id=manifest_id, config_hash=b.config_hash)
+    )
+
+
+def _mutable_containers(value: Any, path: str = "") -> list[str]:
+    """Paths of every list/dict/set reachable from a model (deep immutability probe)."""
+    if isinstance(value, list | dict | set | bytearray):
+        return [path or "<root>"]
+    if isinstance(value, BaseModel):
+        return [
+            p
+            for name in type(value).model_fields
+            for p in _mutable_containers(getattr(value, name), f"{path}.{name}")
+        ]
+    if isinstance(value, tuple):
+        return [p for i, v in enumerate(value) for p in _mutable_containers(v, f"{path}[{i}]")]
+    return []
+
+
+@pytest.mark.contract("T31", "SC10", "SC11", "SC12", "PR3-IMM")
+def test_every_returned_m2a_record_is_deeply_immutable(container: Container) -> None:
+    b = container.index_builder
+    manifest = _manifest(container, "t06_table_ok", "t32_lists_complete")
+    build, members = _build(b, manifest.manifest_id)
+    checks = b.run_postbuild_checks(build.build_id)
+    records: list[BaseModel] = [
+        manifest,
+        b.get_manifest(manifest.manifest_id),
+        b.get(build.build_id),
+        b.config,
+        *members,
+        *checks,
+        *b.events(build.build_id),
+        *b.stage_reports(build.build_id),
+    ]
+    assert {p for r in records for p in _mutable_containers(r)} == set()
+
+
+@pytest.mark.contract("T31", "SC11", "PR3-IMM")
+def test_codex_repro_returned_manifest_cannot_gain_a_scope(container: Container) -> None:
+    b = container.index_builder
+    created = _manifest(container, "t06_table_ok")
+    original_scopes = created.sources[0].scope_ids
+    for returned in (created, b.get_manifest(created.manifest_id), b.put_manifest(created)):
+        with pytest.raises(AttributeError):
+            returned.sources[0].scope_ids.append(uuid4())  # type: ignore[attr-defined]
+        with pytest.raises(AttributeError):
+            returned.sources.append(returned.sources[0])  # type: ignore[attr-defined]
+        # deliberate bypass on the returned object: the store keeps its own copy
+        object.__setattr__(returned.sources[0], "scope_ids", (*original_scopes, new_uuid4()))
+    build, members = _build(b, created.manifest_id)
+    assert build.status is BuildState.VALIDATED
+    assert {r.allowed_scope_ids for r in members} == {original_scopes}
+    assert b.get_manifest(created.manifest_id).sources[0].scope_ids == original_scopes
+    assert all(k.passed for k in b.run_postbuild_checks(build.build_id))
+
+
+@pytest.mark.contract("SC11", "PR3-IMM")
+def test_put_manifest_rejects_content_that_does_not_hash_to_its_id(container: Container) -> None:
+    b = container.index_builder
+    good = _manifest(container, "t06_table_ok")
+    widened = good.sources[0].model_copy(
+        update={"scope_ids": (*good.sources[0].scope_ids, new_uuid4())}
+    )
+    for forged in (
+        good.model_copy(update={"sources": (widened,)}),  # model_copy skips validation
+        ApprovedSourceManifest.model_construct(**{**dict(good), "sources": (widened,)}),
+    ):
+        with pytest.raises(ContractError) as exc:
+            b.put_manifest(forged)
+        assert exc.value.code is ErrorCode.INPUT_INVALID
+    assert b.get_manifest(good.manifest_id) == good
+
+
+@pytest.mark.contract("SC11", "PR3-IMM")
+def test_put_manifest_never_keeps_the_callers_object(container: Container) -> None:
+    good = _manifest(container, "t06_table_ok")
+    caller = ApprovedSourceManifest.model_validate(good.model_dump(mode="json"))
+    fresh = IndexBuilder(  # empty store: the caller's manifest is the first one written
+        container.chunker,
+        container.runs,
+        container.registry,
+        container.index_builder.config,
+        [ChunkSnapshotStage()],
+    )
+    returned = fresh.put_manifest(caller)
+    assert returned is not caller
+    object.__setattr__(caller.sources[0], "scope_ids", (new_uuid4(),))  # caller edits after
+    assert fresh.get_manifest(good.manifest_id) == good
+    build, members = _build(fresh, good.manifest_id)
+    assert build.status is BuildState.VALIDATED
+    assert {r.allowed_scope_ids for r in members} == {good.sources[0].scope_ids}
+
+
+@pytest.mark.contract("SC11", "O2", "PR3-IMM")
+def test_tampered_stored_manifest_is_an_integrity_fault(container: Container) -> None:
+    b = container.index_builder
+    manifest = _manifest(container, "t06_table_ok")
+    built = _manifest(container, "t32_lists_complete")
+    build, _ = _build(b, built.manifest_id)
+    for stored in (manifest, built):  # fault injection into the store itself
+        entry = b._manifests[stored.manifest_id].sources[0]  # type: ignore[attr-defined]
+        object.__setattr__(entry, "scope_ids", (*entry.scope_ids, new_uuid4()))
+
+    with pytest.raises(ImmutablePayloadConflict) as exc:
+        _build(b, manifest.manifest_id)
+    assert public_envelope(exc.value, new_uuid4(), IncidentLog()).code is ErrorCode.INTERNAL_ERROR
+    assert [x.build_id for x in b.builds()] == [build.build_id]  # no new build record
+
+    checks = b.run_postbuild_checks(build.build_id)
+    assert [(k.kind, k.passed, k.failure) for k in checks] == [
+        (CheckKind.REBUILD_IDENTICAL, False, "MANIFEST_INTEGRITY"),
+        (CheckKind.MEMBERSHIP_LEAKAGE, False, "MANIFEST_INTEGRITY"),
+    ]
+    with pytest.raises(ContractError) as err:
+        b.validate_publish(build.build_id, [k.check_id for k in checks], "owner")
+    assert err.value.code is ErrorCode.POSTBUILD_CHECK_FAILED
+
+
+@pytest.mark.contract("T31", "SC10", "PR3-IMM")
+def test_returned_membership_cannot_change_stored_membership(container: Container) -> None:
+    b = container.index_builder
+    manifest = _manifest(container, "t36_long_table")
+    build, built_members = _build(b, manifest.manifest_id)
+    before = membership_sha256(b.members(build.build_id))
+    first = built_members[0]
+    for ref in (first, b.members(build.build_id)[0], b.member(build.build_id, first.chunk_id)):
+        assert ref is not None
+        with pytest.raises(AttributeError):
+            ref.allowed_scope_ids.clear()  # type: ignore[union-attr]
+        with pytest.raises(AttributeError):
+            ref.span_refs.append(ref.span_refs[0])  # type: ignore[union-attr]
+        object.__setattr__(ref, "allowed_scope_ids", ())
+        object.__setattr__(ref, "span_refs", ())
+    assert membership_sha256(b.members(build.build_id)) == before
+    assert b.member(build.build_id, first.chunk_id) == b.members(build.build_id)[0]
+    assert all(k.passed for k in b.run_postbuild_checks(build.build_id))
+
+
+@pytest.mark.contract("T12", "SC10", "PR3-IMM")
+@pytest.mark.parametrize(
+    "field",
+    [
+        "allowed_scope_ids",
+        "allowed_scope_ids_empty",
+        "span_refs",
+        "span_refs_reordered",
+        "index_namespace",
+        "scope_role",
+        "admission_ref",
+        "build_id",
+        "source_variant_id",
+        "rekeyed",
+    ],
+)
+def test_tampered_stored_member_fails_the_postbuild_checks(
+    container: Container, field: str
+) -> None:
+    b = container.index_builder
+    build, members = _build(b, _manifest(container, "t36_cross_page_note").manifest_id)
+    store = b._members[build.build_id]  # type: ignore[attr-defined]
+    target = max(members, key=lambda r: len(r.span_refs or ()))  # a table + note chunk
+    stored = store[target.chunk_id]
+    other = ingest(container, "t32_lists_complete").run.source_variant_id
+    tampered: dict[str, Any] = {
+        "allowed_scope_ids": (*stored.allowed_scope_ids, new_uuid4()),
+        "allowed_scope_ids_empty": (),
+        "span_refs": (),
+        "span_refs_reordered": stored.span_refs[::-1],
+        "index_namespace": "candidate",
+        "scope_role": "SYNTHETIC_TEST_ONLY",
+        "admission_ref": new_uuid4(),
+        "build_id": "e" * 64,
+        "source_variant_id": other,
+    }
+    if field == "rekeyed":  # the same record filed under another chunk's key
+        store[next(r.chunk_id for r in members if r.chunk_id != target.chunk_id)] = stored
+    else:
+        assert field != "span_refs_reordered" or len(stored.span_refs) > 1
+        name = field.removesuffix("_empty").removesuffix("_reordered")
+        object.__setattr__(stored, name, tampered[field])  # fault injection into the store
+    checks = {k.kind: k for k in b.run_postbuild_checks(build.build_id)}
+    assert checks[CheckKind.MEMBERSHIP_LEAKAGE].failure == "UNAUTHORIZED_MEMBER"
+    assert checks[CheckKind.REBUILD_IDENTICAL].failure == "MEMBERSHIP_CHANGED"
+    refs = [k.check_id for k in checks.values()]
+    assert _code(b.validate_publish, build.build_id, refs, "owner") is (
+        ErrorCode.POSTBUILD_CHECK_FAILED
+    )
+
+
+@pytest.mark.contract("T09", "A06", "PR3-IMM")
+def test_build_config_is_owned_and_immutable(container: Container) -> None:
+    config = BuildConfig(
+        chunk_config_hash=container.chunker.config_hash, stages=[ChunkSnapshotStage.spec]
+    )
+    b = IndexBuilder(
+        container.chunker, container.runs, container.registry, config, [ChunkSnapshotStage()]
+    )
+    expected = b.config_hash
+    with pytest.raises(AttributeError):
+        config.stages.append(ChunkSnapshotStage.spec)  # type: ignore[attr-defined]
+    object.__setattr__(config, "tokenizer_id", "swapped-after-wiring")
+    returned = b.config
+    object.__setattr__(returned, "tokenizer_id", "swapped-on-the-returned-object")
+    assert returned is not config and b.config.tokenizer_id is None
+    assert b.config_hash == expected
+    manifest = b.put_manifest(_manifest(container, "t06_table_ok"))
+    build, _ = _build(b, manifest.manifest_id)
+    assert build.config_hash == expected
+    assert build.build_id == build_identity(manifest.manifest_id, expected, BuildMode.SANDBOX_DEV)
+
+
+class _Stage:
+    """Records the chunks it is given; with ``tamper`` it then edits them in place."""
+
+    def __init__(self, name: str, *, tamper: bool = False) -> None:
+        self.spec = StageSpec(name=name, version="1")
+        self._tamper = tamper
+        self.seen: list[Chunk] = []
+
+    def stage(self, build_id: str, chunks: Sequence[Chunk]) -> StageReport:
+        self.seen = [c.model_copy(deep=True) for c in chunks]
+        ids = [c.chunk_id for c in chunks]
+        if self._tamper:
+            for chunk in chunks:
+                chunk.locator_refs.clear()
+                object.__setattr__(chunk, "text", "tampered")
+        return StageReport(
+            name=self.spec.name,
+            version=self.spec.version,
+            entry_count=len(ids),
+            chunk_ids_sha256=chunk_ids_sha256(ids),
+        )
+
+    def discard(self, build_id: str) -> None:
+        self.seen = []
+
+
+@pytest.mark.contract("A05", "SC09", "PR3-IMM")
+def test_a_stage_cannot_alter_stored_chunks_or_another_stages_input(
+    container: Container,
+) -> None:
+    tampering, observer = _Stage("tampering", tamper=True), _Stage("observer")
+    config = BuildConfig(
+        chunk_config_hash=container.chunker.config_hash,
+        stages=[tampering.spec, observer.spec],
+    )
+    b = IndexBuilder(
+        container.chunker, container.runs, container.registry, config, [tampering, observer]
+    )
+    manifest = b.put_manifest(_manifest(container, "t06_table_ok"))
+    build, members = _build(b, manifest.manifest_id)
+    stored = [container.chunker.get_chunk(r.chunk_id) for r in members]
+    assert all(c.text != "tampered" and c.locator_refs for c in stored)
+    assert sorted(observer.seen, key=lambda c: c.chunk_id) == stored  # untouched input
+    for ref, chunk in zip(members, stored, strict=True):
+        assert tuple(chunk.locator_refs) == ref.span_refs
+    assert all(k.passed for k in b.run_postbuild_checks(build.build_id))
+
+
+@pytest.mark.contract("SC08", "SC09", "PR3-IMM")
+def test_chunker_reads_are_copies(container: Container) -> None:
+    result = ingest(container, "t36_long_table")
+    request = ChunkRequest(
+        parser_run_id=result.run.parser_run_id,
+        config_hash=container.chunker.config_hash,
+        allowlisted_spans=result.document.locators,
+        build_mode=BuildMode.SANDBOX_DEV,
+    )
+    chunkset = container.chunker.chunk(request)  # first write of this chunk set
+    ids = chunkset.chunk_ids
+    assert chunkset.ordered_chunk_ids is not None
+    chunkset.ordered_chunk_ids.clear()
+    chunk = container.chunker.get_chunk(ids[0])
+    original = chunk.model_copy(deep=True)
+    chunk.locator_refs.clear()
+    assert container.chunker.chunk(request).chunk_ids == ids
+    assert container.chunker.get_chunk(ids[0]) == original
+    # and a build over the same extraction still validates with the original chunk set
+    manifest = _manifest(container, "t36_long_table")
+    entry: ApprovedVariantEntry = manifest.sources[0]
+    assert entry.chunkset_id == chunkset.chunkset_id
+    build, members = _build(container.index_builder, manifest.manifest_id)
+    assert build.status is BuildState.VALIDATED
+    assert sorted(r.chunk_id for r in members) == sorted(ids)
+    assert ApprovedSourceManifest.create(SANDBOX_POLICY, [entry]).manifest_id == (
+        manifest.manifest_id
+    )
+
+
+def _forged(manifest: ApprovedSourceManifest, scope_ids: Any) -> ApprovedSourceManifest:
+    """An attacker-built manifest: chosen scopes, hash recomputed correctly over them."""
+    entry = manifest.sources[0].model_copy(update={"scope_ids": tuple(scope_ids)})
+    return ApprovedSourceManifest.create(SANDBOX_POLICY, [entry])
+
+
+@pytest.mark.contract("T31", "SC10", "SC11", "ER08", "PR3-IMM")
+@pytest.mark.parametrize("kind", ["extra", "replaced", "empty", "foreign"])
+def test_forged_manifest_with_recomputed_hash_cannot_change_scopes(
+    container: Container, kind: str
+) -> None:
+    b = container.index_builder
+    good = _manifest(container, "t06_table_ok")
+    own = good.sources[0].scope_ids
+    foreign = ingest(container, "t32_lists_complete").run.source_variant_id
+    scopes = {
+        "extra": (*own, uuid4()),
+        "replaced": (uuid4(),),
+        "empty": (),
+        "foreign": tuple(s.scope_id for s in container.registry.scopes_for(foreign)),
+    }[kind]
+    forged = b.put_manifest(_forged(good, scopes))  # storing is not authorization
+    assert forged.manifest_id != good.manifest_id
+    assert _code(b.build, _request(b, forged.manifest_id)) is ErrorCode.SCOPE_DISALLOWED
+    assert b.builds() == []  # no build record, no membership
+    build, members = b.build(_request(b, good.manifest_id))  # positive control
+    assert build.status is BuildState.VALIDATED
+    assert {r.allowed_scope_ids for r in members} == {own}
+
+
+@pytest.mark.contract("SC11", "E5", "PR3-IMM")
+def test_reordered_or_duplicated_collections_are_rejected(container: Container) -> None:
+    b = container.index_builder
+    good = _manifest(container, "t06_table_ok", "t32_lists_complete")
+    data = good.model_dump(mode="json")
+    t32 = next(e for e in data["sources"] if len(e["allowlisted_spans"]) > 1)
+    variants: list[list[Any]] = [
+        data["sources"][::-1],  # entries out of canonical order
+        [*data["sources"], data["sources"][0]],  # duplicated entry
+        [
+            {**e, "allowlisted_spans": e["allowlisted_spans"][::-1]} if e is t32 else e
+            for e in data["sources"]
+        ],  # spans out of canonical order
+        [
+            {**e, "allowlisted_spans": [*e["allowlisted_spans"], e["allowlisted_spans"][0]]}
+            if e is t32
+            else e
+            for e in data["sources"]
+        ],  # duplicated span
+    ]
+    for sources in variants:
+        payload = {**data, "sources": sources}
+        payload.pop("manifest_id")
+        recomputed = {"manifest_id": manifest_identity(payload), **payload}
+        with pytest.raises(ValidationError):
+            ApprovedSourceManifest.model_validate(recomputed)
+        unvalidated = ApprovedSourceManifest.model_construct(
+            manifest_id=recomputed["manifest_id"],
+            policy_hash=good.policy_hash,
+            # an entry alone accepts any order; canonical order is a manifest-level rule
+            sources=tuple(ApprovedVariantEntry.model_validate(s) for s in sources),
+            snapshot_name=None,
+            approved_at=None,
+        )
+        assert _code(b.put_manifest, unvalidated) is ErrorCode.INPUT_INVALID
+    assert [m.manifest_id for m in b._manifests.values()] == [good.manifest_id]  # type: ignore[attr-defined]

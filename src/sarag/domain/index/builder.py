@@ -1,6 +1,7 @@
 """PC08 IndexBuilder (M2A): sandbox manifests, atomic staged builds, immutable membership.
 
-Gate order for ``build``: request -> config -> manifest -> mode / admission policy. A gate
+Gate order for ``build``: request -> config -> manifest integrity -> mode / admission policy
+-> registry scopes. A gate
 failure creates no build record. After that the build is STAGING -> BUILDING and either
 reaches VALIDATED with every stage checked, or ends FAILED with all staged data discarded;
 membership becomes readable only at VALIDATED. Nothing here publishes a build (PC09).
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from typing import Any, NoReturn, Protocol
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, NonNegativeInt, ValidationError
 
@@ -170,7 +172,7 @@ class IndexBuilder:
 
     @property
     def config(self) -> BuildConfig:
-        return self._config
+        return self._config.model_copy(deep=True)
 
     @property
     def config_hash(self) -> str:
@@ -340,6 +342,26 @@ class IndexBuilder:
         return self.get(build_id), self.members(build_id)
 
     def _authorize(self, request: BuildRequest, manifest: ApprovedSourceManifest) -> None:
+        self._authorize_mode(request, manifest)
+        self._authorize_scopes(manifest)
+
+    def _authorize_scopes(self, manifest: ApprovedSourceManifest) -> None:
+        # Scopes are server-authoritative: a manifest, even one whose hash was recomputed
+        # correctly, cannot add, drop or invent scopes for a variant (PR #3 review).
+        for entry in manifest.sources:
+            if entry.scope_ids != self._registry_scopes(entry.source_variant_id):
+                raise ContractError(
+                    ErrorCode.SCOPE_DISALLOWED,
+                    "manifest scopes differ from the registry scopes of the variant",
+                    {"source_variant_id": str(entry.source_variant_id)},
+                )
+
+    def _registry_scopes(self, variant_id: UUID) -> tuple[UUID, ...]:
+        """The variant's registry scope IDs in the canonical (E5) manifest order."""
+        scopes = {str(s.scope_id) for s in self._registry.scopes_for(variant_id)}
+        return tuple(UUID(s) for s in sorted(scopes))
+
+    def _authorize_mode(self, request: BuildRequest, manifest: ApprovedSourceManifest) -> None:
         if request.mode is BuildMode.SANDBOX_DEV:
             if request.auth_ref is not None:
                 raise ContractError(ErrorCode.INPUT_INVALID, "SANDBOX_DEV takes no auth_ref")
@@ -581,10 +603,11 @@ class IndexBuilder:
 
     def run_postbuild_checks(self, build_id: str) -> list[CheckRef]:
         """ER12 inputs, recorded server-side: rebuilding the membership from the manifest
-        reproduces it exactly, and every member still resolves to an admitted chunk."""
-        members = self.members(build_id)
+        reproduces it exactly, and every stored member equals its server-derived record."""
+        self.members(build_id)  # VALIDATED only
         build = self.get(build_id)
-        stored = membership_sha256(members)
+        members = {k: r.model_copy(deep=True) for k, r in self._members[build_id].items()}
+        stored = membership_sha256(list(members.values()))
         results: list[tuple[CheckKind, bool, str | None, str | None]] = []
         try:
             manifest = self.get_manifest(build.manifest_hash)
@@ -593,15 +616,17 @@ class IndexBuilder:
                 results.append((kind, False, None, "MANIFEST_INTEGRITY"))
         else:
             rebuilt: str | None
+            derived: dict[str, IndexedChunkRef] | None = None
             try:
-                refs, _ = self._derive_members(build_id, manifest, build.mode)
-                rebuilt = membership_sha256(list(refs.values()))
+                self._authorize_scopes(manifest)
+                derived, _ = self._derive_members(build_id, manifest, build.mode)
+                rebuilt = membership_sha256(list(derived.values()))
                 failure = None if rebuilt == stored else "MEMBERSHIP_CHANGED"
             except (ContractError, _BuildFailure) as exc:
                 rebuilt = None
                 failure = exc.code.value if isinstance(exc, ContractError) else exc.cause
             results.append((CheckKind.REBUILD_IDENTICAL, failure is None, rebuilt, failure))
-            leak = self._leakage(build, manifest, members)
+            leak = self._leakage(build, manifest, members, derived)
             results.append((CheckKind.MEMBERSHIP_LEAKAGE, leak is None, stored, leak))
 
         refs_out = []
@@ -619,10 +644,22 @@ class IndexBuilder:
         return refs_out
 
     def _leakage(
-        self, build: IndexBuild, manifest: ApprovedSourceManifest, members: list[IndexedChunkRef]
+        self,
+        build: IndexBuild,
+        manifest: ApprovedSourceManifest,
+        members: dict[str, IndexedChunkRef],
+        derived: dict[str, IndexedChunkRef] | None,
     ) -> str | None:
+        """Every stored member must be exactly the record the server derives now (all SC10
+        fields), consistent with its manifest entry, and carry the registry scopes."""
+        if derived is None:
+            return "UNVERIFIABLE_MEMBERSHIP"  # nothing authoritative to compare against
         entries = {e.source_variant_id: e for e in manifest.sources}
-        for ref in members:
+        for key, ref in members.items():
+            if key != ref.chunk_id or ref.build_id != build.build_id or derived.get(key) != ref:
+                return "UNAUTHORIZED_MEMBER"
+            if ref.allowed_scope_ids != self._registry_scopes(ref.source_variant_id):
+                return "UNAUTHORIZED_SCOPE"
             entry = entries.get(ref.source_variant_id)
             try:
                 chunk = self._chunker.get_chunk(ref.chunk_id)

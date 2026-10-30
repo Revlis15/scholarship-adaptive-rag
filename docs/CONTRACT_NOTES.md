@@ -179,10 +179,22 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
   JSON (content must hash to `manifest_id`, else `INPUT_INVALID`); `get_manifest`
   re-validates the stored record (a mismatch is a private `IMMUTABLE_PAYLOAD_CONFLICT`,
   ER25, and fails both postbuild checks with `MANIFEST_INTEGRITY`). Manifests, memberships,
-  chunks and chunk sets are returned as deep copies, the builder keeps its own copy of the
-  build config, and each stage receives its own deep copies of the chunks. The leakage
-  check also compares each member's scope IDs and span locators with its manifest entry
-  and chunk.
+  chunks, chunk sets and the build config are returned as deep copies, the builder keeps its
+  own copy of the config, and each stage receives its own deep copies of the chunks.
+- **Server-authoritative scopes (PR #3 review).** A content hash proves integrity, not
+  authority: a caller can recompute `manifest_id` over any scopes. In both modes every
+  entry's `scope_ids` must equal the registry scopes of its variant (canonical order) after
+  the mode/admission gates, else `SCOPE_DISALLOWED` with no build record; extra, replaced,
+  foreign and empty scope sets are all rejected. **Proposed delta:** V3.1 PC08 lists
+  `ADMISSION_UNSIGNED; BUILD_MODE_DENIED; BUILD_CONFIG_INVALID; INDEX_BUILD_FAILED`; this
+  adds ER08 `SCOPE_DISALLOWED` to the PC08 mapping (as V32-11 did for PC07). No new public
+  code; owner decision pending.
+- **Membership leakage check.** Each stored `IndexedChunkRef` must equal, field by field,
+  the record the server re-derives now through PC07 and the registry (`build_id`,
+  `chunk_id`, `source_variant_id`, `index_namespace`, `scope_role`, `admission_ref`,
+  `allowed_scope_ids`, `span_refs`), be filed under its own `chunk_id`, and carry the
+  registry scopes; it is also checked against its manifest entry and chunk. If the
+  membership cannot be re-derived, the check fails (`UNVERIFIABLE_MEMBERSHIP`).
 - **Postbuild checks and PC09 guard.** `run_postbuild_checks` records `REBUILD_IDENTICAL`
   (re-deriving the membership reproduces it) and `MEMBERSHIP_LEAKAGE` (every member still
   resolves to its manifest entry) server-side. `validate_publish` fails closed in this
