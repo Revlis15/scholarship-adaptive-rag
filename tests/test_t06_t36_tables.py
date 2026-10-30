@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from uuid import UUID
-
 import pytest
 
 from conftest import ingest
@@ -11,7 +9,7 @@ from sarag.app.bootstrap import Container
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.contracts.locators import PdfLocator, TypedLocator
 from sarag.domain.index.models import BuildMode, Chunk, ChunkRequest
-from sarag.domain.knowledge.models import BlockKind, CanonicalBlock, ParserState, TableContextSpec
+from sarag.domain.knowledge.models import BlockKind, CanonicalBlock, LegacyStatus, TableContextSpec
 
 
 def _table(blocks: list[CanonicalBlock]) -> tuple[CanonicalBlock, TableContextSpec]:
@@ -31,7 +29,7 @@ def _cell_map(t: TableContextSpec) -> dict[tuple[int, int], tuple[str, list[str]
     }
 
 
-def _chunks(c: Container, run_id: UUID, spans: list[TypedLocator]) -> list[Chunk]:
+def _chunks(c: Container, run_id: str, spans: list[TypedLocator]) -> list[Chunk]:
     cs = c.chunker.chunk(
         ChunkRequest(
             parser_run_id=run_id,
@@ -46,7 +44,7 @@ def _chunks(c: Container, run_id: UUID, spans: list[TypedLocator]) -> list[Chunk
 @pytest.mark.contract("T06", "PC05", "PC06", "SC31")
 def test_merged_table_cells_map_to_headers_and_groups(container: Container) -> None:
     result = ingest(container, "t06_table_ok")
-    assert result.qa.status == "PASS" and result.run.status is ParserState.PARSED
+    assert result.qa.status == "PASS" and result.status is LegacyStatus.PARSED
     block, t = _table(result.document.blocks)
     assert (t.grid_dimensions.rows, t.grid_dimensions.cols) == (9, 4)
     assert [(m.first_row, m.first_col, m.last_row, m.last_col) for m in t.merged_ranges or []] == [
@@ -90,7 +88,7 @@ def test_table_chunks_keep_header_group_and_exception(container: Container) -> N
         assert ch.text.startswith("Applicant group | Criterion")
 
 
-@pytest.mark.contract("T06", "PC06")
+@pytest.mark.contract("T06", "PC06", "T-R2-b")
 @pytest.mark.parametrize(
     ("case", "finding"),
     [
@@ -106,7 +104,10 @@ def test_incomplete_table_is_held_and_never_chunked(
     assert any(o.startswith(finding) for o in result.qa.critical_omissions)
     with pytest.raises(ContractError) as exc:
         _chunks(container, result.run.parser_run_id, result.document.locators)
-    assert exc.value.code is ErrorCode.CRITICAL_CONTENT_LOSS
+    # V3.2 V32-09 / D2 (was CRITICAL_CONTENT_LOSS in M1, finding R2): QA HOLD -> QUALITY_HOLD,
+    # with the material loss recorded as a CRITICAL finding of the assessment.
+    assert exc.value.code is ErrorCode.QUALITY_HOLD
+    assert exc.value.details is not None and exc.value.details["critical_omissions"]
 
 
 @pytest.mark.contract("T36", "SC31", "PC05")

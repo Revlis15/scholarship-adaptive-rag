@@ -1,10 +1,15 @@
-# V3.1 contract notes for M0–M1
+# Contract notes for M0–M1 and M1-fix (V3.1 frozen, V3.2 r3.1 approved)
 
 Normative source: Decision Log tabs `67_V31_P0_Port_Contracts`, `68_V31_Typed_Data_Schemas`,
 `69_V31_Error_State_Policy`, `70_V31_Contract_Test_Matrix`, `71_V31_Design_Freeze_Candidate`
 (freeze tag `V3.1-P0-GATE-A-20261022`), read on 2026-10-28. **No frozen contract was changed.**
 Points below are either (a) implementation choices where V3.1 names a type without
 defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (DF17).
+
+> **Status (M1-fix):** N1–N7 below were resolved by V3.2 r3.1 (approved SHA-256
+> `1547e5b1…e19a`, Decision Log D556; see `docs/decisions/V3_2_R3_1_APPROVAL.md`).
+> The table is kept as history; the "What the code does now" column describes M1, not
+> M1-fix. Section (c) lists the M1-fix choices where V3.2 leaves details open.
 
 ## (b) Inconsistencies for owner decision (V3.2 candidates)
 
@@ -20,7 +25,8 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
 
 ## (a) Implementation choices for named-but-undefined types
 
-- `SourceType` = {`SYNTHETIC_FIXTURE`} only; `CaptureKind` = {`ORIGINAL_HTTP`,
+- `SourceType` = {`SYNTHETIC_FIXTURE`} plus the reserved `EXTERNAL_PUBLICATION` (M1-fix,
+  used only in memory by the V32-11 SANDBOX_DEV denial test; never registered); `CaptureKind` = {`ORIGINAL_HTTP`,
   `SUPPLEMENTAL_DOM`, `ARCHIVE_RECOVERY`, `SYNTHETIC_GENERATED`}; `legacy_role`, `degree`,
   `authority_tier` stay plain strings until their vocabularies are decided.
 - `BlockKind` = HEADING, PARAGRAPH, LIST, TABLE, FOOTNOTE.
@@ -42,7 +48,86 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
 - Fixture UUIDs are fixed version-4-format values derived from fixture names for
   reproducibility; runtime identities use `uuid.uuid4()`.
 
+## (c) M1-fix implementation choices under V3.2 r3.1
+
+- **Identity (V32-02/04).** `parser_run_id = content_id("parser_run", {source_variant_id,
+  raw_sha256, parser_id, parser_version, parser_config_hash})`; `block_id` hashes exactly the
+  V32-04 field list (run id, ordinal, kind, NFC text, locator, table context, geometry).
+- **ChunkSet / Chunk identity (r3.2 V32-04a/b/c, RB-5).** `content_id` uses the per-kind
+  `KIND_SCHEMA_VERSIONS` (`chunkset`, `chunk` -> `v2`; every other kind `v1`, values
+  unchanged). `chunkset_id` hashes `{parser_run_id, clean_sha256, chunk_config_hash,
+  allowlisted_spans, excluded_from_index}` with both locator lists canonicalized by
+  `canonical_locator_set` (exact dedup, sorted by canonical JSON bytes; `[]` never omitted).
+  `chunk_id = chunk_identity(chunk)` hashes every SC09 field except `chunk_id`, including
+  `chunkset_id`, with unset optionals as explicit `null`. The chunk store rejects a chunk whose
+  fields do not hash to its ID. Derived manifest schema `derived-manifest-v2`.
+- **Normalization (V32-12).** `TEXT_NORMALIZATION = {form: NFC, normalizer_version: "1",
+  unicode_version: unicodedata.unidata_version}` is part of every adapter `config_hash`.
+  NFC runs in `ParserService` on every string of an adapter draft, so all adapters comply.
+- **clean_sha256 (N-E2, TS-07/08).** Hash of normalized content and structure per block
+  (kind, text, section path, table grid/cells/header texts/merges, note links as
+  marker -> note ordinal). Locators, `capture_ref`, geometry and page-derived table ids are
+  excluded; they stay in `parser_run_id` (via raw SHA) and in block locators.
+- **Immutable records (O2).** In-memory repositories reject a second write of an existing
+  ID with a different payload (`ImmutablePayloadConflict`); `app.errors.public_envelope`
+  records the private incident and answers ER25 `INTERNAL_ERROR` without details.
+- **Retry (V32-03, O5).** Adapters raise `TransientExtractionError` for retryable faults;
+  any other adapter exception is deterministic `PARSE_FAILED`. `RetryPolicy(max_attempts=3,
+  base 0.5 s, cap 4 s)` is runtime policy, not in the config hash. A failed transient attempt
+  records `error_class=TRANSIENT` and no `error_code` (detail stays private, O-11). The M1
+  worker is synchronous: no lease/timeout recovery for a process that dies mid-attempt.
+- **Pre-run rejections.** Unknown config, malformed/unbound request, raw SHA mismatch and
+  MIME/magic mismatch are rejected before an extraction exists (0 attempts). A failure to
+  read stored bytes before the run is unexpected and surfaces as ER25.
+- **Requeue (O5, O-12).** `ParserService.requeue(parser_run_id, requeue_ref, operator_id)`;
+  authorization is a server-side operator allowlist checked before anything else
+  (`AUTH_DENIED`); `requeue_ref` must match `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`.
+- **QA (D1, O6; review B2).** `QAAssessmentService.record` derives `submission_key` from run,
+  profile and the assessment payload. Only registered profiles (exact id, version and content)
+  are accepted, otherwise `QA_PROFILE_UNKNOWN`. The *active* QA profile of a run is bound
+  server-side to its source variant (`registry.json` `qa_profile_bindings`); the effective
+  assessment is the highest revision for (run, active profile id, version). Records under
+  other registered profiles are kept but never decide indexability; an unbound variant has no
+  effective assessment (= HOLD). AUTOMATED records take `permitted_exclusions` from the
+  profile only and may not be more permissive than their findings (CRITICAL -> HOLD, WARN ->
+  not PASS); a HOLD is lifted only by a HUMAN_REVIEW record with evidence (V32-05).
+  `QAProfile.permitted_exclusions` is the versioned place where a profile documents WARN
+  findings that may still be indexed (V32-07); `SYN_HTML_LISTS_V1` moved to version 2 to
+  document `INJECTED_CONTENT_REMOVED`.
+- **HUMAN_REVIEW (V32-05; review D561 B3/RB2).** Server-side `QAReviewAuthorityPort`
+  (deny-all by default): authorized reviewer (`AUTH_DENIED`), `evidence_sha256` equal to the
+  stored digest of `evidence_ref`, active profile only, every superseded finding kept,
+  reviewer exclusions bound to an exact finding locator. A non-HOLD review has no critical
+  omissions and adjudicates each CRITICAL at its exact locator; only
+  `UNVERIFIED_TABLE_STRUCTURE` is adjudicable, other CRITICALs need a new extraction.
+  Every WARN finding must be covered by a permitted exclusion whatever the status, so a
+  PASS cannot make an uncovered WARN indexable (review D565 B4).
+  `QAAssessment.allows_indexing` re-checks this. See `docs/review/PR2_REVIEW_D561_FOLLOWUP.md`.
+- **excluded_from_index (V32-07; review B2).** PC07 removes every block whose locator lies
+  within the locator of a finding covered by an effective exclusion with
+  `excluded_from_index=true`; a block that only partly overlaps such a locator is
+  `QUALITY_HOLD` (blocks are never split), unless the finding is the extraction's own
+  `INJECTED_CONTENT_REMOVED` (content already absent); a table whose note is excluded is
+  `CRITICAL_CONTENT_LOSS`; such
+  an exclusion on a finding without a locator is `QUALITY_HOLD`. The applied exclusions are
+  part of the `chunkset_id` identity (r3.2 V32-04b).
+- **HTML sanitising (T32; review B1).** Script/style/extension filters apply at every nesting
+  depth (inside `p`, `li`, headings and inline markup), each removal reported with the nested
+  element's locator. `stdlib-html-structured` moved to parser version 2.
+- **PC07 (V32-09/11).** Gate order: config, run, build mode/admission/scope, extraction state,
+  QA. `AdmissionPort` defaults to deny-all (`DenyAllAdmission`); PC04 is not implemented.
+  SCOPE_DISALLOWED for CANDIDATE_BUILD means the variant's registry scopes are not all
+  inside the admission's `approved_scopes`, or no block falls inside its spans.
+  `Chunk.scope_ids` stays unset.
+- **R3 heuristic (D4).** PDF lines outside ruled tables: >= 2 adjacent lines with gaps
+  >= 0.9 line height and >= 2 aligned cell starts, or one such line carrying a resolvable
+  note marker -> `UNVERIFIED_TABLE_STRUCTURE` (CRITICAL, with locator). Measured FP/FN on a
+  labelled synthetic set in `reports/r3_table_detection.json`; zero FN is not claimed.
+- **Legacy view.** `legacy_status()` maps V3.2 state + SC34 onto the V3.1 labels for the
+  smoke report and T25 (contract §3.3).
+
 ## Out of M0–M1 scope (not implemented, reported NOT_RUN)
 
 PC01/PC02 HTTP, PC04 admission, PC08–PC24 (index build, retrieval, evidence, conflict, trust,
-LLM, gap, eval, trace, admin/CLI ingest jobs). T-IDs other than T03–T06, T25, T32, T36.
+LLM, gap, eval, trace, admin/CLI ingest jobs). T-IDs other than T03–T06, T25, T32, T36;
+T07 is exercised only at the PC07 stage (PC08 belongs to M2).

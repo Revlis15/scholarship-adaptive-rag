@@ -1,4 +1,4 @@
-"""ER01-ER24 public error codes and the DF12 typed error envelope."""
+"""Public error codes (V3.1 ER01-ER24 + V3.2 ER25/ER26) and the DF12 typed error envelope."""
 
 from __future__ import annotations
 
@@ -77,12 +77,19 @@ class ErrorCode(StrEnum):
     # ER23 AUDIT
     AUDIT_WRITE_FAILED = "AUDIT_WRITE_FAILED"
     TELEMETRY_REDACTION_FAILED = "TELEMETRY_REDACTION_FAILED"
-    # ER24 IDEMPOTENCY
+    # ER24 IDEMPOTENCY (V3.2: also PC05, only for a different request_digest)
     IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT"
+    # ER25 INTERNAL (V3.2 V32-08): unexpected faults only, always redacted
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+    # ER26 EXTRACTION (V3.2 O-11): extraction exists but is not EXTRACTED yet
+    EXTRACTION_NOT_READY = "EXTRACTION_NOT_READY"
+
+
+V31_ERROR_CODES = frozenset(ErrorCode) - {ErrorCode.INTERNAL_ERROR, ErrorCode.EXTRACTION_NOT_READY}
 
 
 class ContractError(Exception):
-    """A typed failure carrying one ER01-ER24 public code."""
+    """A typed failure carrying one public ER code."""
 
     def __init__(self, code: ErrorCode, message: str, details: dict[str, Any] | None = None):
         super().__init__(f"{code}: {message}")
@@ -99,7 +106,7 @@ class ContractError(Exception):
 class IllegalTransitionError(Exception):
     """Internal typed error for a lifecycle transition not allowed by ST01-ST06.
 
-    Not a public ER code: the V3.1 matrix only requires a typed error (T25).
+    Not a public ER code: a programming error surfaced as redacted ER25 (V32-08).
     """
 
     def __init__(self, machine: str, current: str, requested: str):
@@ -107,6 +114,21 @@ class IllegalTransitionError(Exception):
         self.machine = machine
         self.current = current
         self.requested = requested
+
+
+class ImmutablePayloadConflict(Exception):
+    """Internal integrity failure (V32-04, O2): an existing immutable ID with another payload.
+
+    Never a public code: the boundary records a private incident with diagnostic
+    ``IMMUTABLE_PAYLOAD_CONFLICT`` and answers with a redacted ER25 INTERNAL_ERROR.
+    """
+
+    diagnostic = "IMMUTABLE_PAYLOAD_CONFLICT"
+
+    def __init__(self, record_kind: str, record_id: str):
+        super().__init__(f"{self.diagnostic}: {record_kind} {record_id}")
+        self.record_kind = record_kind
+        self.record_id = record_id
 
 
 class ErrorEnvelope(BaseModel):

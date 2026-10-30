@@ -53,4 +53,5 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "contract(*ids): links a test to V3.1 contract test IDs (T01-T36) or port/schema IDs",
+    "evidence(*ids): the test meets the tab-70 evidence requirement for these T-IDs (FULL)",
 ]

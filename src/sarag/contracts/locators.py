@@ -4,9 +4,11 @@ XLSX sheet/row/col. Shared by blocks (SC07), chunks (SC09) and later evidence (S
 from __future__ import annotations
 
 import math
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
+
+from sarag.contracts.ids import canonical_json
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
 
@@ -88,3 +90,24 @@ def locator_within(inner: TypedLocator, outer: TypedLocator) -> bool:
     if isinstance(inner, XlsxLocator) and isinstance(outer, XlsxLocator):
         return inner == outer
     return False
+
+
+def canonical_locator_set(locators: list[TypedLocator]) -> list[Any]:
+    """V32-04a E4/E5: complete JSON objects, exact byte-duplicates removed, sorted by the
+    bytes of each element's canonical JSON. No geometric normalization."""
+    encoded = {canonical_json(loc.model_dump(mode="json")): loc for loc in locators}
+    return [encoded[key].model_dump(mode="json") for key in sorted(encoded)]
+
+
+def locators_overlap(a: TypedLocator, b: TypedLocator) -> bool:
+    """True when ``a`` and ``b`` share any content: nested HTML elements either way, PDF boxes
+    on one page with a positive-area intersection, or the same XLSX cell."""
+    if isinstance(a, PdfLocator) and isinstance(b, PdfLocator):
+        return (
+            a.page == b.page
+            and min(a.bbox.x1, b.bbox.x1) > max(a.bbox.x0, b.bbox.x0)
+            and min(a.bbox.bottom, b.bbox.bottom) > max(a.bbox.top, b.bbox.top)
+        )
+    if isinstance(a, HtmlLocator) and isinstance(b, HtmlLocator):
+        return locator_within(a, b) or locator_within(b, a)
+    return a == b

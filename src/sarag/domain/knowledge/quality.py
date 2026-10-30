@@ -146,6 +146,18 @@ class SourceQualityService:
                     )
                 )
 
+        if profile.expected_table_count is not None:
+            tables = sum(1 for b in blocks if b.kind is BlockKind.TABLE)
+            if tables < profile.expected_table_count:
+                findings.append(
+                    Finding(
+                        code="TABLE_COUNT_BELOW_CAPTURE",
+                        severity=Severity.CRITICAL,
+                        message=f"{tables} tables extracted, capture expects "
+                        f"{profile.expected_table_count}",
+                    )
+                )
+
         critical = [f for f in findings if f.severity is Severity.CRITICAL]
         if critical:
             status = "HOLD"

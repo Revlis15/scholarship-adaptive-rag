@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
-from sarag.contracts.ids import UUID4, SHA256Hex, content_id
+from sarag.contracts.ids import UUID4, NonEmptyStr, SHA256Hex, content_id
 from sarag.contracts.locators import TypedLocator
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
@@ -36,14 +36,15 @@ class ChunkConfig(BaseModel):
 
 
 class ChunkRequest(BaseModel):
-    """PC07 input."""
+    """PC07 input (V32-11). CANDIDATE_BUILD spans come only from the resolved admission."""
 
     model_config = _FROZEN
 
-    parser_run_id: UUID4
+    parser_run_id: SHA256Hex
     config_hash: SHA256Hex
-    allowlisted_spans: list[TypedLocator]
     build_mode: BuildMode
+    admission_ref: NonEmptyStr | None = None
+    allowlisted_spans: list[TypedLocator] | None = None
 
 
 class Chunk(BaseModel):
@@ -63,13 +64,19 @@ class Chunk(BaseModel):
     scope_ids: list[UUID4] | None = None
 
 
+def chunk_identity(chunk: Chunk) -> str:
+    """V32-04c (r3.2): E1 over every SC09 field except ``chunk_id`` itself, including
+    ``chunkset_id``; unset optional fields are hashed as explicit nulls (E3)."""
+    return content_id("chunk", chunk.model_dump(mode="json", exclude={"chunk_id"}))
+
+
 class ChunkSet(BaseModel):
     """SC08 (PC07 output exposes chunkset_id, chunk_ids, set_hash)."""
 
     model_config = _FROZEN
 
     chunkset_id: SHA256Hex
-    parser_run_id: UUID4
+    parser_run_id: SHA256Hex
     chunk_config_hash: SHA256Hex
     strategy: ChunkStrategy
     set_hash: SHA256Hex

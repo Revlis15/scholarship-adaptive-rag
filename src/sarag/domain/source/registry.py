@@ -85,6 +85,12 @@ class InMemorySourceRegistry:
                 {"artifact_id": str(artifact_id)},
             ) from None
 
+    def find_variant(self, variant_id: UUID) -> SourceVariant | None:
+        return self._variants.get(variant_id)
+
+    def find_artifact(self, artifact_id: UUID) -> RawArtifact | None:
+        return self._artifacts.get(artifact_id)
+
     def scopes_for(self, variant_id: UUID) -> list[SourceScope]:
         return list(self._scopes.get(variant_id, []))
 
