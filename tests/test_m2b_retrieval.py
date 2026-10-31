@@ -11,7 +11,8 @@ import math
 import unicodedata
 from collections.abc import Callable, Sequence
 from fractions import Fraction
-from typing import Any
+from types import MappingProxyType
+from typing import Any, ClassVar
 from uuid import UUID, uuid4
 
 import pytest
@@ -1054,7 +1055,7 @@ def test_search_sandbox_smoke_is_deterministic_and_non_benchmark(
         "NON_BENCHMARK",
     )
     assert report["dense_backend"]["kind"] == "TEST_DOUBLE"
-    assert report["dense_backend"]["semantic_claim"] is False
+    assert report["dense_backend"]["real_model"] is False
     assert all(k["passed"] for k in report["security_checks"])
     assert all(q["hits"] and q["repeatable"] for q in report["cases"])
     assert {r["name"] for r in report["stage_reports"]} == {"chunk_snapshot", "bm25", "dense"}
@@ -1062,3 +1063,355 @@ def test_search_sandbox_smoke_is_deterministic_and_non_benchmark(
         assert metric not in first.lower()
     with pytest.raises(SystemExit):  # the embedder is never chosen silently
         main(["search-sandbox"])
+
+
+# --- PR #5 review: candidate provenance (R03), tokenless BM25 (R04), payload integrity (R05) --
+
+
+def _forge(
+    monkeypatch: pytest.MonkeyPatch,
+    stage: type,
+    change: Callable[[RankedCandidate], dict[str, Any]],
+) -> None:
+    """Make one real leg return its genuine first candidate with altered metadata."""
+    real = stage.search
+
+    def search(self: Any, plan: RetrievalPlan, *args: Any) -> list[RankedCandidate]:
+        out = real(self, plan, *args)
+        return [out[0].model_copy(update=change(out[0])), *out[1:]] if out else out
+
+    monkeypatch.setattr(stage, "search", search)
+
+
+def _provenance_setup(c: Container) -> tuple[BaselineHybridRetriever, IndexBuild]:
+    builder, lexical, dense = _parts(c)
+    r = _retriever(c, builder, lexical, dense)
+    return r, _build(c, builder, "t32_lists_complete", "r5_vi_nfc")
+
+
+FORGED_LOCATOR = HtmlLocator(element_path="/forged", capture_ref="forged")
+
+
+@pytest.mark.contract("PC12", "PC13", "PC14", "SC16", "ER15", "B05", "B06")
+@pytest.mark.parametrize("stage", [Bm25Stage, DenseStage], ids=["bm25", "dense"])
+@pytest.mark.parametrize(
+    "forgery",
+    ["foreign_scope", "authorized_extra_scope", "dropped_scopes", "locator", "index_ref"],
+)
+def test_forged_candidate_provenance_is_rejected(
+    container: Container, monkeypatch: pytest.MonkeyPatch, stage: type, forgery: str
+) -> None:
+    r, build = _provenance_setup(container)
+    clean = _query(r, build.build_id)
+    other = _scopes(container, "r5_vi_nfc")[0]  # a scope the reader IS allowed to see
+
+    def change(c: RankedCandidate) -> dict[str, Any]:
+        return {
+            "foreign_scope": {"scope_ids": (uuid4(),)},
+            "authorized_extra_scope": {
+                "scope_ids": tuple(sorted({*(c.scope_ids or ()), other}, key=str))
+            },
+            "dropped_scopes": {"scope_ids": None},
+            "locator": {"span_locator": FORGED_LOCATOR},
+            "index_ref": {"index_ref_id": "forged-index-entry"},
+        }[forgery]
+
+    _forge(monkeypatch, stage, change)
+    with pytest.raises(ContractError) as exc:
+        _query(r, build.build_id)
+    assert exc.value.code is ErrorCode.EVIDENCE_PROVENANCE_INVALID  # nothing is returned
+    assert exc.value.details["score_kind"] == ("BM25" if stage is Bm25Stage else "DENSE")  # type: ignore[index]
+    assert clean.hits  # the same query without the forgery is served
+
+
+@pytest.mark.contract("PC14", "SC16", "ER15", "B05")
+def test_legs_disagreeing_on_a_chunks_scopes_are_rejected(
+    container: Container, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r, build = _provenance_setup(container)
+    _forge(monkeypatch, Bm25Stage, lambda c: {"scope_ids": (uuid4(),)})
+    _forge(monkeypatch, DenseStage, lambda c: {"scope_ids": (uuid4(),)})
+    assert _code(lambda: _query(r, build.build_id)) is ErrorCode.EVIDENCE_PROVENANCE_INVALID
+    plan = _plan()  # fusion itself also refuses a chunk with two different provenances
+    bm25 = _leg(ScoreKind.BM25, [A])
+    dense = [c.model_copy(update={"scope_ids": (uuid4(),)}) for c in _leg(ScoreKind.DENSE, [A])]
+    assert _code(lambda: rrf_fuse(plan, plan.config_hash, RrfParams(), bm25, dense, 5)) is (
+        ErrorCode.EVIDENCE_PROVENANCE_INVALID
+    )
+
+
+@pytest.mark.contract("PC14", "SC10", "SC16", "B05", "B09")
+def test_returned_provenance_comes_from_membership_and_scores_are_kept(
+    container: Container, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r, build = _provenance_setup(container)
+    clean = _query(r, build.build_id)
+    for hit in clean.hits:
+        for candidate in (hit.fused, hit.lexical, hit.dense):
+            if candidate is not None:
+                assert candidate.scope_ids == hit.allowed_scope_ids
+                assert candidate.source_variant_id == hit.source_variant_id
+                assert candidate.build_id == hit.build_id
+    # a leg that cites a locator the member really has is accepted, ranking unchanged
+    _forge(monkeypatch, Bm25Stage, lambda c: {"span_locator": None})
+    first = clean.hits[0]
+    spans = {h.chunk_id: h.span_refs for h in clean.hits}
+    _forge(
+        monkeypatch,
+        Bm25Stage,
+        lambda c: {"span_locator": spans.get(c.chunk_id, (None,))[0]},
+    )
+    cited = _query(r, build.build_id)
+    assert [h.chunk_id for h in cited.hits] == [h.chunk_id for h in clean.hits]
+    assert [h.fused.score for h in cited.hits] == [h.fused.score for h in clean.hits]
+    top = next(h for h in cited.hits if h.lexical and h.lexical.rank == 1)
+    assert top.lexical is not None and top.lexical.span_locator in top.span_refs
+    assert first.chunk_id == cited.hits[0].chunk_id
+
+
+TOKENLESS = (_chunk("!!!"), _chunk("--- ... ///"))
+
+
+@pytest.mark.contract("PC12", "B03")
+def test_bm25_tokenless_corpus_is_an_empty_leg_not_an_outage() -> None:
+    stage = Bm25Stage(VietnameseTokenizer())
+    stage.stage(BUILD, [*TOKENLESS, D1, D2])
+    terms = VietnameseTokenizer().terms
+
+    def search(query: str, docs: Sequence[Chunk]) -> list[RankedCandidate]:
+        refs = {d.chunk_id: _ref(d) for d in docs}
+        return stage.search(_plan(), terms(query), refs, Bm25Params())
+
+    assert search("mèo chó", TOKENLESS) == []  # all authorized docs tokenless: no division
+    assert search("mèo", []) == []  # nothing authorized
+    assert search("khủng long", [*TOKENLESS, D1]) == []  # no matching term
+    # mixed: tokenless documents count in N and avgdl with length 0, formula unchanged
+    (hit,) = search("mèo", [*TOKENLESS, D1, D2])
+    assert hit.chunk_id == D1.chunk_id
+    assert hit.score == pytest.approx(_okapi(tf=2, dl=3, avgdl=5 / 4, n=4, df=1), abs=1e-12)
+    (only,) = search("mèo", [D1])  # ordinary scoring still matches the Okapi formula
+    assert only.score == pytest.approx(_okapi(tf=2, dl=3, avgdl=3, n=1, df=1), abs=1e-12)
+
+
+@pytest.mark.contract("PC12", "PC13", "ER13", "B03", "B06")
+@pytest.mark.parametrize(
+    "mutation", ["bm25_tf", "bm25_extra_term", "bm25_dropped_term", "dense_coordinate"]
+)
+def test_same_id_index_payload_mutation_is_detected(container: Container, mutation: str) -> None:
+    builder, lexical, dense = _parts(container)
+    r = _retriever(container, builder, lexical, dense)
+    build = _build(container, builder, "t32_lists_complete")
+    assert _query(r, build.build_id).hits
+    docs = lexical._docs[build.build_id]  # type: ignore[attr-defined]  # fault injection
+    _, vectors = dense._indexes[build.build_id]  # type: ignore[attr-defined]
+    target = sorted(docs)[0]
+    with pytest.raises(TypeError):  # committed postings are read-only views
+        docs[target]["thư"] = 99  # type: ignore[index]
+    tf = dict(docs[target])
+    if mutation == "bm25_tf":
+        tf[next(iter(tf))] += 5
+    elif mutation == "bm25_extra_term":
+        tf["học_bổng_giả"] = 1
+    elif mutation == "bm25_dropped_term":
+        tf.pop(next(iter(tf)))
+    if mutation.startswith("bm25"):
+        docs[target] = MappingProxyType(tf)  # same chunk ID, different posting
+        leg = "bm25"
+    else:
+        vectors[target] = tuple(-x for x in vectors[target])  # same ID and norm, flipped
+        leg = "dense"
+    assert lexical.chunk_ids(build.build_id) == frozenset(docs)  # IDs alone look fine
+    with pytest.raises(ContractError) as exc:
+        _query(r, build.build_id)
+    assert exc.value.code is ErrorCode.INDEX_STALE
+    assert exc.value.details == {"build_id": build.build_id, "leg": leg}
+
+
+@pytest.mark.contract("PC13", "T09", "ER13", "ER14", "B04", "B06")
+def test_vector_metadata_change_under_the_same_model_id_is_detected(container: Container) -> None:
+    builder, lexical, dense = _parts(container)
+    r = _retriever(container, builder, lexical, dense)
+    build = _build(container, builder, "t32_lists_complete")
+    model, vectors = dense._indexes[build.build_id]  # type: ignore[attr-defined]
+    for change in ({"passage_prefix": "passage: "}, {"revision": "2"}):
+        dense._indexes[build.build_id] = (model.model_copy(update=change), vectors)  # type: ignore[attr-defined]
+        assert _code(lambda: _query(r, build.build_id)) in {
+            ErrorCode.VECTOR_VERSION_MISMATCH,
+            ErrorCode.INDEX_STALE,
+        }
+    dense._indexes[build.build_id] = (model, vectors)  # type: ignore[attr-defined]
+    assert _query(r, build.build_id).hits
+
+
+class _LeakyEmbedder(HashingTestEmbedder):
+    """Keeps the lists it returned and edits them later, like a buggy shared buffer."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.returned: list[list[float]] = []
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        out = super().embed(texts)
+        self.returned.extend(out)
+        return out
+
+
+@pytest.mark.contract("PC13", "B04", "B06")
+def test_caller_held_vectors_and_chunks_cannot_change_the_index(container: Container) -> None:
+    embedder = _LeakyEmbedder()
+    builder, lexical, dense = _parts(container, embedder)
+    r = _retriever(container, builder, lexical, dense)
+    build = _build(container, builder, "t32_lists_complete")
+    before = _query(r, build.build_id).ranking_digest()
+    for vector in embedder.returned:
+        vector[:] = [0.0] * len(vector)
+        vector[0] = 1.0
+    assert _query(r, build.build_id).ranking_digest() == before  # stored tuples untouched
+    assert dense.payload_sha256(build.build_id) == next(
+        s.payload_sha256 for s in builder.stage_reports(build.build_id) if s.name == "dense"
+    )
+
+
+class _UnattestedBm25(Bm25Stage):
+    def stage(self, build_id: str, chunks: Sequence[Chunk]) -> Any:
+        return super().stage(build_id, chunks).model_copy(update={"payload_sha256": None})
+
+
+@pytest.mark.contract("PC08", "A05", "B03")
+def test_real_stages_must_attest_their_payload(container: Container) -> None:
+    tokenizer, embedder = VietnameseTokenizer(), HashingTestEmbedder()
+    stages = [_UnattestedBm25(tokenizer), DenseStage(embedder)]
+    config = BuildConfig(
+        chunk_config_hash=container.chunker.config_hash,
+        stages=[s.spec for s in stages],
+        tokenizer_id=tokenizer.tokenizer_id,
+        model_versions=embedder.spec,
+    )
+    builder = IndexBuilder(container.chunker, container.runs, container.registry, config, stages)
+    with pytest.raises(ContractError) as exc:
+        _build(container, builder, "t32_lists_complete")
+    assert exc.value.code is ErrorCode.INDEX_BUILD_FAILED
+    assert exc.value.details["cause"] == "UNATTESTED_STAGE"  # type: ignore[index]
+    # payload digests are deterministic: two fresh builds of the same input agree
+    one, two = _parts(container)[0], _parts(container)[0]
+    ids = [_build(container, b, "t32_lists_complete").build_id for b in (one, two)]
+    assert ids[0] == ids[1]
+    assert one.stage_reports(ids[0]) == two.stage_reports(ids[1])
+
+
+# --- real-model adapter contract (stubbed sentence_transformers; NOT a real-model run) ----
+
+E5_SMALL = VersionedModelSpec(
+    model_id="intfloat/multilingual-e5-small",
+    revision="614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    dimension=384,
+    query_prefix="query: ",
+    passage_prefix="passage: ",
+    max_seq_length=512,
+)
+
+
+class _StubModel:
+    """Stands in for sentence_transformers.SentenceTransformer; records how it is called."""
+
+    calls: ClassVar[list[dict[str, Any]]] = []
+
+    def __init__(self, model_id: str, **kwargs: Any) -> None:
+        self.init = {"model_id": model_id, **kwargs}
+        self.max_seq_length = 128
+        self.dimension = 384
+
+    def get_embedding_dimension(self) -> int:
+        return self.dimension
+
+    def tokenizer(self, texts: list[str], truncation: bool) -> dict[str, list[list[int]]]:
+        return {"input_ids": [[0] * (len(t.split()) + 2) for t in texts]}
+
+    def encode(self, texts: list[str], **kwargs: Any) -> list[list[float]]:
+        _StubModel.calls.append({"texts": texts, **kwargs})
+        return [[1.0] + [0.0] * (self.dimension - 1) for _ in texts]
+
+
+@pytest.fixture
+def stub_st(monkeypatch: pytest.MonkeyPatch) -> type[_StubModel]:
+    import sys
+    import types
+
+    module = types.ModuleType("sentence_transformers")
+    module.SentenceTransformer = _StubModel  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "sentence_transformers", module)
+    _StubModel.calls = []
+    return _StubModel
+
+
+@pytest.mark.contract("PC13", "B02", "B04")
+def test_local_adapter_pins_revision_dimension_length_and_counts_truncation(
+    stub_st: type[_StubModel], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    embedder = SentenceTransformerEmbedder(E5_SMALL)
+    model = embedder._model  # type: ignore[attr-defined]
+    assert model.init == {
+        "model_id": "intfloat/multilingual-e5-small",
+        "revision": E5_SMALL.revision,
+        "device": "cpu",
+        "local_files_only": True,  # no download unless explicitly allowed
+    }
+    assert model.max_seq_length == 512 and embedder.backend == "LOCAL_MODEL"
+    long_text = " ".join(["từ"] * 600)  # 602 tokens with special tokens > 512
+    vectors = embedder.embed(["passage: ngắn", long_text])
+    assert len(vectors) == 2 and len(vectors[0]) == 384
+    assert (embedder.embedded_inputs, embedder.truncated_inputs) == (2, 1)
+    assert stub_st.calls[0]["batch_size"] == 1 and stub_st.calls[0]["normalize_embeddings"] is False
+    # the domain, not the adapter, adds the pinned prefixes
+    dense = DenseStage(embedder)
+    dense.stage(BUILD, [_chunk("học bổng")])
+    assert stub_st.calls[-1]["texts"] == ["passage: học bổng"]
+    dense.embed_query("hạn nộp", E5_SMALL)
+    assert stub_st.calls[-1]["texts"] == ["query: hạn nộp"]
+    # a loaded model that is not the pinned one is refused
+    monkeypatch.setattr(_StubModel, "get_embedding_dimension", lambda self: 768)
+    with pytest.raises(ValueError, match="dimension"):
+        SentenceTransformerEmbedder(E5_SMALL)
+    with pytest.raises(ValueError, match="max_seq_length"):
+        SentenceTransformerEmbedder(E5_SMALL.model_copy(update={"max_seq_length": None}))
+
+
+@pytest.mark.contract("T09", "SC12", "PC13", "B04")
+def test_switching_or_reconfiguring_the_embedder_changes_the_build_identity(
+    container: Container,
+) -> None:
+    def config_hash(spec: VersionedModelSpec) -> str:
+        return BuildConfig(
+            chunk_config_hash=container.chunker.config_hash,
+            stages=[ChunkSnapshotStage.spec, Bm25Stage.spec, DenseStage.spec],
+            tokenizer_id=VietnameseTokenizer().tokenizer_id,
+            model_versions=spec,
+        ).config_hash
+
+    variants = [
+        HashingTestEmbedder().spec,
+        E5_SMALL,
+        E5_SMALL.model_copy(update={"revision": "0" * 40}),
+        E5_SMALL.model_copy(update={"query_prefix": ""}),
+        E5_SMALL.model_copy(update={"passage_prefix": ""}),
+        E5_SMALL.model_copy(update={"max_seq_length": 256}),
+    ]
+    hashes = [config_hash(v) for v in variants]
+    assert len(set(hashes)) == len(hashes)  # each pin is part of the build identity
+
+
+@pytest.mark.contract("PC12", "PC13", "ER13", "B06")
+def test_missing_committed_attestation_fails_closed(container: Container) -> None:
+    builder, lexical, dense = _parts(container)
+    r = _retriever(container, builder, lexical, dense)
+    build = _build(container, builder, "t32_lists_complete")
+    reports = builder._reports[build.build_id]  # type: ignore[attr-defined]  # fault injection
+    for i, report in enumerate(list(reports)):
+        if report.name in {"bm25", "dense"}:
+            reports[i] = report.model_copy(update={"payload_sha256": None})
+            with pytest.raises(ContractError) as exc:
+                _query(r, build.build_id)
+            assert exc.value.code is ErrorCode.INDEX_STALE
+            assert exc.value.details["leg"] == report.name  # type: ignore[index]
+            reports[i] = report
+    assert _query(r, build.build_id).hits

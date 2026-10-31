@@ -57,10 +57,14 @@ def rrf_fuse(
     for leg in (lexical, dense):
         for c in leg:
             seen = first.setdefault(c.chunk_id, c)
-            if seen.source_variant_id != c.source_variant_id:
+            if (seen.source_variant_id, seen.scope_ids, seen.index_ref_id) != (
+                c.source_variant_id,
+                c.scope_ids,
+                c.index_ref_id,
+            ):
                 raise ContractError(
                     ErrorCode.EVIDENCE_PROVENANCE_INVALID,
-                    "legs disagree on the variant of a chunk",
+                    "legs disagree on the provenance of a chunk",
                     {"chunk_id": c.chunk_id},
                 )
             fused[c.chunk_id] = fused.get(c.chunk_id, Fraction(0)) + Fraction(1, params.k + c.rank)

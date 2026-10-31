@@ -166,7 +166,11 @@ def sandbox_index(c: Container) -> dict[str, Any]:
         "status": build.status.value,
         "idempotent": (again, again_members) == (build, members),
         "membership_sha256": membership_sha256(members),
-        "stage_reports": [r.model_dump(mode="json") for r in builder.stage_reports(build.build_id)],
+        # payload_sha256 (M2B) is never set by chunk_snapshot; omitted so v1 is unchanged.
+        "stage_reports": [
+            r.model_dump(mode="json", exclude={"payload_sha256"})
+            for r in builder.stage_reports(build.build_id)
+        ],
         "postbuild_checks": [
             {"kind": k.kind.value, "passed": k.passed, "failure": k.failure} for k in checks
         ],
@@ -306,8 +310,15 @@ def search_sandbox(c: Container, embedder: EmbeddingPort) -> dict[str, Any]:
         "method": "BM25+DENSE+RRF",
         "dense_backend": {
             "kind": embedder.backend,
-            "semantic_claim": embedder.backend == "LOCAL_MODEL",
+            # a real model, not a quality claim: E00 never measures retrieval quality
+            "real_model": embedder.backend == "LOCAL_MODEL",
             **model.model_dump(mode="json"),
+            # inputs longer than max_seq_length are truncated by the model (real adapter only)
+            **{
+                k: getattr(embedder, k)
+                for k in ("embedded_inputs", "truncated_inputs")
+                if hasattr(embedder, k)
+            },
         },
         "build_id": build.build_id,
         "build_status": build.status.value,
@@ -341,8 +352,10 @@ def _m2a_build_id(c: Container, entries: list[SandboxEntryRequest]) -> str:
 def _embedder(args: argparse.Namespace) -> EmbeddingPort:
     if args.embedder == "test-hashing":
         return HashingTestEmbedder()
-    if not (args.model_id and args.revision and args.dimension):
-        raise SystemExit("local-model needs --model-id, --revision (40-hex) and --dimension")
+    if not (args.model_id and args.revision and args.dimension and args.max_seq_length):
+        raise SystemExit(
+            "local-model needs --model-id, --revision (40-hex), --dimension and --max-seq-length"
+        )
     from sarag.adapters.embeddings import SentenceTransformerEmbedder
 
     spec = VersionedModelSpec(
@@ -351,8 +364,11 @@ def _embedder(args: argparse.Namespace) -> EmbeddingPort:
         dimension=args.dimension,
         query_prefix=args.query_prefix,
         passage_prefix=args.passage_prefix,
+        max_seq_length=args.max_seq_length,
     )
-    return SentenceTransformerEmbedder(spec, local_files_only=not args.allow_download)
+    return SentenceTransformerEmbedder(
+        spec, local_files_only=not args.allow_download, batch_size=args.batch_size
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -385,6 +401,8 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("--dimension", type=int)
     search.add_argument("--query-prefix", default="")
     search.add_argument("--passage-prefix", default="")
+    search.add_argument("--max-seq-length", type=int, help="pinned input token limit")
+    search.add_argument("--batch-size", type=int, default=1)
     search.add_argument("--allow-download", action="store_true")
     args = parser.parse_args(argv)
 

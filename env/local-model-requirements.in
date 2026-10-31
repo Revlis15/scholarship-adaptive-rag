@@ -1,0 +1,3 @@
+# Optional local embedding environment (M2B real-model smoke). Never installed by CI.
+sentence-transformers==6.2.0
+torch==2.15.0

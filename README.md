@@ -72,17 +72,23 @@ no semantic similarity; the smoke reports `dense_backend.kind = TEST_DOUBLE` and
 `semantic_claim = false`. A real local model is opt-in and never runs in CI:
 
 ```bash
-# Model already in the local Hugging Face cache; no download unless --allow-download.
-# Pin the exact sentence-transformers/torch versions before any recorded run.
-HF_HUB_OFFLINE=1 uv run --with "sentence-transformers>=3,<6" sarag search-sandbox \
-    --embedder local-model --model-id BAAI/bge-m3 \
-    --revision 5617a9f61b028005a4858fdac845db406aefb181 --dimension 1024
+# 1. Fetch the pinned model once (about 0.5 GB), separately from any run:
+uv run --with-requirements env/local-model-requirements-windows.txt python -c \
+  "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', revision='614241f622f53c4eeff9890bdc4f31cfecc418b3')"
+# 2. Run offline, CPU, batch size 1 (check that at least ~2 GB of RAM is free first):
+HF_HUB_OFFLINE=1 uv run --with-requirements env/local-model-requirements-windows.txt \
+  sarag search-sandbox --embedder local-model --model-id intfloat/multilingual-e5-small \
+  --revision 614241f622f53c4eeff9890bdc4f31cfecc418b3 --dimension 384 \
+  --query-prefix "query: " --passage-prefix "passage: " --max-seq-length 512 --batch-size 1
 ```
 
-The revision must be an immutable 40-hex commit; the loaded model's dimension must equal
-`--dimension`. Status: adapter implemented, real-model run NOT TESTED (bge-m3 needs roughly
-3–4 GB of free RAM; the first local attempt was stopped for low system memory). The model
-choice is an owner decision (`docs/CONTRACT_NOTES.md` §(e)).
+The revision must be an immutable 40-hex commit; the loaded model's dimension and
+`--max-seq-length` must equal the pin, and each pin is part of the build config hash.
+Longer inputs are truncated and reported as `dense_backend.truncated_inputs`. Use
+`env/local-model-requirements-linux.txt` on Linux. Status: adapter implemented, real-model
+run NOT TESTED (a bge-m3 run was stopped for low memory; the e5-small run was not started
+with only 0.3 GB of RAM free). The model choice is an owner decision
+(`docs/CONTRACT_NOTES.md` §(e)).
 
 ## Data rules
 

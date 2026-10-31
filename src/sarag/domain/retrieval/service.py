@@ -158,8 +158,9 @@ class BaselineHybridRetriever:
             ),
         )
         elapsed["dense"] = self._deadline(plan, started, mark, "dense")
-        for candidate in (*lexical, *dense):
-            self._recheck(candidate, plan, members, authorized)
+        # Fusion and the result only ever see candidates rebuilt from trusted records.
+        lexical = [self._recheck(c, plan, members, authorized) for c in lexical]
+        dense = [self._recheck(c, plan, members, authorized) for c in dense]
 
         fused = rrf_fuse(plan, self._config.config_hash, self._config.rrf, lexical, dense, top_k)
         by_leg = {(c.score_kind, c.chunk_id): c for c in fused.stage_scores}
@@ -240,6 +241,19 @@ class BaselineHybridRetriever:
             raise ContractError(
                 ErrorCode.VECTOR_VERSION_MISMATCH, "vector index model differs from the pin"
             )
+        # Same chunk IDs are not the same index (PR #5 R05): the live postings and vectors
+        # must hash to the digests the builder recorded when the build became VALIDATED.
+        committed = {r.name: r.payload_sha256 for r in self._builder.stage_reports(build_id)}
+        for leg, live in (
+            (self._lexical.spec.name, self._lexical.payload_sha256(build_id)),
+            (self._dense.spec.name, self._dense.payload_sha256(build_id)),
+        ):
+            if committed.get(leg) is None or live != committed[leg]:
+                raise ContractError(
+                    ErrorCode.INDEX_STALE,
+                    "index content differs from the content validated with the build",
+                    {"build_id": build_id, "leg": leg},
+                )
         return members
 
     @staticmethod
@@ -271,9 +285,17 @@ class BaselineHybridRetriever:
         plan: RetrievalPlan,
         members: dict[str, IndexedChunkRef],
         authorized: dict[str, IndexedChunkRef],
-    ) -> None:
-        """No candidate leaves a leg unless it is an authorized member of the plan's build."""
-        if candidate.build_id != plan.build_id:
+    ) -> RankedCandidate:
+        """No candidate leaves a leg unless it is an authorized member of the plan's build,
+        and every provenance field it carries agrees with that SC10 record (PR #5 R03).
+
+        Policy for the optional SC16 fields: ``scope_ids`` must equal the member's
+        ``allowed_scope_ids`` exactly (absent only if the member has none);
+        ``span_locator`` may be absent, otherwise it must be one of the member's
+        ``span_refs``; ``index_ref_id`` may be absent, otherwise it must equal the member's
+        ``index_entry_id``. The returned candidate is rebuilt from the trusted record: only
+        the leg's score kind, score, rank and pass come from the leg."""
+        if candidate.build_id != plan.build_id or candidate.pass_no != plan.pass_no:
             raise ContractError(ErrorCode.CANDIDATE_BUILD_MISMATCH, "candidate from another build")
         ref = members.get(candidate.chunk_id)
         if ref is None or ref.source_variant_id != candidate.source_variant_id:
@@ -286,6 +308,31 @@ class BaselineHybridRetriever:
             raise ContractError(
                 ErrorCode.AUTH_DENIED, "a leg returned a chunk outside the authorized scope"
             )
+        if (
+            candidate.scope_ids != ref.allowed_scope_ids
+            or (
+                candidate.span_locator is not None
+                and candidate.span_locator not in (ref.span_refs or ())
+            )
+            or (candidate.index_ref_id is not None and candidate.index_ref_id != ref.index_entry_id)
+        ):
+            raise ContractError(
+                ErrorCode.EVIDENCE_PROVENANCE_INVALID,
+                "candidate provenance differs from its validated membership record",
+                {"chunk_id": candidate.chunk_id, "score_kind": candidate.score_kind.value},
+            )
+        return RankedCandidate(
+            build_id=ref.build_id,
+            chunk_id=ref.chunk_id,
+            source_variant_id=ref.source_variant_id,
+            score_kind=candidate.score_kind,
+            score=candidate.score,
+            rank=candidate.rank,
+            pass_no=candidate.pass_no,
+            span_locator=candidate.span_locator,
+            scope_ids=ref.allowed_scope_ids,
+            index_ref_id=ref.index_entry_id,
+        )
 
     def _hit(
         self,

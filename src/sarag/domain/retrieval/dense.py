@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from sarag.contracts.errors import ContractError, ErrorCode
+from sarag.contracts.ids import content_id
 from sarag.domain.index.builder import StageReport
 from sarag.domain.index.builds import (
     DENSE_STAGE,
@@ -82,6 +83,7 @@ class DenseStage:
         raw = self._embedder.embed([model.passage_prefix + c.text for c in chunks])
         if len(raw) != len(chunks):
             raise ValueError("the embedder returned a different number of vectors")
+        # unit_vector builds new tuples: the embedder's (mutable) lists are never kept.
         vectors = {c.chunk_id: unit_vector(v, model) for c, v in zip(chunks, raw, strict=True)}
         self._indexes[build_id] = (model, vectors)
         return StageReport(
@@ -90,10 +92,25 @@ class DenseStage:
             entry_count=len(vectors),
             chunk_ids_sha256=chunk_ids_sha256(list(vectors)),
             model=model,
+            payload_sha256=self._payload_sha256(build_id),
         )
 
     def discard(self, build_id: str) -> None:
         self._indexes.pop(build_id, None)
+
+    def payload_sha256(self, build_id: str) -> str | None:
+        """Digest of the model pin and vectors now held for the build (see Bm25Stage)."""
+        return self._payload_sha256(build_id) if build_id in self._indexes else None
+
+    def _payload_sha256(self, build_id: str) -> str:
+        model, vectors = self._indexes[build_id]
+        return content_id(
+            "dense_index_payload",
+            {
+                "model": model.model_dump(mode="json"),
+                "vectors": [[cid, list(vectors[cid])] for cid in sorted(vectors)],
+            },
+        )
 
     def chunk_ids(self, build_id: str) -> frozenset[str] | None:
         index = self._indexes.get(build_id)

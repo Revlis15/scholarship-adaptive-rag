@@ -65,6 +65,9 @@ class StageReport(BaseModel):
     chunk_ids_sha256: SHA256Hex
     tokenizer_id: NonEmptyStr | None = None
     model: VersionedModelSpec | None = None
+    # M2B (PR #5 R05): digest of the staged index payload (postings / vectors), recorded
+    # by the builder at VALIDATED and compared with the live payload on every read.
+    payload_sha256: SHA256Hex | None = None
 
 
 class IndexStage(Protocol):
@@ -531,6 +534,8 @@ class IndexBuilder:
                     "stage model/dimension differs from the pinned build config",
                     {"stage": spec.name},
                 )
+            if (needs_tokenizer or needs_model) and report.payload_sha256 is None:
+                raise _BuildFailure("UNATTESTED_STAGE", {"stage": spec.name})
             if report.entry_count != len(refs) or report.chunk_ids_sha256 != expected:
                 raise _BuildFailure(
                     "INCOMPLETE_STAGE",

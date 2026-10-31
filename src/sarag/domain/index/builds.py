@@ -158,6 +158,8 @@ class VersionedModelSpec(BaseModel):
     normalization: Literal["l2"] = "l2"
     query_prefix: str = ""
     passage_prefix: str = ""
+    # Input token limit (truncation policy) of a real model; None for test doubles.
+    max_seq_length: PositiveInt | None = None
 
 
 class StageSpec(BaseModel):
