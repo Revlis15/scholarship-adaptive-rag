@@ -55,6 +55,11 @@ jobs:
       # TEST DOUBLE embedder only: no model download in CI, no semantic-quality claim.
       - name: M2B BM25 + dense + RRF retrieval smoke (E00 NON_BENCHMARK, test-hashing embedder)
         run: uv run sarag search-sandbox --embedder test-hashing > reports/retrieval_smoke.json
+      - name: M3 baseline RAG answer smoke (TEST DOUBLE embedder and LLM, NON_BENCHMARK)
+        run: >
+          uv run sarag ask-sandbox "Hồ sơ cần nộp gồm những gì?"
+          --embedder test-hashing --llm test-extractive > reports/m3_answer_smoke.json
+          && python -c "import json; d = json.load(open('reports/m3_answer_smoke.json', encoding='utf-8')); assert d['action'] == 'ANSWER' and d['citations'], d"
       - name: Contract result summary
         if: always()
         run: cat reports/contract_results.md >> "$GITHUB_STEP_SUMMARY" || true

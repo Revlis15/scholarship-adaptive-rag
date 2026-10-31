@@ -8,10 +8,19 @@ import sys
 from typing import Any
 from uuid import UUID
 
-from sarag.app.bootstrap import Container, FixtureCase, build_baseline_retrieval, build_container
+from sarag.app.bootstrap import (
+    Container,
+    FixtureCase,
+    build_baseline_retrieval,
+    build_container,
+    build_sandbox_rag,
+)
+from sarag.app.bootstrap import sandbox_entries as _indexable_entries
 from sarag.app.errors import public_envelope
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.contracts.ids import canonical_json, new_uuid4, sha256_hex
+from sarag.domain.answer.llm import ExtractiveTestLLM
+from sarag.domain.answer.models import AuthContext
 from sarag.domain.index.builds import (
     SANDBOX_ROLE,
     BuildRequest,
@@ -110,31 +119,6 @@ def derived_manifest(c: Container) -> dict[str, Any]:
     cases = [run_case(c, case, chunk=True, derived=True) for case in c.cases]
     body = {"schema": MANIFEST_SCHEMA, "registry_version": c.registry_version, "cases": cases}
     return {**body, "manifest_sha256": sha256_hex(canonical_json(body))}
-
-
-def _indexable_entries(c: Container) -> tuple[list[SandboxEntryRequest], dict[str, str]]:
-    """Sandbox manifest entries for every indexable synthetic fixture, and variant -> case."""
-    names: dict[str, str] = {}
-    entries = []
-    for case in c.cases:
-        try:
-            ingested = c.pipeline.ingest(
-                case.source_id,
-                UUID(case.variant_id),
-                c.parser_profiles[case.parser_profile].config_hash,
-                c.qa_profiles[case.qa_profile],
-            )
-        except ContractError:
-            continue
-        if ingested.indexable:
-            names[str(ingested.run.source_variant_id)] = case.name
-            entries.append(
-                SandboxEntryRequest(
-                    parser_run_id=ingested.run.parser_run_id,
-                    allowlisted_spans=ingested.document.locators,
-                )
-            )
-    return entries, names
 
 
 def sandbox_index(c: Container) -> dict[str, Any]:
@@ -404,6 +388,13 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("--max-seq-length", type=int, help="pinned input token limit")
     search.add_argument("--batch-size", type=int, default=1)
     search.add_argument("--allow-download", action="store_true")
+    ask = sub.add_parser(
+        "ask-sandbox",
+        help="M3: baseline RAG answer over synthetic fixtures (TEST DOUBLE models, NON_BENCHMARK)",
+    )
+    ask.add_argument("question")
+    ask.add_argument("--embedder", required=True, choices=["test-hashing"])
+    ask.add_argument("--llm", required=True, choices=["test-extractive"])
     args = parser.parse_args(argv)
 
     c = build_container()
@@ -445,6 +436,20 @@ def main(argv: list[str] | None = None) -> int:
                 and all(q["hits"] and q["repeatable"] for q in report["cases"])
             )
             return 0 if ok else 1
+        if args.command == "ask-sandbox":
+            # Local CLI identity only: the HTTP API derives principals from verified auth.
+            local = AuthContext(principal_id="cli-local", auth_method="cli-local")
+            rag = build_sandbox_rag(
+                c, HashingTestEmbedder(), ExtractiveTestLLM(), [local.principal_id]
+            )
+            answer = rag.service.ask({"query": args.question}, local)
+            _print(
+                {
+                    "labels": ["SANDBOX_DEV", "TEST_DOUBLE", "NON_BENCHMARK"],
+                    **answer.model_dump(mode="json"),
+                }
+            )
+            return 0
         results = [run_case(c, case, chunk=True) for case in c.cases]
         mismatches = [r["case"] for r in results if r["outcome"] != r["expected"]]
         _print(
