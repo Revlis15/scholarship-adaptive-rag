@@ -12,7 +12,7 @@ all content IDs, are the same as with lists.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import (
     AwareDatetime,
@@ -147,11 +147,19 @@ class SandboxEntryRequest(BaseModel):
 
 
 class VersionedModelSpec(BaseModel):
+    """An embedding model pin. M2B adds the vector normalization and the text prefixes the
+    model expects, because each of them changes the vectors (defaults: none applied)."""
+
     model_config = _FROZEN
 
     model_id: NonEmptyStr
     revision: NonEmptyStr
     dimension: PositiveInt
+    normalization: Literal["l2"] = "l2"
+    query_prefix: str = ""
+    passage_prefix: str = ""
+    # Input token limit (truncation policy) of a real model; None for test doubles.
+    max_seq_length: PositiveInt | None = None
 
 
 class StageSpec(BaseModel):
@@ -159,6 +167,12 @@ class StageSpec(BaseModel):
 
     name: NonEmptyStr
     version: NonEmptyStr
+
+
+# Stages whose reports must prove the pinned tokenizer / embedding model (PR #3 R08): for
+# these a report that omits the pin fails the build instead of being trusted.
+LEXICAL_STAGE = "bm25"
+DENSE_STAGE = "dense"
 
 
 class BuildConfig(BaseModel):
@@ -176,6 +190,10 @@ class BuildConfig(BaseModel):
         names = [s.name for s in self.stages]
         if len(names) != len(set(names)):
             raise ValueError("stage names must be unique")
+        if LEXICAL_STAGE in names and self.tokenizer_id is None:
+            raise ValueError("a bm25 stage needs a pinned tokenizer_id")
+        if DENSE_STAGE in names and self.model_versions is None:
+            raise ValueError("a dense stage needs pinned model_versions")
         return self
 
     @property

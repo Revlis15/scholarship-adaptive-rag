@@ -1,4 +1,4 @@
-# Contract notes for M0–M1, M1-fix and M2A (V3.1 frozen, V3.2 r3.1/r3.2 approved)
+# Contract notes for M0–M1, M1-fix, M2A and M2B (V3.1 frozen, V3.2 r3.1/r3.2 approved)
 
 Normative source: Decision Log tabs `67_V31_P0_Port_Contracts`, `68_V31_Typed_Data_Schemas`,
 `69_V31_Error_State_Policy`, `70_V31_Contract_Test_Matrix`, `71_V31_Design_Freeze_Candidate`
@@ -202,9 +202,137 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
   another build -> `POSTBUILD_CHECK_FAILED`; SANDBOX_DEV -> `BUILD_MODE_DENIED`; otherwise
   `AUTH_DENIED` (no publication authority in M2A). No `PublicationRef` is ever written.
 
+## (e) M2B baseline retrieval choices (PC11–PC14, SC15, SC16; plan B01–B09, D580/D581, D588)
+
+Stacked on M2A (PR #3, not merged). Fixed baseline only: BM25 + dense + RRF; no rerank,
+adaptive pass, query framing, trust, conflict or gap logic. Synthetic fixtures only; no
+Recall/MRR/nDCG anywhere (E00 NON_BENCHMARK).
+
+- **Types V3.1 names but does not define.** `ScopeFilter = {scope_ids, roles}`, both
+  required, non-empty canonical sets; a chunk passes only if its `scope_role` is listed and
+  it shares a scope ID (a member without scope IDs is UNKNOWN and never passes, SC04/T29).
+  `ScoreKind = BM25 | DENSE | RRF | RERANK` (RERANK reserved). There is no V3.1 retrieval
+  response schema: `RetrievalResult = {plan (SC15), hits[], diagnostics}`, each
+  `RetrievalHit = {rank, build_id, chunk_id, chunkset_id, source_variant_id,
+  index_namespace, scope_role, allowed_scope_ids, span_refs, text, text_sha256, fused
+  (SC16 RRF), lexical? (SC16 BM25), dense? (SC16 DENSE)}`. These are M2B choices, not
+  normative amendments.
+- **PC11 mapping.** V3.1 input `(QueryFrame, authorized_build_id, role_ceiling,
+  config_hash, budget)`. PC10/SC14 query framing is not implemented, so the caller sends
+  `RetrievalRequest{query, principal_id, build_id, filters?, top_k?}`; the scope/role
+  ceiling is resolved server-side from `principal_id` (`RetrievalAccessPort`, deny-all
+  default; callers never send their own ceiling), filters may only narrow it
+  (`SCOPE_DISALLOWED`), `top_k` may not exceed the pinned budget (`INPUT_INVALID`), and
+  `config_hash` / k values come from the pinned `RetrievalConfig`. The SC15 plan is built
+  with exactly the SC15 fields: `pass_no = 1`, `rerank_k = None`, `retry_remaining = 0`.
+  Both legs receive the same plan object and the same authorized-member map.
+- **Errors used** (all within the V3.1 port lists; no new public code): unknown principal ->
+  `AUTH_DENIED` (checked before the build, so a denied caller learns nothing about builds);
+  unknown or non-VALIDATED build -> `BUILD_NOT_AVAILABLE` (ER10, PC11); build outside the
+  retriever's namespace -> `BUILD_MODE_DENIED` (ER10); other build config ->
+  `CONFIG_MISMATCH`; membership no longer current or an index that differs from the
+  membership -> `INDEX_STALE` (ER13); model/dimension pin differs -> `VECTOR_VERSION_MISMATCH`;
+  a failing leg, provider or deadline -> `RETRIEVER_UNAVAILABLE` (ER14, never a gap);
+  candidate of another build -> `CANDIDATE_BUILD_MISMATCH`; candidate or chunk that does
+  not resolve to its membership record -> `EVIDENCE_PROVENANCE_INVALID` (ER15); a leg
+  returning a member outside the reader's scope -> `AUTH_DENIED` (PC12). A stored record
+  changed under its ID stays a private `IMMUTABLE_PAYLOAD_CONFLICT` (ER25).
+- **Freshness of the read path (PR #3 R09/R10).** `require_validated` (state + config) is
+  not proof of currency, and the read path never consults stored postbuild checks.
+  `IndexBuilder.require_current` re-checks the manifest identity, re-checks registry scopes
+  and re-derives the whole membership through PC07 (extraction state, effective QA,
+  exclusions, sandbox policy) on **every** query, then requires the stored membership to
+  equal it field by field; any difference -> `INDEX_STALE` with the cause. Both indexes must
+  hold exactly the membership's chunk IDs, with the pinned tokenizer and model. Cost is
+  O(manifest chunks) per query: fine for sandbox fixtures; a production store needs
+  revision-stamped freshness tokens instead (DEFERRED). The build itself stays VALIDATED
+  (INDEX_STALE lifecycle state remains DEFERRED).
+- **Stage pins (PR #3 R08).** A config with a `bm25` stage must pin `tokenizer_id`, one with
+  a `dense` stage must pin `model_versions`; those stages' reports must carry the exact pin
+  (omitting it -> `CONFIG_MISMATCH` / `VECTOR_VERSION_MISMATCH`, build FAILED, every stage
+  discarded). The M2A `chunk_snapshot` stage is unchanged and still reports no pin.
+- **`VersionedModelSpec` (M2A type) extended** with `normalization` (`l2`), `query_prefix`,
+  `passage_prefix` and `max_seq_length` (input token limit, `None` for test doubles; a real
+  model must pin it), all defaulted: each changes the vectors, so each is part of the build
+  config hash. No M0–M2A hash includes a model spec, so no M0–M2A recorded hash changes.
+- **Candidate provenance (PR #5 R03).** Every BM25/dense candidate is re-checked before
+  fusion: same build and pass (`CANDIDATE_BUILD_MISMATCH`), resolves to a member with the
+  same variant (`EVIDENCE_PROVENANCE_INVALID`), member inside the reader's scope
+  (`AUTH_DENIED`), then the optional SC16 fields: `scope_ids` must equal the member's
+  `allowed_scope_ids` exactly (absent only when the member has none), `span_locator` may be
+  absent or must be one of the member's `span_refs`, `index_ref_id` may be absent or must
+  equal the member's `index_entry_id`; otherwise `EVIDENCE_PROVENANCE_INVALID` and nothing is
+  returned. The candidate that reaches fusion is rebuilt from the membership record (only
+  score kind, score, rank and pass come from the leg), and fusion refuses a chunk whose two
+  legs disagree on variant, scopes or index ref.
+- **Index payload attestation (PR #5 R05).** Matching chunk IDs do not prove matching
+  index content. `StageReport` (M2A type) gains optional `payload_sha256`; the `bm25` and
+  `dense` stages must set it (else build FAILED, `UNATTESTED_STAGE`): `E1("bm25_index_payload",
+  {tokenizer_id, documents[[chunk_id, sorted [term, tf]]]})` and `E1("dense_index_payload",
+  {model, vectors[[chunk_id, coordinates]]})`, kinds at `v1`. The builder keeps the report
+  from VALIDATED time; every read recomputes both digests from the live index and requires
+  equality, else `INDEX_STALE`. Postings are read-only mappings and vectors tuples, and the
+  stages copy whatever the chunker or embedder hands them, so callers hold no reference into
+  a committed index. The digest is kept apart from `build_id` and membership identity.
+  `index-sandbox` omits the field (never set by `chunk_snapshot`), so
+  derived-index-manifest-v1 is unchanged. Trust anchor: the in-process builder; a
+  persistent store needs signed or separately stored attestations (DEFERRED). Cost: two
+  digests per query, O(index size), proportionate to sandbox fixtures.
+- **BM25 with no searchable postings (PR #5 R04).** If the authorized documents hold no
+  terms at all, or no query term occurs in them, the BM25 leg returns an empty list (a valid
+  result, not `RETRIEVER_UNAVAILABLE`); tokenless documents otherwise count in N and avgdl
+  with length 0.
+- **Analyzer `sarag-vi-syllable-bigram@1`.** NFC + casefold + NFC; tokens are decimal
+  numbers (`3,2` -> `3.2`) or Unicode letter/digit runs; terms are the tokens plus bigrams of
+  whitespace-adjacent tokens (Vietnamese multi-syllable words such as `học_bổng`, without a
+  dictionary segmenter); punctuation breaks bigrams; no stopwords, stemming or accent
+  folding (a query typed without diacritics does not match lexically: DEFERRED to a v2
+  analyzer with its own version).
+- **BM25.** Implemented explicitly (no dependency): Okapi BM25 with the Lucene IDF
+  `ln(1 + (N - df + 0.5) / (df + 0.5))`, `k1 = 1.2`, `b = 0.75`, document length = term
+  count. N, df and avgdl are computed over the reader's **authorized** members of the build,
+  so a score never depends on chunks the reader cannot see. Documents without a query term
+  are not returned. Ranking: score rounded to 1e-9, then `chunk_id`.
+- **Dense.** `EmbeddingPort.embed(texts)` embeds texts as given; the domain adds the pinned
+  prefixes and applies L2 normalization, so cosine = dot product (`math.fsum`). Exhaustive
+  exact search per build (no ANN, no cross-build cache); the index stores its model pin and
+  is checked at staging and on every query. `HashingTestEmbedder` is a TEST DOUBLE for CI;
+  `SentenceTransformerEmbedder` is the opt-in real adapter (local cache only unless
+  `--allow-download`; revision must be a 40-hex commit; loaded dimension and
+  `max_seq_length` must equal the pin; batch size 1 by default; inputs longer than
+  `max_seq_length` tokens are truncated by the model, as its card prescribes, and counted as
+  `truncated_inputs` in the smoke). Its optional environment is pinned in
+  `env/local-model-requirements-{windows,linux}.txt` (sentence-transformers 6.2.0, torch
+  2.15.0, transformers 5.22.1; resolved with `uv pip compile`, not installed by CI). The
+  smoke field `dense_backend.real_model` says which backend ran, never retrieval quality.
+- **Authentication (PR #5 R07).** `principal_id` is a caller-supplied name, not an
+  authenticated identity; the server-side ceiling only prevents callers from sending their
+  own grants. Any future HTTP surface must bind the principal to a verified auth context.
+- **RRF.** `score(d) = sum over legs of 1 / (k + rank)`, `k = 60`, exact fractions; order by
+  RRF then `chunk_id`; dedup by (build_id, chunk_id); raw BM25/cosine scores kept as typed
+  stage scores and never combined. `CandidateSet.evidence_budget` = the request `top_k`.
+- **Baseline profile** (`BASELINE_HYBRID_RRF` v1, hashed as `retrieval_config`):
+  `bm25_k = dense_k = 50`, `top_k = 10` (max 100), `deadline_ms = 30000`,
+  `degraded_policy = FAIL_CLOSED` (no single-leg fallback). The type admits no rerank,
+  adaptive or other field; a later improvement is a new profile.
+- **Embedding model: OWNER DECISION REQUIRED.** Proposed development candidate (D602):
+  `intfloat/multilingual-e5-small`, verified from its Hugging Face metadata at commit
+  `614241f622f53c4eeff9890bdc4f31cfecc418b3`: MIT, BERT encoder (XLM-R tokenizer),
+  `hidden_size` 384, `max_seq_length` 512, mean pooling + normalize, `model.safetensors`
+  470,641,600 bytes, model card prefixes `query: ` / `passage: `. Pin: `{model_id,
+  revision 614241f6…, dimension 384, query_prefix "query: ", passage_prefix "passage: ",
+  max_seq_length 512}`. Heavier alternative for later comparison: `BAAI/bge-m3` @
+  `5617a9f61b028005a4858fdac845db406aefb181` (1024-d, 8192 tokens, ~2.2 GB weights). Lighter:
+  `paraphrase-multilingual-MiniLM-L12-v2` @ `e8f8c211226b894fcb81acc59f3b34ba3efd5f42`
+  (384-d, 128 tokens). The real-model path is NOT TESTED: the first bge-m3 attempt was
+  stopped for low system memory, and the e5-small attempt was not started because only
+  0.3 GB of RAM was free. All dense tests and the CI smoke use the hashing TEST DOUBLE; the
+  adapter's pin, truncation and batch logic is tested against a stub only.
+
 ## Out of scope (not implemented, reported NOT_RUN)
 
-PC01/PC02 HTTP, PC04 admission, PC09 publication (only its negative guard exists), PC10–PC24
-(retrieval, evidence, conflict, trust, LLM, gap, eval, trace, admin/CLI ingest jobs). T-IDs
-other than T03–T07, T09, T11, T12, T25, T26, T31, T32, T36; T09, T11, T12 and T26 are PARTIAL
-(no search leg and no publication pointer yet).
+PC01/PC02 HTTP, PC04 admission, PC09 publication (only its negative guard exists),
+PC10 query framing, PC15–PC24 (evidence, conflict, trust, LLM, gap, eval, trace, admin/CLI
+ingest jobs), rerank, adaptive pass 2, INDEX_STALE lifecycle state, FAILED retry attempts.
+T-IDs other than T03–T09, T11, T12, T14, T15, T25, T26, T29, T31, T32, T36; T08 and T29 are
+PARTIAL (no cycle/country facets), T11, T12 and T26 are PARTIAL (no publication pointer).

@@ -20,7 +20,9 @@ from sarag.contracts.ids import NonEmptyStr, SHA256Hex, canonical_json, content_
 from sarag.contracts.locators import canonical_locator_set, locator_within
 from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
 from sarag.domain.index.builds import (
+    DENSE_STAGE,
     INDEX_NAMESPACES,
+    LEXICAL_STAGE,
     REQUIRED_POSTBUILD_CHECKS,
     SANDBOX_POLICY,
     SANDBOX_ROLE,
@@ -63,6 +65,9 @@ class StageReport(BaseModel):
     chunk_ids_sha256: SHA256Hex
     tokenizer_id: NonEmptyStr | None = None
     model: VersionedModelSpec | None = None
+    # M2B (PR #5 R05): digest of the staged index payload (postings / vectors), recorded
+    # by the builder at VALIDATED and compared with the live payload on every read.
+    payload_sha256: SHA256Hex | None = None
 
 
 class IndexStage(Protocol):
@@ -337,7 +342,9 @@ class IndexBuilder:
             ) from None
         # Atomic commit: membership and reports become visible together with VALIDATED.
         self._members[build_id] = refs
-        self._reports[build_id] = reports
+        # Owned snapshots (PR #5 R09): the payload digests are the read-time trust anchor, so
+        # the builder keeps validated copies, never the objects a stage handed back.
+        self._reports[build_id] = [StageReport.model_validate(r.model_dump()) for r in reports]
         self._advance(build_id, BuildState.VALIDATED)
         return self.get(build_id), self.members(build_id)
 
@@ -509,20 +516,28 @@ class IndexBuilder:
         """A05/A06: every stage indexed exactly the admitted chunks with the pinned config."""
         expected = chunk_ids_sha256(list(refs))
         for spec, report in zip(self._config.stages, reports, strict=True):
+            # A real lexical / dense stage must prove its pin; omitting it is a mismatch.
+            needs_tokenizer = spec.name == LEXICAL_STAGE
+            needs_model = spec.name == DENSE_STAGE
             if (report.name, report.version) != (spec.name, spec.version) or (
-                report.tokenizer_id is not None and report.tokenizer_id != self._config.tokenizer_id
+                (needs_tokenizer or report.tokenizer_id is not None)
+                and report.tokenizer_id != self._config.tokenizer_id
             ):
                 raise ContractError(
                     ErrorCode.CONFIG_MISMATCH,
                     "stage output does not match the pinned build config",
                     {"stage": spec.name},
                 )
-            if report.model is not None and report.model != self._config.model_versions:
+            if (needs_model or report.model is not None) and (
+                report.model != self._config.model_versions
+            ):
                 raise ContractError(
                     ErrorCode.VECTOR_VERSION_MISMATCH,
                     "stage model/dimension differs from the pinned build config",
                     {"stage": spec.name},
                 )
+            if (needs_tokenizer or needs_model) and report.payload_sha256 is None:
+                raise _BuildFailure("UNATTESTED_STAGE", {"stage": spec.name})
             if report.entry_count != len(refs) or report.chunk_ids_sha256 != expected:
                 raise _BuildFailure(
                     "INCOMPLETE_STAGE",
@@ -579,6 +594,40 @@ class IndexBuilder:
             )
         return build
 
+    def require_current(
+        self, build_id: str, config_hash: str
+    ) -> tuple[IndexBuild, list[IndexedChunkRef]]:
+        """The M2B read gate: VALIDATED and pinned config (``require_validated``) are not
+        proof that the membership is still valid, and neither is an earlier PASSED check
+        (PR #3 R09/R10). Every read re-derives the membership now, through the manifest
+        integrity check, the registry scopes and PC07 (extraction state, effective QA,
+        exclusions, sandbox/admission policy), and requires the stored membership to equal
+        it field by field; otherwise INDEX_STALE (ER13) and nothing is served."""
+        build = self.require_validated(build_id, config_hash)
+        manifest = self.get_manifest(build.manifest_hash)  # integrity fault -> redacted ER25
+        try:
+            self._authorize_scopes(manifest)
+            derived, _ = self._derive_members(build_id, manifest, build.mode)
+        except (ContractError, _BuildFailure) as exc:
+            why = exc.code.value if isinstance(exc, ContractError) else exc.cause
+            raise ContractError(
+                ErrorCode.INDEX_STALE,
+                "the build membership is no longer current",
+                {"build_id": build_id, "cause": why},
+            ) from None
+        members = {k: r.model_copy(deep=True) for k, r in self._members[build_id].items()}
+        if members.keys() != derived.keys():
+            cause: str | None = "MEMBERSHIP_CHANGED"
+        else:
+            cause = self._leakage(build, manifest, members, derived)
+        if cause is not None:
+            raise ContractError(
+                ErrorCode.INDEX_STALE,
+                "the build membership is no longer current",
+                {"build_id": build_id, "cause": cause},
+            )
+        return build, self.members(build_id)
+
     def members(self, build_id: str) -> list[IndexedChunkRef]:
         build = self.get(build_id)
         if build.status is not BuildState.VALIDATED:  # no partial serving
@@ -597,7 +646,7 @@ class IndexBuilder:
 
     def stage_reports(self, build_id: str) -> list[StageReport]:
         self.members(build_id)
-        return list(self._reports[build_id])
+        return [r.model_copy(deep=True) for r in self._reports[build_id]]
 
     # --- postbuild checks and the PC09 negative guard ------------------------------------
 
