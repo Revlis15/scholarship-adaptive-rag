@@ -329,6 +329,51 @@ Recall/MRR/nDCG anywhere (E00 NON_BENCHMARK).
   0.3 GB of RAM was free. All dense tests and the CI smoke use the hashing TEST DOUBLE; the
   adapter's pin, truncation and batch logic is tested against a stub only.
 
+## (f) M3 baseline RAG choices (PC01, PC15 subset, PC18, SC17, SC30; D588, D604)
+
+Stacked on M2B. The pipeline is question -> M2B retriever (unchanged) -> context ->
+`LLMPort` -> citation check -> answer. It is the baseline for later ablations: no query
+framing (PC10), no CLARIFY, no conflict detection (PC16), no answer policy (PC17), no claim
+verification (PC19), no evidence-trust scoring and no knowledge-gap signal.
+
+- **Request (PC01 subset).** `AskRequest{query (1..1000 chars), request_id?}`; unknown
+  fields -> `INPUT_INVALID`. The build, retrieval profile and scope ceiling are server-side:
+  the serving build is fixed by the composition root and the principal comes from an
+  `AuthContext` established by verified authentication (the CLI uses a local identity, the
+  HTTP API a verified BFF assertion), never from the request body.
+- **Outcomes.** Retrieval gate failures (`AUTH_DENIED`, `INDEX_STALE`,
+  `RETRIEVER_UNAVAILABLE`, ...) and model failures (`UPSTREAM_TIMEOUT`,
+  `MODEL_PROVIDER_ERROR`, `OUTPUT_SCHEMA_INVALID` after the single repair) are typed errors.
+  A healthy pipeline that cannot ground an answer returns `ABSTAIN` with `reason_code`
+  `NO_EVIDENCE` | `INSUFFICIENT_CONTEXT_BUDGET` | `MODEL_REPORTED_INSUFFICIENT` |
+  `INVALID_CITATION` | `UNCITED_ANSWER` (M3 choice for the undefined AskResponse
+  `reason_code`). A timeout is not retried; invalid JSON or an invalid citation gets one
+  repair request (PC18 "one draft and <=1 repair").
+- **Context (PC15 subset).** Hits in rank order; each re-checked against the plan's build,
+  role and scopes (`EVIDENCE_PROVENANCE_INVALID`); duplicates (same NFC text, or same variant
+  and spans) dropped; each item cut to `max_item_tokens` and added while the total stays
+  within `max_context_tokens` (`ContextConfig` v1: 6 items, 1200 tokens, 300 per item,
+  min 8; token counter `whitespace-v1`, a model-independent proxy). Labels `E1..En`.
+- **SC17 `EvidenceAtom`.** `evidence_id` is a stable UUIDv4-shaped hash of (build, chunk);
+  `locator` is the first span ref, `quoted_span` the supplied text, `scope_id` the first
+  allowed scope; `polarity` is always `UNASSESSED` (M3 choice for the undefined
+  `EvidencePolarity`).
+- **Prompt `baseline-grounded-v1`.** Vietnamese system prompt; evidence and question are
+  entity-escaped inside `<evidence>` / `<question>` blocks, so retrieved text cannot close
+  or open a block; the system prompt states that block content is data, not instructions.
+  Output is strict JSON `{answer, citations, insufficient}` (schema passed to the provider).
+- **Citations (SC30).** `ANSWER` only if the model cites at least one label and every label
+  it uses, in the list or inline as `[E#]`, is one of this request's context labels. A
+  `CitationAnchor` (fresh `citation_id`, request trace, build, chunk, variant, locator,
+  issue time, scope) is minted per cited item from the context, never from model output.
+  `diagnostics.claims_semantically_verified = false`: the check proves the citations
+  resolve, not that the evidence supports the sentence. No PC02 re-fetch endpoint yet.
+- **LLMPort.** `generate(LLMRequest) -> LLMResponse` with `LLMSpec{provider, model_id,
+  model_version, backend}`. `ExtractiveTestLLM` is a TEST DOUBLE (quotes the best-matching
+  evidence lines; fault-injection script). `OpenAICompatibleLLM` is the opt-in real adapter
+  for any OpenAI-compatible endpoint (https only, key from the environment); it is tested
+  against a fake transport only. No provider is selected: OWNER DECISION REQUIRED.
+
 ## Out of scope (not implemented, reported NOT_RUN)
 
 PC01/PC02 HTTP, PC04 admission, PC09 publication (only its negative guard exists),

@@ -20,6 +20,7 @@ under infrastructure decision **ADR-002** ($0/month).
 | M1-fix | V3.2 r3.1: deterministic extraction IDs, NFC, SC33 attempts/requeue, SC34 QA assessments, PC07 admission/mode guard, unruled-table fail-closed, T06/T36 evidence, cross-OS CI | V32-01..V32-12, SC33, SC34, ER25, ER26 |
 | M2A | SANDBOX_DEV index build: sandbox manifest, deterministic build ID, ST02 STAGING→BUILDING→VALIDATED/FAILED, atomic staging, immutable (build_id, chunk_id) membership, postbuild checks, PC09 publish guard (fail-closed) | PC08, SC10–SC12, ST02 |
 | M2B | Fixed baseline retrieval over a VALIDATED sandbox build: versioned VI/EN analyzer, explicit Okapi BM25, pinned embedding port + exact cosine index, RRF (k=60), one shared RetrievalPlan, server-side scope ceiling, per-read freshness re-check, fail-closed legs | PC11–PC14, SC15, SC16, ER08, ER10, ER13–ER15 |
+| M3 | Baseline RAG: question → M2B retriever → deterministic context (budget, dedup, escaped evidence) → `LLMPort` → answer only with citations that resolve to supplied evidence; typed ABSTAIN vs system errors; TEST DOUBLE LLM in CI | PC01 (subset), PC15 (subset), PC18, SC17, SC30, ER17–ER19 |
 
 ## Layout
 
@@ -56,6 +57,7 @@ uv run sarag smoke               # E00 SANDBOX_DEV smoke, NON_BENCHMARK
 uv run sarag manifest            # deterministic derived-ID manifest (cross-OS check)
 uv run sarag index-sandbox       # M2A SANDBOX_DEV index build + postbuild checks, NON_BENCHMARK
 uv run sarag search-sandbox --embedder test-hashing   # M2B retrieval smoke, NON_BENCHMARK
+uv run sarag ask-sandbox "Hồ sơ cần nộp gồm những gì?" --embedder test-hashing --llm test-extractive
 uv run pytest                    # writes reports/contract_results.{json,md}
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```

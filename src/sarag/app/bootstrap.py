@@ -17,11 +17,14 @@ from sarag.adapters.parsers.html import HtmlParserAdapter
 from sarag.adapters.parsers.pdf import PdfParserAdapter, PdfParserConfig
 from sarag.app.errors import IncidentLog
 from sarag.app.settings import Settings
+from sarag.contracts.errors import ContractError
 from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
+from sarag.domain.answer.llm import LLMPort
+from sarag.domain.answer.service import BaselineAnswerService
 from sarag.domain.index.builder import ChunkSnapshotStage, IndexBuilder, default_build_config
-from sarag.domain.index.builds import BuildConfig
+from sarag.domain.index.builds import SANDBOX_ROLE, BuildConfig, BuildRequest, SandboxEntryRequest
 from sarag.domain.index.chunking import StructureAwareChunker
-from sarag.domain.index.models import ChunkConfig
+from sarag.domain.index.models import BuildMode, ChunkConfig
 from sarag.domain.knowledge.assessment import (
     InMemoryQAAssessmentRepository,
     InMemoryQAReviewAuthority,
@@ -37,10 +40,10 @@ from sarag.domain.knowledge.parsing import (
 from sarag.domain.knowledge.pipeline import IngestionPipeline
 from sarag.domain.knowledge.ports import ParserAdapter
 from sarag.domain.knowledge.quality import SourceQualityService
-from sarag.domain.retrieval.access import RetrievalAccessPort
+from sarag.domain.retrieval.access import RetrievalAccessPort, StaticRetrievalAccess
 from sarag.domain.retrieval.dense import DenseStage, EmbeddingPort
 from sarag.domain.retrieval.lexical import Bm25Stage
-from sarag.domain.retrieval.models import baseline_retrieval_config
+from sarag.domain.retrieval.models import ScopeFilter, baseline_retrieval_config
 from sarag.domain.retrieval.service import BaselineHybridRetriever
 from sarag.domain.retrieval.tokenizer import VietnameseTokenizer
 from sarag.domain.source.models import RawArtifact, RegisteredSource, SourceScope, SourceVariant
@@ -169,6 +172,31 @@ def build_container(
     )
 
 
+def sandbox_entries(c: Container) -> tuple[list[SandboxEntryRequest], dict[str, str]]:
+    """Sandbox manifest entries for every indexable synthetic fixture, and variant -> case."""
+    names: dict[str, str] = {}
+    entries = []
+    for case in c.cases:
+        try:
+            ingested = c.pipeline.ingest(
+                case.source_id,
+                UUID(case.variant_id),
+                c.parser_profiles[case.parser_profile].config_hash,
+                c.qa_profiles[case.qa_profile],
+            )
+        except ContractError:
+            continue
+        if ingested.indexable:
+            names[str(ingested.run.source_variant_id)] = case.name
+            entries.append(
+                SandboxEntryRequest(
+                    parser_run_id=ingested.run.parser_run_id,
+                    allowlisted_spans=ingested.document.locators,
+                )
+            )
+    return entries, names
+
+
 @dataclass(frozen=True)
 class BaselineRetrieval:
     """M2B: an IndexBuilder with chunk_snapshot + bm25 + dense stages and its retriever."""
@@ -209,3 +237,47 @@ def build_baseline_retrieval(
         clock=clock,
     )
     return BaselineRetrieval(builder=builder, retriever=retriever)
+
+
+@dataclass(frozen=True)
+class SandboxRAG:
+    """M3: a VALIDATED SANDBOX_DEV build over the synthetic fixtures and its answer service."""
+
+    container: Container
+    retrieval: BaselineRetrieval
+    build_id: str
+    service: BaselineAnswerService
+    fixture_names: dict[str, str]
+
+
+def build_sandbox_rag(
+    c: Container,
+    embedder: EmbeddingPort,
+    llm: LLMPort,
+    principals: Iterable[str],
+) -> SandboxRAG:
+    """Index every indexable synthetic fixture and serve it to the given principals.
+
+    Each principal is granted the registry scopes of the indexed fixtures with the sandbox
+    role; the grant is server-side configuration, never request input. The embedder and LLM
+    are passed explicitly (no silent test double)."""
+    entries, names = sandbox_entries(c)
+    scopes = [s.scope_id for v in names for s in c.registry.scopes_for(UUID(v))]
+    grant = ScopeFilter(scope_ids=scopes, roles=[SANDBOX_ROLE])
+    access = StaticRetrievalAccess({p: grant for p in principals})
+    retrieval = build_baseline_retrieval(c, embedder, access)
+    manifest = retrieval.builder.create_sandbox_manifest(
+        entries, snapshot_name="synthetic-fixtures"
+    )
+    build, _ = retrieval.builder.build(
+        BuildRequest(
+            mode=BuildMode.SANDBOX_DEV,
+            manifest_id=manifest.manifest_id,
+            config_hash=retrieval.builder.config_hash,
+        )
+    )
+    build_id = build.build_id
+    service = BaselineAnswerService(retrieval.retriever, lambda: build_id, llm)
+    return SandboxRAG(
+        container=c, retrieval=retrieval, build_id=build_id, service=service, fixture_names=names
+    )
