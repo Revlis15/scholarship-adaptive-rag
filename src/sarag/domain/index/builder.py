@@ -342,7 +342,9 @@ class IndexBuilder:
             ) from None
         # Atomic commit: membership and reports become visible together with VALIDATED.
         self._members[build_id] = refs
-        self._reports[build_id] = reports
+        # Owned snapshots (PR #5 R09): the payload digests are the read-time trust anchor, so
+        # the builder keeps validated copies, never the objects a stage handed back.
+        self._reports[build_id] = [StageReport.model_validate(r.model_dump()) for r in reports]
         self._advance(build_id, BuildState.VALIDATED)
         return self.get(build_id), self.members(build_id)
 
@@ -644,7 +646,7 @@ class IndexBuilder:
 
     def stage_reports(self, build_id: str) -> list[StageReport]:
         self.members(build_id)
-        return list(self._reports[build_id])
+        return [r.model_copy(deep=True) for r in self._reports[build_id]]
 
     # --- postbuild checks and the PC09 negative guard ------------------------------------
 

@@ -1415,3 +1415,66 @@ def test_missing_committed_attestation_fails_closed(container: Container) -> Non
             assert exc.value.details["leg"] == report.name  # type: ignore[index]
             reports[i] = report
     assert _query(r, build.build_id).hits
+
+
+# --- PR #5 review D603 R09: the committed attestations are owned by the builder ----------
+
+
+class _ReportKeepingBm25(Bm25Stage):
+    """Keeps the report object it handed to the builder, to edit it after VALIDATED."""
+
+    def stage(self, build_id: str, chunks: Sequence[Chunk]) -> Any:
+        self.last_report = super().stage(build_id, chunks)
+        return self.last_report
+
+
+def _bm25_digest(builder: IndexBuilder, build_id: str) -> str | None:
+    return next(r.payload_sha256 for r in builder.stage_reports(build_id) if r.name == "bm25")
+
+
+@pytest.mark.contract("PC08", "PC12", "ER13", "A05", "B06")
+def test_returned_or_retained_stage_reports_cannot_change_the_trust_anchor(
+    container: Container,
+) -> None:
+    tokenizer = VietnameseTokenizer()
+    lexical, dense = _ReportKeepingBm25(tokenizer), DenseStage(HashingTestEmbedder())
+    config = BuildConfig(
+        chunk_config_hash=container.chunker.config_hash,
+        stages=[ChunkSnapshotStage.spec, lexical.spec, dense.spec],
+        tokenizer_id=tokenizer.tokenizer_id,
+        model_versions=dense.embedder.spec,
+    )
+    builder = IndexBuilder(
+        container.chunker,
+        container.runs,
+        container.registry,
+        config,
+        [ChunkSnapshotStage(), lexical, dense],
+    )
+    r = _retriever(container, builder, lexical, dense)
+    build = _build(container, builder, "t32_lists_complete")
+    committed = _bm25_digest(builder, build.build_id)
+    before = _query(r, build.build_id).ranking_digest()
+
+    # 1. a reader edits a returned report (deliberate frozen-model bypass)
+    for report in builder.stage_reports(build.build_id):
+        object.__setattr__(report, "payload_sha256", "0" * 64)
+    # 2. the stage edits the report object it returned at staging time
+    object.__setattr__(lexical.last_report, "payload_sha256", "1" * 64)
+    assert _bm25_digest(builder, build.build_id) == committed
+    assert _query(r, build.build_id).ranking_digest() == before  # no forced INDEX_STALE
+
+    # 3. forge the anchor to match a tampered index: the tampering is still detected
+    docs = lexical._docs[build.build_id]  # type: ignore[attr-defined]  # fault injection
+    target = sorted(docs)[0]
+    docs[target] = MappingProxyType({**docs[target], "thư": 99})
+    forged = lexical.payload_sha256(build.build_id)
+    for report in builder.stage_reports(build.build_id):
+        if report.name == "bm25":
+            object.__setattr__(report, "payload_sha256", forged)
+    object.__setattr__(lexical.last_report, "payload_sha256", forged)
+    with pytest.raises(ContractError) as exc:
+        _query(r, build.build_id)
+    assert exc.value.code is ErrorCode.INDEX_STALE
+    assert exc.value.details == {"build_id": build.build_id, "leg": "bm25"}
+    assert _bm25_digest(builder, build.build_id) == committed
