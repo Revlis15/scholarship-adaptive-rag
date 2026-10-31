@@ -1,0 +1,257 @@
+"""STAGING HTTP API (ADR-002 AD2-04): FastAPI over the M3 baseline, synthetic data only.
+
+* ``GET /healthz`` and ``GET /readyz`` are public and reveal nothing internal.
+* ``GET /api/v1/meta`` and ``POST /api/v1/ask`` need a BFF assertion (``auth.py``); the
+  principal is the verified assertion subject, never a request field. They exist only
+  when ``SARAG_DEMO_ENABLED=true``; otherwise the service is health-only (STAGING-02).
+* The demo always runs the TEST DOUBLE embedder and LLM over the synthetic fixtures and
+  says so in every answer (``labels``). No upload, scope, build or model selection exists.
+* Request bodies are capped, each principal is rate limited, repeated authentication
+  failures from one client are throttled, errors are redacted envelopes, responses carry
+  restrictive security headers, there is no CORS (only the BFF calls the API) and no
+  OpenAPI/docs endpoint.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+import uuid
+from collections import defaultdict, deque
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from sarag.app.auth import AssertionVerifier, AuthenticationError, NotInvitedError
+from sarag.app.bootstrap import SandboxRAG, build_container, build_sandbox_rag
+from sarag.app.errors import IncidentLog
+from sarag.contracts.errors import ContractError, ErrorCode
+from sarag.domain.answer.llm import ExtractiveTestLLM
+from sarag.domain.answer.models import AskRequest, AuthContext, GroundedAnswer
+from sarag.domain.retrieval.dense import HashingTestEmbedder
+
+LABELS = ("STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK")
+log = logging.getLogger("sarag.http")
+
+# Public HTTP status per error code; anything unlisted is a 500 INTERNAL_ERROR.
+STATUS: dict[ErrorCode, int] = {
+    ErrorCode.INPUT_INVALID: 422,
+    ErrorCode.AUTH_DENIED: 403,
+    ErrorCode.SCOPE_DISALLOWED: 403,
+    ErrorCode.BUILD_NOT_AVAILABLE: 503,
+    ErrorCode.INDEX_STALE: 409,
+    ErrorCode.RETRIEVER_UNAVAILABLE: 503,
+    ErrorCode.VECTOR_VERSION_MISMATCH: 503,
+    ErrorCode.UPSTREAM_TIMEOUT: 504,
+    ErrorCode.MODEL_PROVIDER_ERROR: 503,
+    ErrorCode.OUTPUT_SCHEMA_INVALID: 502,
+}
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "()",
+}
+
+
+class ApiSettings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    env: str = "local"
+    demo_enabled: bool = False
+    assertion_key: SecretStr | None = None
+    testers: tuple[str, ...] = ()
+    rate_per_minute: int = Field(12, ge=1, le=600)
+    auth_failures_per_minute: int = Field(30, ge=1, le=600)
+    max_body_bytes: int = Field(4096, ge=256, le=65536)
+    git_commit: str | None = None
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> ApiSettings:
+        env = os.environ if environ is None else environ
+        testers = tuple(t for t in env.get("SARAG_TESTERS", "").split(",") if t.strip())
+        values: dict[str, Any] = {
+            "env": env.get("SARAG_ENV", "local"),
+            "demo_enabled": env.get("SARAG_DEMO_ENABLED", "false").lower() == "true",
+            "testers": testers,
+            "git_commit": env.get("RENDER_GIT_COMMIT") or env.get("SARAG_GIT_COMMIT"),
+        }
+        if env.get("SARAG_API_ASSERTION_KEY"):
+            values["assertion_key"] = env["SARAG_API_ASSERTION_KEY"]
+        for name, key in (("SARAG_RATE_PER_MINUTE", "rate_per_minute"),):
+            if env.get(name):
+                values[key] = int(env[name])
+        return cls.model_validate(values)
+
+
+class _Window:
+    """Sliding one-minute counters (in memory; one Render instance)."""
+
+    def __init__(self, limit: int) -> None:
+        self._limit = limit
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, key: str, now: float) -> bool:
+        hits = self._hits[key]
+        while hits and hits[0] <= now - 60:
+            hits.popleft()
+        if len(hits) >= self._limit:
+            return False
+        hits.append(now)
+        return True
+
+
+def _error(status: int, code: ErrorCode | str, trace_id: uuid.UUID, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content={"error": {"code": str(code), "message": message, "trace_id": str(trace_id)}},
+    )
+
+
+def create_app(
+    api: ApiSettings | None = None,
+    *,
+    rag: SandboxRAG | None = None,
+    clock: Callable[[], float] = time.time,
+) -> FastAPI:
+    api = api or ApiSettings.from_env()
+    app = FastAPI(title="sarag-api", docs_url=None, redoc_url=None, openapi_url=None)
+    incidents = IncidentLog()
+    verifier: AssertionVerifier | None = None
+    if api.demo_enabled:
+        if api.assertion_key is None or not api.testers:
+            raise RuntimeError("the demo needs SARAG_API_ASSERTION_KEY and SARAG_TESTERS")
+        verifier = AssertionVerifier(
+            api.assertion_key.get_secret_value().encode("utf-8"), api.testers, clock=clock
+        )
+        if rag is None:
+            principals = [t.strip().lower() for t in api.testers]
+            rag = build_sandbox_rag(
+                build_container(), HashingTestEmbedder(), ExtractiveTestLLM(), principals
+            )
+    per_principal = _Window(api.rate_per_minute)
+    auth_failures = _Window(api.auth_failures_per_minute)
+
+    @app.middleware("http")
+    async def guard(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        trace_id = uuid.uuid4()
+        request.state.trace_id = trace_id
+        started = time.perf_counter()
+        length = request.headers.get("content-length")
+        if length is not None and (not length.isdigit() or int(length) > api.max_body_bytes):
+            response: Response = _error(413, "PAYLOAD_TOO_LARGE", trace_id, "request too large")
+        else:
+            response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        response.headers["X-Trace-Id"] = str(trace_id)
+        log.info(  # no query text, identity or token in logs
+            "trace=%s path=%s status=%s ms=%.1f",
+            trace_id,
+            request.url.path,
+            response.status_code,
+            (time.perf_counter() - started) * 1000,
+        )
+        return response
+
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz")
+    def readyz() -> dict[str, Any]:
+        return {"ready": True, "demo_enabled": rag is not None, "env": api.env}
+
+    if verifier is None or rag is None:
+        return app  # health-only service
+
+    demo, check = rag, verifier
+
+    def authenticate(request: Request) -> AuthContext | JSONResponse:
+        trace_id: uuid.UUID = request.state.trace_id
+        client = request.client.host if request.client else "unknown"
+        try:
+            auth = check.verify(request.headers.get("authorization"))
+        except AuthenticationError:
+            if not auth_failures.allow(client, clock()):
+                return _error(429, "RATE_LIMITED", trace_id, "too many requests")
+            return _error(401, "UNAUTHENTICATED", trace_id, "authentication required")
+        except NotInvitedError:
+            return _error(403, ErrorCode.AUTH_DENIED, trace_id, "not an invited tester")
+        if not per_principal.allow(auth.principal_id, clock()):
+            return _error(429, "RATE_LIMITED", trace_id, "too many requests")
+        return auth
+
+    @app.get("/api/v1/meta")
+    def meta(request: Request) -> Any:
+        auth = authenticate(request)
+        if isinstance(auth, JSONResponse):
+            return auth
+        llm = demo.service.llm_spec
+        retriever = demo.retrieval.retriever.config
+        return {
+            "labels": list(LABELS),
+            "build_id": demo.build_id,
+            "retrieval_profile": retriever.profile_id,
+            "embedding_model": retriever.model.model_id,
+            "llm": {"model_id": llm.model_id, "backend": llm.backend},
+            "fixtures": sorted(demo.fixture_names.values()),
+            "git_commit": api.git_commit,
+        }
+
+    @app.post("/api/v1/ask")
+    async def ask(request: Request) -> Any:
+        trace_id: uuid.UUID = request.state.trace_id
+        auth = authenticate(request)
+        if isinstance(auth, JSONResponse):
+            return auth
+        body = await request.body()
+        if len(body) > api.max_body_bytes:
+            return _error(413, "PAYLOAD_TOO_LARGE", trace_id, "request too large")
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            return _error(415, "UNSUPPORTED_MEDIA_TYPE", trace_id, "JSON required")
+        try:
+            ask_request = AskRequest.model_validate(json.loads(body))
+        except (ValueError, ValidationError):
+            return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid question")
+        try:
+            answer = await run_in_threadpool(demo.service.ask, ask_request, auth)
+        except ContractError as exc:
+            status = STATUS.get(exc.code)
+            if status is None:
+                incidents.record(trace_id, exc)
+                return _error(500, ErrorCode.INTERNAL_ERROR, trace_id, "internal error")
+            return _error(status, exc.code, trace_id, exc.message)
+        except Exception as exc:  # integrity faults etc.: private incident, redacted answer
+            incidents.record(trace_id, exc)
+            return _error(500, ErrorCode.INTERNAL_ERROR, trace_id, "internal error")
+        return _public(answer, demo)
+
+    return app
+
+
+def _public(answer: GroundedAnswer, rag: SandboxRAG) -> dict[str, Any]:
+    data = answer.model_dump(mode="json")
+    for citation in data["citations"]:
+        citation["source_label"] = rag.fixture_names.get(
+            citation["anchor"]["source_variant_id"], "synthetic fixture"
+        )
+    return {"labels": list(LABELS), **data}
+
+
+def main() -> None:  # pragma: no cover - process entry point for Render / local runs
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO)
+    port = int(os.environ.get("PORT", "8000"))
+    uvicorn.run(create_app(), host="0.0.0.0", port=port, proxy_headers=True)

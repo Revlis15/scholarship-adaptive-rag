@@ -98,6 +98,58 @@ jobs:
           retrieval_status="${PIPESTATUS[0]}"
           exit $(( status | index_status | retrieval_status ))
 
+  web:
+    name: web BFF/UI (node tests, typecheck, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+
+  container:
+    name: API container under 512 MB (health + authenticated smoke, synthetic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build image
+        run: docker build -t sarag-api:ci .
+      - name: Health-only mode (STAGING-02)
+        run: |
+          docker run -d --name health --memory 512m -p 8001:8000 sarag-api:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8001/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8001/readyz | grep -q '"demo_enabled":false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8001/api/v1/ask)" = 404
+      - name: Demo mode, smoke with the BFF signer (throwaway key, synthetic only)
+        run: |
+          KEY=$(openssl rand -hex 32)
+          docker run -d --name demo --memory 512m -p 8002:8000 \
+            -e SARAG_DEMO_ENABLED=true -e SARAG_API_ASSERTION_KEY="$KEY" \
+            -e SARAG_TESTERS=ci-tester@example.com sarag-api:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8002/healthz && break; sleep 1; done
+          cd web
+          SARAG_API_URL=http://127.0.0.1:8002 SARAG_API_ASSERTION_KEY="$KEY" \
+            SMOKE_SUBJECT=ci-tester@example.com node scripts/smoke-api.mjs
+      - name: Memory usage
+        if: always()
+        run: docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | tee -a "$GITHUB_STEP_SUMMARY"
+
   secret-scan:
     name: gitleaks secret scan
     runs-on: ubuntu-latest

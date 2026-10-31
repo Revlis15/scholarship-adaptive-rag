@@ -1,0 +1,103 @@
+:root {
+  color-scheme: light dark;
+  --fg: #1d2330;
+  --muted: #5b6475;
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --line: #d9dde4;
+  --accent: #2459c9;
+  --warn-bg: #fff4d6;
+  --warn-fg: #6b4e00;
+  --err: #a32121;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e6e9ef;
+    --muted: #a3abba;
+    --bg: #14171d;
+    --card: #1d2129;
+    --line: #333a46;
+    --accent: #7ea2ff;
+    --warn-bg: #3a2f10;
+    --warn-fg: #f3d68a;
+    --err: #ff8a8a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+main { max-width: 760px; margin: 0 auto; padding: 0 16px 48px; }
+h1 { font-size: 1.5rem; margin: 20px 0 4px; }
+.banner {
+  margin: 0 -16px;
+  padding: 10px 16px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: 0.9rem;
+}
+.muted { color: var(--muted); font-size: 0.9rem; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  margin: 16px 0;
+}
+.card.error { border-color: var(--err); color: var(--err); }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+button, .button {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.tag {
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.answer { font-size: 1.05rem; }
+.abstain { font-style: italic; color: var(--muted); }
+.cite {
+  font-size: 0.75rem;
+  vertical-align: super;
+  margin: 0 2px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.citations { padding-left: 20px; }
+.citations li { margin-bottom: 12px; }
+blockquote {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--line);
+  white-space: pre-wrap;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+pre { overflow-x: auto; font-size: 0.78rem; }
