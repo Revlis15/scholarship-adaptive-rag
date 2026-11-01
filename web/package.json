@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/assertion.test.mjs"
+    "test": "node --test tests/assertion.test.mjs tests/origin.test.mjs",
+    "test:e2e": "node --test tests/route.e2e.test.mjs"
   },
   "engines": {
     "node": ">=20.9.0"

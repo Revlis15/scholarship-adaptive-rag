@@ -21,8 +21,12 @@ changing the RAG core. It needs a separate owner decision on cost and data (AD2-
 ## Security model
 
 1. The browser talks only to the Netlify site. `/api/ask` (BFF) requires a next-auth session
-   whose Google account is verified and on `SARAG_ALLOWED_EMAILS`, the same origin (CSRF), JSON,
-   at most 4 KB and 1000 characters.
+   whose Google account is verified and on `SARAG_ALLOWED_EMAILS`, JSON, at most 4 KB and 1000
+   characters, and an `Origin` header exactly equal to the origin of `NEXTAUTH_URL` (https;
+   http only on localhost outside production). Behind Netlify the server-side request URL is
+   the site's primary URL, not the browser's origin, so it is never used for this check
+   (D610); a missing or invalid `NEXTAUTH_URL` fails closed (503). Branch aliases and deploy
+   permalinks (`*--<site>.netlify.app`) are therefore refused: testers use the canonical URL.
 2. The BFF signs a 60-second HS256 assertion `{iss: sarag-bff, aud: sarag-api, sub: email, iat,
    exp, jti}` with `SARAG_API_ASSERTION_KEY` and forwards only the question.
 3. The API verifies algorithm, signature, issuer, audience, lifetime (max 120 s, 30 s skew),

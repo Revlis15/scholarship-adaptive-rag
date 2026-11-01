@@ -2,6 +2,7 @@
 // signs a 60-second assertion for that identity and forwards just the question.
 import { NextResponse, type NextRequest } from "next/server";
 import { signAssertion } from "@/lib/assertion.mjs";
+import { checkSameOrigin } from "@/lib/origin.mjs";
 import { invitedEmail } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -17,11 +18,11 @@ function fail(status: number, code: string, message: string, retryAfter?: number
 }
 
 export async function POST(request: NextRequest) {
-  // CSRF: browser requests must come from this site's own origin.
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== request.nextUrl.origin) {
-    return fail(403, "CSRF_REJECTED", "cross-site request refused");
-  }
+  // CSRF: the browser Origin must equal the configured canonical site (NEXTAUTH_URL), not the
+  // proxy-derived request URL (D610). A missing or invalid configuration fails closed.
+  const site = checkSameOrigin(request.headers.get("origin"), process.env);
+  if (site === "NOT_CONFIGURED") return fail(503, "NOT_CONFIGURED", "site URL is not configured");
+  if (site !== "OK") return fail(403, "CSRF_REJECTED", "cross-site request refused");
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
     return fail(415, "UNSUPPORTED_MEDIA_TYPE", "JSON required");
   }

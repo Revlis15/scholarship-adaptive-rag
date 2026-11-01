@@ -118,6 +118,8 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - name: Real /api/ask route behind a differing server origin (CSRF, D610)
+        run: npm run test:e2e
 
   container:
     name: API container under 512 MB (health + authenticated smoke, synthetic)
