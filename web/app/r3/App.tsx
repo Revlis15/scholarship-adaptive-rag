@@ -1,0 +1,101 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import { ROUTES, createModel, type Model, type Snapshot } from "@/lib/r3/model";
+import { Controller } from "./controller";
+import { Approval, Builds, SourceDetail, Sources } from "./Admin";
+import { Chat } from "./Chat";
+import { Drawer, Help, NavList } from "./Dialogs";
+import { Checklist, Conflict, Eligibility, Explore } from "./Learner";
+import { Ic } from "./ui";
+
+type Props = { snapshot: Snapshot; email: string; isAdmin: boolean; isLocal: boolean; showDiagnostics: boolean };
+
+function Screen({ ctl, m, showDiagnostics }: { ctl: Controller; m: Model; showDiagnostics: boolean }) {
+  switch (ctl.S.r) {
+    case "explore": return <Explore ctl={ctl} m={m} savedOnly={false} />;
+    case "saved": return <Explore ctl={ctl} m={m} savedOnly />;
+    case "chat": return <Chat ctl={ctl} m={m} showDiagnostics={showDiagnostics} />;
+    case "eligibility": return <Eligibility ctl={ctl} m={m} />;
+    case "checklist": return <Checklist ctl={ctl} m={m} />;
+    case "conflict": return <Conflict ctl={ctl} m={m} />;
+    case "sources": return <Sources ctl={ctl} m={m} />;
+    case "source": return <SourceDetail ctl={ctl} m={m} />;
+    case "approval": return <Approval ctl={ctl} m={m} />;
+    case "builds": return <Builds m={m} />;
+    default: return <Explore ctl={ctl} m={m} savedOnly={false} />;
+  }
+}
+
+function stripText(route: string, m: Model) {
+  if (ROUTES[route].admin) return `${m.D.admin?.adminStripSnapshot}; không có quyền quản trị thực.`;
+  if (route === "chat") return "Câu trả lời đến từ backend STAGING: dữ liệu TỔNG HỢP, mô hình TEST_DOUBLE, NON_BENCHMARK. Không phải nội dung HUST, không dùng để nộp hồ sơ.";
+  return `${m.D.ui.learnerStripSnapshot}, tĩnh, không qua backend; không dùng để nộp hồ sơ.`;
+}
+
+export default function R3App({ snapshot, email, isAdmin, isLocal, showDiagnostics }: Props) {
+  const holder = useRef<{ ctl: Controller; m: Model } | null>(null);
+  if (!holder.current) {
+    const m = createModel(snapshot);
+    holder.current = { m, ctl: new Controller(m, isAdmin) };
+  }
+  const { ctl, m } = holder.current;
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  ctl.render = bump;
+
+  useLayoutEffect(() => { ctl.afterRender(); });
+  useLayoutEffect(() => {
+    ctl.mount();
+    const onHash = () => ctl.apply(location.hash);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [ctl]);
+  useEffect(() => {
+    document.addEventListener("keydown", ctl.keydown);
+    return () => document.removeEventListener("keydown", ctl.keydown);
+  }, [ctl]);
+
+  const S = ctl.S, R = ROUTES[S.r], admin = R.admin, modal = !!(S.d || S.help || S.nav);
+  return (
+    <div id="app" onClick={ctl.click}>
+      <a className="skip" href="#main-content" data-a="skip" data-arg="" inert={modal}>Đến nội dung chính</a>
+      <div className={"shell" + (S.collapsed ? " collapsed" : "")} inert={modal}>
+        <aside className="sidebar" aria-label="Thanh bên">
+          <div className="sidebar-inner"><NavList ctl={ctl} m={m} where="sidebar" email={email} isLocal={isLocal} /></div>
+        </aside>
+        <div className="main-col">
+          <header className="topbar">
+            <button type="button" className="icon-btn menu-btn" data-a="nav-open" data-arg="" aria-label="Mở điều hướng" aria-expanded={S.nav}><Ic n="menu" /></button>
+            <button type="button" className="icon-btn expand-btn" data-a="collapse" data-arg="" aria-label="Mở sidebar"><Ic n="panel" /></button>
+            <div className="crumbs">
+              <span className="crumb-root">{admin ? "Quản trị" : "Không gian học viên"}</span>
+              <span className="crumb-sep"><Ic n="chev" /></span>
+              <strong>{R.t}</strong>
+            </div>
+            <div className="top-right">
+              <span className="pill">STAGING</span>
+              <span lang="vi"><span aria-hidden="true">VI</span><span className="sr-only">Ngôn ngữ: tiếng Việt</span></span>
+              <button type="button" className="icon-btn" data-a="help" data-arg="top" aria-label="Trợ giúp"><Ic n="help" /></button>
+            </div>
+          </header>
+          <div className="strip" role="note">
+            <Ic n="flask" />
+            <span><strong>PROTOTYPE HỌC THUẬT ĐỘC LẬP</strong> — không phải dịch vụ chính thức của HUST. {stripText(S.r, m)}</span>
+          </div>
+          <main id="main-content" tabIndex={-1}><Screen ctl={ctl} m={m} showDiagnostics={showDiagnostics} /></main>
+        </div>
+      </div>
+      {S.nav && (
+        <>
+          <div className="overlay" data-a="nav-close" data-arg="" inert={S.help || !!S.d} />
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Điều hướng" inert={S.help || !!S.d}>
+            <button type="button" className="icon-btn sheet-close" data-a="nav-close" data-arg="" aria-label="Đóng điều hướng" id="nav-close"><Ic n="x" /></button>
+            <NavList ctl={ctl} m={m} where="sheet" email={email} isLocal={isLocal} />
+          </div>
+        </>
+      )}
+      <Drawer ctl={ctl} m={m} />
+      {S.help && <Help />}
+    </div>
+  );
+}

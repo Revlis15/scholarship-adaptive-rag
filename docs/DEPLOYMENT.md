@@ -13,6 +13,7 @@ free services (steps below). No URL exists until then.
 | UI + BFF | Netlify Free | `web/` (Next.js 16, next-auth 4) | Google sign-in, invite allowlist, signs per-request assertions |
 | Data | in the image | `fixtures/synthetic` | synthetic fixtures only; no upload, no real corpus, no database |
 | Models | in process | `HashingTestEmbedder`, `ExtractiveTestLLM` | TEST DOUBLES, labelled in every answer; no weights, no torch, no paid API |
+| R3 UI data (proposed, not deployed, owner decision pending) | Netlify, server side, after sign-in | `web/content/hust_r3` | Static HUST manifest metadata, snapshot `HUST-R3-META-2.1.4`; never reaches the API. Decision record: `docs/decisions/R3_METADATA_EXCEPTION.md`. Staging plan: `docs/review/R3_INTEGRATION_HANDOFF.md`. Every Netlify build with this data fails inside `npm run build` until that record approves this exact snapshot; the gate needs Python 3 and the repository's `scripts/` and `docs/decisions/` during the build |
 
 A real embedding / LLM backend later plugs in through `EmbeddingPort` / `LLMPort` (e.g. vectors
 precomputed offline per AD2-10, an OpenAI-compatible endpoint via `sarag.adapters.llm`) without
@@ -48,7 +49,10 @@ changing the RAG core. It needs a separate owner decision on cost and data (AD2-
 3. **Google OAuth.** Google Cloud console > OAuth client (Web): authorized redirect URI
    `https://<site>.netlify.app/api/auth/callback/google`; consent screen in Testing mode with the
    same ≤10 test users.
-4. **Netlify.** Import the repository, base directory `web`, branch as above; environment
+4. **Netlify.** Import the repository, base directory `web`, branch as above. The build must run
+   `npm run build`, as `web/netlify.toml` sets it: calling `next build` directly skips the metadata
+   gate. Do not override the command in the Netlify UI, and do not upload a build made elsewhere.
+   These settings are outside what the gate can enforce. Environment
    variables from `web/.env.example` (`NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`,
    `GOOGLE_CLIENT_SECRET`, `SARAG_ALLOWED_EMAILS`, `SARAG_API_URL`, `SARAG_API_ASSERTION_KEY`).
    Never set `SARAG_LOCAL_PREVIEW` there (it is ignored on Netlify anyway).

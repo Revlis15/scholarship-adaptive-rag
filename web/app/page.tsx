@@ -1,35 +1,38 @@
-import { invitedEmail } from "@/lib/auth";
-import Chat from "./chat";
+import { invitedEmail, isAdminPreview, isLocalPreview } from "@/lib/auth";
+import { loadSnapshot } from "@/lib/r3/snapshot";
+import R3App from "./r3/App";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const email = await invitedEmail();
+  if (!email) {
+    // No HUST metadata before sign-in: the snapshot is only loaded for an invited account.
+    return (
+      <main className="signin">
+        <div className="strip" role="note">
+          <span><strong>STAGING</strong> · PROTOTYPE HỌC THUẬT ĐỘC LẬP, không phải dịch vụ chính thức của HUST.</span>
+        </div>
+        <section className="card stack">
+          <h1>ScholarLens · HUST</h1>
+          <p>Bản thử nghiệm chỉ dành cho người dùng được mời.</p>
+          <div className="actions">
+            <a className="btn primary" href="/api/auth/signin/google">Đăng nhập bằng Google</a>
+          </div>
+        </section>
+      </main>
+    );
+  }
+  const isAdmin = isAdminPreview(email);
   const showDiagnostics =
     process.env.NODE_ENV === "development" || process.env.SARAG_SHOW_DIAGNOSTICS === "1";
   return (
-    <main>
-      <header className="banner" role="note">
-        <strong>STAGING</strong> · dữ liệu TỔNG HỢP · mô hình TEST_DOUBLE · NON_BENCHMARK —
-        câu trả lời chỉ minh hoạ luồng hệ thống, không phản ánh chất lượng truy xuất hay mô hình
-        ngôn ngữ thật.
-      </header>
-      <h1>Trợ lý tra cứu học bổng</h1>
-      {email ? (
-        <>
-          <p className="muted">
-            Đăng nhập: {email} · <a href="/api/auth/signout">Đăng xuất</a>
-          </p>
-          <Chat showDiagnostics={showDiagnostics} />
-        </>
-      ) : (
-        <section className="card">
-          <p>Bản thử nghiệm chỉ dành cho người dùng được mời.</p>
-          <a className="button" href="/api/auth/signin/google">
-            Đăng nhập bằng Google
-          </a>
-        </section>
-      )}
-    </main>
+    <R3App
+      snapshot={loadSnapshot(isAdmin)}
+      email={email}
+      isAdmin={isAdmin}
+      isLocal={isLocalPreview(email)}
+      showDiagnostics={showDiagnostics}
+    />
   );
 }

@@ -39,3 +39,13 @@ export async function invitedEmail(): Promise<string | null> {
   }
   return null;
 }
+
+export function isLocalPreview(email: string): boolean {
+  return email === LOCAL_PREVIEW;
+}
+
+/** The R3 admin shell is read-only and demo-role, but it shows real source anomalies (HUX-06),
+ *  so it is opt-in per account. No list means no admin shell for anyone. */
+export function isAdminPreview(email: string): boolean {
+  return isInvited(email, process.env.SARAG_ADMIN_PREVIEW_EMAILS);
+}
