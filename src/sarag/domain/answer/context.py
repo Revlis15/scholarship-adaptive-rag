@@ -13,9 +13,11 @@ from __future__ import annotations
 import hashlib
 import unicodedata
 import uuid
+from collections.abc import Callable, Collection
 
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.domain.answer.models import ContextConfig, ContextItem, ContextPack, EvidenceAtom
+from sarag.domain.knowledge.contacts import mask_person_contacts
 from sarag.domain.retrieval.models import RetrievalHit, RetrievalResult
 
 
@@ -37,7 +39,13 @@ def evidence_id(build_id: str, chunk_id: str) -> uuid.UUID:
     return uuid.UUID(bytes=digest[:16], version=4)
 
 
-def assemble(result: RetrievalResult, config: ContextConfig) -> ContextPack:
+def assemble(
+    result: RetrievalResult,
+    config: ContextConfig,
+    disclosed: Callable[[RetrievalHit], Collection[str]] | None = None,
+) -> ContextPack:
+    """``disclosed`` names the addresses a hit's own source published as a contact (none here by
+    default, so the default output is unchanged)."""
     plan = result.plan
     scope = plan.effective_scope
     items: list[ContextItem] = []
@@ -60,7 +68,9 @@ def assemble(result: RetrievalResult, config: ContextConfig) -> ContextPack:
         if room < config.min_item_tokens:
             dropped += 1
             continue
-        text, truncated = truncate_tokens(hit.text, room)
+        # Evidence leaves the system from here (prompt, citation): a person-named address does not.
+        shown = disclosed(hit) if disclosed is not None else ()
+        text, truncated = truncate_tokens(mask_person_contacts(hit.text, disclosed=shown), room)
         tokens = count_tokens(text)
         seen_text.add(text_key)
         seen_spans.add(span_key)

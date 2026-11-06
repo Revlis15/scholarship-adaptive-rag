@@ -254,9 +254,9 @@ class RetrievalDiagnostics(BaseModel):
 
     model_config = _FROZEN
 
-    experiment: Literal["E00"] = "E00"
+    experiment: Literal["E00", "E0", "E1", "E2"] = "E00"
     benchmark: Literal["NON_BENCHMARK"] = "NON_BENCHMARK"
-    method: Literal["BM25+DENSE+RRF"] = "BM25+DENSE+RRF"
+    method: Literal["BM25+DENSE+RRF", "DENSE_ONLY"] = "BM25+DENSE+RRF"
     profile_id: NonEmptyStr
     retrieval_config_hash: SHA256Hex
     build_config_hash: SHA256Hex

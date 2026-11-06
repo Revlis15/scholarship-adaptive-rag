@@ -413,3 +413,30 @@ main.r-chat{max-width:none;padding-top:24px}
   .chip{justify-content:center;text-align:center}
   .turn-scope{max-width:100%}
 }
+
+/* v1.2: optional Google account, Gemini chat labels, guest save invitation */
+.profile-wrap{display:flex;flex-direction:column;gap:8px}
+.profile.guest{align-items:flex-start}
+.profile.guest .profile-id{display:flex;flex-direction:column;gap:7px}
+.signin-btn{width:100%}
+img.avatar{object-fit:cover;background:#e8edf5}
+.acct-menu{display:flex;flex-direction:column;gap:2px;background:#fff;color:var(--fg);border-radius:8px;padding:5px;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.acct-menu .more-item{color:inherit;width:100%}
+.acct-confirm{display:flex;flex-direction:column;gap:8px;padding:8px 10px;font-size:12.5px;line-height:1.45}
+.acct-confirm p{margin:0}
+.btn.danger{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.danger-text{color:var(--primary)}
+.avatar-btn{padding:0}
+.avatar-btn .avatar{width:30px;height:30px}
+.signin-top{white-space:nowrap}
+.tag.gemini{background:#e8f0fe;color:#1a3f8f;border:1px solid #a8c2f0;font-weight:600}
+.save-invite{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.save-invite .actions{margin-top:4px}
+.hist-row{display:flex;align-items:stretch;gap:6px}
+.hist-row .hist-item{flex:1;min-width:0}
+.hist-row.current .hist-item{border-color:var(--primary)}
+.privacy-list{margin:6px 0 14px;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.5}
+.signin-problem{margin:10px 16px 0}
+@media (min-width:900px){.signin-top{display:none}}
+.profile .link{color:#fff;text-decoration:underline;min-height:24px;padding:0;font-size:inherit}
+.avatar[data-initials]::before{content:attr(data-initials)}

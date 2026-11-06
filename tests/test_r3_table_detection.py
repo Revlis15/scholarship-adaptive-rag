@@ -1,13 +1,14 @@
 """R3 (D4): table-like PDF text without a verified grid fails closed; FP/FN are measured.
 
 The heuristic does not claim zero false negatives. The labelled set below is synthetic,
-generated at test time with reportlab; rates are written to reports/r3_table_detection.json.
+generated at test time with reportlab; rates go to r3_table_detection.json in SARAG_REPORT_DIR.
 """
 
 from __future__ import annotations
 
 import io
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.contracts.locators import PdfLocator
 from sarag.domain.index.models import BuildMode, ChunkRequest
 
-REPORT = Path(__file__).resolve().parents[1] / "reports" / "r3_table_detection.json"
+_REPORT_DIR = os.environ.get("SARAG_REPORT_DIR")
 ST = getSampleStyleSheet()
 CODE = "UNVERIFIED_TABLE_STRUCTURE"
 
@@ -197,8 +198,12 @@ def test_detection_rates_on_labelled_synthetic_set_are_reported() -> None:
         "false_positive_rate": round(fp / max(fp + tn, 1), 3),
         "samples": rows,
     }
-    REPORT.parent.mkdir(exist_ok=True)
-    REPORT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if _REPORT_DIR:
+        folder = Path(_REPORT_DIR)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "r3_table_detection.json").write_text(
+            json.dumps(report, indent=2) + "\n", encoding="utf-8"
+        )
     assert tp + fn + fp + tn == len(SAMPLES)
     must_detect = {"pos_4col_with_note", "pos_single_row_marker"}
     assert all(r["flagged"] for r in rows if r["sample"] in must_detect)

@@ -17,3 +17,4 @@ export function exportSnapshot(input: { source: unknown; overlay: unknown; schem
   data: unknown;
   delta: { urlsWithheld: { pointer: string; id: string }[]; fieldsDropped: { field: string; records: number }[] };
 };
+export function publicProjection<T extends { docs: { url: string | null; adm: string; linkAudit?: { status: string } | null }[]; admin?: unknown }>(snapshot: T): T;

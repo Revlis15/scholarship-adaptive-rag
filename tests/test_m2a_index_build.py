@@ -366,9 +366,13 @@ CANDIDATE_POLICY = ManifestPolicy(
 class _Authority:
     def __init__(self) -> None:
         self.signed: set[tuple[str, str]] = set()
+        self.config_hash: str | None = None
 
     def is_signed(self, manifest_id: str, auth_ref: str) -> bool:
         return (manifest_id, auth_ref) in self.signed
+
+    def signed_config_hash(self, auth_ref: str) -> str | None:
+        return self.config_hash
 
 
 def _decision(c: Container, **overrides: Any) -> AdmissionDecision:
@@ -460,6 +464,7 @@ def test_t07_candidate_gate_rechecks_every_signature(
     authority = _Authority()
     if variant != "unsigned_manifest":
         authority.signed.add((manifest.manifest_id, "release-1"))
+    authority.config_hash = c.index_builder.config_hash
     b = IndexBuilder(
         c.chunker,
         c.runs,

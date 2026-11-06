@@ -81,6 +81,25 @@ ALLOWED_META = {f"{FIXTURES}MANIFEST.json", f"{FIXTURES}registry.json"}
 MAX_BYTES = 2 * 1024 * 1024
 
 
+# Real corpus guard (ADR-003): dataset/ is local only; corpus-style names and raw HTML are refused
+# anywhere outside the synthetic fixtures. The ADR and tests name no corpus file this way.
+CORPUS_NAME = re.compile(r"^(?:DOC|HUST|V21)-\d{3}", re.IGNORECASE)
+RAW_PAGE_SUFFIXES = {".html", ".htm"}
+
+
+def real_data_problem(rel: str) -> str | None:
+    path = Path(rel)
+    if rel.startswith(FIXTURES):
+        return None
+    if path.parts[0].lower() == "dataset":
+        return "dataset/ holds the real corpus and Gold and must stay local"
+    if CORPUS_NAME.match(path.name):
+        return "file name looks like a real corpus source"
+    if path.suffix.lower() in RAW_PAGE_SUFFIXES:
+        return "raw HTML page outside the synthetic fixtures"
+    return None
+
+
 def tracked_files() -> list[str]:
     out = subprocess.run(
         ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
@@ -398,6 +417,8 @@ def main() -> int:
     for rel in files:
         path = Path(rel)
         lower_parts = {p.lower() for p in path.parts[:-1]}
+        if (reason := real_data_problem(rel)) is not None:
+            problems.append(f"{rel}: {reason}")
         if path.name in SECRET_NAMES or path.suffix in SECRET_SUFFIXES:
             problems.append(f"{rel}: secret-like file must not be tracked")
         if path.name.startswith(".env") and path.name != ".env.example":

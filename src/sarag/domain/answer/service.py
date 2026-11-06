@@ -18,9 +18,9 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import ValidationError
 
@@ -43,14 +43,19 @@ from sarag.domain.answer.models import (
     LLMRequest,
     TraceStep,
 )
-from sarag.domain.retrieval.models import RetrievalResult
+from sarag.domain.knowledge.contacts import mask_person_contacts
+from sarag.domain.retrieval.models import RetrievalHit, RetrievalResult
 from sarag.domain.retrieval.service import BaselineHybridRetriever
+
+
+class AnswerRetriever(Protocol):
+    def search(self, request: Any) -> RetrievalResult: ...
 
 
 class BaselineAnswerService:
     def __init__(
         self,
-        retriever: BaselineHybridRetriever,
+        retriever: BaselineHybridRetriever | AnswerRetriever,
         serving_build: Callable[[], str],
         llm: LLMPort,
         *,
@@ -58,6 +63,7 @@ class BaselineAnswerService:
         generation: GenerationConfig | None = None,
         clock: Callable[[], float] = time.perf_counter,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        disclosed: Callable[[RetrievalHit], Collection[str]] | None = None,
     ) -> None:
         self._retriever = retriever
         self._serving_build = serving_build  # server-side: the client never picks a build
@@ -66,6 +72,7 @@ class BaselineAnswerService:
         self._generation = generation or GenerationConfig()
         self._clock = clock
         self._now = now
+        self._disclosed = disclosed
 
     @property
     def llm_spec(self) -> Any:
@@ -76,6 +83,7 @@ class BaselineAnswerService:
         trace_id = uuid.uuid4()
         request_id = request.request_id or uuid.uuid4()
         steps: list[TraceStep] = []
+        allowed: frozenset[str] = frozenset()
         build_id = self._serving_build()
 
         mark = self._clock()
@@ -116,7 +124,9 @@ class BaselineAnswerService:
             )
             return GroundedAnswer(
                 action=action,
-                answer=answer,
+                answer=mask_person_contacts(answer, disclosed=allowed)
+                if answer is not None
+                else None,
                 citations=citations,
                 evidence_ids=tuple(i.atom.evidence_id for i in context.items) if context else (),
                 reason_code=reason,
@@ -129,7 +139,15 @@ class BaselineAnswerService:
         if not retrieval.hits:
             return finish(AnswerAction.ABSTAIN, reason=AbstainReason.NO_EVIDENCE)
         mark = self._clock()
-        context = assemble(retrieval, self._context)
+        context = assemble(retrieval, self._context, self._disclosed)
+        if self._disclosed is not None:
+            supplied = {i.atom.chunk_id for i in context.items}
+            allowed = frozenset(
+                address
+                for hit in retrieval.hits
+                if hit.chunk_id in supplied
+                for address in self._disclosed(hit)
+            )
         steps.append(self._step("context", mark, items=len(context.items)))
         if not context.items:
             return finish(
@@ -141,10 +159,12 @@ class BaselineAnswerService:
         labels = {i.label for i in context.items}
         reason: AbstainReason | None = None
         for attempt in range(self._generation.max_repairs + 1):
-            rendered = prompts.render(request.query, context, repair=attempt > 0)
+            rendered = mask_person_contacts(
+                prompts.render(request.query, context, repair=attempt > 0), disclosed=allowed
+            )
             prompt_sha = prompts.prompt_sha256(prompts.SYSTEM_PROMPT, rendered)
             mark = self._clock()
-            text = self._generate(rendered)
+            text = self._generate(rendered, allowed)
             steps.append(self._step("generation", mark, attempt=attempt))
             last = attempt == self._generation.max_repairs
             try:
@@ -185,7 +205,7 @@ class BaselineAnswerService:
                 )
         raise AssertionError("unreachable")  # pragma: no cover
 
-    def _generate(self, rendered: str) -> str:
+    def _generate(self, rendered: str, disclosed: frozenset[str]) -> str:
         request = LLMRequest(
             system=prompts.SYSTEM_PROMPT,
             prompt=rendered,
@@ -193,6 +213,7 @@ class BaselineAnswerService:
             temperature=self._generation.temperature,
             timeout_s=self._generation.timeout_s,
             json_schema=prompts.RESPONSE_SCHEMA,
+            disclosed_contacts=tuple(sorted(disclosed)),
         )
         try:
             return self._llm.generate(request).text
@@ -219,6 +240,7 @@ class BaselineAnswerService:
         steps: list[TraceStep],
     ) -> AnswerDiagnostics:
         return AnswerDiagnostics(
+            experiment=retrieval.diagnostics.experiment,
             retrieval_config_hash=retrieval.diagnostics.retrieval_config_hash,
             generation_config_hash=self._generation.config_hash,
             prompt_sha256=prompt_sha,

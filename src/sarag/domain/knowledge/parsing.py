@@ -21,7 +21,13 @@ from pydantic import TypeAdapter, ValidationError
 
 from sarag.contracts.errors import ContractError, ErrorCode, ImmutablePayloadConflict
 from sarag.contracts.ids import content_id, new_uuid4, sha256_hex
-from sarag.domain.knowledge.footnotes import cell_markers, note_marker
+from sarag.domain.knowledge.footnotes import (
+    NoteIndex,
+    NoteLinkStatus,
+    cell_markers,
+    index_blocks,
+    table_site,
+)
 from sarag.domain.knowledge.models import (
     NOT_READY_STATES,
     AttemptState,
@@ -127,18 +133,19 @@ class RetryPolicy:
 
 def link_notes(drafts: list[BlockDraft]) -> list[BlockDraft]:
     """Attach the locators of note blocks whose marker appears in a table's cells."""
-    notes: dict[str, BlockDraft] = {}
-    for draft in drafts:
-        if draft.kind is BlockKind.FOOTNOTE:
-            marker = note_marker(draft.text)
-            if marker is not None:
-                notes.setdefault(marker, draft)
+    notes: NoteIndex[BlockDraft] = index_blocks(enumerate(drafts), lambda _, draft: draft)
     linked: list[BlockDraft] = []
-    for draft in drafts:
+    for index, draft in enumerate(drafts):
         table = draft.table_context
         if draft.kind is BlockKind.TABLE and table is not None:
             markers = sorted({m for c in table.cells for m in cell_markers(c.text or "")})
-            refs = [notes[m].locator for m in markers if m in notes]
+            site = table_site(index, draft.locator, draft.text, draft.section_path)
+            refs = [
+                link.note.locator
+                for m in markers
+                if (link := notes.resolve(m, site)).status is NoteLinkStatus.RESOLVED
+                and link.note is not None
+            ]
             draft = draft.model_copy(
                 update={"table_context": table.model_copy(update={"footnote_refs": refs})}
             )

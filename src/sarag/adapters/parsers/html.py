@@ -104,6 +104,14 @@ def _text(node: _Node, path: str, capture_ref: str, findings: list[Finding]) -> 
     return " ".join(" ".join(parts).split())
 
 
+def _ancestor_tags(node: _Node | None) -> tuple[str, ...]:
+    tags: list[str] = []
+    while node is not None:
+        tags.append(node.tag)
+        node = node.parent
+    return tuple(tags)
+
+
 class HtmlParserAdapter:
     parser_id = PARSER_ID
     parser_version = PARSER_VERSION
@@ -163,6 +171,8 @@ class HtmlParserAdapter:
             if _injected(child):
                 findings.append(_removed(child_path, capture_ref))
                 continue
+            if self._is_boilerplate(child, _ancestor_tags(node)):
+                continue
 
             def text_of(n: _Node = child, p: str = child_path) -> str:
                 return _text(n, p, capture_ref, findings)
@@ -181,6 +191,8 @@ class HtmlParserAdapter:
                 self._emit(kind, text, child_path, sections, capture_ref, blocks)
             elif child.tag in {"ul", "ol"}:
                 emit_loose()
+                if self._list_handled(child, child_path, sections, capture_ref, blocks, findings):
+                    continue
                 items: list[str] = []
                 li_counts: dict[str, int] = {}
                 for li in child.children:
@@ -198,20 +210,45 @@ class HtmlParserAdapter:
                 self._emit(BlockKind.LIST, text, child_path, sections, capture_ref, blocks)
             elif child.tag == "table":
                 emit_loose()
-                findings.append(
-                    Finding(
-                        code="HTML_TABLE_UNSUPPORTED",
-                        severity=Severity.CRITICAL,
-                        message="HTML table structure not supported by this parser version",
-                        locator=HtmlLocator(element_path=child_path, capture_ref=capture_ref),
-                    )
-                )
+                self._table(child, child_path, sections, capture_ref, blocks, findings)
             elif child.tag in {"br", "span", "a", "b", "i", "strong", "em"}:
                 loose.append(" " + text_of() + " ")
             else:
                 emit_loose()
                 self._walk(child, child_path, sections, capture_ref, blocks, findings)
         emit_loose()
+
+    def _list_handled(
+        self,
+        node: _Node,
+        path: str,
+        sections: list[str],
+        capture_ref: str,
+        blocks: list[BlockDraft],
+        findings: list[Finding],
+    ) -> bool:
+        return False
+
+    def _is_boilerplate(self, node: _Node, ancestors: tuple[str, ...]) -> bool:
+        return False
+
+    def _table(
+        self,
+        node: _Node,
+        path: str,
+        sections: list[str],
+        capture_ref: str,
+        blocks: list[BlockDraft],
+        findings: list[Finding],
+    ) -> None:
+        findings.append(
+            Finding(
+                code="HTML_TABLE_UNSUPPORTED",
+                severity=Severity.CRITICAL,
+                message="HTML table structure not supported by this parser version",
+                locator=HtmlLocator(element_path=path, capture_ref=capture_ref),
+            )
+        )
 
     @staticmethod
     def _emit(

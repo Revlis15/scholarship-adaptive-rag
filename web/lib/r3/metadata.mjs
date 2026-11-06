@@ -115,6 +115,22 @@ export function projectSnapshot({ data, overlay, schema, audience, mapUrl = publ
   return { ...d, ui, admin };
 }
 
+/**
+ * v1.2 public projection (docs/decisions/V1_2_PUBLIC_ACCESS_DECISION.md), applied after the learner
+ * projection for every non-admin visitor, signed in or not. On top of the learner rules (admin-only
+ * fields replaced, WITHHOLD URLs already null in data.json), a source link reaches the public only
+ * when the source is ADMITTED and its link audit is VERIFIED. Other records keep their metadata
+ * without a link. Returns a new object; the input is not changed.
+ */
+export function publicProjection(snapshot) {
+  if (snapshot.admin !== null && snapshot.admin !== undefined) throw new Error("public projection needs the learner projection");
+  const docs = snapshot.docs.map((d) => {
+    const publicLink = d.url !== null && d.adm === "ADMITTED" && d.linkAudit?.status === "VERIFIED";
+    return publicLink ? { ...d } : { ...d, url: null, linkAudit: null };
+  });
+  return { ...snapshot, docs };
+}
+
 function unknownFields(value, rawNode, schema, path, out) {
   const node = resolve(rawNode, schema);
   if (value === null || typeof value !== "object") return;

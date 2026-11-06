@@ -120,8 +120,10 @@ def _error(status: int, code: ErrorCode | str, trace_id: uuid.UUID, message: str
 def create_app(
     api: ApiSettings | None = None,
     *,
-    rag: SandboxRAG | None = None,
+    rag: SandboxRAG | Any | None = None,
     clock: Callable[[], float] = time.time,
+    labels: tuple[str, ...] = LABELS,
+    public_filter: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> FastAPI:
     api = api or ApiSettings.from_env()
     app = FastAPI(title="sarag-api", docs_url=None, redoc_url=None, openapi_url=None)
@@ -200,7 +202,7 @@ def create_app(
         llm = demo.service.llm_spec
         retriever = demo.retrieval.retriever.config
         return {
-            "labels": list(LABELS),
+            "labels": list(labels),
             "build_id": demo.build_id,
             "retrieval_profile": retriever.profile_id,
             "embedding_model": retriever.model.model_id,
@@ -235,18 +237,21 @@ def create_app(
         except Exception as exc:  # integrity faults etc.: private incident, redacted answer
             incidents.record(trace_id, exc)
             return _error(500, ErrorCode.INTERNAL_ERROR, trace_id, "internal error")
-        return _public(answer, demo)
+        public = _public(answer, demo, labels)
+        return public_filter(public) if public_filter is not None else public
 
     return app
 
 
-def _public(answer: GroundedAnswer, rag: SandboxRAG) -> dict[str, Any]:
+def _public(
+    answer: GroundedAnswer, rag: SandboxRAG | Any, labels: tuple[str, ...] = LABELS
+) -> dict[str, Any]:
     data = answer.model_dump(mode="json")
     for citation in data["citations"]:
         citation["source_label"] = rag.fixture_names.get(
             citation["anchor"]["source_variant_id"], "synthetic fixture"
         )
-    return {"labels": list(LABELS), **data}
+    return {"labels": list(labels), **data}
 
 
 def main() -> None:  # pragma: no cover - process entry point for Render / local runs

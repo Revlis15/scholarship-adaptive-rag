@@ -16,3 +16,6 @@ scripts
 .env.*
 *.pem
 *.key
+
+/dataset/
+dataset

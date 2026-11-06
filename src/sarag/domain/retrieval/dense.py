@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import math
 from collections.abc import Mapping, Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.contracts.ids import content_id
@@ -20,9 +20,11 @@ from sarag.domain.index.builder import StageReport
 from sarag.domain.index.builds import (
     DENSE_STAGE,
     IndexedChunkRef,
+    IndexInputPolicy,
     StageSpec,
     VersionedModelSpec,
     chunk_ids_sha256,
+    input_policy_pin,
 )
 from sarag.domain.index.models import Chunk
 from sarag.domain.retrieval.lexical import rank_key
@@ -70,17 +72,35 @@ class DenseStage:
 
     spec = StageSpec(name=DENSE_STAGE, version="1")
 
-    def __init__(self, embedder: EmbeddingPort) -> None:
+    def __init__(
+        self, embedder: EmbeddingPort, input_policy: IndexInputPolicy | None = None
+    ) -> None:
         self._embedder = embedder
+        self._input_policy = input_policy
         self._indexes: dict[str, tuple[VersionedModelSpec, dict[str, tuple[float, ...]]]] = {}
 
     @property
     def embedder(self) -> EmbeddingPort:
         return self._embedder
 
+    @property
+    def input_policy(self) -> IndexInputPolicy | None:
+        return self._input_policy
+
+    def effective_pins(self) -> dict[str, Any]:
+        """What this stage really runs with, read from the wired objects (N1)."""
+        return {
+            "model_versions": self._embedder.spec,
+            "index_input_policy": input_policy_pin(self._input_policy),
+        }
+
+    def _clean(self, text: str) -> str:
+        return self._input_policy.apply(text) if self._input_policy else text
+
     def stage(self, build_id: str, chunks: Sequence[Chunk]) -> StageReport:
         model = self._embedder.spec
-        raw = self._embedder.embed([model.passage_prefix + c.text for c in chunks])
+        # The policy runs here, not in an embedder wrapper: a provider never sees the raw text.
+        raw = self._embedder.embed([self._clean(model.passage_prefix + c.text) for c in chunks])
         if len(raw) != len(chunks):
             raise ValueError("the embedder returned a different number of vectors")
         # unit_vector builds new tuples: the embedder's (mutable) lists are never kept.
@@ -126,7 +146,7 @@ class DenseStage:
                 ErrorCode.VECTOR_VERSION_MISMATCH, "query embedder differs from the pinned model"
             )
         try:
-            (raw,) = self._embedder.embed([model.query_prefix + query])
+            (raw,) = self._embedder.embed([self._clean(model.query_prefix + query)])
         except Exception as exc:  # provider down / broken: a system failure, never a gap
             raise ContractError(
                 ErrorCode.RETRIEVER_UNAVAILABLE,

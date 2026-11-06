@@ -21,8 +21,21 @@ from sarag.contracts.errors import ContractError
 from sarag.domain.admission.models import AdmissionPort, DenyAllAdmission
 from sarag.domain.answer.llm import LLMPort
 from sarag.domain.answer.service import BaselineAnswerService
-from sarag.domain.index.builder import ChunkSnapshotStage, IndexBuilder, default_build_config
-from sarag.domain.index.builds import SANDBOX_ROLE, BuildConfig, BuildRequest, SandboxEntryRequest
+from sarag.domain.index.builder import (
+    ChunkSnapshotStage,
+    IndexBuilder,
+    ManifestAuthorityPort,
+    default_build_config,
+)
+from sarag.domain.index.builds import (
+    SANDBOX_ROLE,
+    BuildConfig,
+    BuildRequest,
+    IndexInputPolicy,
+    ManifestPolicy,
+    SandboxEntryRequest,
+    input_policy_pin,
+)
 from sarag.domain.index.chunking import StructureAwareChunker
 from sarag.domain.index.models import BuildMode, ChunkConfig
 from sarag.domain.knowledge.assessment import (
@@ -214,21 +227,52 @@ def build_baseline_retrieval(
 ) -> BaselineRetrieval:
     """The fixed BM25 + dense + RRF baseline. The embedder is always passed explicitly (no
     silent fake); retrieval access is deny-all unless server-side grants are given."""
+    return wire_baseline_retrieval(c.chunker, c.runs, c.registry, embedder, access, clock=clock)
+
+
+def baseline_build_config(
+    chunk_config_hash: str, embedder: EmbeddingPort, input_policy: IndexInputPolicy | None = None
+) -> BuildConfig:
     tokenizer = VietnameseTokenizer()
-    lexical = Bm25Stage(tokenizer)
-    dense = DenseStage(embedder)
-    config = BuildConfig(
-        chunk_config_hash=c.chunker.config_hash,
-        stages=[ChunkSnapshotStage.spec, lexical.spec, dense.spec],
+    return BuildConfig(
+        chunk_config_hash=chunk_config_hash,
+        stages=[ChunkSnapshotStage.spec, Bm25Stage(tokenizer).spec, DenseStage(embedder).spec],
         tokenizer_id=tokenizer.tokenizer_id,
         model_versions=embedder.spec,
+        index_input_policy=input_policy_pin(input_policy),
     )
+
+
+def wire_baseline_retrieval(
+    chunker: StructureAwareChunker,
+    runs: InMemoryExtractionRepository,
+    registry: InMemorySourceRegistry,
+    embedder: EmbeddingPort,
+    access: RetrievalAccessPort | None = None,
+    *,
+    clock: Callable[[], float] = time.perf_counter,
+    admissions: AdmissionPort | None = None,
+    manifest_authority: ManifestAuthorityPort | None = None,
+    candidate_policies: Iterable[ManifestPolicy] = (),
+    input_policy: IndexInputPolicy | None = None,
+) -> BaselineRetrieval:
+    tokenizer = VietnameseTokenizer()
+    lexical = Bm25Stage(tokenizer, input_policy)
+    dense = DenseStage(embedder, input_policy)
+    config = baseline_build_config(chunker.config_hash, embedder, input_policy)
     builder = IndexBuilder(
-        c.chunker, c.runs, c.registry, config, [ChunkSnapshotStage(), lexical, dense]
+        chunker,
+        runs,
+        registry,
+        config,
+        [ChunkSnapshotStage(), lexical, dense],
+        admissions=admissions,
+        manifest_authority=manifest_authority,
+        candidate_policies=candidate_policies,
     )
     retriever = BaselineHybridRetriever(
         builder,
-        c.chunker,
+        chunker,
         tokenizer,
         lexical,
         dense,

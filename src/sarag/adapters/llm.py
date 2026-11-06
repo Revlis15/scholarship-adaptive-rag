@@ -11,12 +11,80 @@ import json
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from sarag.domain.answer.llm import LLMProviderError, LLMTimeoutError
 from sarag.domain.answer.models import LLMRequest, LLMResponse, LLMSpec
+from sarag.domain.knowledge.contacts import mask_person_contacts
 
 Transport = Callable[[urllib.request.Request, float], bytes]
+
+# Contract of this adapter (IR-07, RIR-04). Every text it sends is covered: ``system`` and
+# ``prompt`` are masked. A JSON schema is walked by keyword position, because the same word means
+# different things in different places. An annotation does not affect validation, so it is masked.
+# A property name, an enum, a const, a default or an example is part of what the schema means: a
+# person-named address there refuses the request and nothing is rewritten, so the set of valid
+# answers cannot change silently. A dictionary inside ``const`` is a value, not a schema.
+_SCHEMA_ANNOTATIONS = frozenset({"description", "title", "$comment"})
+_ONE_SCHEMA = frozenset(
+    {
+        "additionalItems",
+        "additionalProperties",
+        "contains",
+        "contentSchema",
+        "else",
+        "if",
+        "items",
+        "not",
+        "propertyNames",
+        "then",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+    }
+)
+_LIST_OF_SCHEMAS = frozenset({"allOf", "anyOf", "items", "oneOf", "prefixItems"})
+_MAP_OF_SCHEMAS = frozenset(
+    {"$defs", "definitions", "dependentSchemas", "patternProperties", "properties"}
+)
+_REFUSED = "the request schema holds a personal contact"
+
+
+def _refuse_contacts(value: Any) -> None:
+    """Semantic data: leave it exactly as it is, or do not send it."""
+    if isinstance(value, str):
+        if mask_person_contacts(value) != value:
+            raise LLMProviderError(_REFUSED)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _refuse_contacts(key)
+            _refuse_contacts(item)
+    elif isinstance(value, list):
+        for item in value:
+            _refuse_contacts(item)
+
+
+def _schema_outbound(node: Any) -> Any:
+    """``node`` is a schema: a dictionary, or a boolean schema."""
+    if not isinstance(node, dict):
+        _refuse_contacts(node)
+        return node
+    out: dict[str, Any] = {}
+    for key, value in node.items():
+        _refuse_contacts(key)
+        if key in _SCHEMA_ANNOTATIONS and isinstance(value, str):
+            out[key] = mask_person_contacts(value)
+        elif key in _MAP_OF_SCHEMAS and isinstance(value, dict):
+            for name in value:
+                _refuse_contacts(name)
+            out[key] = {name: _schema_outbound(item) for name, item in value.items()}
+        elif key in _LIST_OF_SCHEMAS and isinstance(value, list):
+            out[key] = [_schema_outbound(item) for item in value]
+        elif key in _ONE_SCHEMA:
+            out[key] = _schema_outbound(value)
+        else:  # const, enum, default, examples, pattern, required, an unknown keyword: values
+            _refuse_contacts(value)
+            out[key] = value
+    return out
 
 
 def _urlopen(request: urllib.request.Request, timeout: float) -> bytes:
@@ -35,17 +103,20 @@ class OpenAICompatibleLLM:
         api_key: str | None,
         provider: str = "openai-compatible",
         transport: Transport = _urlopen,
+        backend: Literal["REMOTE_PROVIDER", "LOCAL_MODEL"] = "REMOTE_PROVIDER",
+        token_limit_field: Literal["max_tokens", "max_completion_tokens"] = "max_tokens",
     ) -> None:
         if not base_url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
             raise ValueError("a remote LLM endpoint must use https")
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._key = api_key
         self._transport = transport
+        self._token_limit_field = token_limit_field
         self._spec = LLMSpec(
             provider=provider,
             model_id=model_id,
             model_version=model_version,
-            backend="REMOTE_PROVIDER",
+            backend=backend,
         )
 
     @property
@@ -53,17 +124,23 @@ class OpenAICompatibleLLM:
         return self._spec
 
     def generate(self, request: LLMRequest) -> LLMResponse:
+        schema = _schema_outbound(request.json_schema)
+        disclosed = request.disclosed_contacts
         body = {
             "model": self._spec.model_id,
             "messages": [
-                {"role": "system", "content": request.system},
-                {"role": "user", "content": request.prompt},
+                # The last point before an external provider, for any caller of this adapter.
+                {"role": "system", "content": mask_person_contacts(request.system)},
+                {
+                    "role": "user",
+                    "content": mask_person_contacts(request.prompt, disclosed=disclosed),
+                },
             ],
-            "max_tokens": request.max_output_tokens,
+            self._token_limit_field: request.max_output_tokens,
             "temperature": request.temperature,
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "grounded_answer", "schema": request.json_schema},
+                "json_schema": {"name": "grounded_answer", "schema": schema},
             },
         }
         headers = {"Content-Type": "application/json"}

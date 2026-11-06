@@ -19,11 +19,19 @@ import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
+from typing import Any
 
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.contracts.ids import content_id
 from sarag.domain.index.builder import StageReport
-from sarag.domain.index.builds import LEXICAL_STAGE, IndexedChunkRef, StageSpec, chunk_ids_sha256
+from sarag.domain.index.builds import (
+    LEXICAL_STAGE,
+    IndexedChunkRef,
+    IndexInputPolicy,
+    StageSpec,
+    chunk_ids_sha256,
+    input_policy_pin,
+)
 from sarag.domain.index.models import Chunk
 from sarag.domain.retrieval.models import Bm25Params, RankedCandidate, RetrievalPlan, ScoreKind
 from sarag.domain.retrieval.tokenizer import VietnameseTokenizer
@@ -44,8 +52,11 @@ class Bm25Stage:
 
     spec = StageSpec(name=LEXICAL_STAGE, version="1")
 
-    def __init__(self, tokenizer: VietnameseTokenizer) -> None:
+    def __init__(
+        self, tokenizer: VietnameseTokenizer, input_policy: IndexInputPolicy | None = None
+    ) -> None:
         self._tokenizer = tokenizer
+        self._input_policy = input_policy
         # Per-document term frequencies are read-only views (PR #5 R05): no caller or later
         # step can edit a committed posting in place.
         self._docs: dict[str, dict[str, Mapping[str, int]]] = {}
@@ -54,9 +65,21 @@ class Bm25Stage:
     def tokenizer_id(self) -> str:
         return self._tokenizer.tokenizer_id
 
+    @property
+    def input_policy(self) -> IndexInputPolicy | None:
+        return self._input_policy
+
+    def effective_pins(self) -> dict[str, Any]:
+        """What this stage really runs with, read from the wired objects (N1)."""
+        return {
+            "tokenizer_id": self.tokenizer_id,
+            "index_input_policy": input_policy_pin(self._input_policy),
+        }
+
     def stage(self, build_id: str, chunks: Sequence[Chunk]) -> StageReport:
+        clean = self._input_policy.apply if self._input_policy else (lambda text: text)
         docs: dict[str, Mapping[str, int]] = {
-            c.chunk_id: MappingProxyType(dict(Counter(self._tokenizer.terms(c.text))))
+            c.chunk_id: MappingProxyType(dict(Counter(self._tokenizer.terms(clean(c.text)))))
             for c in chunks
         }
         self._docs[build_id] = docs

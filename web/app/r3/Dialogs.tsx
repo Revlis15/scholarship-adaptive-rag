@@ -3,6 +3,7 @@ import { SYN, TIER, dateText, docKindText, primaryOf, textOrUnverified, type Doc
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, LinkState, Tag, TierTag } from "./ui";
+import type { ViewerInfo } from "./App";
 
 /** Plain words for the content-verification codes; any other code reads as "not recorded as verified". */
 const CONTENT_TEXT: Record<string, string> = Object.freeze(Object.assign(Object.create(null), {
@@ -141,7 +142,7 @@ export function Drawer({ ctl, m }: ViewProps) {
   );
 }
 
-export function Help() {
+export function Help({ mode }: { mode: "provider" | "r3" }) {
   return (
     <>
       <div className="overlay" data-a="help-close" data-arg="" />
@@ -152,12 +153,13 @@ export function Help() {
         </div>
         <h3>Trạng thái câu trả lời trong Chat AI</h3>
         <dl className="meta">
+          {mode === "provider" && <><dt>GEMINI · Thử nghiệm</dt><dd>Câu trả lời do Google Gemini tạo. Chưa được đối chiếu với nguồn HUST và không có trích dẫn; hãy kiểm tra lại trong nguồn chính thức.</dd></>}
           <dt>ANSWER</dt><dd>Có dẫn chứng từ dữ liệu tổng hợp của backend.</dd>
           <dt>CLARIFY</dt><dd>Thiếu chương trình hoặc chu kỳ, hoặc backend cần câu hỏi rõ hơn.</dd>
           <dt>ABSTAIN</dt><dd>Dữ liệu tổng hợp chưa đủ để trả lời. Không nói gì về quy định HUST.</dd>
           <dt>API ERROR</dt><dd>Lỗi hệ thống, không liên quan đến bằng chứng. Có thể thử lại.</dd>
           <dt>E1, E2</dt><dd>Trích dẫn do backend trả về, trên dữ liệu tổng hợp.</dd>
-          <dt>N1, N2</dt><dd>Nơi đọc trong nguồn HUST, tra từ metadata, không do backend tạo.</dd>
+          <dt>N1, N2</dt><dd>Nơi đọc trong nguồn HUST, tra từ metadata, không do backend hay AI tạo.</dd>
         </dl>
         <h3>Trạng thái dữ liệu nguồn</h3>
         <dl className="meta">
@@ -169,13 +171,79 @@ export function Help() {
           <dt>SYNTHETIC</dt><dd>Ví dụ mẫu hoặc dữ liệu tổng hợp, không phải dữ liệu HUST.</dd>
           <dt>TEST_DOUBLE</dt><dd>Mô hình thử nghiệm của backend, không phải mô hình ngôn ngữ thật.</dd>
         </dl>
-        <div className="notice neutral"><strong>Prototype học thuật độc lập</strong>Không phải dịch vụ chính thức của HUST. Chỉ Chat AI gọi backend, và backend đó chạy trên dữ liệu tổng hợp. Các màn khác đọc snapshot metadata tĩnh. Không có gì được lưu lại.</div>
+        {mode === "provider" ? (
+          <>
+            <h3 id="hp-privacy">Quyền riêng tư</h3>
+            <ul className="privacy-list">
+              <li>Câu hỏi của bạn, cùng mã chương trình và kỳ tuyển đang chọn, được gửi tới Google Gemini API để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).</li>
+              <li>Không đăng nhập: hội thoại chỉ nằm trong trang đang mở và mất khi tải lại trang. ScholarLens chỉ lưu bộ đếm lượt hỏi gắn với mã băm của địa chỉ mạng để chống lạm dụng.</li>
+              <li>Đăng nhập bằng Google (không bắt buộc): ScholarLens lưu tên, email, ảnh đại diện, chương trình đã lưu và lịch sử Chat AI vào tài khoản. Không yêu cầu quyền Gmail, danh bạ hay Google Drive.</li>
+              <li>Bạn có thể xóa từng cuộc trò chuyện, toàn bộ lịch sử, hoặc xóa tài khoản cùng mọi dữ liệu trong menu tài khoản.</li>
+            </ul>
+            <div className="notice neutral"><strong>Prototype học thuật độc lập</strong>Không phải dịch vụ chính thức của HUST. Khám phá và Chi tiết đọc snapshot metadata công khai đã được lọc; nguồn chưa được phép công khai không hiển thị liên kết.</div>
+          </>
+        ) : <div className="notice neutral"><strong>Prototype học thuật độc lập</strong>Không phải dịch vụ chính thức của HUST. Chỉ Chat AI gọi backend, và backend đó chạy trên dữ liệu tổng hợp. Các màn khác đọc snapshot metadata tĩnh. Không có gì được lưu lại.</div>}
       </div>
     </>
   );
 }
 
-export function NavList({ ctl, m, where, email, isLocal }: ViewProps & { where: "sidebar" | "sheet"; email: string; isLocal: boolean }) {
+/** Google avatar when the account has one (CSP allows lh3.googleusercontent.com only), else initials. */
+export function Avatar({ viewer }: { viewer: ViewerInfo }) {
+  const label = (viewer.name ?? viewer.email).trim();
+  const initials = label.split(/\s+/).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "TK";
+  // eslint-disable-next-line @next/next/no-img-element
+  return viewer.avatarUrl ? <img className="avatar" src={viewer.avatarUrl} alt="" referrerPolicy="no-referrer" width={28} height={28} /> : <span className="avatar" aria-hidden="true" data-initials={initials} />;
+}
+
+/** Account block of the sidebar and of the mobile sheet. Saved programmes and chat history are
+ *  reached from here, never from the primary navigation. Signing in is optional. */
+function AccountBlock({ ctl, where, viewer, loginAvailable }: Pick<ViewProps, "ctl"> & { where: "sidebar" | "sheet"; viewer: ViewerInfo | null; loginAvailable: boolean }) {
+  const S = ctl.S, A = S.acct;
+  const collapse = where === "sidebar" && <button type="button" className="icon-btn" data-a="collapse" data-arg="" aria-label="Thu gọn sidebar"><Ic n="panel" /></button>;
+  if (!viewer) {
+    return (
+      <div className="profile guest">
+        <div className="profile-id">
+          {loginAvailable
+            ? <button type="button" className="btn primary signin-btn" data-a="signin" data-arg="">Đăng nhập bằng Google</button>
+            : <span className="stamp">Đăng nhập tạm thời không khả dụng.</span>}
+          <small>Không bắt buộc. Đăng nhập để lưu chương trình và lịch sử Chat AI.</small>
+        </div>
+        {collapse}
+      </div>
+    );
+  }
+  const menuId = "acct-menu-" + where;
+  return (
+    <div className="profile-wrap">
+      {A.open && (
+        <div className="acct-menu" id={menuId}>
+          <Btn a="nav" arg="saved" cls="more-item">Chương trình đã lưu ({S.ex.saved.length})</Btn>
+          {ctl.opts.mode === "provider" && <Btn a="hist-open" cls="more-item" aria-haspopup="dialog">Lịch sử Chat AI</Btn>}
+          <Btn a="signout" cls="more-item">Đăng xuất</Btn>
+          {A.confirmDelete ? (
+            <div className="acct-confirm" role="group" aria-label="Xác nhận xóa tài khoản">
+              <p>Xóa vĩnh viễn tài khoản cùng chương trình đã lưu và lịch sử trò chuyện? Không thể hoàn tác.</p>
+              <div className="actions">
+                <Btn a="acct-delete-yes" cls="btn danger" disabled={A.busy}>{A.busy ? "Đang xóa…" : "Xóa vĩnh viễn"}</Btn>
+                <Btn a="acct-delete-no" cls="btn" disabled={A.busy}>Hủy</Btn>
+              </div>
+            </div>
+          ) : <Btn a="acct-delete" cls="more-item danger-text">Xóa tài khoản và dữ liệu…</Btn>}
+        </div>
+      )}
+      <div className="profile">
+        <Avatar viewer={viewer} />
+        <span className="profile-id">{viewer.name ?? viewer.email}{viewer.name && viewer.name !== viewer.email && <small>{viewer.email}</small>}</span>
+        <Btn a="acct-toggle" cls="icon-btn" aria-label="Menu tài khoản" aria-expanded={A.open} aria-controls={menuId}><Ic n="updown" /></Btn>
+        {collapse}
+      </div>
+    </div>
+  );
+}
+
+export function NavList({ ctl, m, where, viewer, loginAvailable }: ViewProps & { where: "sidebar" | "sheet"; viewer: ViewerInfo | null; loginAvailable: boolean }) {
   const S = ctl.S, admin = m.D.admin !== null && ["sources", "source", "approval", "builds"].includes(S.r);
   const it = (r: string, ico: string, label: string, right?: string | number, current?: boolean) => (
     <button key={r} type="button" className="nav-item" data-a="nav" data-arg={r} aria-current={(current ?? S.r === r) ? "page" : undefined}>
@@ -219,11 +287,13 @@ export function NavList({ ctl, m, where, email, isLocal }: ViewProps & { where: 
             <Ic n={admin ? "compass" : "shield"} /><span>{admin ? "Về không gian học viên" : "Không gian quản trị"}</span><Ic n="out" />
           </button>
         )}
-        <div className="profile">
-          <span className="avatar">{admin ? "QT" : "HV"}</span>
-          <span className="profile-id">{email}<small>{admin ? "Quản trị minh họa" : "Tài khoản được mời"}{!isLocal && <> · <a href="/api/auth/signout">Đăng xuất</a></>}</small></span>
-          {where === "sidebar" && <button type="button" className="icon-btn" data-a="collapse" data-arg="" aria-label="Thu gọn sidebar"><Ic n="panel" /></button>}
-        </div>
+        {admin && viewer ? (
+          <div className="profile">
+            <span className="avatar">QT</span>
+            <span className="profile-id">{viewer.email}<small>Quản trị minh họa · <Btn a="signout" cls="link">Đăng xuất</Btn></small></span>
+            {where === "sidebar" && <button type="button" className="icon-btn" data-a="collapse" data-arg="" aria-label="Thu gọn sidebar"><Ic n="panel" /></button>}
+          </div>
+        ) : <AccountBlock ctl={ctl} where={where} viewer={viewer} loginAvailable={loginAvailable} />}
       </div>
     </>
   );

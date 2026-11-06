@@ -1,6 +1,10 @@
 // The R3 page on the real build (`next start`, production): access control of the HUST snapshot,
 // the admin split, and the same-origin /api/ask flow with a real next-auth session cookie against
 // a stub backend. No Google secrets. Requires `npm run build` first.
+// v1.2 (docs/decisions/V1_2_PUBLIC_ACCESS_DECISION.md): the page is public. A guest and any
+// non-admin account get the public projection; an account is real only when the database knows
+// it, so sessions here carry the account ID and Google subject of rows in a local test database.
+// Assertions changed by that decision are marked "v1.2:" with the reason.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -11,6 +15,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { encode } from "next-auth/jwt";
 import { ACCESS_LINK_MARKERS } from "../scripts/access-markers.mjs";
+import { startDb } from "./v12-db.mjs";
+import { upsertGoogleUser } from "../lib/server/store.mjs";
 
 const require = createRequire(import.meta.url);
 const NEXT_BIN = require.resolve("next/dist/bin/next");
@@ -27,6 +33,8 @@ const ADMIN_SENTINELS = ["ISS-002", "10.04.2025", "15th of April", "12510641a9ae
 
 let backend;
 let server;
+let db;
+const accounts = {};
 const seen = [];
 const stubAnswer = {
   labels: ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK"],
@@ -40,7 +48,8 @@ const stubAnswer = {
 };
 
 async function session(email) {
-  const token = await encode({ token: { email, name: email, sub: email }, secret: SECRET });
+  const a = accounts[email]; // v1.2: a known account carries its ID and Google subject
+  const token = await encode({ token: { email, name: email, sub: a?.gsub ?? email, ...(a ? { uid: a.id, gsub: a.gsub } : {}) }, secret: SECRET });
   return `${COOKIE}=${token}`;
 }
 
@@ -57,6 +66,7 @@ const appEnv = (extra) => {
     SARAG_ADMIN_PREVIEW_EMAILS: ADMIN,
     SARAG_API_URL: `http://127.0.0.1:${backend.address().port}`,
     SARAG_API_ASSERTION_KEY: KEY,
+    SARAG_DATABASE_URL: db.url,
     ...extra,
   };
   delete env.SARAG_LOCAL_PREVIEW;
@@ -78,6 +88,11 @@ async function startApp(port, env) {
 }
 
 before(async () => {
+  db = await startDb();
+  for (const email of [LEARNER, ADMIN]) {
+    const gsub = "google-" + email;
+    accounts[email] = { id: await upsertGoogleUser(db.pool, { sub: gsub, email, name: email, avatarUrl: null }), gsub };
+  }
   backend = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
@@ -90,23 +105,31 @@ before(async () => {
   await new Promise((r) => backend.listen(0, "127.0.0.1", r));
   server = await startApp(3213, appEnv({}));
 });
-after(() => {
+after(async () => {
   server?.child.kill();
   backend?.close();
+  await db?.stop();
 });
 
 const page = async (cookie) => (await fetch(server.base, { headers: cookie ? { cookie } : {} })).text();
 
-test("without a session the page offers Google sign-in and holds no HUST metadata", async () => {
+// v1.2: was "without a session the page offers Google sign-in and holds no HUST metadata". The owner
+// decision makes the page public: a guest gets the public projection and an optional sign-in button,
+// and still no admin data.
+test("without a session the page is public: public HUST metadata, optional sign-in, no admin data", async () => {
   const html = await page();
-  assert.match(html, /\/api\/auth\/signin\/google/);
-  for (const s of [...SNAPSHOT_SENTINELS, ...ADMIN_SENTINELS]) assert.ok(!html.includes(s), s);
+  assert.match(html, /Đăng nhập bằng Google/);
+  for (const s of SNAPSHOT_SENTINELS) assert.ok(html.includes(s), s);
+  for (const s of ADMIN_SENTINELS) assert.ok(!html.includes(s), s);
 });
 
-test("a session outside the allowlist gets the same page, also when it was issued earlier", async () => {
+// v1.2: was "a session outside the allowlist gets the same page". It still gets the same page as a
+// guest: a session the database does not know is not an account.
+test("a session the database does not know gets the guest page, also when it was issued earlier", async () => {
   const html = await page(await session("former@example.com"));
-  assert.match(html, /\/api\/auth\/signin\/google/);
-  assert.ok(!html.includes("HUST-007"));
+  assert.match(html, /Đăng nhập bằng Google/);
+  assert.ok(!html.includes("former@example.com"));
+  for (const s of ADMIN_SENTINELS) assert.ok(!html.includes(s), s);
 });
 
 test("the public static bundle holds no HUST metadata or anomaly data", () => {
@@ -158,18 +181,26 @@ const urlInPayload = (html, id) => {
 };
 
 test("the withheld sources stay listed for every audience, with no link", async () => {
-  for (const email of [LEARNER, ADMIN]) {
-    const html = await page(await session(email));
+  for (const email of [null, LEARNER, ADMIN]) {
+    const html = await page(email ? await session(email) : undefined);
     for (const id of ["DOC-017", "DOC-020", "DOC-023", "DOC-024", "DOC-025", "HUST-026"]) assert.equal(urlInPayload(html, id), "null", `${id} for ${email}`);
-    for (const id of ["DOC-016", "V21-016", "V21-018"]) assert.notEqual(urlInPayload(html, id), "null", `${id} for ${email}`);
+  }
+  // v1.2: the three links labelled "not verified" stay for the admin projection only. The public
+  // projection (guests and every non-admin account) shows a link only when it is VERIFIED.
+  const admin = await page(await session(ADMIN));
+  for (const id of ["DOC-016", "V21-016", "V21-018"]) assert.notEqual(urlInPayload(admin, id), "null", `${id} for admin`);
+  for (const email of [null, LEARNER]) {
+    const html = await page(email ? await session(email) : undefined);
+    for (const id of ["DOC-016", "V21-016", "V21-018"]) assert.equal(urlInPayload(html, id), "null", `${id} for ${email}`);
   }
 });
 
 test("the link audit status reaches the page in its safe form only", async () => {
-  for (const email of [LEARNER, ADMIN]) {
-    const html = (await page(await session(email))).replaceAll('\\"', '"');
+  for (const email of [null, LEARNER, ADMIN]) {
+    const html = (await page(email ? await session(email) : undefined)).replaceAll('\\"', '"');
     const audit = (id) => new RegExp(`"id":"${id}".*?"linkAudit":(null|\\{[^}]*\\})`).exec(html)?.[1];
-    assert.equal(audit("DOC-016"), '{"status":"NOT_VERIFIED","date":"2026-11-05","reasonCode":"ARCHIVE_MATCH_TITLE_BELOW_THRESHOLD"}');
+    // v1.2: an unverified link and its audit reach the admin projection only.
+    assert.equal(audit("DOC-016"), email === ADMIN ? '{"status":"NOT_VERIFIED","date":"2026-11-05","reasonCode":"ARCHIVE_MATCH_TITLE_BELOW_THRESHOLD"}' : "null");
     assert.equal(audit("HUST-001"), '{"status":"VERIFIED","date":"2026-11-05","reasonCode":null}');
     assert.equal(audit("DOC-017"), "null");
     // The policy's free text, hashes and hosts stay on the server.
@@ -212,8 +243,11 @@ test("the served data is the exported candidate snapshot, and the manifest recor
 for (const [port, name, env, expectAdmin] of [
   [3221, "no admin list: nobody is admin", { SARAG_ADMIN_PREVIEW_EMAILS: undefined }, false],
   [3222, "empty admin list: nobody is admin", { SARAG_ADMIN_PREVIEW_EMAILS: "" }, false],
-  [3223, "admin-listed but not invited: sign-in page only", { SARAG_ALLOWED_EMAILS: LEARNER }, null],
-  [3224, "local preview flag in production: no session stays signed out", { SARAG_LOCAL_PREVIEW: "1", SARAG_ADMIN_PREVIEW_EMAILS: "local-preview@localhost" }, undefined],
+  // v1.2: was "admin-listed but not invited: sign-in page only". The invite list no longer gates the
+  // page; admin rights come from the admin list alone, for a signed-in account the database knows.
+  [3223, "admin-listed but not invited: still admin (the invite list only gates /api/ask)", { SARAG_ALLOWED_EMAILS: LEARNER }, true],
+  // v1.2: was "...: no session stays signed out" with the sign-in page; now the public guest page.
+  [3224, "local preview flag in production: no session stays a guest, never admin", { SARAG_LOCAL_PREVIEW: "1", SARAG_ADMIN_PREVIEW_EMAILS: "local-preview@localhost" }, undefined],
 ]) {
   test(`admin preview config, ${name}`, async () => {
     const app = await startApp(port, { ...appEnv(env), ...(env.SARAG_LOCAL_PREVIEW ? { SARAG_LOCAL_PREVIEW: env.SARAG_LOCAL_PREVIEW } : {}) });
@@ -221,14 +255,14 @@ for (const [port, name, env, expectAdmin] of [
       const get = async (cookie) => (await fetch(app.base, { headers: cookie ? { cookie } : {} })).text();
       if (expectAdmin === undefined) {
         const html = await get();
-        assert.match(html, /\/api\/auth\/signin\/google/);
-        for (const s of [...SNAPSHOT_SENTINELS, ...ADMIN_SENTINELS]) assert.ok(!html.includes(s), s);
+        assert.match(html, /Đăng nhập bằng Google/);
+        assert.ok(!html.includes("local-preview@localhost"));
+        for (const s of ADMIN_SENTINELS) assert.ok(!html.includes(s), s);
         return;
       }
       const html = await get(await session(ADMIN));
-      if (expectAdmin === null) {
-        assert.match(html, /\/api\/auth\/signin\/google/);
-        for (const s of [...SNAPSHOT_SENTINELS, ...ADMIN_SENTINELS]) assert.ok(!html.includes(s), s);
+      if (expectAdmin === true) {
+        for (const s of ADMIN_SENTINELS) assert.ok(html.includes(s), s);
         return;
       }
       assert.ok(html.includes("HUST-007"));

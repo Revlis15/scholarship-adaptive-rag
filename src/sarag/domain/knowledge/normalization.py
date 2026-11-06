@@ -15,8 +15,14 @@ import unicodedata
 from typing import Any
 
 from sarag.contracts.ids import content_id
-from sarag.domain.knowledge.footnotes import cell_markers, note_marker
-from sarag.domain.knowledge.models import BlockKind, CanonicalBlock, TableContextSpec
+from sarag.domain.knowledge.footnotes import (
+    NoteIndex,
+    Site,
+    cell_markers,
+    index_blocks,
+    table_site,
+)
+from sarag.domain.knowledge.models import CanonicalBlock, TableContextSpec
 from sarag.domain.knowledge.ports import BlockDraft
 
 TEXT_NORMALIZATION: dict[str, str] = {
@@ -45,7 +51,7 @@ def normalize_draft(draft: BlockDraft) -> BlockDraft:
     return BlockDraft.model_validate(_nfc_tree(draft.model_dump(mode="json", exclude_none=True)))
 
 
-def _table_semantics(table: TableContextSpec, notes: dict[str, int]) -> dict[str, Any]:
+def _table_semantics(table: TableContextSpec, site: Site, notes: NoteIndex[int]) -> dict[str, Any]:
     def texts(paths: list[list[Any]] | None) -> list[list[str]] | None:
         return None if paths is None else [[h.text for h in path] for path in paths]
 
@@ -67,22 +73,20 @@ def _table_semantics(table: TableContextSpec, notes: dict[str, int]) -> dict[str
             [m.first_row, m.first_col, m.last_row, m.last_col] for m in table.merged_ranges or []
         ],
         # Note/exception linkage by marker -> ordinal of the note block (not its locator).
-        "note_links": {m: notes.get(m) for m in markers},
+        "note_links": {m: notes.resolve(m, site).note for m in markers},
     }
 
 
 def clean_content_hash(blocks: list[CanonicalBlock]) -> str:
-    notes: dict[str, int] = {}
-    for b in blocks:
-        marker = note_marker(b.text) if b.kind is BlockKind.FOOTNOTE else None
-        if marker is not None:
-            notes.setdefault(marker, b.ordinal)
+    notes: NoteIndex[int] = index_blocks(((b.ordinal, b) for b in blocks), lambda p, _: p)
     payload = [
         {
             "kind": b.kind.value,
             "text": b.text,
             "section_path": b.section_path,
-            "table": None if b.table_context is None else _table_semantics(b.table_context, notes),
+            "table": None
+            if b.table_context is None
+            else _table_semantics(b.table_context, table_site(b.ordinal, b.locator, b.text), notes),
         }
         for b in blocks
     ]

@@ -12,7 +12,7 @@ all content IDs, are the same as with lists.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Literal, Self
+from typing import Any, Literal, Protocol, Self
 
 from pydantic import (
     AwareDatetime,
@@ -21,6 +21,8 @@ from pydantic import (
     Field,
     NonNegativeInt,
     PositiveInt,
+    SerializerFunctionWrapHandler,
+    model_serializer,
     model_validator,
 )
 
@@ -35,6 +37,7 @@ from sarag.contracts.ids import (
 )
 from sarag.contracts.locators import TypedLocator, canonical_locator_set
 from sarag.domain.index.models import BuildMode
+from sarag.domain.knowledge.contacts import trusted_policy_pin
 from sarag.domain.knowledge.models import canonical_variant_field
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
@@ -175,6 +178,23 @@ LEXICAL_STAGE = "bm25"
 DENSE_STAGE = "dense"
 
 
+class IndexInputPolicy(Protocol):
+    """What an index stage does to chunk text before indexing it (CX-012)."""
+
+    @property
+    def policy_id(self) -> str: ...
+
+    def apply(self, text: str) -> str: ...
+
+
+def input_policy_pin(policy: IndexInputPolicy | None) -> str | None:
+    """The value a build config records for a policy. It is derived from the object's identity, so
+    a look-alike cannot state the pin of the trusted implementation."""
+    if policy is None:
+        return None
+    return trusted_policy_pin(policy) or f"untrusted:{policy.policy_id}"
+
+
 class BuildConfig(BaseModel):
     """Everything that shapes an index build (A06); its hash is the SC12 ``config_hash``."""
 
@@ -184,6 +204,16 @@ class BuildConfig(BaseModel):
     stages: tuple[StageSpec, ...] = Field(min_length=1)
     tokenizer_id: NonEmptyStr | None = None
     model_versions: VersionedModelSpec | None = None
+    # What every index stage does to chunk text first (CX-012). Unset is not serialized, so builds
+    # without a policy keep their config hash.
+    index_input_policy: NonEmptyStr | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_unset_policy(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if data.get("index_input_policy") is None:
+            data.pop("index_input_policy", None)
+        return data
 
     @model_validator(mode="after")
     def _unique_stages(self) -> Self:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
@@ -21,7 +22,9 @@ from sarag.domain.knowledge.pipeline import IngestionResult
 from sarag.domain.knowledge.ports import ParserAdapter
 from sarag.domain.source.ports import SourceRegistryPort
 
-REPORT_DIR = Path(__file__).resolve().parents[1] / "reports"
+# Writing a report is a request, never a side effect of running the tests (IR-11).
+_REPORT_DIR = os.environ.get("SARAG_REPORT_DIR")
+REPORT_DIR = Path(_REPORT_DIR) if _REPORT_DIR else None
 _outcomes: dict[str, list[tuple[str, str]]] = defaultdict(list)
 _evidence: dict[str, list[tuple[str, str]]] = defaultdict(list)
 
@@ -132,7 +135,9 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
                 "tests": [{"nodeid": n, "outcome": o} for n, o in tests],
             }
         )
-    REPORT_DIR.mkdir(exist_ok=True)
+    if REPORT_DIR is None:
+        return
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
     (REPORT_DIR / "contract_results.json").write_text(
         json.dumps({"data": "SYNTHETIC_ONLY", "results": rows}, indent=2), encoding="utf-8"
     )

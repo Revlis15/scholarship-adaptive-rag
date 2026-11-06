@@ -154,6 +154,9 @@ class LLMRequest(BaseModel):
     temperature: float
     timeout_s: PositiveFloat
     json_schema: dict[str, object]
+    # Normal forms of addresses the evidence itself published as a point of contact; set only from
+    # ``contacts.published_contacts``, never from the question.
+    disclosed_contacts: tuple[str, ...] = ()
 
 
 class LLMResponse(BaseModel):
@@ -203,7 +206,7 @@ class TraceStep(BaseModel):
 class AnswerDiagnostics(BaseModel):
     model_config = _FROZEN
 
-    experiment: Literal["E00"] = "E00"
+    experiment: Literal["E00", "E0", "E1", "E2"] = "E00"
     benchmark: Literal["NON_BENCHMARK"] = "NON_BENCHMARK"
     pipeline: Literal["BASELINE_RAG_V1"] = "BASELINE_RAG_V1"
     citation_check: Literal["RESOLVES_TO_SUPPLIED_EVIDENCE"] = "RESOLVES_TO_SUPPLIED_EVIDENCE"

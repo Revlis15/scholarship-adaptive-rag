@@ -22,7 +22,8 @@ SCHEMA_VERSION = "v1"
 KIND_SCHEMA_VERSIONS = {"chunkset": "v2", "chunk": "v2"}
 
 SHA256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-SourceId = Annotated[str, StringConstraints(pattern=r"^SRC\d{3}$")]
+# ADR-003 (proposed V3.2 r3.3): corpus V2.1 IDs next to the backward-compatible SRC### form.
+SourceId = Annotated[str, StringConstraints(pattern=r"^(?:SRC\d{3}|(?:DOC|HUST|V21)-\d{3})$")]
 NonEmptyStr = Annotated[str, StringConstraints(min_length=1)]
 
 __all__ = [

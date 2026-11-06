@@ -46,6 +46,7 @@ from sarag.domain.index.builds import (
 )
 from sarag.domain.index.chunking import StructureAwareChunker
 from sarag.domain.index.models import BuildMode, Chunk, ChunkRequest, chunk_identity
+from sarag.domain.knowledge.contacts import trusted_policy_pin
 from sarag.domain.knowledge.ports import ExtractionRepository
 from sarag.domain.source.models import SourceType
 from sarag.domain.source.ports import SourceRegistryPort
@@ -112,6 +113,11 @@ class ChunkSnapshotStage:
         return dict(self._staged.get(build_id, {}))
 
 
+# A last self-check of the trusted policy. It proves nothing on its own: identity is checked first.
+EMAIL_CANARY_DOMAIN = "canary.example.invalid"
+EMAIL_CANARY = f"policy check first.last@{EMAIL_CANARY_DOMAIN} end"
+
+
 def default_build_config(chunk_config_hash: str) -> BuildConfig:
     return BuildConfig(chunk_config_hash=chunk_config_hash, stages=[ChunkSnapshotStage.spec])
 
@@ -121,12 +127,19 @@ class ManifestAuthorityPort(Protocol):
         """Server-side check that ``auth_ref`` is a signed release of this manifest (SC11)."""
         ...
 
+    def signed_config_hash(self, auth_ref: str) -> str | None:
+        """The build config the signers approved. A build under any other config is refused."""
+        ...
+
 
 class DenyAllManifestAuthority:
     """M2A default: no manifest signing workflow exists (PC04), so nothing is signed."""
 
     def is_signed(self, manifest_id: str, auth_ref: str) -> bool:
         return False
+
+    def signed_config_hash(self, auth_ref: str) -> str | None:
+        return None
 
 
 class _BuildFailure(Exception):
@@ -319,6 +332,10 @@ class IndexBuilder:
         try:
             self._advance(build_id, BuildState.BUILDING)
             refs, chunks = self._derive_members(build_id, manifest, request.mode)
+            if request.mode is not BuildMode.SANDBOX_DEV:
+                # The wired model and stages are fixed for a build; re-read them at the last point
+                # before any text can leave (IR-09).
+                self._authorize_config(str(request.auth_ref))
             reports = self._stage(build_id, chunks)
             self._validate(refs, reports)
         except Exception as exc:
@@ -397,6 +414,7 @@ class IndexBuilder:
             manifest.manifest_id, request.auth_ref
         ):
             raise ContractError(ErrorCode.ADMISSION_UNSIGNED, "no signed manifest release")
+        self._authorize_config(request.auth_ref)
         policy = self._candidate_policies.get(manifest.policy_hash)
         if policy is None:
             raise ContractError(
@@ -434,6 +452,59 @@ class IndexBuilder:
                     ErrorCode.ADMISSION_UNSIGNED,
                     "manifest entry is not covered by its signed admission",
                     {"source_variant_id": str(entry.source_variant_id)},
+                )
+
+    def _effective_config(self) -> BuildConfig:
+        """The config rebuilt from the wired chunker and stages, not from what a caller declared.
+        A stage that indexes text and cannot state its pins cannot be verified: refused."""
+        pins: dict[str, Any] = {}
+        for stage in self._stages:
+            read = getattr(stage, "effective_pins", None)
+            if read is None:
+                if stage.spec.name in (LEXICAL_STAGE, DENSE_STAGE):
+                    raise ContractError(
+                        ErrorCode.BUILD_CONFIG_INVALID,
+                        "an index stage does not report its effective configuration",
+                        {"stage": stage.spec.name},
+                    )
+                continue
+            stated = read()
+            policy = stated.get("index_input_policy")
+            if "index_input_policy" in pins and pins["index_input_policy"] != policy:
+                raise ContractError(
+                    ErrorCode.BUILD_CONFIG_INVALID, "index stages run different input policies"
+                )
+            pins.update(stated)
+        return BuildConfig(
+            chunk_config_hash=self._chunker.config_hash,
+            stages=tuple(s.spec for s in self._stages),
+            **pins,
+        )
+
+    def _authorize_config(self, auth_ref: str) -> None:
+        """N1: the signature binds the configuration that will really run. Checked before any
+        chunk is read, so nothing reaches a provider under an unsigned configuration."""
+        signed = self._authority.signed_config_hash(auth_ref)
+        effective = self._effective_config()
+        if signed is None or effective.config_hash != signed or self.config_hash != signed:
+            raise ContractError(
+                ErrorCode.BUILD_CONFIG_INVALID,
+                "the running build configuration is not the one the release signed",
+                {"signed": signed, "effective": effective.config_hash},
+            )
+        for stage in self._stages:
+            if stage.spec.name not in (LEXICAL_STAGE, DENSE_STAGE):
+                continue
+            policy = getattr(stage, "input_policy", None)
+            if (
+                policy is None
+                or trusted_policy_pin(policy) is None
+                or EMAIL_CANARY_DOMAIN in policy.apply(EMAIL_CANARY)
+            ):
+                raise ContractError(
+                    ErrorCode.BUILD_CONFIG_INVALID,
+                    "a candidate index stage must run the trusted input policy",
+                    {"stage": stage.spec.name},
                 )
 
     def _derive_members(

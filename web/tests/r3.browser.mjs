@@ -12,7 +12,9 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { encode } from "next-auth/jwt";
-
+// v1.2: a signed-in session is an account only when the database knows it (local test database).
+import { startDb } from "./v12-db.mjs";
+import { upsertGoogleUser } from "../lib/server/store.mjs";
 const [, , CAP, UPSTREAM, OUT, DESIGN_MD] = process.argv;
 const capRequire = createRequire(path.join(CAP, "x.js"));
 const puppeteer = capRequire("puppeteer");
@@ -85,7 +87,10 @@ const proxy = http.createServer((req, res) => {
 await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
 
 const PORT = 3214, BASE = `http://127.0.0.1:${PORT}`;
-const nextEnv = { ...process.env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", NEXTAUTH_URL: SITE, NEXTAUTH_SECRET: SECRET, GOOGLE_CLIENT_ID: "test-client-id", GOOGLE_CLIENT_SECRET: "test-client-secret", SARAG_ALLOWED_EMAILS: `${ADMIN},${LEARNER}`, SARAG_ADMIN_PREVIEW_EMAILS: ADMIN, SARAG_API_URL: `http://127.0.0.1:${proxy.address().port}`, SARAG_API_ASSERTION_KEY: KEY };
+const db = await startDb();
+const accounts = {};
+for (const email of [ADMIN, LEARNER]) accounts[email] = { id: await upsertGoogleUser(db.pool, { sub: "google-" + email, email, name: email, avatarUrl: null }), gsub: "google-" + email };
+const nextEnv = { ...process.env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", NEXTAUTH_URL: SITE, NEXTAUTH_SECRET: SECRET, GOOGLE_CLIENT_ID: "test-client-id", GOOGLE_CLIENT_SECRET: "test-client-secret", SARAG_ALLOWED_EMAILS: `${ADMIN},${LEARNER}`, SARAG_ADMIN_PREVIEW_EMAILS: ADMIN, SARAG_API_URL: `http://127.0.0.1:${proxy.address().port}`, SARAG_API_ASSERTION_KEY: KEY, SARAG_DATABASE_URL: db.url };
 delete nextEnv.SARAG_LOCAL_PREVIEW;
 const nextProc = spawn(process.execPath, [NEXT_BIN, "start", "-p", String(PORT), "-H", "127.0.0.1"], { cwd: WEB_DIR, env: nextEnv, stdio: "ignore" });
 const stopServers = () => { nextProc.kill(); proxy.close(); proxy.closeAllConnections(); };
@@ -119,7 +124,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rec = (id, pass, detail) => out.interactions.push({ id, pass: !!pass, detail: detail ?? "" });
 const sessions = {};
 async function sessionCookie(email) {
-  if (!sessions[email]) sessions[email] = `${COOKIE}=${await encode({ token: { email, name: email, sub: email }, secret: SECRET })}`;
+  const acc = accounts[email];
+  if (!sessions[email]) sessions[email] = `${COOKIE}=${await encode({ token: { email, name: email, sub: acc?.gsub ?? email, ...(acc ? { uid: acc.id, gsub: acc.gsub } : {}) }, secret: SECRET })}`;
   return sessions[email];
 }
 /* Chrome talks to http://127.0.0.1 while the site is configured as https (like the proxy on
@@ -136,7 +142,8 @@ async function newPage(email = ADMIN, w = 1440, h = 900) {
     const headers = { ...r.headers() };
     const isAsk = u === `${BASE}/api/ask`;
     if (cookie && !(isAsk && p.__dropCookieOnAsk)) headers.cookie = cookie;
-    if (isAsk) headers.origin = SITE;
+    // v1.2: the account APIs (saved programmes) check Origin like /api/ask does.
+    if (isAsk || /^\/api\/(saved|threads|account|chat)(\/|$)/.test(u.slice(BASE.length))) headers.origin = SITE;
     r.continue({ headers });
   });
   p.on("pageerror", (x) => p.__errs.push(x.message));
@@ -239,10 +246,11 @@ for (const k of SCREENS) {
   await clickSel(p, '[data-a="ex-clear"]');
   // UI v1.1: saving moved from the card to the detail page; the saved list is linked from the results line.
   await clickSel(p, '[data-a="detail"][data-arg="HUST-007"]');
-  await clickSel(p, '[data-a="ex-save"][data-arg="HUST-007"]');
-  rec("U01-bookmark", (await p.$eval('[data-a="ex-save"][data-arg="HUST-007"]', (x) => x.getAttribute("aria-pressed"))) === "true" && /Đã lưu trong phiên này/.test(await text(p, "main")), "saved in this session");
+  await clickSel(p, '[data-a="ex-save"][data-arg="HUST-007"]'); await sleep(500);
+  // v1.2: was "Đã lưu trong phiên này" / "Đã lưu trong phiên (1)": saving now goes to the account.
+  rec("U01-bookmark", (await p.$eval('[data-a="ex-save"][data-arg="HUST-007"]', (x) => x.getAttribute("aria-pressed"))) === "true" && /Đã lưu/.test(await text(p, ".detail-actions")), "saved in the account");
   await clickSel(p, '[data-a="detail-back"]'); await sleep(90);
-  rec("U01-bookmark count", /Đã lưu trong phiên \(1\)/.test(await text(p, ".results")), await text(p, ".results"));
+  rec("U01-bookmark count", /Đã lưu \(1\)/.test(await text(p, ".results")), await text(p, ".results"));
   await clickSel(p, '.results [data-a="nav"][data-arg="saved"]');
   rec("U01-saved-view", (await p.$$eval(".prog", (x) => x.length)) === 1, "saved view lists it");
   await clickSel(p, '.sidebar [data-a="nav"][data-arg="explore"]');
@@ -1050,15 +1058,19 @@ await iguard("Learner role", async () => {
 await iguard("Identity", async () => {
   const p = await openHash("#/explore");
   const t = await text(p, ".sidebar .profile");
-  int("Sidebar shows the signed-in account and a sign-out link", t.includes(ADMIN) && !!(await p.$('.sidebar a[href="/api/auth/signout"]')), t);
+  // v1.2: sign-out is a button (next-auth signOut) in the account menu, no longer a link to /api/auth/signout.
+  await clickSel(p, '.sidebar [data-a="acct-toggle"]');
+  int("Sidebar shows the signed-in account and a sign-out control in its account menu", t.includes(ADMIN) && !!(await p.$('.sidebar .acct-menu [data-a="signout"]')), t);
   await p.close();
 });
 
 await iguard("No session", async () => {
   const p = await newPage(null);
   await p.goto(BASE + "/" + SCOPED, { waitUntil: "load" });
-  const a = await p.evaluate(() => ({ link: !!document.querySelector('a[href="/api/auth/signin/google"]'), app: !!document.getElementById("app"), html: document.documentElement.outerHTML.includes("HUST-007") }));
-  int("No session: sign-in only, no app, no data, also on a deep link", a.link && !a.app && !a.html, JSON.stringify(a));
+  const a = await p.evaluate(() => ({ signin: !!document.querySelector('[data-a="signin"]'), app: !!document.getElementById("app"), html: document.documentElement.outerHTML.includes("HUST-007"), admin: document.documentElement.outerHTML.includes("DATE_ANOMALY") }));
+  // v1.2: was "No session: sign-in only, no app, no data". The owner decision opens the app to guests
+  // with the public projection; sign-in is optional and admin data stays out.
+  int("No session: the public app with an optional sign-in, no admin data, also on a deep link", a.signin && a.app && a.html && !a.admin, JSON.stringify(a));
   await p.close();
 });
 
@@ -1096,7 +1108,10 @@ await iguard("Withheld and kept links", async () => {
     }
     for (const id of ["DOC-016", "V21-016", "V21-018"]) {
       const a = await drawer(id, email);
-      int(`F-01 ${id} (${email === ADMIN ? "admin" : "learner"}): the link stays, labelled unverified, content verification apart`, a.open && a.source && a.link && !a.note && a.unverified && a.content && a.notRefuted, JSON.stringify(a));
+      if (email === ADMIN) int(`F-01 ${id} (admin): the link stays, labelled unverified, content verification apart`, a.open && a.source && a.link && !a.note && a.unverified && a.content && a.notRefuted, JSON.stringify(a));
+      // v1.2: was the same check for the learner. The public projection (every non-admin visitor) shows
+      // a link only when its audit is VERIFIED, so an unverified link is now withheld there.
+      else int(`F-01 ${id} (non-admin, v1.2 public projection): the record stays, the unverified link is withheld`, a.open && a.source && !a.link && a.note && !a.unverified && a.content, JSON.stringify(a));
     }
   }
 });
@@ -1107,7 +1122,8 @@ await iguard("UX-01 other screens", async () => {
   const a = await openHash("#/source?s=DOC-016"); const t = await text(a, "main"); await a.close();
   int("UX-01 on S-A03: the unverified link is labelled there too", /Liên kết chưa được xác minh/.test(t) && /Mở tệp gốc/.test(t), "");
   for (const [w, h] of [[390, 844], [360, 800]]) {
-    const p = await openHash("#/explore?e=DOC-016", w, h, LEARNER);
+    // v1.2: the unverified link and its label now reach the admin projection only, so the layout check uses it.
+    const p = await openHash("#/explore?e=DOC-016", w, h, ADMIN);
     const g = await p.evaluate(() => { const d = document.querySelector(".drawer"), s = d.querySelector(".link-state"), r = s.getBoundingClientRect(), dr = d.getBoundingClientRect(); return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, dsw: d.scrollWidth, dcw: d.clientWidth, inside: r.left >= dr.left && r.right <= dr.right }; });
     await p.close();
     int(`UX-01 at ${w}px: the label stays inside the drawer`, g.sw === g.cw && g.dsw === g.dcw && g.inside, JSON.stringify(g));
@@ -1440,10 +1456,10 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
 }
 await fguard("F-04 fallback", async () => {
   const p = await openHash("#/detail?p=HUST-007&c=HUST-007", 1440, 900, LEARNER);
-  await clickSel(p, '.detail-actions [data-a="ex-save"]');
+  await clickSel(p, '.detail-actions [data-a="ex-save"]'); await sleep(500); // v1.2: stored through /api/saved
   await p.evaluate(() => { location.hash = "#/saved?p=HUST-007&c=HUST-007"; }); await sleep(150);
   await clickSel(p, '.prog [data-a="detail"][data-arg="HUST-007"]'); await sleep(150);
-  await clickSel(p, '.detail-actions [data-a="ex-save"]'); await sleep(60); // unsaved: the card leaves the saved list
+  await clickSel(p, '.detail-actions [data-a="ex-save"]'); await sleep(500); // unsaved: the card leaves the saved list
   await p.goBack(); await sleep(200);
   const a = await p.evaluate(() => ({ tag: document.activeElement.tagName, h1: document.querySelector("h1").innerText, cards: document.querySelectorAll(".prog").length }));
   fix("F-04 fallback: when the opening card is gone, focus goes to the list heading", a.tag === "H1" && a.cards === 0 && /đã lưu/i.test(a.h1), JSON.stringify(a));
@@ -1572,6 +1588,7 @@ for (const [pid, cid] of [["HUST-007", "HUST-007"], ["HUST-003", "HUST-003"], ["
 
 await b.close();
 stopServers();
+await db.stop();
 out.proxied = { calls: proxied.length, bodiesWithAnythingButQuery: proxied.filter((x) => Object.keys(JSON.parse(x)).join() !== "query").length };
 const incompleteOf = (re) => out.axeIncomplete.filter((x) => re.test(x.why ?? "")).length;
 out.contrastIncomplete = { nodes: out.axeIncomplete.length, overlap: incompleteOf(/overlap/i), gradient: incompleteOf(/gradient/i), status: "NOT_CONCLUDED", note: "axe could not decide these nodes. They are not counted as pass or as a contrast failure; a manual or pixel check is still needed." };
