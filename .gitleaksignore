@@ -1,0 +1,4 @@
+# Adjudicated false positive: a browser-test usage comment, not a credential.
+# The exact historical finding matches the placeholder plus the following rate-limit
+# variable on line 8. No rule, path, current/future credential, or other commit is exempt.
+ec09331309cd48cf25e651da07062b8a618d3d90:web/tests/r3.browser.mjs:generic-api-key:8

@@ -1,0 +1,113 @@
+"""BFF -> API identity assertion (ADR-002 AD2-07/AD2-13): a short-lived HS256 JWS.
+
+The Next.js BFF authenticates the tester (Google OIDC + invite allowlist) and signs, per
+request, ``{iss: "sarag-bff", aud: "sarag-api", sub: <verified email>, iat, exp, jti}``
+with a secret shared only between the two hosts. The API derives the principal solely
+from a verified assertion: wrong algorithm or signature, other issuer/audience, expired,
+too long-lived, from the future, replayed, or a subject outside the API's own allowlist
+are all rejected. Stdlib only; the same format is produced by ``web/lib/assertion.ts``.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import threading
+import time
+from collections.abc import Callable, Iterable
+from typing import Any
+
+from sarag.domain.answer.models import AuthContext
+
+ISSUER = "sarag-bff"
+AUDIENCE = "sarag-api"
+MAX_LIFETIME_S = 120
+CLOCK_SKEW_S = 30
+MIN_KEY_BYTES = 32
+
+
+class AuthenticationError(Exception):
+    """No verified identity (HTTP 401). The reason stays server-side."""
+
+
+class NotInvitedError(Exception):
+    """A verified identity that is not on the tester allowlist (HTTP 403)."""
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _unb64url(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def sign(claims: dict[str, Any], key: bytes) -> str:
+    """Used by tests and the local smoke; production assertions come from the BFF."""
+    header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    body = _b64url(json.dumps(claims, separators=(",", ":")).encode())
+    mac = hmac.new(key, f"{header}.{body}".encode("ascii"), hashlib.sha256).digest()
+    return f"{header}.{body}.{_b64url(mac)}"
+
+
+class AssertionVerifier:
+    def __init__(
+        self,
+        key: bytes,
+        testers: Iterable[str],
+        *,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        if len(key) < MIN_KEY_BYTES:
+            raise ValueError("the assertion key must be at least 32 bytes")
+        self._key = key
+        self._testers = frozenset(t.strip().lower() for t in testers if t.strip())
+        self._clock = clock
+        self._seen: dict[str, float] = {}  # jti -> exp, for replay protection
+        self._lock = threading.Lock()
+
+    def verify(self, authorization: str | None) -> AuthContext:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise AuthenticationError("missing bearer assertion")
+        token = authorization.removeprefix("Bearer ").strip()
+        try:
+            header_b64, body_b64, mac_b64 = token.split(".")
+            header = json.loads(_unb64url(header_b64))
+            claims = json.loads(_unb64url(body_b64))
+            mac = _unb64url(mac_b64)
+        except (ValueError, json.JSONDecodeError):
+            raise AuthenticationError("malformed assertion") from None
+        if header != {"alg": "HS256", "typ": "JWT"}:
+            raise AuthenticationError("unexpected assertion header")
+        expected = hmac.new(
+            self._key, f"{header_b64}.{body_b64}".encode("ascii"), hashlib.sha256
+        ).digest()
+        if not hmac.compare_digest(mac, expected):
+            raise AuthenticationError("bad assertion signature")
+        if not isinstance(claims, dict):
+            raise AuthenticationError("bad assertion claims")
+        now = self._clock()
+        iat, exp, sub, jti = (claims.get(k) for k in ("iat", "exp", "sub", "jti"))
+        if (
+            claims.get("iss") != ISSUER
+            or claims.get("aud") != AUDIENCE
+            or not isinstance(iat, int)
+            or not isinstance(exp, int)
+            or not isinstance(sub, str)
+            or not isinstance(jti, str)
+            or not 16 <= len(jti) <= 128
+        ):
+            raise AuthenticationError("bad assertion claims")
+        if exp <= now or iat > now + CLOCK_SKEW_S or exp - iat > MAX_LIFETIME_S:
+            raise AuthenticationError("assertion expired or not yet valid")
+        with self._lock:
+            self._seen = {j: e for j, e in self._seen.items() if e > now}
+            if jti in self._seen:
+                raise AuthenticationError("assertion replayed")
+            self._seen[jti] = exp
+        principal = sub.strip().lower()
+        if principal not in self._testers:
+            raise NotInvitedError("not an invited tester")
+        return AuthContext(principal_id=principal, auth_method="bff-assertion")

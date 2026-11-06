@@ -1,0 +1,34 @@
+// React's development build needs eval for debugging; production never does.
+const devEval = process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'";
+
+/** @type {import('next').NextConfig} */
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  {
+    key: "Content-Security-Policy",
+    value: [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline'${devEval}`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: https://lh3.googleusercontent.com",
+      "connect-src 'self'",
+      "form-action 'self' https://accounts.google.com",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+    ].join("; "),
+  },
+];
+
+const nextConfig = {
+  poweredByHeader: false,
+  reactStrictMode: true,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
+};
+
+export default nextConfig;

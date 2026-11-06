@@ -1,0 +1,70 @@
+// Fails the build on metadata that the export step would refuse.
+//   node scripts/check-r3-metadata.mjs                  checks web/content/hust_r3 (before next build)
+//   node scripts/check-r3-metadata.mjs --build          also scans .next for access-carrying links (after it)
+// Both run inside the "build" script itself, not in pre/post hooks: npm skips hooks under ignore-scripts.
+//   node scripts/check-r3-metadata.mjs --build --raw <producer data.json>
+//       also looks for the exact withheld URLs and their parameter values. Local use only: the
+//       producer file is not in this repository. Output holds IDs and file names, never values.
+// .next/cache is skipped: it is not deployed, and a clean build starts without it.
+// In a deploy build, every mode also requires the owner decision: see deploy-gate.mjs.
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { validateSnapshot } from "../lib/r3/metadata.mjs";
+import { ACCESS_LINK_MARKERS } from "./access-markers.mjs";
+import { isDeployBuild, runDeployGate } from "./deploy-gate.mjs";
+import { checkManifest } from "./snapshot-digest.mjs";
+
+const WEB = path.resolve(import.meta.dirname, "..");
+const CONTENT = path.join(WEB, "content/hust_r3");
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const bytes = (name) => fs.readFileSync(path.join(CONTENT, name));
+const json = (name) => JSON.parse(bytes(name).toString("utf8"));
+
+const args = process.argv.slice(2);
+const problems = [];
+
+const manifest = json("SNAPSHOT_MANIFEST.json");
+problems.push(...checkManifest(manifest, (name) => (fs.existsSync(path.join(CONTENT, name)) ? bytes(name) : null)));
+const allowedFiles = new Set(["SNAPSHOT_MANIFEST.json", ...Object.keys(manifest.files)]);
+for (const name of fs.readdirSync(CONTENT)) {
+  if (!allowedFiles.has(name)) problems.push(`${name}: file not listed in SNAPSHOT_MANIFEST.json`);
+}
+problems.push(...validateSnapshot({
+  data: json("data.json"),
+  overlay: json("overlay.json"),
+  schema: json("schema.json"),
+  policy: json("url-policy.json"),
+  sha256,
+}));
+if (isDeployBuild()) problems.push(...runDeployGate(WEB));
+
+if (args.includes("--build")) {
+  const needles = ACCESS_LINK_MARKERS.map((marker) => ({ label: `marker ${marker}`, text: marker }));
+  const rawIndex = args.indexOf("--raw");
+  if (rawIndex >= 0) {
+    const policy = json("url-policy.json");
+    for (const doc of JSON.parse(fs.readFileSync(args[rawIndex + 1], "utf8")).docs) {
+      if (policy.entries[doc.id]?.decision !== "WITHHOLD" || !doc.url) continue;
+      needles.push({ label: `${doc.id} url`, text: doc.url.toLowerCase() });
+      for (const [name, value] of new URL(doc.url).searchParams) {
+        if (value.length >= 6) needles.push({ label: `${doc.id} parameter ${name}`, text: value.toLowerCase() });
+      }
+    }
+  }
+  const root = path.join(WEB, ".next");
+  let scanned = 0;
+  for (const rel of fs.readdirSync(root, { recursive: true }).map(String)) {
+    if (rel === "cache" || rel.startsWith(`cache${path.sep}`)) continue;
+    const file = path.join(root, rel);
+    if (!fs.statSync(file).isFile() || file.endsWith(".woff2")) continue;
+    scanned += 1;
+    const text = fs.readFileSync(file, "utf8").toLowerCase();
+    for (const needle of needles) if (text.includes(needle.text)) problems.push(`.next/${rel}: ${needle.label}`);
+  }
+  console.log(`scanned ${scanned} build files for ${needles.length} needles`);
+}
+
+for (const problem of problems) console.error(`R3 METADATA FAIL ${problem}`);
+console.log(`R3 metadata ${manifest.snapshotVersion} ${manifest.snapshotSha256}: ${problems.length} problem(s)`);
+process.exit(problems.length ? 1 : 0);
