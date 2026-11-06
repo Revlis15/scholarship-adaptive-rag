@@ -67,10 +67,14 @@ export const ST = table<{ t: string; b: string }>({
   HISTORICAL: { t: "HISTORICAL", b: "Chỉ để tham khảo lịch sử." },
 });
 export const CAT = table<string>({ eligibility: "Đối tượng và điều kiện", benefits: "Học bổng và quyền lợi", deadlines: "Mốc thời gian", documents: "Hồ sơ", process: "Quy trình nộp", exceptions: "Ngoại lệ", obligations: "Nghĩa vụ, phí và bảo hiểm", credit: "Công nhận tín chỉ", other: "Quy định khác" });
+// v1.1: learners see two destinations (Explore, Chat). Every other learner route stays reachable by
+// link and from the scholarship detail; none is listed in the primary navigation.
+export const DEFAULT_ROUTE = "chat";
 export const ROUTES = table<{ t: string; s: string; admin: boolean }>({
-  explore: { t: "Khám phá cơ hội HUST", s: "S-U01", admin: false },
+  explore: { t: "Khám phá chương trình", s: "S-U01", admin: false },
   saved: { t: "Đã lưu trong phiên", s: "S-U01", admin: false },
-  chat: { t: "Hỏi trợ lý", s: "S-U02", admin: false },
+  detail: { t: "Chi tiết chương trình", s: "S-U07", admin: false },
+  chat: { t: "Chat AI", s: "S-U02", admin: false },
   eligibility: { t: "Điều kiện ứng tuyển", s: "S-U05", admin: false },
   checklist: { t: "Hồ sơ & mốc", s: "S-U06", admin: false },
   conflict: { t: "Đối chiếu nguồn", s: "S-U04", admin: false },
@@ -79,6 +83,8 @@ export const ROUTES = table<{ t: string; s: string; admin: boolean }>({
   approval: { t: "Phê duyệt phạm vi", s: "S-A04", admin: true },
   builds: { t: "Bản dựng chỉ mục", s: "S-A05", admin: true },
 });
+/** The primary destination a learner route belongs to: Chat, or Explore for everything read from it. */
+export const primaryOf = (r: string) => (r === "chat" ? "chat" : "explore");
 export const REASONS = table<string>({
   NO_EVIDENCE: "Không tìm thấy tài liệu liên quan trong dữ liệu tổng hợp của backend.",
   INSUFFICIENT_CONTEXT_BUDGET: "Bằng chứng vượt quá giới hạn ngữ cảnh.",
@@ -172,10 +178,75 @@ export const textOrUnverified = (v: string) => (v === "UNKNOWN" || v === "UNVERI
 export const refText = (r: Ref) => r.src + (r.loc ? " · " + r.loc : "") + (r.name ? ", " + r.name : "");
 export const citeArg = (r: Ref, lb?: string) => r.src + "|" + (r.loc || "") + "|" + (lb || "");
 
-const KW: [string, RegExp][] = [["credit", /tín chỉ|công nhận/i], ["deadlines", /hạn|mốc|deadline/i], ["obligations", /bảo hiểm|phí|nghĩa vụ/i], ["documents", /hồ sơ|giấy tờ/i], ["process", /nộp|quy trình/i], ["benefits", /học bổng|kinh phí|hỗ trợ|quyền lợi/i], ["eligibility", /đối tượng|điều kiện|gpa|cpa|ngoại ngữ|tiếng/i]];
+// First match wins. Eligibility comes before benefits: "học bổng" names the opportunity in many
+// questions ("điều kiện của học bổng này"), so on its own it must not turn an eligibility question
+// into a benefits one (v1.1 review F-02).
+// Obligations is not a keyword list any more (v1.1 review F-07): the short word "phí" sits inside
+// "kinh phí" (funding) and "sinh hoạt phí" (living allowance), so it is decided by owesMoney().
+// Deadlines (v1.1 review F-08): "hạn" also starts "hạn chế" (restriction) and ends "giới hạn"
+// (limit), which are eligibility words. Those compounds are taken out before the time words are
+// matched (see DEADLINE_TEXT), and the time words are whole words, not substrings.
+// Process before documents (classifier audit): "quy trình / cách / hình thức nộp hồ sơ" asks how to
+// submit; "hồ sơ" alone still means the documents.
+const KW: [string, RegExp | null][] = [
+  ["credit", /tín chỉ|công nhận/],
+  ["deadlines", null],
+  ["obligations", null],
+  ["process", / quy trình | (cách|hình thức|phương thức) (nộp|đăng ký|ứng tuyển) | nộp (hồ sơ )?(ở đâu|như thế nào|thế nào|bằng cách nào|theo hình thức|online|trực tuyến|qua mạng|qua email|bản cứng|trực tiếp) /],
+  ["documents", /hồ sơ|giấy tờ/],
+  ["process", / nộp /],
+  ["eligibility", /đối tượng|điều kiện|gpa|cpa|ngoại ngữ|tiếng| hạn chế | giới hạn | độ tuổi | tuổi | năm (nhất|hai|ba|tư|cuối) | ngành | ai (được|có thể)/],
+  ["benefits", /học bổng|kinh phí|hỗ trợ|quyền lợi|trợ cấp|tài trợ|tài chính|sinh hoạt phí|miễn phí|miễn học phí/],
+];
+const LIMITS = / (hạn chế|giới hạn|hữu hạn|hạn mức|hạn ngạch|vô hạn)(?= )/g;
+const DEADLINE = / (hạn|mốc|deadline|khi nào hết hạn) | thời gian (nộp|đăng ký|ứng tuyển|tuyển sinh|nhận hồ sơ) | ngày (nộp|cuối|hết hạn) /;
+/** True for time and due-date questions; "hạn chế"/"giới hạn" are not time words. */
+export function asksDeadline(q: string): boolean {
+  return DEADLINE.test(normQ(q).replace(LIMITS, " "));
+}
+
+/** Same text whatever the input method: composed accents (NFC), lower case, punctuation as spaces. */
+export function normQ(q: string): string {
+  return " " + q.normalize("NFC").toLocaleLowerCase("vi").replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+}
+// Who pays decides between the two money topics:
+//  1. the student is told to pay ("phải đóng", "tự chi trả", "bắt buộc mua"…)       → obligations,
+//     even when the question also names a scholarship or "kinh phí";
+//  2. otherwise a fee that the programme covers ("hỗ trợ học phí", "miễn học phí") → not an obligation;
+//  3. otherwise a fee, cost or duty on its own ("học phí", "phí ký túc xá", "bảo hiểm", "chi phí") → obligations;
+//  4. funding words alone ("kinh phí", "trợ cấp", "sinh hoạt phí") are left to benefits, after eligibility.
+// "phải nộp" is not here: one must also submit documents ("phải nộp hồ sơ"); a fee to submit is caught by FEE.
+const PAYS = / (phải|bắt buộc|buộc) (đóng|trả|chi trả|mua|chịu)| tự (chi trả|trả|túc|chịu|lo) /;
+const COVERED = / (hỗ trợ|tài trợ|miễn|chi trả|bao gồm|được cấp|cấp|trợ cấp|bao) ((cho|cả|toàn bộ|một phần|tiền) )?(học phí|lệ phí|phí|bảo hiểm|ký túc xá|chi phí|tiền)/;
+const FEE = / (học phí|lệ phí|ký túc xá|ktx|bảo hiểm|khoản phí|tiền phí|chi phí|hóa đơn|nghĩa vụ)| phí (?!sinh hoạt)/;
+/** A standalone "phí" not inside "kinh phí", "sinh hoạt phí" or "miễn phí". */
+const BARE_FEE = /(?<! kinh| hoạt| miễn) phí /;
+export function owesMoney(q: string): boolean {
+  const t = normQ(q);
+  if (PAYS.test(t)) return true;
+  if (COVERED.test(t)) return false;
+  return FEE.test(t.replace(/ (kinh|sinh hoạt|miễn) phí /g, " ")) || BARE_FEE.test(t);
+}
 export function classifyQ(q: string): string | null {
-  for (const [cat, re] of KW) if (re.test(q)) return cat;
+  const t = normQ(q);
+  for (const [cat, re] of KW) {
+    if (re ? re.test(t) : cat === "deadlines" ? asksDeadline(q) : owesMoney(q)) return cat;
+  }
   return null;
+}
+
+/** Composer note for a suggested question, from the scope as it is now (v1.1 review F-06). */
+export type PromptKind = "eligibility" | "compare";
+export const PROMPT_TEXT: Readonly<Record<PromptKind, { q: string; cat: string | null }>> = Object.freeze({
+  eligibility: { q: "Tôi có đáp ứng điều kiện của chương trình này không?", cat: "eligibility" },
+  compare: { q: "So sánh hai chương trình: ", cat: null },
+});
+const NO_PROFILE = "ScholarLens không suy ra hồ sơ cá nhân của bạn và không kết luận đạt hay không đạt khi thiếu dữ liệu.";
+export function promptHint(kind: PromptKind | null, hasProgramme: boolean, hasCycle: boolean): string {
+  if (!kind) return "";
+  const step = !hasProgramme ? "Chọn chương trình ở ô “Chương trình đang hỏi”. " : !hasCycle ? "Chọn kỳ tuyển của chương trình này. " : "";
+  if (kind === "compare") return step + "ScholarLens chưa so sánh hai chương trình trong một lượt: câu hỏi được gửi như câu hỏi thường, trong phạm vi một chương trình đang chọn.";
+  return step + NO_PROFILE;
 }
 
 /** A turn's question, category, programme, cycle and HUST pointers are frozen when it is asked. */

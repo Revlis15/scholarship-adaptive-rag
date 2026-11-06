@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
-import { ROUTES, createModel, type Model, type Snapshot } from "@/lib/r3/model";
+import { ROUTES, createModel, primaryOf, type Model, type Snapshot } from "@/lib/r3/model";
 import { Controller } from "./controller";
 import { Approval, Builds, SourceDetail, Sources } from "./Admin";
-import { Chat } from "./Chat";
+import { Chat, History } from "./Chat";
 import { Drawer, Help, NavList } from "./Dialogs";
-import { Checklist, Conflict, Eligibility, Explore } from "./Learner";
+import { Checklist, Conflict, Detail, Eligibility, Explore } from "./Learner";
 import { Ic } from "./ui";
 
 type Props = { snapshot: Snapshot; email: string; isAdmin: boolean; isLocal: boolean; showDiagnostics: boolean };
@@ -15,6 +15,7 @@ function Screen({ ctl, m, showDiagnostics }: { ctl: Controller; m: Model; showDi
   switch (ctl.S.r) {
     case "explore": return <Explore ctl={ctl} m={m} savedOnly={false} />;
     case "saved": return <Explore ctl={ctl} m={m} savedOnly />;
+    case "detail": return <Detail ctl={ctl} m={m} />;
     case "chat": return <Chat ctl={ctl} m={m} showDiagnostics={showDiagnostics} />;
     case "eligibility": return <Eligibility ctl={ctl} m={m} />;
     case "checklist": return <Checklist ctl={ctl} m={m} />;
@@ -23,7 +24,7 @@ function Screen({ ctl, m, showDiagnostics }: { ctl: Controller; m: Model; showDi
     case "source": return <SourceDetail ctl={ctl} m={m} />;
     case "approval": return <Approval ctl={ctl} m={m} />;
     case "builds": return <Builds m={m} />;
-    default: return <Explore ctl={ctl} m={m} savedOnly={false} />;
+    default: return <Chat ctl={ctl} m={m} showDiagnostics={showDiagnostics} />;
   }
 }
 
@@ -55,23 +56,30 @@ export default function R3App({ snapshot, email, isAdmin, isLocal, showDiagnosti
     return () => document.removeEventListener("keydown", ctl.keydown);
   }, [ctl]);
 
-  const S = ctl.S, R = ROUTES[S.r], admin = R.admin, modal = !!(S.d || S.help || S.nav);
+  const S = ctl.S, R = ROUTES[S.r], admin = R.admin, modal = !!(S.d || S.help || S.nav || S.hist);
+  const primary = primaryOf(S.r);
   return (
     <div id="app" onClick={ctl.click}>
       <a className="skip" href="#main-content" data-a="skip" data-arg="" inert={modal}>Đến nội dung chính</a>
-      <div className={"shell" + (S.collapsed ? " collapsed" : "")} inert={modal}>
+      <div className={"shell" + (S.collapsed ? " collapsed" : "") + (admin ? " admin" : " learner")} inert={modal}>
         <aside className="sidebar" aria-label="Thanh bên">
           <div className="sidebar-inner"><NavList ctl={ctl} m={m} where="sidebar" email={email} isLocal={isLocal} /></div>
         </aside>
         <div className="main-col">
           <header className="topbar">
-            <button type="button" className="icon-btn menu-btn" data-a="nav-open" data-arg="" aria-label="Mở điều hướng" aria-expanded={S.nav}><Ic n="menu" /></button>
+            <button type="button" className="icon-btn menu-btn" data-a="nav-open" data-arg="" aria-label={admin ? "Mở điều hướng" : "Mở menu tài khoản và trợ giúp"} aria-expanded={S.nav}><Ic n="menu" /></button>
             <button type="button" className="icon-btn expand-btn" data-a="collapse" data-arg="" aria-label="Mở sidebar"><Ic n="panel" /></button>
-            <div className="crumbs">
-              <span className="crumb-root">{admin ? "Quản trị" : "Không gian học viên"}</span>
-              <span className="crumb-sep"><Ic n="chev" /></span>
-              <strong>{R.t}</strong>
-            </div>
+            {admin ? (
+              <div className="crumbs">
+                <span className="crumb-root">Quản trị</span>
+                <span className="crumb-sep"><Ic n="chev" /></span>
+                <strong>{R.t}</strong>
+              </div>
+            ) : (
+              <button type="button" className="brand mini" data-a="nav" data-arg="chat" aria-label="ScholarLens, về Chat AI">
+                <span className="brand-mark"><Ic n="cap" /></span><span className="brand-name">ScholarLens</span>
+              </button>
+            )}
             <div className="top-right">
               <span className="pill">STAGING</span>
               <span lang="vi"><span aria-hidden="true">VI</span><span className="sr-only">Ngôn ngữ: tiếng Việt</span></span>
@@ -82,9 +90,15 @@ export default function R3App({ snapshot, email, isAdmin, isLocal, showDiagnosti
             <Ic n="flask" />
             <span><strong>PROTOTYPE HỌC THUẬT ĐỘC LẬP</strong> — không phải dịch vụ chính thức của HUST. {stripText(S.r, m)}</span>
           </div>
-          <main id="main-content" tabIndex={-1}><Screen ctl={ctl} m={m} showDiagnostics={showDiagnostics} /></main>
+          <main id="main-content" tabIndex={-1} className={"r-" + S.r}><Screen ctl={ctl} m={m} showDiagnostics={showDiagnostics} /></main>
         </div>
       </div>
+      {!admin && (
+        <nav className="bottom-nav" aria-label="Điều hướng chính trên di động" inert={modal}>
+          <button type="button" data-a="nav" data-arg="explore" aria-current={primary === "explore" ? "page" : undefined}><Ic n="compass" /><span>Khám phá</span></button>
+          <button type="button" data-a="nav" data-arg="chat" aria-current={primary === "chat" ? "page" : undefined}><Ic n="chat" /><span>Chat AI</span></button>
+        </nav>
+      )}
       {S.nav && (
         <>
           <div className="overlay" data-a="nav-close" data-arg="" inert={S.help || !!S.d} />
@@ -95,6 +109,7 @@ export default function R3App({ snapshot, email, isAdmin, isLocal, showDiagnosti
         </>
       )}
       <Drawer ctl={ctl} m={m} />
+      {S.hist && <History ctl={ctl} m={m} />}
       {S.help && <Help />}
     </div>
   );

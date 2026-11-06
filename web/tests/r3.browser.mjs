@@ -237,9 +237,13 @@ for (const k of SCREENS) {
   rec("U01-search-focus-kept", (await active(p)) === "ex-q", "focus stays in search while typing");
   rec("U01-empty-state", (await text(p, "main")).includes("Không tìm thấy chương trình phù hợp với bộ lọc hiện tại."), "empty state");
   await clickSel(p, '[data-a="ex-clear"]');
+  // UI v1.1: saving moved from the card to the detail page; the saved list is linked from the results line.
+  await clickSel(p, '[data-a="detail"][data-arg="HUST-007"]');
   await clickSel(p, '[data-a="ex-save"][data-arg="HUST-007"]');
-  rec("U01-bookmark", (await text(p, '.sidebar [data-arg="saved"]')).includes("1"), "saved count 1");
-  await clickSel(p, '.sidebar [data-a="nav"][data-arg="saved"]');
+  rec("U01-bookmark", (await p.$eval('[data-a="ex-save"][data-arg="HUST-007"]', (x) => x.getAttribute("aria-pressed"))) === "true" && /Đã lưu trong phiên này/.test(await text(p, "main")), "saved in this session");
+  await clickSel(p, '[data-a="detail-back"]'); await sleep(90);
+  rec("U01-bookmark count", /Đã lưu trong phiên \(1\)/.test(await text(p, ".results")), await text(p, ".results"));
+  await clickSel(p, '.results [data-a="nav"][data-arg="saved"]');
   rec("U01-saved-view", (await p.$$eval(".prog", (x) => x.length)) === 1, "saved view lists it");
   await clickSel(p, '.sidebar [data-a="nav"][data-arg="explore"]');
   await clickSel(p, '[data-a="ask"][data-arg="HUST-007"]');
@@ -251,8 +255,10 @@ for (const k of SCREENS) {
 }
 { // Chat states and citations
   const p = await open("S-U02");
-  const body = await text(p, "main");
-  rec("U02-three-states", /CLARIFY/.test(body) && /ANSWER/.test(body) && /ABSTAIN/.test(body), "seeded turns");
+  // UI v1.1: the rail legend that always printed ANSWER/CLARIFY/ABSTAIN moved into Help, so page-wide text
+  // no longer proves anything. Each seeded turn's own status tag is read instead; ABSTAIN depends on the API.
+  const states = await p.$$eval(".turn .a-head .tag", (x) => x.map((e) => e.innerText.split(" · ")[0]));
+  rec("U02-three-states", states.length === 3 && states[0] === "CLARIFY" && states.slice(1).every((s) => s === "ANSWER" || s === "ABSTAIN") && states.includes("ANSWER"), "per-turn tags: " + states.join(","));
   await clickSel(p, '[data-a="cite"][data-arg^="HUST-007|§3|N1"]');
   const d1 = await text(p, ".drawer");
   rec("U02-E1=§3 in drawer", /§3, Hồ sơ dự tuyển/.test(d1) && /HUST-007/.test(d1), "chat E1 and drawer locator match");
@@ -384,10 +390,10 @@ for (const k of SCREENS) {
     rec(`Nav-sheet ${w}`, o.open && o.inert && o.focus === "nav-close" && c.closed && c.focusMenu && o.sw <= o.cw, JSON.stringify({ ...o, ...c }));
     await p.close();
   }
+  // UI v1.1: on phones the two primary destinations are a bottom bar; the sheet holds account and help.
   const p = await open("S-U05", 390, 844);
-  await clickSel(p, ".menu-btn");
-  await clickSel(p, '.sheet [data-a="nav"][data-arg="checklist"]');
-  rec("Nav-keeps-scope mobile", (await p.$eval("#scope-p", (x) => x.value)) === "HUST-007" && !(await p.$(".sheet")), "programme and cycle carried");
+  await clickSel(p, '.bottom-nav [data-a="nav"][data-arg="chat"]');
+  rec("Nav-keeps-scope mobile", (await p.$eval("#scope-p", (x) => x.value)) === "HUST-007" && (await p.$eval("#scope-c", (x) => x.value)) === "HUST-007" && !(await p.$(".sheet")), "programme and cycle carried");
   await p.close();
 }
 
@@ -473,14 +479,18 @@ await guard("R2-01 scope changed while Retry is pending", async () => {
   await p.close();
 });
 await guard("R2-01 failed sample question keeps its category", async () => {
+  // UI v1.1: suggestions are at most two follow-ups after a response, so one response comes first.
   const p = await chat();
   await setScope(p, "HUST-007", "HUST-007");
+  faults.push("abstain");
+  await p.type("#chat-input", "Hồ sơ dự tuyển?"); await p.keyboard.press("Enter"); await settle(p);
+  const offered = await p.$$eval('.followups [data-a="sample"]', (x) => x.map((e) => e.dataset.arg.split("|")[0]));
   faults.push("waking");
-  await clickSel(p, '[data-a="sample"][data-arg^="benefits|"]'); await settle(p);
+  await clickSel(p, '.followups [data-a="sample"]'); await settle(p);
   await setScope(p, "HUST-003", "HUST-004");
   await lastRetry(p); await settle(p);
-  const cites = await lastCites(p);
-  r3("R2-01 failed sample question keeps its category", JSON.stringify(cites) === JSON.stringify(expectedCites("HUST-007", "benefits")), JSON.stringify(cites));
+  const cites = await lastCites(p), cat = offered[0];
+  r3("R2-01 failed sample question keeps its category", offered.length === 2 && !offered.includes("documents") && JSON.stringify(cites) === JSON.stringify(expectedCites("HUST-007", cat)), JSON.stringify({ offered, cites }));
   await p.close();
 });
 await guard("Missing cycle: CLARIFY with its chips, nothing sent", async () => {
@@ -603,7 +613,7 @@ for (const [w, h] of [[390, 844], [360, 800]]) {
   });
   await guard(`R2-02 ${w}: browser Back from Help over nav leaves no stale dialog`, async () => {
     const p = await open("S-U05", w, h);
-    await clickSel(p, ".menu-btn"); await clickSel(p, '.sheet [data-a="nav"][data-arg="checklist"]'); await sleep(120);
+    await clickSel(p, ".menu-btn"); await clickSel(p, '.sheet [data-a="nav"][data-arg="explore"]'); await sleep(120); // v1.1: the sheet lists only Explore and Chat
     await clickSel(p, ".menu-btn"); await clickSel(p, '.sheet [data-a="help"]');
     await p.goBack(); await sleep(160);
     const a = await p.evaluate(() => ({ dialogs: document.querySelectorAll('[role="dialog"]').length, inert: document.querySelector(".shell").hasAttribute("inert"), h1: document.activeElement.tagName, title: document.querySelector("h1").innerText }));
@@ -614,24 +624,25 @@ for (const [w, h] of [[390, 844], [360, 800]]) {
 
 // R2-03 Route heading focus versus dialog dismissal focus
 for (const [w, h] of [[390, 844], [360, 800]]) {
-  await guard(`R2-03 ${w}: U05→U06 via menu focuses the Checklist heading`, async () => {
+  // UI v1.1: Checklist is no longer a menu item; the same focus rule is checked on U05 → Explore.
+  await guard(`R2-03 ${w}: U05→U01 via menu focuses the Explore heading`, async () => {
     const p = await open("S-U05", w, h);
     await p.focus(".menu-btn"); await p.keyboard.press("Enter"); await sleep(90);
-    await p.focus('.sheet [data-a="nav"][data-arg="checklist"]'); await p.keyboard.press("Enter"); await sleep(140);
-    const a = await p.evaluate(() => ({ tag: document.activeElement.tagName, txt: document.activeElement.innerText, sheet: !!document.querySelector(".sheet"), p: document.querySelector("#scope-p").value }));
-    r3(`R2-03 ${w}: U05→U06 via menu focuses the Checklist heading`, a.tag === "H1" && /Hồ sơ/.test(a.txt) && !a.sheet && a.p === "HUST-007", JSON.stringify(a));
+    await p.focus('.sheet [data-a="nav"][data-arg="explore"]'); await p.keyboard.press("Enter"); await sleep(140);
+    const a = await p.evaluate(() => ({ tag: document.activeElement.tagName, txt: document.activeElement.innerText, sheet: !!document.querySelector(".sheet"), hash: location.hash }));
+    r3(`R2-03 ${w}: U05→U01 via menu focuses the Explore heading`, a.tag === "H1" && /Khám phá/.test(a.txt) && !a.sheet && /p=HUST-007/.test(a.hash), JSON.stringify(a));
     await p.close();
   });
 }
 await guard("R2-03 1440: route via sidebar focuses heading", async () => {
   const p = await open("S-U05");
-  await p.focus('.sidebar [data-a="nav"][data-arg="checklist"]'); await p.keyboard.press("Enter"); await sleep(140);
+  await p.focus('.sidebar [data-a="nav"][data-arg="explore"]'); await p.keyboard.press("Enter"); await sleep(140);
   const a = await p.evaluate(() => ({ tag: document.activeElement.tagName, txt: document.activeElement.innerText }));
-  r3("R2-03 1440: route via sidebar focuses heading", a.tag === "H1" && /Hồ sơ/.test(a.txt), JSON.stringify(a));
+  r3("R2-03 1440: route via sidebar focuses heading", a.tag === "H1" && /Khám phá/.test(a.txt), JSON.stringify(a));
   await p.close();
 });
 await guard("R2-03 1440: Help returns focus to its own opener", async () => {
-  const p = await open("S-U01");
+  const p = await open("S-A02"); // v1.1: learner screens have no top bar at 1440; admin screens keep it
   const where = () => p.evaluate(() => { const a = document.activeElement; return a.closest(".topbar") ? "topbar" : a.closest(".sidebar") ? "sidebar" : a.tagName; });
   await p.focus('.topbar [data-a="help"]'); await p.keyboard.press("Enter"); await sleep(90);
   await p.keyboard.press("Escape"); await sleep(90);
@@ -775,7 +786,7 @@ await guard("Preserve: counts, disclosure, governance, accent token", async () =
 });
 
 // D. Automated accessibility scan (axe-core; a subset of WCAG, not certification). Default states plus every dialog state.
-const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
+const AXE_TAGS = ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa", "wcag22aa"]; // wcag21a added in the v1.1 corrective pass (review F-05)
 async function scan(p, k, label) {
   await p.evaluate(axeSrc);
   const r = await p.evaluate((tags) => window.axe.run(document, { runOnly: tags }), AXE_TAGS);
@@ -807,7 +818,7 @@ await axeDialogs("S-A04 confirm", async () => {
   await scan(p, "S-A04", "1440 inline confirmation");
   await p.close();
   const q = await open("S-U01");
-  await clickSel(q, '.topbar [data-a="help"]');
+  await clickSel(q, '.sidebar [data-a="help"]'); // v1.1: no learner top bar at 1440
   await scan(q, "S-U01", "1440 Help");
   await q.close();
 });
@@ -941,12 +952,13 @@ for (const [id, fault] of [["IR-03 control: valid PDF locator", "valid"], ["IR-0
 }
 await iguard("Malformed after a valid turn", async () => {
   const p = await openHash(SCOPED);
-  const rail = await p.$eval(".rail", (x) => x.innerText);
+  // UI v1.1: the status legend moved from the rail into Help, so no page text says API ERROR beforehand.
+  const pageBefore = await p.evaluate(() => document.querySelector("main").innerText);
   const first = await sendAndReadTurn(p, "valid", "Câu hỏi đầu");
   const second = await sendAndReadTurn(p, "nullLocator", "Câu hỏi sau");
   const third = await sendAndReadTurn(p, "valid", "Câu hỏi cuối");
   const all = await p.$$eval(".turn", (x) => x.map((e) => !!e.querySelector(".a.err")));
-  int("Only the malformed turn is an error; earlier and later turns stay answers (the rail holds API ERROR throughout)", /API ERROR/.test(rail) && first.turn.answerTag && second.turn.err && third.turn.answerTag && !third.turn.err && all.join() === "false,true,false" && !p.__errs.length, JSON.stringify({ all, errs: p.__errs }));
+  int("Only the malformed turn is an error; earlier and later turns stay answers", !/API ERROR/.test(pageBefore) && first.turn.answerTag && second.turn.err && third.turn.answerTag && !third.turn.err && all.join() === "false,true,false" && !p.__errs.length, JSON.stringify({ all, errs: p.__errs }));
   await p.close();
 });
 for (const [id, fault, want, code] of [
@@ -966,17 +978,18 @@ for (const email of [ADMIN, LEARNER]) {
   await iguard("IR-06 deep links " + email, async () => {
     const who = email === ADMIN ? "admin" : "learner";
     const read = (p) => p.evaluate(() => ({ h1: document.querySelector("h1")?.innerText ?? "", dialogs: document.querySelectorAll('[role="dialog"]').length, inert: document.querySelector(".shell")?.hasAttribute("inert"), scope: document.querySelector("#scope-p")?.value ?? null, cards: document.querySelectorAll(".prog").length, nav: document.querySelector('[aria-current="page"]')?.dataset.arg ?? null }));
-    const explore = await openHash("#/explore", 1440, 900, email);
-    const exploreH1 = (await read(explore)).h1;
-    await explore.close();
+    // UI v1.1: the default learner route is the Chat landing (handoff §3.1), so an unknown route lands there.
+    const home = await openHash("#/chat", 1440, 900, email);
+    const homeH1 = (await read(home)).h1;
+    await home.close();
     const route = await openHash("#/constructor", 1440, 900, email);
     const r = await read(route);
-    int("IR-06 " + who + ": #/constructor is Explore, not Builds", r.h1 === exploreH1 && r.cards === 22 && r.nav === "explore" && !route.__errs.length, JSON.stringify(r));
+    int("IR-06 " + who + ": #/constructor is the Chat landing, not Builds", r.h1 === homeH1 && /Tìm học bổng và chương trình trao đổi quốc tế/.test(r.h1) && r.nav === "chat" && !route.__errs.length, JSON.stringify(r));
     await route.close();
     for (const key of ["constructor", "__proto__", "toString"]) {
       const c = await openHash("#/chat?p=" + key + "&c=" + key, 1440, 900, email);
       const a = await read(c);
-      int("IR-06 " + who + ": #/chat?p=" + key + " is no programme, no crash", a.scope === "" && /Hỏi trợ lý/.test(a.h1) && !c.__errs.length, JSON.stringify({ a, errs: c.__errs }));
+      int("IR-06 " + who + ": #/chat?p=" + key + " is no programme, no crash", a.scope === "" && /Tìm học bổng và chương trình trao đổi quốc tế/.test(a.h1) && !c.__errs.length, JSON.stringify({ a, errs: c.__errs }));
       await c.close();
     }
     const e = await openHash("#/explore?e=constructor", 1440, 900, email);
@@ -1030,7 +1043,7 @@ await iguard("Session expiry", async () => {
 await iguard("Learner role", async () => {
   const p = await openHash("#/source?s=DOC-005", 1440, 900, LEARNER);
   const a = await p.evaluate(() => ({ h1: document.querySelector("h1").innerText, sw: !!document.querySelector('button.switch'), adminNav: !!document.querySelector('[data-a="nav"][data-arg="sources"]'), iss: document.documentElement.outerHTML.includes("DATE_ANOMALY") }));
-  int("Learner: admin routes fall back to Explore; no switch; no anomaly data", /Cơ hội quốc tế/.test(a.h1) && !a.sw && !a.adminNav && !a.iss, JSON.stringify(a));
+  int("Learner: admin routes fall back to the Chat landing; no switch; no anomaly data", /Tìm học bổng và chương trình trao đổi quốc tế/.test(a.h1) && !a.sw && !a.adminNav && !a.iss, JSON.stringify(a));
   await p.close();
 });
 
@@ -1155,7 +1168,7 @@ for (const [w, h] of [[1440, 900], [768, 1024], [390, 844], [360, 800]]) {
     const normal = await p.evaluate(() => { const g = document.querySelector(".prog-grid"), n = document.querySelector(".policy"); return n.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING; });
     await p.type("#ex-q", "zzzzzz"); await sleep(150);
     const a = await p.evaluate(() => { const e = document.querySelector("section.empty"), r = document.querySelector(".results"), n = document.querySelector(".policy"); return { h2: e?.querySelector("h2")?.innerText, afterResults: !!(r.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING), beforePolicy: !!(e.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING), policyKept: /DOC-026/.test(n.innerText), count: r.innerText, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
-    int(`UX-06 ${w}: empty state after the count and before the policy note, nothing lost`, a.h2 === "Không tìm thấy chương trình phù hợp với bộ lọc hiện tại." && a.afterResults && a.beforePolicy && a.policyKept && /0 \/ 22/.test(a.count) && /Xóa lọc/.test(a.count) && a.sw === a.cw && !!normal, JSON.stringify(a));
+    int(`UX-06 ${w}: empty state after the count and before the policy note, nothing lost`, a.h2 === "Không tìm thấy chương trình phù hợp với bộ lọc hiện tại." && a.afterResults && a.beforePolicy && a.policyKept && /0 \/ 22/.test(a.count) && /Xóa (bộ )?lọc/.test(a.count) && a.sw === a.cw && !!normal, JSON.stringify(a));
     await p.focus('section.empty [data-a="ex-clear"]');
     await p.keyboard.press("Enter"); await sleep(200);
     const b = await p.evaluate(() => ({ cards: document.querySelectorAll(".prog").length, focus: document.activeElement?.id, value: document.querySelector("#ex-q").value, empty: !!document.querySelector("section.empty") }));
@@ -1192,6 +1205,371 @@ await iguard("Disabled demo controls", async () => {
   await p.close(); await q.close();
 });
 
+// G. UI v1.1 acceptance (SCHOLARLENS_UIUX_V1_1 handoff, AC-01 to AC-12). Learner account throughout.
+out.v11 = [];
+const v11 = (id, pass, detail) => out.v11.push({ id, pass: !!pass, detail: detail ?? "" });
+async function vguard(id, fn) { try { await fn(); } catch (x) { v11(id, false, "threw: " + x.message.slice(0, 180)); } }
+const VP5 = [...VP, [320, 568]];
+for (const [w, h] of VP5) {
+  await vguard(`AC-01 ${w}`, async () => {
+    const p = await openHash("#/chat", w, h, LEARNER);
+    const a = await p.evaluate(() => {
+      const vis = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+      const navs = [...document.querySelectorAll("nav")].filter(vis);
+      return navs.map((n) => [...n.querySelectorAll("button")].filter(vis).map((b) => b.innerText.trim()));
+    });
+    v11(`AC-01 ${w}x${h}: one visible primary nav with exactly Khám phá and Chat AI`, a.length === 1 && a[0].join("|") === "Khám phá|Chat AI", JSON.stringify(a));
+    await p.close();
+  });
+  await vguard(`AC-02 ${w}`, async () => {
+    const p = await openHash("#/chat", w, h, LEARNER);
+    const a = await p.evaluate(() => {
+      const bn = document.querySelector(".bottom-nav"), limit = bn && bn.getClientRects().length ? bn.getBoundingClientRect().top : innerHeight;
+      const r = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const prompts = [...document.querySelectorAll(".prompts .chip")].map((b) => ({ t: b.innerText, bottom: b.getBoundingClientRect().bottom }));
+      return { h1: document.querySelector("h1").innerText, composer: r("#chat-input")?.bottom, prompts, explore: r('.landing-more [data-a="nav"][data-arg="explore"]')?.bottom, limit, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, details: document.querySelectorAll("main details").length };
+    });
+    const inView = (y) => y != null && y <= a.limit + 0.5;
+    const pass = /Tìm học bổng và chương trình trao đổi quốc tế/.test(a.h1) && a.prompts.length === 3 && a.prompts.map((x) => x.t).join("|") === "Tìm chương trình phù hợp với tôi|Tôi có đáp ứng điều kiện của chương trình này không?|So sánh hai chương trình" && !a.details && a.sw <= a.cw && (w < 390 || (inView(a.composer) && a.prompts.every((x) => inView(x.bottom)) && inView(a.explore)));
+    v11(`AC-02 ${w}x${h}: landing shows the composer, three open prompts and the Explore entry${w < 390 ? " (no overflow; first-screen fit not required below 390)" : " in the first screen"}`, pass, JSON.stringify(a));
+    await p.close();
+  });
+}
+await vguard("AC-02 prompts", async () => {
+  const p = await openHash("#/chat", 1440, 900, LEARNER);
+  const before = proxied.length;
+  await clickSel(p, '.prompts [data-a="prefill"][data-arg="eligibility"]'); await sleep(90);
+  const a = await p.evaluate(() => ({ v: document.querySelector("#chat-input").value, focus: document.activeElement.id, hint: document.querySelector(".composer-hint")?.innerText ?? "", turns: document.querySelectorAll(".turn").length }));
+  v11("AC-02 eligibility prompt without a programme: prefilled, focus on the programme picker, nothing sent", /điều kiện/.test(a.v) && a.focus === "scope-p" && /Chọn chương trình/.test(a.hint) && /không suy ra hồ sơ cá nhân/.test(a.hint) && !a.turns && proxied.length === before, JSON.stringify(a));
+  await clickSel(p, '.prompts [data-a="prefill"][data-arg="compare"]'); await sleep(90);
+  const c = await p.evaluate(() => ({ v: document.querySelector("#chat-input").value, hint: document.querySelector(".composer-hint")?.innerText ?? "" }));
+  v11("AC-02 compare prompt: prefilled with an honest limit, no invented pair", /^So sánh hai chương trình: $/.test(c.v) && /chưa so sánh hai chương trình/.test(c.hint) && proxied.length === before, JSON.stringify(c));
+  await clickSel(p, '.prompts [data-a="find-level"]'); await sleep(150);
+  const e = await p.evaluate(() => ({ h1: document.querySelector("h1").innerText, focus: document.activeElement.id, hash: location.hash }));
+  v11("AC-02 find prompt: opens Explore with focus on the level filter, no AI call", /Khám phá/.test(e.h1) && e.focus === "ex-level" && /#\/explore/.test(e.hash) && proxied.length === before, JSON.stringify(e));
+  await p.close();
+});
+for (const [w, h] of [[1440, 900], [390, 844], [360, 800]]) {
+  await vguard(`AC-03 ${w}`, async () => {
+    const p = await openHash(SCOPED, w, h, LEARNER);
+    faults.push("valid");
+    await p.focus("#chat-input"); await p.keyboard.type("Hồ sơ cần nộp gồm những gì?"); await p.keyboard.press("Enter"); await settle(p);
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await sleep(80);
+    const a = await p.evaluate(() => {
+      const c = document.querySelector("#chat-input").getBoundingClientRect(), bn = document.querySelector(".bottom-nav");
+      const navTop = bn && bn.getClientRects().length ? bn.getBoundingClientRect().top : innerHeight;
+      return { hero: !!document.querySelector(".hero"), prompts: !!document.querySelector(".prompts"), bar: document.querySelector(".chat-bar h1")?.innerText, composerBottom: c.bottom, navTop, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+    });
+    await p.focus("#chat-input"); await p.keyboard.type("Hỏi tiếp"); await sleep(40);
+    const typed = await p.$eval("#chat-input", (x) => x.value);
+    v11(`AC-03 ${w}x${h}: after sending, hero and prompts go, composer stays usable and above the bottom bar`, !a.hero && !a.prompts && a.bar === "Chat AI" && a.composerBottom <= a.navTop + 0.5 && a.sw <= a.cw && typed === "Hỏi tiếp", JSON.stringify(a));
+    await p.close();
+  });
+}
+await vguard("AC-04", async () => {
+  const p = await openHash("#/explore", 1440, 900, LEARNER);
+  const a = await p.evaluate(() => ({ selects: [...document.querySelectorAll(".ex-controls select")].map((s) => s.id), search: !!document.querySelector("#ex-q"), tabs: document.querySelectorAll(".ex-controls .tab").length }));
+  const countries = new Set(data.programmes.map((x) => x.country)).size;
+  v11("AC-04: search, type chips and at most two selects; country only because the data has several countries", a.search && a.tabs === 4 && a.selects.join() === (countries > 1 ? "ex-level,ex-country" : "ex-level"), JSON.stringify({ ...a, countries }));
+  await p.close();
+  const m = await openHash("#/explore", 390, 844, LEARNER);
+  const hidden = await m.evaluate(() => !document.querySelector("#ex-level").getClientRects().length);
+  await clickSel(m, '[data-a="ex-filters"]');
+  const shown = await m.evaluate(() => ({ vis: document.querySelector("#ex-level").getClientRects().length > 0, focus: document.activeElement.id, exp: document.querySelector('[data-a="ex-filters"]').getAttribute("aria-expanded") }));
+  v11("AC-04 390: filters sit behind one Bộ lọc button that moves focus to them", hidden && shown.vis && shown.focus === "ex-level" && shown.exp === "true", JSON.stringify(shown));
+  await m.close();
+});
+await vguard("AC-05", async () => {
+  const p = await openHash("#/explore", 1440, 900, LEARNER);
+  const cards = await p.$$eval(".prog", (x) => x.map((c) => ({ h: c.querySelector("h3").innerText, dt: [...c.querySelectorAll("dt")].map((d) => d.innerText.toLowerCase()), dd: [...c.querySelectorAll("dd")].map((d) => d.innerText), btn: [...c.querySelectorAll("button")].map((b) => b.innerText.trim()) })));
+  const bad = cards.filter((c) => c.dt.join("|") !== "quốc gia|bậc học|mức tài trợ|kỳ tuyển|hạn nộp" || c.dd[2] !== "Chưa có dữ liệu xác minh" || c.dd[4] !== "Chưa xác minh hạn nộp" || c.btn.join("|") !== "Xem chi tiết|Mở Chat về chương trình này");
+  const text0 = await text(p, ".prog-grid");
+  v11("AC-05: 22 cards, each with the same five facts, missing funding and deadline said as such, two actions", cards.length === 22 && !bad.length && !/toàn phần|đang mở|full/i.test(text0), JSON.stringify(bad.slice(0, 2)));
+  await p.close();
+});
+await vguard("AC-06", async () => {
+  const p = await openHash("#/explore", 1440, 900, LEARNER);
+  await p.select("#ex-level", "Thạc sĩ"); await sleep(90);
+  const n = await p.$$eval(".prog", (x) => x.length);
+  const last = await p.$$eval('.prog [data-a="detail"]', (x) => x[x.length - 1].dataset.arg);
+  await p.evaluate((id) => document.querySelector(`[data-a="detail"][data-arg="${id}"]`).scrollIntoView({ block: "center", behavior: "instant" }), last); await sleep(60);
+  const y0 = await p.evaluate(() => scrollY);
+  await clickSel(p, `[data-a="detail"][data-arg="${last}"]`); await sleep(150);
+  const d = await p.evaluate(() => ({ h1: document.querySelector("h1").innerText, focus: document.activeElement.tagName, sections: [...document.querySelectorAll("main h2")].map((x) => x.innerText) }));
+  await clickSel(p, '[data-a="detail-back"]'); await sleep(200);
+  const b = await p.evaluate(() => ({ y: scrollY, level: document.querySelector("#ex-level").value, n: document.querySelectorAll(".prog").length, focus: document.activeElement.dataset?.arg }));
+  await clickSel(p, `[data-a="detail"][data-arg="${last}"]`); await sleep(150);
+  await p.goBack(); await sleep(200);
+  const g = await p.evaluate(() => ({ y: scrollY, n: document.querySelectorAll(".prog").length, focus: document.activeElement.dataset?.arg }));
+  const want = ["Tổng quan chương trình", "Hạn nộp và kỳ tuyển", "Mức tài trợ", "Điều kiện ứng tuyển", "Hồ sơ và quy trình ứng tuyển", "Nguồn tham khảo chính thức"];
+  v11("AC-06: detail has the six groups and takes focus on its heading", want.every((x) => d.sections.includes(x)) && d.focus === "H1", JSON.stringify(d));
+  v11("AC-06: back (button and browser Back) keeps filter, list and position, focus on the card's button", b.level === "Thạc sĩ" && b.n === n && Math.abs(b.y - y0) < 4 && b.focus === last && g.n === n && Math.abs(g.y - y0) < 4 && g.focus === last, JSON.stringify({ y0, b, g }));
+  await p.close();
+});
+await vguard("AC-07", async () => {
+  const p = await openHash("#/explore", 1440, 900, LEARNER);
+  await clickSel(p, '.prog [data-a="ask"][data-arg="HUST-007"]'); await sleep(150);
+  const a = await p.evaluate(() => ({ p: document.querySelector("#scope-p").value, c: document.querySelector("#scope-c").value, note: document.querySelector(".scope-note").innerText }));
+  const before = proxied.length;
+  faults.push("valid");
+  await p.type("#chat-input", "Hồ sơ cần nộp gồm những gì?"); await p.keyboard.press("Enter"); await settle(p);
+  const body = JSON.parse(proxied[before] ?? "{}");
+  v11("AC-07: card → Chat keeps the programme in the UI, says it is not sent, and the request holds only the question", a.p === "HUST-007" && a.c === "HUST-007" && /chưa được gửi tới AI/.test(a.note) && Object.keys(body).join() === "query" && body.query === "Hồ sơ cần nộp gồm những gì?", JSON.stringify({ a, body }));
+  await p.close();
+});
+JSON_FAULT.listAnswer = [200, answered({ answer: "Câu trả lời trực tiếp [E1][E1].\n- Ý thứ nhất [E1]\n- Ý thứ hai\n\nĐoạn cuối [E1] [E1]" })];
+for (const [w, h] of [[1440, 900], [390, 844]]) {
+  await vguard(`AC-08/09 ${w}`, async () => {
+    const p = await openHash(SCOPED, w, h, LEARNER);
+    faults.push("listAnswer");
+    await askNow(p, "Tóm tắt thành ba ý");
+    const a = await p.evaluate(() => {
+      const t = [...document.querySelectorAll(".turn")].pop(), ans = t.querySelector(".answer");
+      const vis = (e) => e.getClientRects().length > 0;
+      return { lis: ans.querySelectorAll("ul > li").length, rawDash: /(^|\n)- /.test(ans.innerText), inline: ans.querySelectorAll('[data-a="cite"]').length, actions: [...t.querySelectorAll(".a-actions button")].filter(vis).map((b) => b.innerText.trim() || b.getAttribute("aria-label")), text: ans.innerText };
+    });
+    v11(`AC-08 ${w}: bullets are a real list; only Sao chép and the … button are shown`, a.lis === 2 && !a.rawDash && a.actions.join("|") === "Sao chép|···", JSON.stringify(a));
+    v11(`AC-09 ${w}: a citation repeated next to itself is shown once; text is not cut`, a.inline === 3 && /Ý thứ hai/.test(a.text) && /Đoạn cuối/.test(a.text), JSON.stringify({ inline: a.inline }));
+    const id = await p.evaluate(() => [...document.querySelectorAll(".turn")].pop().dataset.t);
+    await p.focus(`[data-a="more"][data-arg="${id}"]`); await p.keyboard.press("Enter"); await sleep(90);
+    const m1 = await p.evaluate(() => ({ items: [...document.querySelectorAll(".more-menu button")].map((b) => b.innerText), focus: !!document.activeElement.closest(".more-menu") }));
+    await p.keyboard.press("Escape"); await sleep(90);
+    const m2 = await p.evaluate((id) => ({ open: !!document.querySelector(".more-menu"), back: document.activeElement.dataset?.a === "more" && document.activeElement.dataset.arg === id }), id);
+    v11(`AC-08 ${w}: … opens a short menu, Escape closes it and returns focus`, m1.items.length === 2 && m1.focus && !m2.open && m2.back, JSON.stringify({ m1, m2 }));
+    await p.close();
+  });
+}
+await vguard("AC-12 and history", async () => {
+  const p = await openHash(SCOPED, 1440, 900, LEARNER);
+  faults.push("valid");
+  await askNow(p, "Câu hỏi một");
+  await p.focus('[data-a="hist-open"]'); await p.keyboard.press("Enter"); await sleep(90);
+  const h1 = await p.evaluate(() => ({ dialog: !!document.querySelector('[aria-labelledby="hist-title"]'), focus: document.activeElement.id, items: [...document.querySelectorAll(".hist-item span")].map((x) => x.innerText), note: document.querySelector("#hist-title").parentElement.innerText }));
+  await p.keyboard.press("Escape"); await sleep(90);
+  const back = await p.evaluate(() => document.activeElement.dataset?.a);
+  await clickSel(p, '[data-a="new-chat"]'); await sleep(90);
+  const fresh = await p.evaluate(() => ({ turns: document.querySelectorAll(".turn").length, hero: !!document.querySelector(".hero"), focus: document.activeElement.id }));
+  v11("History: opens from a button in Chat, lists this page's questions, says nothing is stored; Escape returns focus", h1.dialog && h1.focus === "hist-close" && h1.items.join() === "Câu hỏi một" && /tải lại trang sẽ xóa/.test(h1.note) && back === "hist-open", JSON.stringify(h1));
+  v11("New chat: empty landing, composer focused", fresh.turns === 0 && fresh.hero && fresh.focus === "chat-input", JSON.stringify(fresh));
+  await p.close();
+});
+for (const [w, h] of [[1440, 900], [768, 1024], [390, 844], [360, 800]]) {
+  await vguard(`AC-10 ${w}`, async () => {
+    const p = await openHash("#/explore?e=DOC-016", w, h, LEARNER);
+    const a = await p.evaluate(() => { const d = document.querySelector(".drawer").getBoundingClientRect(); return { w: Math.round(d.width), right: Math.round(d.right), vw: document.documentElement.clientWidth, trust: !!document.querySelector(".trust-list"), focus: document.activeElement.id }; });
+    const full = w < 900;
+    v11(`AC-10 ${w}x${h}: evidence is ${full ? "full screen" : "a right-side panel"}, with the trust summary and focus on Close`, (full ? a.w === a.vw : a.w < a.vw && a.right === a.vw) && a.trust && a.focus === "dr-close", JSON.stringify(a));
+    await p.close();
+  });
+}
+
+// G2. v1.1 corrective pass: regressions for Codex review F-01 to F-06 (CODEX_UI_V1_1_INDEPENDENT_REVIEW.md).
+out.v11fix = [];
+const fix = (id, pass, detail) => out.v11fix.push({ id, pass: !!pass, detail: detail ?? "" });
+async function fguard(id, fn) { try { await fn(); } catch (x) { fix(id, false, "threw: " + x.message.slice(0, 180)); } }
+const CTA = "Mở Chat về chương trình này";
+const cardOf = (p, id) => p.evaluate((id) => { const c = document.querySelector(`.prog [data-a="detail"][data-arg="${id}"]`)?.closest(".prog"); return c ? { kind: c.querySelector(".prog-kind").textContent, funding: [...c.querySelectorAll("dd")][2].innerText } : null; }, id);
+for (const [w, h] of VP) {
+  await fguard(`F-01 ${w}`, async () => {
+    const p = await openHash("#/explore", w, h, LEARNER);
+    await clickSel(p, '.tab[data-arg="exchange"]');
+    const ex = await p.$$eval(".prog", (x) => x.map((c) => { const b = c.querySelector('[data-a="ask"]'); return { v: b.innerText.trim(), n: b.getAttribute("aria-label") }; }));
+    const osaka = await cardOf(p, "HUST-009"), ncku = await cardOf(p, "HUST-008");
+    const all = await p.evaluate(() => document.querySelector("main").innerText);
+    await p.close();
+    const kind = (id) => data.cycles.filter((c) => c.pid === id).map((c) => c.kind);
+    fix(`F-01 ${w}x${h}: all 9 exchange cards say "${CTA}" and the accessible name starts with it`, ex.length === 9 && ex.every((x) => x.v === CTA && x.n.startsWith(CTA + ": ")) && !/học bổng này/.test(all), JSON.stringify(ex.slice(0, 2)));
+    fix(`F-01 ${w}x${h}: Osaka HUST-009 and NCKU HUST-008 keep their metadata kind; funding stays unverified, not "none"`, osaka && ncku && kind("HUST-009").includes(osaka.kind) && /không học bổng/i.test(osaka.kind) && kind("HUST-008").includes(ncku.kind) && /không nhất thiết/i.test(ncku.kind) && osaka.funding === "Chưa có dữ liệu xác minh" && ncku.funding === "Chưa có dữ liệu xác minh", JSON.stringify({ osaka, ncku }));
+  });
+}
+await fguard("F-01 chat and detail", async () => {
+  const p = await openHash("#/chat", 1440, 900, LEARNER);
+  const l = await p.evaluate(() => ({ h1: document.querySelector("h1").innerText, label: document.querySelector('label[for="scope-p"], #scope-p')?.closest("label")?.innerText.split("\n")[0], text: document.querySelector("main").innerText, ph: document.querySelector("#chat-input").placeholder, clear: null }));
+  await p.close();
+  fix("F-01 landing names scholarships and exchanges; picker says 'Chương trình đang hỏi'; no shared text calls every programme a scholarship", /học bổng và chương trình trao đổi quốc tế/i.test(l.h1) && l.label === "Chương trình đang hỏi" && !/học bổng (này|đang)|một học bổng/i.test(l.text + l.ph), JSON.stringify(l));
+  const d = await openHash("#/detail?p=HUST-009&c=HUST-040", 1440, 900, LEARNER);
+  const t = await d.evaluate(() => ({ title: document.querySelector(".detail-head .eyebrow")?.textContent ?? "", cta: document.querySelector('.detail-actions [data-a="ask"]').innerText.trim(), kind: document.querySelector(".detail-head .prog-kind").innerText, text: document.querySelector("main").innerText }));
+  await d.close();
+  fix("F-01 detail of an exchange without scholarship: visible page label, CTA and kind", t.title === "Chi tiết chương trình" && t.cta === CTA && /không học bổng/i.test(t.kind) && !/học bổng này/.test(t.text), JSON.stringify({ title: t.title, cta: t.cta, kind: t.kind }));
+});
+await fguard("F-02", async () => {
+  const p = await openHash(SCOPED, 1440, 900, LEARNER);
+  faults.push("valid");
+  await clickSel(p, '.prompts [data-a="prefill"][data-arg="eligibility"]'); await sleep(60);
+  await p.focus("#chat-input"); await p.keyboard.press("Enter"); await settle(p);
+  const a = await p.evaluate(() => ({ head: document.querySelector(".turn .hust-pointers strong")?.innerText ?? "", cites: [...document.querySelectorAll('.turn .hust-pointers [data-a="cite"]')].map((b) => b.dataset.arg) }));
+  fix("F-02: the sent eligibility suggestion points to the eligibility sources (§1), not benefits (§2)", /đối tượng và điều kiện/.test(a.head) && JSON.stringify(a.cites) === JSON.stringify(expectedCites("HUST-007", "eligibility")) && a.cites[0].startsWith("HUST-007|§1"), JSON.stringify(a));
+  faults.push("valid");
+  await p.evaluate(() => { const t = document.querySelector("#chat-input"); t.focus(); t.select(); });
+  await p.keyboard.type("Học bổng và quyền lợi được nêu ở đâu?");
+  await p.keyboard.press("Enter"); await settle(p);
+  const b2 = await lastCites(p);
+  fix("F-02: an edited suggestion is classified again (benefits text gets benefits sources)", JSON.stringify(b2) === JSON.stringify(expectedCites("HUST-007", "benefits")), JSON.stringify(b2));
+  await p.close();
+});
+await fguard("F-03", async () => {
+  const p = await openHash("#/detail?p=HUST-009&c=HUST-040", 1440, 900, LEARNER);
+  await clickSel(p, '.detail-actions [data-a="ask"]'); await sleep(150);
+  const a = await p.evaluate(() => ({ hash: location.hash, p: document.querySelector("#scope-p").value, c: document.querySelector("#scope-c").value, note: document.querySelector(".scope-note").innerText }));
+  fix("F-03: Detail (Osaka, 2027) → Chat keeps programme and cycle in the URL and the picker, and says they are not sent", /p=HUST-009/.test(a.hash) && /c=HUST-040/.test(a.hash) && a.p === "HUST-009" && a.c === "HUST-040" && /chưa được gửi tới AI/.test(a.note), JSON.stringify(a));
+  await p.select("#scope-p", "HUST-007"); await sleep(90);
+  const s1 = await p.evaluate(() => ({ c: document.querySelector("#scope-c").value, hash: location.hash }));
+  await p.select("#scope-p", "HUST-009"); await sleep(90);
+  const s2 = await p.evaluate(() => ({ c: document.querySelector("#scope-c").value, hash: location.hash }));
+  fix("F-03: switching programme drops a cycle of the other programme and guesses none among several", s1.c === "HUST-007" && s2.c === "" && !/c=/.test(s2.hash), JSON.stringify({ s1, s2 }));
+  await p.close();
+  const q = await openHash("#/detail?p=HUST-009", 1440, 900, LEARNER);
+  await clickSel(q, '.detail-actions [data-a="ask"]'); await sleep(150);
+  const n = await q.evaluate(() => ({ c: document.querySelector("#scope-c").value, hash: location.hash }));
+  fix("F-03: no cycle chosen in Detail → none in Chat", n.c === "" && !/c=/.test(n.hash), JSON.stringify(n));
+  await q.close();
+});
+for (const [w, h] of [[1440, 900], [390, 844]]) {
+  await fguard(`F-04 ${w}`, async () => {
+    const p = await openHash("#/explore", w, h, LEARNER);
+    if (w < 700) await clickSel(p, '[data-a="ex-filters"]');
+    await p.select("#ex-level", "Thạc sĩ"); await sleep(90);
+    await p.evaluate(() => document.querySelector('.prog [data-a="detail"][data-arg="HUST-008"]').scrollIntoView({ block: "center", behavior: "instant" })); await sleep(60);
+    const y0 = await p.evaluate(() => scrollY);
+    await clickSel(p, '.prog [data-a="detail"][data-arg="HUST-008"]'); await sleep(150);
+    await p.goBack(); await sleep(220);
+    const a = await p.evaluate(() => ({ a: document.activeElement.dataset?.a, arg: document.activeElement.dataset?.arg, tag: document.activeElement.tagName, level: document.querySelector("#ex-level").value, y: scrollY, hash: location.hash }));
+    fix(`F-04 ${w}x${h}: first browser Back from Detail puts focus on the card that opened it; filter and position kept`, a.a === "detail" && a.arg === "HUST-008" && a.level === "Thạc sĩ" && Math.abs(a.y - y0) < 4, JSON.stringify({ y0, ...a }));
+    await p.close();
+  });
+}
+await fguard("F-04 fallback", async () => {
+  const p = await openHash("#/detail?p=HUST-007&c=HUST-007", 1440, 900, LEARNER);
+  await clickSel(p, '.detail-actions [data-a="ex-save"]');
+  await p.evaluate(() => { location.hash = "#/saved?p=HUST-007&c=HUST-007"; }); await sleep(150);
+  await clickSel(p, '.prog [data-a="detail"][data-arg="HUST-007"]'); await sleep(150);
+  await clickSel(p, '.detail-actions [data-a="ex-save"]'); await sleep(60); // unsaved: the card leaves the saved list
+  await p.goBack(); await sleep(200);
+  const a = await p.evaluate(() => ({ tag: document.activeElement.tagName, h1: document.querySelector("h1").innerText, cards: document.querySelectorAll(".prog").length }));
+  fix("F-04 fallback: when the opening card is gone, focus goes to the list heading", a.tag === "H1" && a.cards === 0 && /đã lưu/i.test(a.h1), JSON.stringify(a));
+  await p.close();
+});
+await fguard("F-05 names", async () => {
+  for (const hash of ["#/explore", "#/detail?p=HUST-009&c=HUST-040"]) {
+    const p = await openHash(hash, 1440, 900, LEARNER);
+    const bad = await p.evaluate(() => [...document.querySelectorAll("main button[aria-label], main a[aria-label]")].filter((b) => { const v = b.innerText.replace(/\s+/g, " ").trim(); return v && !b.getAttribute("aria-label").toLowerCase().includes(v.toLowerCase()); }).map((b) => b.innerText.trim() + " ≠ " + b.getAttribute("aria-label")));
+    fix(`F-05 ${hash}: every labelled control's accessible name contains its visible text`, !bad.length, bad.slice(0, 3).join(" ; "));
+    await p.close();
+  }
+});
+for (const [label, hash, w, h, prep] of [
+  ["detail", "#/detail?p=HUST-009&c=HUST-040", 1440, 900], ["detail", "#/detail?p=HUST-009&c=HUST-040", 768, 1024], ["detail", "#/detail?p=HUST-008", 390, 844], ["detail", "#/detail?p=HUST-007&c=HUST-007", 360, 800],
+  ["chat landing", "#/chat", 1440, 900], ["chat landing", "#/chat", 390, 844],
+  ["explore filters", "#/explore", 390, 844, async (p) => clickSel(p, '[data-a="ex-filters"]')],
+  ["history", SCOPED, 1440, 900, async (p) => { faults.push("valid"); await askNow(p, "Câu hỏi một"); await clickSel(p, '[data-a="hist-open"]'); }],
+  ["answer menu", SCOPED, 390, 844, async (p) => { faults.push("valid"); await askNow(p, "Câu hỏi một"); await clickSel(p, '[data-a="more"]'); }],
+]) {
+  await fguard(`F-05 axe ${label} ${w}`, async () => {
+    const p = await openHash(hash, w, h, LEARNER);
+    if (prep) await prep(p);
+    await scan(p, "v1.1 " + label, `${w}x${h}`);
+    const last = out.axe[out.axe.length - 1];
+    fix(`F-05 axe (${AXE_TAGS.join(",")}) ${label} ${w}x${h}: no violation, in particular no label-content-name-mismatch`, last.violations.length === 0, JSON.stringify(last.violations));
+    await p.close();
+  });
+}
+await fguard("F-06", async () => {
+  const p = await openHash("#/chat", 1440, 900, LEARNER);
+  const hint = () => p.evaluate(() => document.querySelector("#composer-hint")?.innerText ?? "");
+  await clickSel(p, '.prompts [data-a="prefill"][data-arg="eligibility"]');
+  const h0 = await hint();
+  await p.select("#scope-p", "HUST-009"); await sleep(90);
+  const h1 = await hint();
+  await p.select("#scope-c", "HUST-040"); await sleep(90);
+  const h2 = await hint();
+  await clickSel(p, '[data-a="scope-clear"]');
+  const h3 = await hint();
+  await p.select("#scope-p", "HUST-007"); await sleep(90);
+  const h4 = await hint();
+  const keep = [h0, h1, h2, h3, h4].every((x) => /không suy ra hồ sơ cá nhân/.test(x));
+  fix("F-06: the note follows the scope: choose programme → choose cycle → nothing to choose; clearing asks again", /Chọn chương trình/.test(h0) && !/Chọn chương trình/.test(h1) && /Chọn kỳ tuyển/.test(h1) && !/Chọn/.test(h2) && /Chọn chương trình/.test(h3) && !/Chọn/.test(h4) && keep, JSON.stringify({ h0, h1, h2, h3, h4 }));
+  await p.close();
+});
+
+// G3. Final rereview F-07: money questions lead to the right HUST source group, checked on the
+// sources actually shown (heading, N pointer IDs and locators), the forwarded body and E/N separation.
+const MONEY = [
+  ["Chương trình trao đổi này hỗ trợ kinh phí như thế nào?", "benefits", /học bổng và quyền lợi/],
+  ["Sinh viên được hỗ trợ kinh phí gì khi tham gia chương trình này?", "benefits", /học bổng và quyền lợi/],
+  ["Có học bổng hoặc hỗ trợ sinh hoạt phí không?", "benefits", /học bổng và quyền lợi/],
+  ["Phí ký túc xá bao nhiêu?", "obligations", /nghĩa vụ, phí và bảo hiểm/],
+  ["Học bổng này có những khoản phí hoặc bảo hiểm nào phải đóng?", "obligations", /nghĩa vụ, phí và bảo hiểm/],
+];
+for (const [pid, cid] of [["HUST-007", "HUST-007"], ["HUST-003", "HUST-003"], ["HUST-009", "HUST-040"]]) {
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await fguard(`F-07 ${pid} ${w}`, async () => {
+      const p = await openHash(`#/chat?p=${pid}&c=${cid}`, w, h, LEARNER);
+      const bad = [];
+      for (const [q, cat, head] of MONEY) {
+        const sent = proxied.length;
+        faults.push("valid");
+        await askNow(p, q);
+        const t = await p.evaluate(() => {
+          const turn = [...document.querySelectorAll(".turn")].pop(), box = turn.querySelector(".hust-pointers");
+          const args = [...turn.querySelectorAll('[data-a="cite"]')].map((b) => b.dataset.arg);
+          return { head: box?.querySelector("strong")?.innerText ?? "", lines: [...(box?.querySelectorAll(".ref-line .mono") ?? [])].map((x) => x.innerText), n: [...(box?.querySelectorAll('[data-a="cite"]') ?? [])].map((b) => b.dataset.arg), e: args.filter((a) => a.startsWith("API|")), eInBox: !!box?.querySelector('[data-a="cite"][data-arg^="API|"]') };
+        });
+        const want = expectedCites(cid, cat), body = proxied[sent] ? JSON.parse(proxied[sent]) : null;
+        const nDocs = t.n.map((a) => data.docs.find((d) => d.id === a.split("|")[0]));
+        const ok = head.test(t.head) && JSON.stringify(t.n) === JSON.stringify(want) && want.length > 0 && nDocs.every((d) => d && d.pid === pid)
+          && body && Object.keys(body).join() === "query" && body.query === q && t.e.length > 0 && !t.eInBox && t.n.every((a) => !a.startsWith("API|"));
+        if (!ok) bad.push({ q, cat, ...t, want, body });
+      }
+      fix(`F-07 ${pid}/${cid} ${w}x${h}: funding → benefits sources, fees to pay → obligations sources; question sent unchanged; E and N apart`, !bad.length, JSON.stringify(bad.slice(0, 2)));
+      await p.close();
+    });
+  }
+}
+await fguard("F-07 keeps F-02", async () => {
+  const p = await openHash(SCOPED, 1440, 900, LEARNER);
+  faults.push("valid");
+  await askNow(p, "Điều kiện nhận học bổng hỗ trợ kinh phí là gì?");
+  const n = await lastCites(p);
+  fix("F-07 keeps F-02: an eligibility question naming funding still gets eligibility sources", JSON.stringify(n) === JSON.stringify(expectedCites("HUST-007", "eligibility")), JSON.stringify(n));
+  await p.close();
+});
+
+// G4. F-08 and the classifier audit: restriction questions get eligibility sources, due-date and
+// submission questions keep theirs. The eligibility pointers are also compared with the list written
+// independently in the F-08 task (source and locator), not only with expectedCites().
+const ELIG_FIXED = { "HUST-007": ["HUST-007|§1"], "HUST-003": ["HUST-003|§2", "V21-002|§3.2", "V21-004|§3.2"], "HUST-040": ["DOC-015|§1"] };
+const F08 = [
+  ["Chương trình có hạn chế đối tượng tham gia không?", "eligibility", /đối tượng và điều kiện/],
+  ["Điều kiện tham gia có hạn chế đối với sinh viên năm nhất không?", "eligibility", /đối tượng và điều kiện/],
+  ["Có giới hạn độ tuổi ứng tuyển không?", "eligibility", /đối tượng và điều kiện/],
+  ["Hạn nộp hồ sơ là khi nào?", "deadlines", /mốc thời gian/],
+  ["Nộp hồ sơ ở đâu?", "process", /quy trình nộp/],
+];
+for (const [pid, cid] of [["HUST-007", "HUST-007"], ["HUST-003", "HUST-003"], ["HUST-009", "HUST-040"]]) {
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await fguard(`F-08 ${pid} ${w}`, async () => {
+      const p = await openHash(`#/chat?p=${pid}&c=${cid}`, w, h, LEARNER);
+      const bad = [];
+      for (const [q, cat, head] of F08) {
+        const sent = proxied.length;
+        faults.push("valid");
+        await askNow(p, q);
+        const t = await p.evaluate(() => {
+          const turn = [...document.querySelectorAll(".turn")].pop(), box = turn.querySelector(".hust-pointers");
+          return { head: box?.querySelector("strong")?.innerText ?? "", n: [...(box?.querySelectorAll('[data-a="cite"]') ?? [])].map((b) => b.dataset.arg), e: [...turn.querySelectorAll('[data-a="cite"][data-arg^="API|"]')].length, eInBox: !!box?.querySelector('[data-a="cite"][data-arg^="API|"]') };
+        });
+        const want = expectedCites(cid, cat), body = proxied[sent] ? JSON.parse(proxied[sent]) : null;
+        const fixedOk = cat !== "eligibility" || JSON.stringify(t.n.map((a) => a.split("|").slice(0, 2).join("|"))) === JSON.stringify(ELIG_FIXED[cid]);
+        const ok = head.test(t.head) && want.length > 0 && JSON.stringify(t.n) === JSON.stringify(want) && fixedOk
+          && body && Object.keys(body).join() === "query" && body.query === q && t.e > 0 && !t.eInBox;
+        if (!ok) bad.push({ q, cat, ...t, want, body });
+      }
+      fix(`F-08 ${pid}/${cid} ${w}x${h}: restriction → eligibility sources (fixed list), due date → deadlines, where to submit → process; query unchanged; E/N apart`, !bad.length, JSON.stringify(bad.slice(0, 2)));
+      await p.close();
+    });
+  }
+}
+
 await b.close();
 stopServers();
 out.proxied = { calls: proxied.length, bodiesWithAnythingButQuery: proxied.filter((x) => Object.keys(JSON.parse(x)).join() !== "query").length };
@@ -1211,6 +1589,12 @@ rf.forEach((x) => console.log(" R3 FAIL", x.id, String(x.detail).slice(0, 220)))
 const inf = out.integration.filter((x) => !x.pass);
 console.log(`integration: ${out.integration.length - inf.length}/${out.integration.length} pass`);
 inf.forEach((x) => console.log(" INT FAIL", x.id, String(x.detail).slice(0, 220)));
+const vv = (out.v11 ?? []).filter((x) => !x.pass);
+console.log(`v1.1 acceptance: ${(out.v11 ?? []).length - vv.length}/${(out.v11 ?? []).length} pass`);
+vv.forEach((x) => console.log(" V11 FAIL", x.id, String(x.detail).slice(0, 220)));
+const vf2 = (out.v11fix ?? []).filter((x) => !x.pass);
+console.log(`v1.1 corrective regressions: ${(out.v11fix ?? []).length - vf2.length}/${(out.v11fix ?? []).length} pass`);
+vf2.forEach((x) => console.log(" FIX FAIL", x.id, String(x.detail).slice(0, 260)));
 console.log(`axe: ${out.axe.length - ax.length}/${out.axe.length} clean; incomplete rule nodes NOT CONCLUDED: ${out.axeIncomplete.length} (overlap ${out.contrastIncomplete.overlap}, gradient ${out.contrastIncomplete.gradient})`);
 console.log(`no-script: per-screen export ${out.noScript.perScreenExport}; SSR checks ${out.noScript.ssrChecks.filter((x) => x.pass).length}/${out.noScript.ssrChecks.length}`);
 const agg = {}; ax.forEach((x) => x.violations.forEach((v) => { agg[v.id] = agg[v.id] || { n: 0, sample: v.sample, info: v.info }; agg[v.id].n += v.n; }));

@@ -2,7 +2,7 @@
 // The URL hash keeps the shared context (p, c, s, e, l, lb), so any state can be linked and
 // reloaded. Nothing is persisted; only `ask` leaves the browser, through the /api/ask BFF.
 import { askBackend, type AskOutcome } from "@/lib/r3/ask-client.mjs";
-import { ROUTES, SYN, type Model, type Turn, type TurnCtx } from "@/lib/r3/model";
+import { DEFAULT_ROUTE, PROMPT_TEXT, ROUTES, SYN, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
 
 export const API_SOURCE = "API";
 const NAV_OPENER = '[data-a="nav-open"]';
@@ -11,9 +11,13 @@ type FocusTarget = HTMLElement | string | null;
 export type State = {
   r: string; p: string | null; c: string | null; s: string;
   d: { src: string; loc: string | null; lb: string } | null;
-  nav: boolean; help: boolean; collapsed: boolean; access: string;
-  ex: { tab: string; q: string; country: string; level: string; cycle: string; tier: string; saved: string[] };
-  chat: { turns: Turn[]; input: string; pending: boolean };
+  nav: boolean; help: boolean; hist: boolean; collapsed: boolean; access: string;
+  ex: { tab: string; q: string; country: string; level: string; cycle: string; tier: string; saved: string[]; open: boolean };
+  /** `past` holds earlier conversations of this page only: nothing is stored, a reload clears it. */
+  /** `prompt`: the suggestion that filled the composer, while its text is unedited (F-02, F-06). */
+  chat: { turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; menu: number | null; past: { id: number; turns: Turn[] }[] };
+  /** One short status line (copy result), read by a polite live region. */
+  note: string;
   checks: Record<string, Record<string, boolean>>;
   reg: { q: string; pid: string; cycle: string; tier: string; type: string; adm: string; page: number };
   ap: { role: string; decision: string; reason: string; confirm: boolean; record: string };
@@ -27,6 +31,16 @@ export class Controller {
   private ret: FocusTarget = null;
   private dRet: FocusTarget = null;
   private helpRet: FocusTarget = null;
+  private histRet: FocusTarget = null;
+  /** Explore keeps its list position while a learner reads a detail page. */
+  private exY = 0;
+  private restoreY: number | null = null;
+  private routeRet: string | null = null;
+  private retFallback: string | null = null;
+  /** Programme whose card opened the current detail page; null when it was opened by a link. */
+  private detailFrom: string | null = null;
+  private noteTimer: ReturnType<typeof setTimeout> | null = null;
+  private stFocused = false;
   private focusTurn: number | null = null;
   private hFocused = false;
   private dFocused = false;
@@ -36,9 +50,10 @@ export class Controller {
 
   constructor(private m: Model, readonly canAdmin: boolean) {
     this.S = {
-      r: "explore", p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, collapsed: false, access: "available",
-      ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: [] },
-      chat: { turns: [], input: "", pending: false },
+      r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, hist: false, collapsed: false, access: "available",
+      ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: [], open: false },
+      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, past: [] },
+      note: "",
       checks: {},
       reg: { q: "", pid: "", cycle: "", tier: "", type: "", adm: "", page: 1 },
       ap: { role: "", decision: "HOLD", reason: "", confirm: false, record: "" },
@@ -72,37 +87,51 @@ export class Controller {
   }
   apply(hash: string) {
     const S = this.S, m = /^#\/([a-z]+)(?:\?(.*))?$/.exec(hash || "") || [];
-    let r = ROUTES[m[1]] ? m[1] : "explore";
-    if (ROUTES[r].admin && !this.canAdmin) r = "explore"; // the admin shell is server-authorised
+    let r = ROUTES[m[1]] ? m[1] : DEFAULT_ROUTE;
+    if (ROUTES[r].admin && !this.canAdmin) r = DEFAULT_ROUTE; // the admin shell is server-authorised
     const q = Object.create(null) as Record<string, string>;
     (m[2] || "").split("&").forEach((kv) => {
       const i = kv.indexOf("=");
       if (i <= 0) return;
       try { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch { /* malformed link: ignored */ }
     });
-    const prevR = S.r, wasD = !!S.d, wasNav = S.nav, wasHelp = S.help;
+    const prevR = S.r, wasD = !!S.d, wasNav = S.nav, wasHelp = S.help, wasHist = S.hist;
     S.r = r;
     if (!ROUTES[r].admin) {
       S.p = this.m.byProg[q.p] ? q.p : null;
       S.c = this.m.byCycle[q.c] && this.m.byCycle[q.c].pid === S.p ? q.c : null;
     } else if (q.s && this.m.byDoc[q.s]) { S.s = q.s; }
+    if (r === "detail" && !S.p) r = S.r = "explore"; // a detail link without a known programme
     S.d = q.e && this.knownSource(q.e, q.l || null) ? { src: q.e, loc: q.l || null, lb: q.lb || "" } : null;
-    S.nav = false; S.help = false;
+    S.nav = false; S.help = false; S.hist = false; S.chat.menu = null;
     if (prevR !== r) {
+      if (prevR === "explore" || prevR === "saved") this.exY = window.scrollY;
+      if (prevR === "detail" && r !== "explore" && r !== "saved") this.detailFrom = null;
       window.scrollTo(0, 0);
       S.ap.confirm = false;
-      if (this.started) this.focusMain = true;
+      // Back from a detail page (button or browser Back) returns to the same place in the list.
+      const back = this.started && prevR === "detail" && (r === "explore" || r === "saved");
+      if (this.routeRet || back) {
+        this.focusMain = false;
+        const from = back ? this.detailFrom ?? S.p : null;
+        this.ret = this.routeRet || (from ? `[data-a="detail"][data-arg="${from}"]` : "main h1");
+        // The card may be gone (another filter, or a detail opened from a link): then the heading.
+        this.retFallback = "main h1";
+        this.routeRet = null;
+        if (back) { this.restoreY = this.exY; this.detailFrom = null; }
+      } else if (this.started) this.focusMain = true;
     } else if (!this.focusMain && !this.ret) {
       if (wasD && !S.d) this.ret = this.dRet || "main h1";
       else if (wasNav) this.ret = NAV_OPENER;
       else if (wasHelp) this.ret = this.helpRet;
+      else if (wasHist) this.ret = this.histRet;
     }
     this.render();
   }
   private closeDrawerHash() { return "#/" + this.S.r + this.qs(this.scopeKeys(this.S.r)); }
 
   mount() {
-    this.apply(location.hash || "#/explore");
+    this.apply(location.hash || "#/" + DEFAULT_ROUTE);
     this.started = true;
   }
 
@@ -110,9 +139,9 @@ export class Controller {
   afterRender() {
     const S = this.S, R = ROUTES[S.r];
     document.title = R.t + " · ScholarLens HUST";
-    document.body.classList.toggle("modal-open", !!(S.d || S.help || S.nav));
-    const opening = S.help && !this.hFocused ? "hp-close" : S.d && !this.dFocused ? "dr-close" : S.nav && !this.nFocused ? "nav-close" : null;
-    this.hFocused = S.help; this.dFocused = !!S.d; this.nFocused = S.nav;
+    document.body.classList.toggle("modal-open", !!(S.d || S.help || S.nav || S.hist));
+    const opening = S.help && !this.hFocused ? "hp-close" : S.d && !this.dFocused ? "dr-close" : S.hist && !this.stFocused ? "hist-close" : S.nav && !this.nFocused ? "nav-close" : null;
+    this.hFocused = S.help; this.dFocused = !!S.d; this.nFocused = S.nav; this.stFocused = S.hist;
     if (opening) {
       this.ret = null; this.focusMain = false;
       document.getElementById(opening)?.focus();
@@ -124,7 +153,10 @@ export class Controller {
       if (this.focusOn("main h1")) return;
     }
     this.focusMain = false;
-    if (this.ret) { const r = this.ret; this.ret = null; if (this.focusOn(r)) return; }
+    if (this.restoreY != null && !top) { window.scrollTo(0, this.restoreY); this.restoreY = null; }
+    const fallback = this.retFallback;
+    this.retFallback = null;
+    if (this.ret) { const r = this.ret; this.ret = null; if (this.focusOn(r) || this.focusOn(fallback)) return; }
     if (this.focusTurn && !top) { const ft = this.focusTurn; this.focusTurn = null; this.focusOn(`.turn[data-t="${ft}"]`); }
   }
   private topDialog() {
@@ -188,6 +220,60 @@ export class Controller {
     if (!failed || this.S.chat.pending || failed.retried) return;
     void this.send(failed.ctx, failed.id, "retry");
   }
+  /** Puts a suggestion into the composer. Nothing is sent until the learner sends it. */
+  private prefill(kind: PromptKind) {
+    const S = this.S;
+    S.chat.input = PROMPT_TEXT[kind].q; S.chat.prompt = kind;
+    // R3 cannot send without a programme and a cycle (it asks CLARIFY), so the missing picker comes first.
+    const target = !S.p ? "#scope-p" : !S.c ? "#scope-c" : "#chat-input";
+    if (S.r !== "chat") { this.routeRet = target; this.go(this.hashFor("chat")); return; }
+    this.ret = target;
+  }
+  /** Sends the composer. An unedited suggestion keeps its own topic; edited text is classified anew. */
+  private sendComposer() {
+    const c = this.S.chat, kind = c.prompt;
+    const cat = kind && c.input === PROMPT_TEXT[kind].q ? PROMPT_TEXT[kind].cat ?? undefined : undefined;
+    if (!c.input.trim() || c.pending) return;
+    c.prompt = null;
+    this.ask(c.input, cat);
+  }
+  private setNote(text: string) {
+    this.S.note = text;
+    if (this.noteTimer) clearTimeout(this.noteTimer);
+    this.noteTimer = setTimeout(() => { this.S.note = ""; this.render(); }, 4000);
+    this.render();
+  }
+  /** Copies what the turn shows: the answer and, with `withSources`, its backend citations. */
+  private copy(turnId: string, withSources: boolean) {
+    const t = this.S.chat.turns.find((u) => String(u.id) === turnId);
+    if (!t || !("api" in t)) return;
+    const a = t.api;
+    let text = a.answer ?? "";
+    if (withSources && a.citations.length) {
+      text += "\n\nNguồn (dữ liệu tổng hợp của backend STAGING, không phải nguồn HUST):\n" + a.citations.map((c) => c.label + ": " + c.source_label).join("\n");
+    }
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (!clip?.writeText) { this.setNote("Trình duyệt không cho phép sao chép tự động."); return; }
+    clip.writeText(text).then(() => this.setNote("Đã sao chép câu trả lời."), () => this.setNote("Không sao chép được: trình duyệt đã chặn quyền sao chép."));
+  }
+  /** Starts an empty conversation. The current one stays in this page's history until a reload. */
+  private newChat() {
+    const c = this.S.chat;
+    if (c.pending) return;
+    if (c.turns.length) c.past.unshift({ id: this.uid++, turns: c.turns });
+    c.turns = []; c.input = ""; c.prompt = null; c.menu = null;
+    this.ret = "#chat-input";
+  }
+  private openPast(id: string) {
+    const c = this.S.chat, i = c.past.findIndex((x) => String(x.id) === id);
+    if (i < 0 || c.pending) return;
+    const [chosen] = c.past.splice(i, 1);
+    if (c.turns.length) c.past.unshift({ id: this.uid++, turns: c.turns });
+    c.turns = chosen.turns; c.menu = null;
+    this.S.hist = false;
+    const last = chosen.turns[chosen.turns.length - 1];
+    this.ret = last ? `.turn[data-t="${last.id}"]` : "#chat-input";
+  }
   private clarify(turnId: string, cycle: string) {
     const S = this.S, turn = S.chat.turns.find((u) => String(u.id) === turnId);
     if (!turn || S.chat.pending) return;
@@ -226,9 +312,39 @@ export class Controller {
       return;
     }
     else if (a === "ex-tab") { S.ex.tab = arg; }
-    else if (a === "ex-clear") { S.ex = { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: S.ex.saved }; this.ret = "#ex-q"; }
+    else if (a === "ex-clear") { S.ex = { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: S.ex.saved, open: S.ex.open }; this.ret = "#ex-q"; }
+    else if (a === "ex-filters") { S.ex.open = !S.ex.open; this.ret = S.ex.open ? "#ex-level" : '[data-a="ex-filters"]'; }
+    else if (a === "detail") {
+      const p = this.m.byProg[arg];
+      if (!p) return;
+      if (S.p !== arg) { S.p = arg; S.c = p.cycles.length === 1 ? p.cycles[0] : null; }
+      this.detailFrom = arg; // the list's own state, not the hash, says which card to return to (F-04)
+      this.go(this.hashFor("detail"));
+    }
+    else if (a === "detail-back") { this.go(this.hashFor("explore")); }
+    else if (a === "find-level") { S.ex.open = true; this.routeRet = "#ex-level"; this.go(this.hashFor("explore")); }
+    else if (a === "prefill") {
+      if (arg === "eligibility" || arg === "compare") this.prefill(arg);
+      else return;
+    }
+    else if (a === "scope-clear") { S.p = null; S.c = null; this.ret = "#scope-p"; this.render(); this.setHash(); return; }
+    else if (a === "new-chat") { this.newChat(); }
+    else if (a === "hist-open") { this.histRet = t; S.hist = true; }
+    else if (a === "hist-close") { S.hist = false; this.ret = this.histRet; }
+    else if (a === "hist-past") { this.openPast(arg); }
+    else if (a === "hist-turn") { S.hist = false; this.ret = `.turn[data-t="${arg}"]`; }
+    else if (a === "copy") { this.copy(arg, false); return; }
+    else if (a === "copy-src") { S.chat.menu = null; this.ret = `[data-a="more"][data-arg="${arg}"]`; this.copy(arg, true); return; }
+    else if (a === "more") { const n = Number(arg); S.chat.menu = S.chat.menu === n ? null : n; if (S.chat.menu != null) this.ret = `#more-${n} button`; }
     else if (a === "ex-save") { const i = S.ex.saved.indexOf(arg); if (i < 0) S.ex.saved.push(arg); else S.ex.saved.splice(i, 1); }
-    else if (a === "ask") { S.p = arg; const p = this.m.byProg[arg]; S.c = p.cycles.length === 1 ? p.cycles[0] : null; this.go(this.hashFor("chat")); }
+    else if (a === "ask") {
+      // Keep a cycle the learner already chose for this programme (F-03); never guess one among several.
+      const p = this.m.byProg[arg];
+      if (!p) return;
+      const kept = S.p === arg && S.c && this.m.byCycle[S.c]?.pid === arg ? S.c : null;
+      S.p = arg; S.c = kept ?? (p.cycles.length === 1 ? p.cycles[0] : null);
+      this.go(this.hashFor("chat"));
+    }
     else if (a === "pick-cycle") { S.c = arg; this.go(this.hashFor(S.r)); }
     else if (a === "clarify") { const x = arg.split("|"); this.clarify(x[0], x[1]); return; }
     else if (a === "sample") { const sp = arg.split("|"); this.ask(sp[1], sp[0]); return; }
@@ -250,7 +366,7 @@ export class Controller {
     const t = ev.target as HTMLInputElement, f = t.dataset?.f;
     if (!f) return;
     const S = this.S, v = t.value;
-    if (f === "chat-input") S.chat.input = v;
+    if (f === "chat-input") { S.chat.input = v; if (S.chat.prompt && v !== PROMPT_TEXT[S.chat.prompt].q) S.chat.prompt = null; }
     else if (f === "ap-reason") { S.ap.reason = v; S.ap.confirm = false; }
     else if (f === "scope-p") {
       S.p = v || null;
@@ -277,20 +393,25 @@ export class Controller {
   submit = (ev: { target: EventTarget | null; preventDefault(): void }) => {
     ev.preventDefault();
     const S = this.S, f = (ev.target as HTMLFormElement).dataset?.form;
-    if (f === "chat") this.ask(S.chat.input);
+    if (f === "chat") this.sendComposer();
     if (f === "approval" && S.ap.reason.trim().length >= 10) { S.ap.confirm = true; this.ret = '[data-a="ap-commit"]'; this.render(); }
   };
 
   keydown = (ev: KeyboardEvent) => {
     const target = ev.target as HTMLElement;
     if (target.id === "chat-input" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) {
-      ev.preventDefault(); this.ask(this.S.chat.input); return;
+      ev.preventDefault(); this.sendComposer(); return;
     }
     const dlg = this.topDialog();
+    if (!dlg && ev.key === "Escape" && this.S.chat.menu != null) {
+      const n = this.S.chat.menu;
+      this.S.chat.menu = null; this.ret = `[data-a="more"][data-arg="${n}"]`; this.render();
+      return;
+    }
     if (!dlg) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
-      (dlg.querySelector('[data-a="drawer-close"],[data-a="help-close"],[data-a="nav-close"]') as HTMLElement | null)?.click();
+      (dlg.querySelector('[data-a="drawer-close"],[data-a="help-close"],[data-a="hist-close"],[data-a="nav-close"]') as HTMLElement | null)?.click();
       return;
     }
     if (ev.key === "Tab") {

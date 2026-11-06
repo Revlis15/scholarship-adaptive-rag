@@ -1,0 +1,152 @@
+{
+  "schema": "scholarlens-ui-v1.1-precommit/1",
+  "status": "OWNER_APPROVED_STAGED_GATES_PASSED_PENDING_LOCAL_COMMIT",
+  "branch": "feat/staging-app",
+  "baseHead": "9363329dce44dca148ad8ec430beab23854e9109",
+  "trackedWorkingDiffSha256BeforeStaging": "aaa5fc58f728526319f30d58f9cd7f76d4249e082447ac335e42528ecb29713d",
+  "untrackedMatrixSha256": "0f9d195c4276ce6f2d8f279fe2b73b7bf290ec2e64ac1490cbb7af3f2b5afd02",
+  "technicalReport": {
+    "path": "docs/review/CODEX_UI_V1_1_FINAL_ACCEPTANCE_VERIFICATION.md",
+    "sha256": "e1be6b7c4aa019d01811a4ddf0c81756327192c1a39d0166c8767204d756231a",
+    "verdict": "PASS_WITH_LIMITATIONS",
+    "inDefaultCommit": true
+  },
+  "acceptanceEvidence": {
+    "path": "docs/review/codex_ui_v1_1_acceptance_evidence",
+    "manifestSha256": "86d94af4a2c16b47b92a5d28aab97039c589d38d92b06d6d40f86363493d4631",
+    "verifiedFileCount": 65,
+    "mismatches": [],
+    "inDefaultCommit": false
+  },
+  "sourceFiles": [
+    {
+      "path": "web/app/globals.css",
+      "sha256": "4cb098e5899383ef1c23826c7e35b5da8895d055ce2d527a2dd49553e2c1544a",
+      "expectedGitBlob": "2be25ae3651dbecf19a286be817e7dd7b5667dfd",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/app/r3/App.tsx",
+      "sha256": "7214ccd3e34791dd3030574518584d6c88a901e293cf373ba7cbfe861209e13a",
+      "expectedGitBlob": "7a2bcd5e87c9db1d0e9210c1c985e55b3756eddc",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/app/r3/Chat.tsx",
+      "sha256": "8340bff994c3086d1cf0622c61de10d842d1b2971c7f83046822f0e33692ac8d",
+      "expectedGitBlob": "0bb7dbafc89392220a25a4ee1d2e008360bca925",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/app/r3/Dialogs.tsx",
+      "sha256": "346fc64d357cb4bf2f0c6f0c2ebcf43bd505dcd2a12cc3202ef712e01aee7754",
+      "expectedGitBlob": "be592eb075c34f7b6012c24a3c973080cda0c398",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/app/r3/Learner.tsx",
+      "sha256": "028ef061a67497574a93401ecd72caffdd157934fb708ec6c122fda6d2976f29",
+      "expectedGitBlob": "d87d8b7eb205fbc4754e5175054d65ac546fe316",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/app/r3/controller.ts",
+      "sha256": "4b16a5b24ae6cf9a215ab2b10c01262f2b2d5c186578f0edca3a54f0cc7969f2",
+      "expectedGitBlob": "d30f2d6683458586fc29bdeb34681c22abc4a82b",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/lib/r3/model.ts",
+      "sha256": "402dbd42fe2fe79f432dbca7e29f8860bba3a37a372c84f77636716133374885",
+      "expectedGitBlob": "a0bdc989628cd3aeea0549f368c7318c6d755124",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/tests/r3-tables.test.mjs",
+      "sha256": "57cc9f32463ab144c29685031235ebf7f7d80e0b7a1684a39439439ef5c9b760",
+      "expectedGitBlob": "1365773ece792e2f79dd3bc6aa279a449e0d41f2",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/tests/r3.browser.mjs",
+      "sha256": "4018e07422ab75a6f42de5f19eae6d0d94f19c6c454e2b6940d1adbaac1248aa",
+      "expectedGitBlob": "bfd08340939386058f216c848b1781aa8718bac0",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "tracked-modified"
+    },
+    {
+      "path": "web/tests/classifier-audit-cases.mjs",
+      "sha256": "0f9d195c4276ce6f2d8f279fe2b73b7bf290ec2e64ac1490cbb7af3f2b5afd02",
+      "expectedGitBlob": "51e1f6a8d438281af0de9bda2a9dac1c6bdb381e",
+      "expectedMode": "100644",
+      "acceptedBytesMatch": true,
+      "initialStatus": "untracked"
+    }
+  ],
+  "controlDocumentPaths": [
+    "docs/decisions/UI_V1_1_OWNER_ACCEPTANCE.md",
+    "docs/review/UI_V1_1_PRECOMMIT_CHECKLIST.md",
+    "docs/review/ui_v1_1_precommit/source_manifest.json",
+    "docs/review/ui_v1_1_precommit/preparation_checks.json"
+  ],
+  "recommendedCommitPaths": [
+    "web/app/globals.css",
+    "web/app/r3/App.tsx",
+    "web/app/r3/Chat.tsx",
+    "web/app/r3/Dialogs.tsx",
+    "web/app/r3/Learner.tsx",
+    "web/app/r3/controller.ts",
+    "web/lib/r3/model.ts",
+    "web/tests/r3-tables.test.mjs",
+    "web/tests/r3.browser.mjs",
+    "web/tests/classifier-audit-cases.mjs",
+    "docs/decisions/UI_V1_1_OWNER_ACCEPTANCE.md",
+    "docs/review/UI_V1_1_PRECOMMIT_CHECKLIST.md",
+    "docs/review/ui_v1_1_precommit/source_manifest.json",
+    "docs/review/ui_v1_1_precommit/preparation_checks.json",
+    "docs/review/CODEX_UI_V1_1_FINAL_ACCEPTANCE_VERIFICATION.md"
+  ],
+  "permissionState": {
+    "ownerAcceptance": "APPROVED",
+    "staging": "APPROVED — exact 15-file allowlist",
+    "commit": "APPROVED — one local commit after staged gates",
+    "push": "NOT_GRANTED",
+    "merge": "NOT_GRANTED",
+    "deploy": "NOT_GRANTED",
+    "productionRelease": "NOT_GRANTED",
+    "pushMergeDeploy": "NOT_GRANTED"
+  },
+  "postStagingVerification": "Compare exact staged path set and source Git blobs. Do not compare the complete staged patch against the pre-staging tracked-only diff hash.",
+  "lineEndingPolicy": "text=auto eol=lf; expectedGitBlob computed with git hash-object --path, without -w",
+  "evidencePolicy": "Exactly 15 authorized paths include the unchanged final acceptance report; full JSON/screenshot evidence and historical ZIPs/reports remain local and excluded.",
+  "recommendedCommitFileCount": 15,
+  "ownerApproval": {
+    "decisionId": "UI-V1.1-LOCAL-ACCEPTANCE",
+    "status": "OWNER_APPROVED",
+    "confirmedOn": "2026-11-06",
+    "confirmedBy": "Owner — confirmation in ChatGPT conversation",
+    "verbatimConfirmation": "Tôi phê duyệt ScholarLens UI/UX v1.1 ở phạm vi local với các limitation đã ghi nhận. Cho phép selective staging và local commit đúng 15 file (bao gồm báo cáo nghiệm thu độc lập cuối cùng), sau khi kiểm đầy đủ staged gates. Không cho phép push, merge hoặc deploy.",
+    "scope": "Local UI/UX v1.1 PASS_WITH_LIMITATIONS; exact 15-file selective staging; one local commit after staged gates",
+    "push": "NOT_GRANTED",
+    "merge": "NOT_GRANTED",
+    "deploy": "NOT_GRANTED",
+    "productionRelease": "NOT_GRANTED"
+  }
+}

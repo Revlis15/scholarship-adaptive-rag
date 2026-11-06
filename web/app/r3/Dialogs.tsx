@@ -1,8 +1,14 @@
 import { locatorsText } from "@/lib/r3/ask-client.mjs";
-import { SYN, TIER, dateText, docKindText, textOrUnverified, type Doc } from "@/lib/r3/model";
+import { SYN, TIER, dateText, docKindText, primaryOf, textOrUnverified, type Doc } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, LinkState, Tag, TierTag } from "./ui";
+
+/** Plain words for the content-verification codes; any other code reads as "not recorded as verified". */
+const CONTENT_TEXT: Record<string, string> = Object.freeze(Object.assign(Object.create(null), {
+  CONTENT_VERIFIED: "Nội dung đã được đối chiếu với bản lưu trữ của nguồn.",
+  DOWNLOAD_FAILED: "Chưa tải được tệp nguồn, nên nội dung chưa được đối chiếu.",
+}));
 
 function DrawerHead({ lb }: { lb: string }) {
   return (
@@ -64,6 +70,29 @@ function SourceBody({ ctl, m }: ViewProps) {
       )}
       <p className="drawer-title">{d.title}</p>
       {sup && <div className="notice neutral"><strong>Đã được thay thế bởi {sup}</strong>Chỉ để tham khảo lịch sử.</div>}
+      {S.access === "restricted" ? (
+        <div className="notice neutral"><strong>Nguồn bị hạn chế truy cập</strong>Bạn chưa có quyền xem nội dung nguồn này. Yêu cầu quyền từ đơn vị quản lý trước khi đối chiếu.</div>
+      ) : S.access === "broken" ? (
+        <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Liên kết hoặc vị trí trích dẫn không còn khả dụng. Không dùng nội dung này để xác nhận một điều kiện.</div>
+      ) : (
+        <>
+          <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{d.synthetic ? "Ví dụ mẫu, không có nội dung thật." : "Chưa có đoạn trích đã duyệt. Bản này chỉ hiển thị metadata của nguồn; backend chưa có contract trích dẫn cho nguồn HUST."}</p></div>
+          {d.url ? (
+            <div className="actions"><a className="btn" href={d.url} target="_blank" rel="noopener noreferrer">Mở nguồn gốc <Ic n="out" /><span className="sr-only"> (mở tab mới)</span></a><LinkState audit={d.linkAudit} /></div>
+          ) : !d.synthetic && <p className="stamp">Liên kết gốc không hiển thị trong bản này.</p>}
+        </>
+      )}
+      {!d.synthetic && (
+        <section className="trust-list" aria-labelledby="dr-trust">
+          <h3 id="dr-trust">Mức độ tin cậy của nguồn này</h3>
+          <ul>
+            <li><strong>Loại nguồn</strong>{d.tier === "partner" ? "Tài liệu của đơn vị đối tác, không phải văn bản của HUST." : "Văn bản do HUST ban hành hoặc đăng tải."}</li>
+            <li><strong>Nội dung</strong>{CONTENT_TEXT[d.ver] ?? "Chưa được ghi nhận là đã xác minh nội dung."}</li>
+            <li><strong>Kỳ tuyển</strong>Chỉ áp dụng cho {m.cycleOf(d)}. Chưa xác minh còn áp dụng cho kỳ tuyển hiện tại.</li>
+            <li><strong>Mâu thuẫn</strong>Chưa có mâu thuẫn đã được xác nhận để hiển thị cho người học.</li>
+          </ul>
+        </section>
+      )}
       <dl className="meta">
         <dt>Đơn vị ban hành</dt><dd>{textOrUnverified(d.issuer)}</dd>
         <dt>Loại văn bản</dt><dd>{docKindText(d)}</dd>
@@ -77,23 +106,11 @@ function SourceBody({ ctl, m }: ViewProps) {
       {d.synthetic ? <Tag cls="synthetic">VÍ DỤ MẪU · SYNTHETIC</Tag> : (
         <div className="tags"><Tag cls="neutral">Xác minh nội dung: {d.ver}</Tag><Tag cls="neutral">Admission: {d.adm}</Tag><Tag cls="neutral">QA: NOT_VERIFIED</Tag><Tag cls="neutral">Chỉ mục: NOT_INDEXED</Tag></div>
       )}
-      <label className="field">Kiểm thử quyền truy cập (mô phỏng)
+      <label className="field sim">Kiểm thử quyền truy cập (mô phỏng, chỉ đổi cách hiển thị)
         <select id="dr-access" data-f="dr-access" value={S.access} onChange={ctl.field}>
           <option value="available">Nguồn có thể xem</option><option value="restricted">Nguồn bị hạn chế</option><option value="broken">Liên kết không khả dụng</option>
         </select>
       </label>
-      {S.access === "restricted" ? (
-        <div className="notice neutral"><strong>Nguồn bị hạn chế truy cập</strong>Bạn chưa có quyền xem nội dung nguồn này. Yêu cầu quyền từ đơn vị quản lý trước khi đối chiếu.</div>
-      ) : S.access === "broken" ? (
-        <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Liên kết hoặc vị trí trích dẫn không còn khả dụng. Không dùng nội dung này để xác nhận một điều kiện.</div>
-      ) : (
-        <>
-          <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{d.synthetic ? "Ví dụ mẫu, không có nội dung thật." : "Chưa có đoạn trích đã duyệt. Bản này chỉ hiển thị metadata của nguồn; backend chưa có contract trích dẫn cho nguồn HUST."}</p></div>
-          {d.url ? (
-            <div className="actions"><a className="btn" href={d.url} target="_blank" rel="noopener noreferrer">Mở nguồn gốc <Ic n="out" /><span className="sr-only"> (mở tab mới)</span></a><LinkState audit={d.linkAudit} /></div>
-          ) : !d.synthetic && <p className="stamp">Liên kết gốc không hiển thị trong bản này.</p>}
-        </>
-      )}
       {related.length > 0 && (
         <div>
           <h3 style={{ marginBottom: 4 }}>Nguồn khác cùng chương trình</h3>
@@ -133,6 +150,16 @@ export function Help() {
           <h2 id="hp-title">Cách xác minh trong ScholarLens</h2>
           <button type="button" className="icon-btn" data-a="help-close" data-arg="" aria-label="Đóng trợ giúp" id="hp-close"><Ic n="x" /></button>
         </div>
+        <h3>Trạng thái câu trả lời trong Chat AI</h3>
+        <dl className="meta">
+          <dt>ANSWER</dt><dd>Có dẫn chứng từ dữ liệu tổng hợp của backend.</dd>
+          <dt>CLARIFY</dt><dd>Thiếu chương trình hoặc chu kỳ, hoặc backend cần câu hỏi rõ hơn.</dd>
+          <dt>ABSTAIN</dt><dd>Dữ liệu tổng hợp chưa đủ để trả lời. Không nói gì về quy định HUST.</dd>
+          <dt>API ERROR</dt><dd>Lỗi hệ thống, không liên quan đến bằng chứng. Có thể thử lại.</dd>
+          <dt>E1, E2</dt><dd>Trích dẫn do backend trả về, trên dữ liệu tổng hợp.</dd>
+          <dt>N1, N2</dt><dd>Nơi đọc trong nguồn HUST, tra từ metadata, không do backend tạo.</dd>
+        </dl>
+        <h3>Trạng thái dữ liệu nguồn</h3>
         <dl className="meta">
           <dt>UNKNOWN</dt><dd>Chưa có tiêu chí đã trích và duyệt. Không có nghĩa là không đạt.</dd>
           <dt>PARTIAL</dt><dd>Nguồn chỉ bao phủ một phần.</dd>
@@ -142,7 +169,7 @@ export function Help() {
           <dt>SYNTHETIC</dt><dd>Ví dụ mẫu hoặc dữ liệu tổng hợp, không phải dữ liệu HUST.</dd>
           <dt>TEST_DOUBLE</dt><dd>Mô hình thử nghiệm của backend, không phải mô hình ngôn ngữ thật.</dd>
         </dl>
-        <div className="notice neutral"><strong>Prototype học thuật độc lập</strong>Không phải dịch vụ chính thức của HUST. Chỉ màn Hỏi trợ lý gọi backend, và backend đó chạy trên dữ liệu tổng hợp. Các màn khác đọc snapshot metadata tĩnh. Không có gì được lưu lại.</div>
+        <div className="notice neutral"><strong>Prototype học thuật độc lập</strong>Không phải dịch vụ chính thức của HUST. Chỉ Chat AI gọi backend, và backend đó chạy trên dữ liệu tổng hợp. Các màn khác đọc snapshot metadata tĩnh. Không có gì được lưu lại.</div>
       </div>
     </>
   );
@@ -150,27 +177,26 @@ export function Help() {
 
 export function NavList({ ctl, m, where, email, isLocal }: ViewProps & { where: "sidebar" | "sheet"; email: string; isLocal: boolean }) {
   const S = ctl.S, admin = m.D.admin !== null && ["sources", "source", "approval", "builds"].includes(S.r);
-  const it = (r: string, ico: string, label: string, right?: string | number) => (
-    <button key={r} type="button" className="nav-item" data-a="nav" data-arg={r} aria-current={S.r === r ? "page" : undefined}>
+  const it = (r: string, ico: string, label: string, right?: string | number, current?: boolean) => (
+    <button key={r} type="button" className="nav-item" data-a="nav" data-arg={r} aria-current={(current ?? S.r === r) ? "page" : undefined}>
       <Ic n={ico} /><span>{label}</span>{right != null && <span className="nav-count">{right}</span>}
     </button>
   );
   const canSwitch = ctl.canAdmin;
   return (
     <>
-      <button type="button" className="brand" data-a="nav" data-arg={admin ? "sources" : "explore"} aria-label="ScholarLens HUST, về trang đầu">
+      <button type="button" className="brand" data-a="nav" data-arg={admin ? "sources" : "chat"} aria-label="ScholarLens HUST, về trang đầu">
         <span className="brand-mark"><Ic n="cap" /></span><span className="brand-name">ScholarLens ·<br /><span>HUST</span></span>
       </button>
-      {canSwitch ? (
-        <button type="button" className="switch" data-a="nav" data-arg={admin ? "explore" : "sources"} aria-label={"Chuyển sang " + (admin ? "không gian học viên" : "không gian quản trị")}>
-          <span className="avatar" style={{ width: 26, height: 26 }}><Ic n={admin ? "shield" : "cap"} /></span>
-          <span><strong>{admin ? "Không gian quản trị" : "Không gian học viên"}</strong><small>{admin ? "Quản trị minh họa" : "Khám phá cơ hội của bạn"}</small></span>
+      {admin && (
+        <button type="button" className="switch" data-a="nav" data-arg="explore" title="Chuyển sang không gian học viên">
+          <span className="sr-only">Chuyển sang không gian học viên. Đang ở: </span>
+          <span className="avatar" style={{ width: 26, height: 26 }}><Ic n="shield" /></span>
+          <span><strong>Không gian quản trị</strong><small>Quản trị minh họa</small></span>
           <Ic n="updown" />
         </button>
-      ) : (
-        <div className="switch"><span className="avatar" style={{ width: 26, height: 26 }}><Ic n="cap" /></span><span><strong>Không gian học viên</strong><small>Khám phá cơ hội của bạn</small></span></div>
       )}
-      <p className="nav-label">{admin ? "Quản lý tri thức" : "Không gian của bạn"}</p>
+      {admin && <p className="nav-label">Quản lý tri thức</p>}
       <nav aria-label="Điều hướng chính">
         {admin ? (
           <>
@@ -181,21 +207,13 @@ export function NavList({ ctl, m, where, email, isLocal }: ViewProps & { where: 
           </>
         ) : (
           <>
-            {it("explore", "compass", "Khám phá cơ hội HUST")}
-            {it("chat", "chat", "Hỏi trợ lý", "DEMO")}
-            {it("eligibility", "check", "Điều kiện ứng tuyển")}
-            {it("checklist", "file", "Hồ sơ & mốc")}
-            {it("conflict", "compare", "Đối chiếu nguồn")}
-            {it("saved", "mark", "Đã lưu trong phiên", S.ex.saved.length)}
-            <button type="button" className="nav-item" disabled><Ic n="clock" /><span>Lịch sử hội thoại</span><span className="nav-count">Tắt</span></button>
+            {it("explore", "compass", "Khám phá", undefined, primaryOf(S.r) === "explore")}
+            {it("chat", "chat", "Chat AI", undefined, primaryOf(S.r) === "chat")}
           </>
         )}
       </nav>
       <div className="side-bottom">
-        <div className="trust">
-          <Ic n="shield" /><strong>Hiểu rõ nguồn. Vững lựa chọn.</strong>Mỗi câu trả lời đều bắt đầu từ bằng chứng có thể kiểm tra.<br />
-          <button type="button" data-a="help" data-arg={where}>Tìm hiểu cách xác minh</button>
-        </div>
+        <button type="button" className="nav-item" data-a="help" data-arg={where}><Ic n="shield" /><span>Cách xác minh nguồn</span></button>
         {canSwitch && (
           <button type="button" className="nav-item" data-a="nav" data-arg={admin ? "explore" : "sources"}>
             <Ic n={admin ? "compass" : "shield"} /><span>{admin ? "Về không gian học viên" : "Không gian quản trị"}</span><Ic n="out" />
