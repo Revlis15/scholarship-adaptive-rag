@@ -1,0 +1,564 @@
+{
+  "policyVersion": "hust-r3-url-policy/1",
+  "scope": {
+    "corpus": "HUST_CORPUS_V2.1",
+    "snapshotDate": "2026-11-03",
+    "collection": "docs",
+    "reviewKind": "STRUCTURAL_THEN_F01_AUDIT",
+    "reviewedBy": "Claude (author of the corrective pass)",
+    "limits": "ALLOW covers only the exact bytes hashed here for that source ID. The author's F-01 audit of 2026-11-05 opened these links once, without credentials; see R3_F01_URL_AUDIT.csv. A result on that date does not prove that a link stays public or valid. An audit status of NOT_VERIFIED stays as written until a new audit. Owner approval is pending."
+  },
+  "mustWithhold": [
+    "DOC-023",
+    "DOC-024",
+    "DOC-017",
+    "DOC-020",
+    "DOC-025",
+    "HUST-026"
+  ],
+  "entries": {
+    "HUST-001": {
+      "decision": "ALLOW",
+      "sha256": "58aa45472125167d6409e502c08fe672d0bd93965b49f73934b1767a13f23ee7",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-002": {
+      "decision": "ALLOW",
+      "sha256": "b38a280dd67ef169d104190c95cc90ae46547d6ba64219ac6af2cd12da01238f",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-003": {
+      "decision": "ALLOW",
+      "sha256": "1004a79cad4d0860fcddceec82717f328bbfc013e55f594589b9cf8c6f746223",
+      "host": "qldt.hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-004": {
+      "decision": "ALLOW",
+      "sha256": "2239c439ba0806945c2861eb22e81670af8f829d64def0c912d810633b6e7fda",
+      "host": "qldt.hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-005": {
+      "decision": "ALLOW",
+      "sha256": "06f6e866d846a07e993197c6a5bdbc38e76d36c2a25d334acafce4de3a0c7a9f",
+      "host": "qldt.hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-006": {
+      "decision": "ALLOW",
+      "sha256": "bf11a263ec8513882d5b4a45bb713c0556c1fa99abf5d1e4c697e84bcc3077f5",
+      "host": "qldt.hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-007": {
+      "decision": "ALLOW",
+      "sha256": "f5d621c345858d47eaf742efe26b67e3915df31daa5a1c1b95e9d37532c183e7",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-008": {
+      "decision": "ALLOW",
+      "sha256": "be1c2d3ce5b06e88a54c2bb980412b9ab7faff6a934fad72b8ee82ffc70898dd",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-009": {
+      "decision": "ALLOW",
+      "sha256": "2ea356a87f6469107c406c749935731126b3b40abb0ef5400c58f47043a3e4a3",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-010": {
+      "decision": "ALLOW",
+      "sha256": "7aae8fda6714da3d89a99e37cbc957c41dea62aa51b86165f6f761d25524d983",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-012": {
+      "decision": "ALLOW",
+      "sha256": "cdec3a06fa140b6b61dd734f8ae179f2f14801639580d8a47740d34f1ae0eb44",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-013": {
+      "decision": "ALLOW",
+      "sha256": "1bcf254e6683dc3b047f079537449ca39cb850e3510de0ddbb5f9fb261a3b05f",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-014": {
+      "decision": "ALLOW",
+      "sha256": "b598a8a427708956571a27232ce824a93574ef4255f14a1233efcf36f644ea2d",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-015": {
+      "decision": "ALLOW",
+      "sha256": "ffe53f545c8bf8648aaf58b13969b09aa2ecf322f34043db0153d18dd6af52ec",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-016": {
+      "decision": "ALLOW",
+      "sha256": "4333324fedcb7f0a8818e81c2c6e5306cd808c039847b35e480ddc1dd3e3e4b3",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-017": {
+      "decision": "ALLOW",
+      "sha256": "fe7ef48659e97f28973dea650aa6d8ad11cf1a0ab47c80c6d34b6f38a0b600b9",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-018": {
+      "decision": "ALLOW",
+      "sha256": "cd8ab2b2b79cdd5eafe6fa41a850d567b46e48460f41c69ec987eed60443d101",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-020": {
+      "decision": "ALLOW",
+      "sha256": "87238a876681f6d7f0d5243620373b39c2fb22c418a26261966b633604da7f07",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-021": {
+      "decision": "ALLOW",
+      "sha256": "a79abe8ee1502f2635c0321811fabed1c022880560dba4565ace0825bc3b706e",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-024": {
+      "decision": "ALLOW",
+      "sha256": "1c29bbd59d91bde95021df3c67e2fa35a620b029896ecbd9c5d5e7169abdc4e9",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-026": {
+      "decision": "WITHHOLD",
+      "reason": "Owner decision after the F-01 audit of 2026-11-05: REJECTED source with no archived copy to compare with."
+    },
+    "HUST-028": {
+      "decision": "ALLOW",
+      "sha256": "239099a0659e2e410a04cc7cb95a8831467c20dc1bcc0d170c32602155a1bfee",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-029": {
+      "decision": "ALLOW",
+      "sha256": "d5d540c50c223b868002e1109e64733c1d3182621c211b77d6233d3e5d58904e",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-038": {
+      "decision": "ALLOW",
+      "sha256": "02d3a0bb1bf6bf3ad7ac4b1069689c982c62b6dc4a3eb6ec569b8f42a41e48f0",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-039": {
+      "decision": "ALLOW",
+      "sha256": "0d35c288f11ef34ba79006a9b3ee312fb61236f065e3c7c123ffc546780075a2",
+      "host": "qldt.hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-040": {
+      "decision": "ALLOW",
+      "sha256": "a5aa49032df214037f7191a97d3404d8dbdad4958735cc186932e38cdec5638f",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "HUST-042": {
+      "decision": "ALLOW",
+      "sha256": "d192a89184c777b79c981915046c2856de26dfbbd1e6912b2d9f57f3c1e72a60",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-001": {
+      "decision": "ALLOW",
+      "sha256": "aad58ea3f7764dc7cd3bceb507091e3ba6f1343ba2bbc57382bd8165b3d00b0c",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-004": {
+      "decision": "ALLOW",
+      "sha256": "5acda42c57f930fa6d20c360f288f3b85ec8ed852c90616d39ea58bbaf02ed85",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-005": {
+      "decision": "ALLOW",
+      "sha256": "f03dd9c1e09b38e6d4593770438a6d9c2236b37babad74c2016ca0ff1a3d73bf",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-006": {
+      "decision": "ALLOW",
+      "sha256": "aa0872ef2e589039ebbee341aaa17a841041c1836d1aabbeb9923b8dd945fb01",
+      "host": "www.educanada.ca",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-007": {
+      "decision": "ALLOW",
+      "sha256": "c7287bc1f0ec9cdc76ec3bec946e583a6742d85bc998f072b5b3c1a900a8c58c",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-008": {
+      "decision": "ALLOW",
+      "sha256": "46af0167650b118837aa80cebbdc8a2ec03d8dae4ff46ea7ac8436668931cfe4",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-009": {
+      "decision": "ALLOW",
+      "sha256": "e95250fff962626eb65e4ef2f9f4f09df75059cc228196ef2f6fea88265f626e",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-010": {
+      "decision": "ALLOW",
+      "sha256": "8d6e51d651d49e3582d7f252440806eb423bdbff8b8721a58b61725c0416618c",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-011": {
+      "decision": "ALLOW",
+      "sha256": "a244a4b0af601e147877fd3b2ca53c585b22f60ce8944143084f71200a7ad488",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-012": {
+      "decision": "ALLOW",
+      "sha256": "0e51926e87cac625a8c30adc620c37078545f415b911eab6a101dce06996f988",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-013": {
+      "decision": "ALLOW",
+      "sha256": "c0cfc67a458992cb6cd297a7f3dcc4e1071ec298320aaafad2a660b6a8fb6242",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-014": {
+      "decision": "ALLOW",
+      "sha256": "cf5dd3d671ca755b71c236526820dce5eaa36b49f43609547ca9b4c0a2e71a36",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-015": {
+      "decision": "ALLOW",
+      "sha256": "fdeae348d527b741eaac549585ca3c4c2c0bf919ba1b484495d9f5b1795be5a4",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-016": {
+      "decision": "ALLOW",
+      "sha256": "72d3d740d4db26269c998c2d78c02cd44ec3660f625fdcb97ca26e2b15278e24",
+      "host": "alunos.uminho.pt",
+      "audit": {
+        "status": "NOT_VERIFIED",
+        "date": "2026-11-05",
+        "reason": "Content equals the archived copy (similarity 1.0); the record title overlaps only 0.75.",
+        "reasonCode": "ARCHIVE_MATCH_TITLE_BELOW_THRESHOLD"
+      }
+    },
+    "DOC-017": {
+      "decision": "WITHHOLD",
+      "reason": "Owner decision after the F-01 audit of 2026-11-05: HTTP 404 on that date."
+    },
+    "DOC-018": {
+      "decision": "ALLOW",
+      "sha256": "aed87e88475fd51a737412d1bbfcc01cba12c910fdb3a2b7fa99986b0987d1c6",
+      "host": "www.tj.kyushu-u.ac.jp",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-019": {
+      "decision": "ALLOW",
+      "sha256": "a233c6072ba153cd424cbeca8e72ccea6e233357798667ab6331077ffed564fb",
+      "host": "www.educanada.ca",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-020": {
+      "decision": "WITHHOLD",
+      "reason": "Owner decision after the F-01 audit of 2026-11-05: no archived copy to compare with."
+    },
+    "DOC-021": {
+      "decision": "ALLOW",
+      "sha256": "d92bd9b9093b37a7566771b4ab35d326c8f368aeac2e70fbfcc58fb250abcddf",
+      "host": "alunos.uminho.pt",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-022": {
+      "decision": "ALLOW",
+      "sha256": "4c1cb85576ee159b81632817e9715e21ee384d4acc90dd46340f94d733eb98f2",
+      "host": "www.tj.kyushu-u.ac.jp",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "DOC-023": {
+      "decision": "WITHHOLD",
+      "reason": "The link carries opaque file and fname parameters (DOWNLOAD_FAILED source)."
+    },
+    "DOC-024": {
+      "decision": "WITHHOLD",
+      "reason": "Personal SharePoint share link with an access parameter (DOWNLOAD_FAILED source)."
+    },
+    "DOC-025": {
+      "decision": "WITHHOLD",
+      "reason": "Owner decision after the F-01 audit of 2026-11-05: no archived copy to compare with."
+    },
+    "DOC-027": {
+      "decision": "ALLOW",
+      "sha256": "2efca3dea226926db9703568e52aedefc13aadc9cf05cd90f4059013879e8b93",
+      "host": "ais2m.ncku.edu.tw",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-001": {
+      "decision": "ALLOW",
+      "sha256": "d7ee7f26774213b6f4470a36f875dc7cb273bd72c99c4c902566bbd0ff6e1256",
+      "host": "ais2m.ncku.edu.tw",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-008": {
+      "decision": "ALLOW",
+      "sha256": "4b7017735a2580808503bc33b43f9de76d90058a634545356924b2d05c781a23",
+      "host": "aimhi.ccu.edu.tw",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-009": {
+      "decision": "ALLOW",
+      "sha256": "a7b1182a2b023ee421666c13338e863607869a311c285c0500d54bf05d318434",
+      "host": "aimhi.ccu.edu.tw",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-010": {
+      "decision": "ALLOW",
+      "sha256": "6d92389d89e751d918ad47d718e7745b1538c18d153377e7cd827096256eca07",
+      "host": "www.univ-perp.fr",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-011": {
+      "decision": "ALLOW",
+      "sha256": "d14ee9641cf62ed8f923ca4ef192e399678c72653373e5eed06933358f65cb86",
+      "host": "www.htwg-konstanz.de",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-012": {
+      "decision": "ALLOW",
+      "sha256": "cd0aeede910c19c00842df6d59352e18aa137b3a6f1cda77f531f7fc113a4ce4",
+      "host": "www.htwg-konstanz.de",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-013": {
+      "decision": "ALLOW",
+      "sha256": "afd69cd8c6598195460a75c3fabb57cd2aa953658b424a767a8e837976f3eb5e",
+      "host": "www.htwg-konstanz.de",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-014": {
+      "decision": "ALLOW",
+      "sha256": "9837ebbcc7f25a953a39ac31a6cb83134fa15ebd968f079629dab259e1f1f01e",
+      "host": "www.univ-perp.fr",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-015": {
+      "decision": "ALLOW",
+      "sha256": "837a6a442c4a3786843b799fdac87c1a87cc10d49da2e383cc4a32aa5f023e11",
+      "host": "oia.ncku.edu.tw",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-016": {
+      "decision": "ALLOW",
+      "sha256": "6bb670a3d63e2955ddac5575184814ee07e46a8556285263854d6ed164f28673",
+      "host": "ais2m.ncku.edu.tw",
+      "audit": {
+        "status": "NOT_VERIFIED",
+        "date": "2026-11-05",
+        "reason": "Content equals the archived copy (similarity 1.0); the record title overlaps only 0.67.",
+        "reasonCode": "ARCHIVE_MATCH_TITLE_BELOW_THRESHOLD"
+      }
+    },
+    "V21-017": {
+      "decision": "ALLOW",
+      "sha256": "a208a35beca9ff0c2499c92ee5c44223e8239193f605b5d0a7932bfcec04979e",
+      "host": "www.htwg-konstanz.de",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-05"
+      }
+    },
+    "V21-018": {
+      "decision": "ALLOW",
+      "sha256": "e8a07afc7bfd340b3c87347a412183826a302c14c5716da768e786ee39a58d2f",
+      "host": "mobile25.up.pt",
+      "audit": {
+        "status": "NOT_VERIFIED",
+        "date": "2026-11-05",
+        "reason": "Content equals the archived copy (similarity 1.0); the record title overlaps only 0.75.",
+        "reasonCode": "ARCHIVE_MATCH_TITLE_BELOW_THRESHOLD"
+      }
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "snapshotVersion": "HUST-R3-META-2.1.4",
+  "schemaVersion": "hust-r3-metadata/1",
+  "digestFormat": "hust-r3-snapshot-digest/1",
+  "status": "CANDIDATE",
+  "sourceSha256": "49ebeb098888bcfee4f35f69df86ca7ff1dde2b921f00d853b5f0a336fea98a0",
+  "files": {
+    "data.json": "17b23256d38c3d4b81e4a827b8850106fd9ec88ceded451e1eb2b49238e9cc37",
+    "overlay.json": "25db27ce475f11935e95b35e8df15a337e3fbc26a033a149ce73cfa414dc1956",
+    "schema.json": "d909b52a4756c1a7fe184167ff7a0bc703d4d4fe86ec5ed17b3447f7cce26709",
+    "url-policy.json": "7442f6f7073c7c18ae43c591ab5dd4523bdef360cbd7eb4e4d50bf58c8493402"
+  },
+  "controlledDelta": {
+    "urlsWithheld": [
+      {
+        "pointer": "/docs/20/url",
+        "id": "HUST-026"
+      },
+      {
+        "pointer": "/docs/43/url",
+        "id": "DOC-017"
+      },
+      {
+        "pointer": "/docs/46/url",
+        "id": "DOC-020"
+      },
+      {
+        "pointer": "/docs/49/url",
+        "id": "DOC-023"
+      },
+      {
+        "pointer": "/docs/50/url",
+        "id": "DOC-024"
+      },
+      {
+        "pointer": "/docs/51/url",
+        "id": "DOC-025"
+      }
+    ],
+    "fieldsDropped": [
+      {
+        "field": "cycles[].cycle",
+        "records": 24
+      },
+      {
+        "field": "cycles[].level",
+        "records": 24
+      },
+      {
+        "field": "cycles[].name",
+        "records": 24
+      },
+      {
+        "field": "cycles[].url",
+        "records": 24
+      },
+      {
+        "field": "cycles[].rule",
+        "records": 24
+      },
+      {
+        "field": "cycles[].type",
+        "records": 24
+      },
+      {
+        "field": "excluded",
+        "records": 1
+      }
+    ],
+    "sincePreviousVersion": {
+      "previousVersion": "HUST-R3-META-2.1.3",
+      "decision": "UX-01: show each link's audit status apart from content verification",
+      "schemaFieldsAdded": [
+        "docs[].linkAudit"
+      ],
+      "auditStatusRecorded": "Result of the F-01 audit of 2026-11-05, for all 57 allowed links: 54 VERIFIED, 3 NOT_VERIFIED",
+      "unchanged": [
+        "URLs and their decisions",
+        "ver",
+        "adm",
+        "sha",
+        "overlay.json"
+      ]
+    }
+  },
+  "snapshotSha256": "ec2f2f99e539e01e17d207a84f8e8d0301f7cc723f10d3fe088f56d66ec962fe"
+}

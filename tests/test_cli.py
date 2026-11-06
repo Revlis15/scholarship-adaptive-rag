@@ -48,3 +48,31 @@ def test_derived_manifest_is_deterministic_and_has_no_run_local_ids(
     ok = next(c for c in manifest["cases"] if c["case"] == "t06_table_ok")
     assert {"parser_run_id", "document_sha256", "block_ids", "chunk_payload_sha256"} <= set(ok)
     assert "execution_attempt_id" not in first and "qa_assessment_id" not in first
+
+
+@pytest.mark.contract("E00", "DF14", "PC08", "A07", "A08")
+def test_index_sandbox_builds_a_deterministic_validated_sandbox_index(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["index-sandbox"]) == 0
+    first = capsys.readouterr().out
+    assert main(["index-sandbox"]) == 0
+    assert capsys.readouterr().out == first  # fresh process state, identical build
+    report = json.loads(first)
+    assert report["schema"] == "derived-index-manifest-v1"
+    assert (report["mode"], report["non_benchmark"], report["status"]) == (
+        "SANDBOX_DEV",
+        True,
+        "VALIDATED",
+    )
+    assert report["idempotent"] is True
+    assert all(k["passed"] for k in report["postbuild_checks"])
+    # the 9 PARSED fixtures; HOLD and failed extractions never enter the manifest
+    assert len(report["cases"]) == 9
+    assert {"t06_table_missing_note", "r3_unruled_table", "t05_truncated"}.isdisjoint(
+        c["case"] for c in report["cases"]
+    )
+    (stage,) = report["stage_reports"]
+    assert stage["entry_count"] == sum(len(c["chunk_ids"]) for c in report["cases"])
+    for word in ("recall", "mrr", "ndcg", "bm25", "gold", "qrel"):
+        assert word not in first.lower()

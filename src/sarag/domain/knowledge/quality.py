@@ -5,7 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from sarag.contracts.errors import ContractError, ErrorCode
-from sarag.domain.knowledge.footnotes import cell_markers, note_marker
+from sarag.domain.knowledge.footnotes import (
+    NoteIndex,
+    NoteLinkStatus,
+    cell_markers,
+    index_blocks,
+    table_site,
+)
 from sarag.domain.knowledge.models import (
     BlockKind,
     CanonicalBlock,
@@ -58,20 +64,42 @@ def _header_findings(table: TableContextSpec, block: CanonicalBlock) -> list[Fin
     return findings
 
 
+def note_index(blocks: list[CanonicalBlock]) -> NoteIndex[CanonicalBlock]:
+    return index_blocks(((b.ordinal, b) for b in blocks), lambda _, block: block)
+
+
 def _note_findings(
-    table: TableContextSpec, block: CanonicalBlock, notes: dict[str, CanonicalBlock]
+    table: TableContextSpec,
+    block: CanonicalBlock,
+    notes: NoteIndex[CanonicalBlock],
 ) -> list[Finding]:
     findings: list[Finding] = []
     refs = table.footnote_refs or []
+    site = table_site(block.ordinal, block.locator, block.text)
     for cell in table.cells:
+        conflict = notes.multiplication_conflict(cell.text or "", site)
+        if conflict is not None:
+            findings.append(
+                _critical(
+                    "UNRESOLVED_FOOTNOTE_MARKER",
+                    f"marker * in cell r{cell.row_index}c{cell.col_index} "
+                    f"may be a multiplication or a note ({conflict.evidence()})",
+                    block,
+                )
+            )
         for marker in cell_markers(cell.text or ""):
-            note = notes.get(marker)
-            if note is None or note.locator not in refs:
+            link = notes.resolve(marker, site)
+            if (
+                link.status is not NoteLinkStatus.RESOLVED
+                or link.note is None
+                or link.note.locator not in refs
+            ):
                 findings.append(
                     _critical(
                         "UNRESOLVED_FOOTNOTE_MARKER",
                         f"marker {marker} in cell r{cell.row_index}c{cell.col_index} "
-                        "has no linked note/exception",
+                        "has no linked note/exception"
+                        + (f" ({link.evidence()})" if link.candidates else ""),
                         block,
                     )
                 )
@@ -113,11 +141,7 @@ class SourceQualityService:
                 )
             )
 
-        notes: dict[str, CanonicalBlock] = {}
-        for b in blocks:
-            marker = note_marker(b.text) if b.kind is BlockKind.FOOTNOTE else None
-            if marker is not None:
-                notes.setdefault(marker, b)
+        notes = note_index(blocks)
 
         for b in blocks:
             if b.kind is BlockKind.TABLE:

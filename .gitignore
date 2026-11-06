@@ -10,7 +10,7 @@ build/
 *.egg-info/
 
 # Generated test reports (CI uploads them as artifacts)
-reports/
+/reports/
 
 # Secrets and local configuration - never commit
 .env
@@ -36,3 +36,10 @@ corpus/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local ingestion and release evidence
+dataset/
+release-source-fingerprints.local.json
+pytest-cache-files-*/
+
+/dataset/

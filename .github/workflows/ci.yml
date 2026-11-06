@@ -50,6 +50,16 @@ jobs:
         run: uv run sarag smoke > reports/e00_smoke.json
       - name: Derived-ID manifest for cross-OS comparison
         run: uv run sarag manifest > reports/derived_manifest.json
+      - name: M2A SANDBOX_DEV index build and postbuild checks (NON_BENCHMARK)
+        run: uv run sarag index-sandbox > reports/derived_index_manifest.json
+      # TEST DOUBLE embedder only: no model download in CI, no semantic-quality claim.
+      - name: M2B BM25 + dense + RRF retrieval smoke (E00 NON_BENCHMARK, test-hashing embedder)
+        run: uv run sarag search-sandbox --embedder test-hashing > reports/retrieval_smoke.json
+      - name: M3 baseline RAG answer smoke (TEST DOUBLE embedder and LLM, NON_BENCHMARK)
+        run: >
+          uv run sarag ask-sandbox "Hồ sơ cần nộp gồm những gì?"
+          --embedder test-hashing --llm test-extractive > reports/m3_answer_smoke.json
+          && python -c "import json; d = json.load(open('reports/m3_answer_smoke.json', encoding='utf-8')); assert d['action'] == 'ANSWER' and d['citations'], d"
       - name: Contract result summary
         if: always()
         run: cat reports/contract_results.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -79,7 +89,68 @@ jobs:
         run: |
           python3 scripts/compare_manifests.py ubuntu/derived_manifest.json \
             windows/derived_manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "${PIPESTATUS[0]}"
+          status="${PIPESTATUS[0]}"
+          python3 scripts/compare_manifests.py ubuntu/derived_index_manifest.json \
+            windows/derived_index_manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          index_status="${PIPESTATUS[0]}"
+          python3 scripts/compare_manifests.py ubuntu/retrieval_smoke.json \
+            windows/retrieval_smoke.json | tee -a "$GITHUB_STEP_SUMMARY"
+          retrieval_status="${PIPESTATUS[0]}"
+          exit $(( status | index_status | retrieval_status ))
+
+  web:
+    name: web BFF/UI (node tests, typecheck, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Real /api/ask route behind a differing server origin (CSRF, D610)
+        run: npm run test:e2e
+
+  container:
+    name: API container under 512 MB (health + authenticated smoke, synthetic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build image
+        run: docker build -t sarag-api:ci .
+      - name: Health-only mode (STAGING-02)
+        run: |
+          docker run -d --name health --memory 512m -p 8001:8000 sarag-api:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8001/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8001/readyz | grep -q '"demo_enabled":false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8001/api/v1/ask)" = 404
+      - name: Demo mode, smoke with the BFF signer (throwaway key, synthetic only)
+        run: |
+          KEY=$(openssl rand -hex 32)
+          docker run -d --name demo --memory 512m -p 8002:8000 \
+            -e SARAG_DEMO_ENABLED=true -e SARAG_API_ASSERTION_KEY="$KEY" \
+            -e SARAG_TESTERS=ci-tester@example.com sarag-api:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8002/healthz && break; sleep 1; done
+          cd web
+          SARAG_API_URL=http://127.0.0.1:8002 SARAG_API_ASSERTION_KEY="$KEY" \
+            SMOKE_SUBJECT=ci-tester@example.com node scripts/smoke-api.mjs
+      - name: Memory usage
+        if: always()
+        run: docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | tee -a "$GITHUB_STEP_SUMMARY"
 
   secret-scan:
     name: gitleaks secret scan

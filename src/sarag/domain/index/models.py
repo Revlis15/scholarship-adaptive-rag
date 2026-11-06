@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+)
 
 from sarag.contracts.ids import UUID4, NonEmptyStr, SHA256Hex, content_id
 from sarag.contracts.locators import TypedLocator
@@ -22,6 +31,9 @@ class BuildMode(StrEnum):
 class ChunkStrategy(StrEnum):
     # P07 also plans FIXED_SIZE for the E0 baseline; deferred until an experiment needs it.
     STRUCTURE_AWARE = "STRUCTURE_AWARE"
+    # ADR-003: as STRUCTURE_AWARE, but an oversized block or row group is split on structure
+    # boundaries, and every chunk records its parent block and source offsets.
+    STRUCTURE_AWARE_SPLIT = "STRUCTURE_AWARE_SPLIT"
 
 
 class ChunkConfig(BaseModel):
@@ -47,6 +59,25 @@ class ChunkRequest(BaseModel):
     allowlisted_spans: list[TypedLocator] | None = None
 
 
+class ChunkPart(BaseModel):
+    """Where a chunk's text comes from (STRUCTURE_AWARE_SPLIT only).
+
+    Text blocks: ``block.text[char_start:char_end]`` is exactly the chunk's piece. Table blocks:
+    rows ``row_start..row_end``; a row too long for one chunk also has offsets inside that row's
+    ``cell | cell`` line.
+    """
+
+    model_config = _FROZEN
+
+    block_id: SHA256Hex
+    part_no: PositiveInt = 1
+    part_count: PositiveInt = 1
+    char_start: NonNegativeInt | None = None
+    char_end: NonNegativeInt | None = None
+    row_start: NonNegativeInt | None = None
+    row_end: NonNegativeInt | None = None
+
+
 class Chunk(BaseModel):
     """SC09."""
 
@@ -62,6 +93,15 @@ class Chunk(BaseModel):
     text_sha256: SHA256Hex | None = None
     header_context: str | None = None
     scope_ids: list[UUID4] | None = None
+    parts: list[ChunkPart] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_parts(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # ADR-003: unset ``parts`` is not serialized, so r3.2 chunk identities do not move.
+        data: dict[str, Any] = handler(self)
+        if data.get("parts") is None:
+            data.pop("parts", None)
+        return data
 
 
 def chunk_identity(chunk: Chunk) -> str:

@@ -1,0 +1,412 @@
+import type { ReactNode } from "react";
+import { INLINE_CITATION, locatorsText, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
+import { CAT, ERRORS, REASONS, citeArg, promptHint, refText, type Turn } from "@/lib/r3/model";
+import { API_SOURCE } from "./controller";
+import type { ViewProps } from "./Learner";
+import { Btn, Ic, Tag, TierTag } from "./ui";
+
+/** One line of backend text with its inline [E…] markers as buttons. A marker repeated right after
+ *  itself (only spaces between) is shown once; unknown labels stay plain text. */
+function Inline({ text, t, labels }: { text: string; t: Turn; labels: Set<string> }) {
+  const out: ReactNode[] = [];
+  let last: string | null = null;
+  text.split(INLINE_CITATION).forEach((part, i) => {
+    const m = /^\[(E\d+)\]$/.exec(part);
+    if (m && labels.has(m[1])) {
+      if (last === m[1]) return;
+      last = m[1];
+      out.push(<Btn key={i} a="cite" arg={`${API_SOURCE}|${t.id}|${m[1]}`} cls="cite" aria-label={"Mở trích dẫn tổng hợp " + m[1]}>{m[1]}</Btn>);
+      return;
+    }
+    if (part.trim()) last = null;
+    if (part) out.push(<span key={i}>{part}</span>);
+  });
+  return <>{out}</>;
+}
+
+const BULLET = /^\s*[-*•]\s+/, NUMBERED = /^\s*\d+[.)]\s+/;
+
+/** Paragraphs and real lists from plain answer text. Only backend citations become buttons: a
+ *  provider answer has no citation labels, so any "[E1]" it writes stays plain text. Markdown
+ *  emphasis markers from a model are dropped for reading; the words are never changed or cut. */
+function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<string> }) {
+  const blocks: { kind: "p" | "ul" | "ol"; lines: string[] }[] = [];
+  const plain = t.state === "GEMINI" ? text.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "") : text;
+  for (const raw of plain.split(/\r?\n/)) {
+    if (!raw.trim()) { blocks.push({ kind: "p", lines: [] }); continue; }
+    const kind = BULLET.test(raw) ? "ul" : NUMBERED.test(raw) ? "ol" : "p";
+    const line = kind === "ul" ? raw.replace(BULLET, "") : kind === "ol" ? raw.replace(NUMBERED, "") : raw;
+    const prev = blocks[blocks.length - 1];
+    if (prev && prev.kind === kind && (kind !== "p" || prev.lines.length)) prev.lines.push(line);
+    else blocks.push({ kind, lines: [line] });
+  }
+  return (
+    <div className="answer">
+      {blocks.filter((b) => b.lines.length).map((b, i) => {
+        if (b.kind === "p") return <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}<Inline text={l} t={t} labels={labels} /></span>)}</p>;
+        const items = b.lines.map((l, j) => <li key={j}><Inline text={l} t={t} labels={labels} /></li>);
+        return b.kind === "ul" ? <ul key={i}>{items}</ul> : <ol key={i}>{items}</ol>;
+      })}
+    </div>
+  );
+}
+
+function Provenance({ api }: { api: ApiAnswer }) {
+  return (
+    <div className="provenance">
+      <div className="tags">{api.labels.map((l) => <Tag key={l} cls="synthetic">{l}</Tag>)}</div>
+      <p className="stamp">Từ backend STAGING trên dữ liệu tổng hợp, không phải từ nguồn HUST của phạm vi đã chọn.</p>
+    </div>
+  );
+}
+
+/** Pointers computed from the HUST metadata in the browser. Neither the backend nor the AI produced them. */
+function HustPointers({ t, m }: { t: Turn; m: ViewProps["m"] }) {
+  const cite = t.ctx.cite;
+  if (!cite || !cite.refs.length || !t.ctx.cat) return null;
+  return (
+    <div className="notice neutral hust-pointers">
+      <strong>Nơi đọc về {CAT[t.ctx.cat].toLowerCase()} trong nguồn HUST</strong>
+      <span className="stamp">Tra từ metadata snapshot của ScholarLens, không do backend hay AI tạo. Nội dung yêu cầu chưa được trích; hãy mở nguồn để đọc nguyên văn.</span>
+      <ul>
+        {cite.refs.map((r, i) => {
+          const lb = "N" + (i + 1), d = m.byDoc[r.src];
+          return (
+            <li className="ref-line" key={i}>
+              <Btn a="cite" arg={citeArg(r, lb)} cls="cite" aria-label={"Mở nguồn HUST " + lb + ": " + refText(r)}>{lb}</Btn>
+              {d && <TierTag t={d.tier} />}
+              <span className="mono">{refText(r)}</span>
+              {r.sub && <Tag cls="neutral">{r.sub}</Tag>}
+              {cite.partial && <Tag cls="neutral">PARTIAL</Tag>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Diagnostics({ api }: { api: ApiAnswer }) {
+  return (
+    <details>
+      <summary>Chẩn đoán kỹ thuật (dev)</summary>
+      <pre className="diag">{JSON.stringify({ trace_id: api.trace_id, build_id: api.build_id, ...api.diagnostics }, null, 2)}</pre>
+    </details>
+  );
+}
+
+/** Copy, plus one "…" menu for what is rarely needed. */
+function Actions({ t, ctl }: ViewProps & { t: Turn }) {
+  const open = ctl.S.chat.menu === t.id;
+  const hasText = ("api" in t && !!t.api.answer) || "gen" in t;
+  return (
+    <div className="a-actions">
+      {hasText && <Btn a="copy" arg={t.id} cls="btn small">Sao chép</Btn>}
+      <div className="more">
+        <Btn a="more" arg={t.id} cls="btn small" aria-label="Thao tác khác" aria-expanded={open} aria-controls={"more-" + t.id}>···</Btn>
+        {open && (
+          <div className="more-menu" id={"more-" + t.id}>
+            {hasText && "api" in t && t.api.citations.length > 0 && <Btn a="copy-src" arg={t.id} cls="more-item">Sao chép kèm danh sách nguồn</Btn>}
+            <Btn a="help" arg="answer" cls="more-item">Cách đọc trạng thái và nguồn</Btn>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ErrorBody({ t, err }: { t: Turn; err: ApiFailure }) {
+  return (
+    <div className="a err">
+      <div className="a-head"><strong>ScholarLens</strong><Tag>API ERROR · Lỗi hệ thống</Tag></div>
+      <p>{ERRORS[err.code] ?? "Dịch vụ tạm thời chưa sẵn sàng."} Đây là lỗi hệ thống, không phải thiếu bằng chứng.{err.code !== "UNAUTHENTICATED" && " Câu hỏi của bạn vẫn được giữ."}</p>
+      <span className="mono">{err.code}{err.traceId ? " · trace " + err.traceId : ""}</span>
+      {err.code === "UNAUTHENTICATED" && <a className="btn" href="/api/auth/signin/google">Đăng nhập lại</a>}
+      {t.retried
+        ? <p className="stamp">Đã thử lại câu hỏi này ở lượt bên dưới.</p>
+        : <div className="actions"><Btn a="retry" arg={t.id} cls="btn primary" aria-label={"Thử lại câu hỏi đã gửi lúc phạm vi là " + t.ctx.pid}>Thử lại</Btn></div>}
+    </div>
+  );
+}
+
+/** v1.2: an answer generated by the chat provider. Labelled experimental, no citations of its own;
+ *  the HUST pointers below it come from the metadata, separately. */
+function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMINI" }> }) {
+  const signedIn = ctl.opts.signedIn;
+  return (
+    <div className="a">
+      <div className="a-head"><strong>ScholarLens</strong><Tag cls="gemini">GEMINI · Thử nghiệm</Tag></div>
+      <AnswerText t={t} text={t.gen.answer} labels={new Set()} />
+      {t.gen.truncated && <p className="stamp">Câu trả lời đã bị cắt vì vượt giới hạn độ dài.</p>}
+      <div className="provenance">
+        <div className="tags"><Tag cls="neutral">CHƯA ĐỐI CHIẾU NGUỒN HUST</Tag></div>
+        <p className="stamp">Do Google Gemini{t.gen.model ? " (" + t.gen.model + ")" : ""} tạo ở chế độ thử nghiệm, không có trích dẫn và có thể sai. Hãy kiểm tra điều kiện, hạn nộp và mức tài trợ trong nguồn chính thức.</p>
+        {signedIn && !t.gen.saved && <p className="stamp">Lượt này chưa được lưu vào lịch sử tài khoản.</p>}
+      </div>
+      <HustPointers t={t} m={m} />
+      <Actions t={t} ctl={ctl} m={m} />
+    </div>
+  );
+}
+
+function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDiagnostics: boolean }) {
+  const scope = m.scopeLabel(t.ctx.pid, t.ctx.cid);
+  const sent = t.state !== "CLARIFY";
+  const provider = ctl.opts.mode === "provider";
+  let body: ReactNode;
+  if (t.state === "GEMINI") {
+    body = <GeminiBody t={t} ctl={ctl} m={m} />;
+  } else if (t.state === "CLARIFY" && t.need === "programme") {
+    body = (
+      <div className="a">
+        <div className="a-head"><strong>ScholarLens</strong><Tag>CLARIFY · Cần làm rõ</Tag></div>
+        <p>Bạn muốn hỏi chương trình nào? Chọn ở ô “Chương trình đang hỏi”, hoặc tìm trong Khám phá. Không có quy tắc chung cho mọi chương trình.</p>
+        <div className="actions"><Btn a="nav" arg="explore">Mở Khám phá</Btn></div>
+      </div>
+    );
+  } else if (t.state === "CLARIFY") {
+    const p = m.byProg[t.ctx.pid as string];
+    body = (
+      <div className="a">
+        <div className="a-head"><strong>ScholarLens</strong><Tag>CLARIFY · Cần làm rõ</Tag></div>
+        <p>Chương trình này có {p.cycles.length} chu kỳ trong nguồn. Bạn muốn hỏi chu kỳ nào?</p>
+        <div className="actions">{p.cycles.map((id) => <Btn key={id} a="clarify" arg={t.id + "|" + id}>{m.byCycle[id].label}</Btn>)}</div>
+        <small className="stamp">Chỉ cần chọn chu kỳ. Chương trình đã chọn được giữ nguyên. Câu hỏi chưa được gửi tới backend.</small>
+      </div>
+    );
+  } else if (t.state === "ERROR") {
+    body = <ErrorBody t={t} err={t.err} />;
+  } else if (t.state === "ANSWER") {
+    body = (
+      <div className="a">
+        <div className="a-head"><strong>ScholarLens</strong><Tag>ANSWER · Có dẫn chứng</Tag></div>
+        <AnswerText t={t} text={t.api.answer ?? ""} labels={new Set(t.api.citations.map((c) => c.label))} />
+        <div className="sources">
+          <h3 className="sources-title">Nguồn của câu trả lời</h3>
+          <ul>
+            {t.api.citations.map((c) => (
+              <li className="ref-line" key={c.anchor.citation_id}>
+                <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn tổng hợp " + c.label}>{c.label}</Btn>
+                <Tag cls="synthetic">SYNTHETIC</Tag>
+                <span className="mono">{c.source_label} · {locatorsText(c.span_refs)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <Provenance api={t.api} />
+        <HustPointers t={t} m={m} />
+        {showDiagnostics && <Diagnostics api={t.api} />}
+        <Actions t={t} ctl={ctl} m={m} />
+      </div>
+    );
+  } else {
+    const code = t.api.reason_code;
+    body = (
+      <div className="a">
+        <div className="a-head">
+          <strong>ScholarLens</strong>
+          {t.state === "ABSTAIN" ? <Tag cls="neutral">ABSTAIN · Chưa đủ bằng chứng</Tag> : <Tag>CLARIFY · Cần làm rõ</Tag>}
+        </div>
+        <h3>Backend chưa trả lời từ dữ liệu tổng hợp</h3>
+        <p>{(code && REASONS[code]) || "Hệ thống không đưa ra câu trả lời."} Điều này không nói lên gì về quy định của HUST; hãy kiểm tra với đơn vị ban hành.</p>
+        {code && <span className="mono">{code}</span>}
+        <Provenance api={t.api} />
+        <HustPointers t={t} m={m} />
+        {showDiagnostics && <Diagnostics api={t.api} />}
+        <Actions t={t} ctl={ctl} m={m} />
+      </div>
+    );
+  }
+  return (
+    <div className="turn" tabIndex={-1} data-t={t.id}>
+      <p className="q">{t.ctx.q}</p>
+      <p className="stamp turn-scope">
+        Phạm vi lượt này: {scope}
+        {sent && (provider ? (t.ctx.pid ? " · Gửi kèm mã chương trình để AI biết ngữ cảnh" : "") : " · Không gửi phạm vi tới backend")}
+        {t.retryOf != null && " · Thử lại lượt bị lỗi, giữ nguyên câu hỏi và phạm vi gốc"}
+      </p>
+      {body}
+    </div>
+  );
+}
+
+const SAMPLES: [string, string][] = [["eligibility", "Ai thuộc đối tượng của chương trình này?"], ["documents", "Hồ sơ của chương trình này nêu ở đâu?"], ["process", "Nộp hồ sơ theo hình thức nào?"], ["deadlines", "Mốc thời gian được nêu ở đâu?"], ["benefits", "Học bổng và quyền lợi được nêu ở đâu?"], ["credit", "Tín chỉ có được công nhận không?"]];
+
+/** At most two follow-ups, only after a response in a full scope, never repeating the last topic. */
+function FollowUps({ ctl }: Pick<ViewProps, "ctl">) {
+  const S = ctl.S, last = S.chat.turns[S.chat.turns.length - 1];
+  if (!last || S.chat.pending || !S.p || !S.c || !(last.state === "ANSWER" || last.state === "ABSTAIN" || last.state === "GEMINI")) return null;
+  const picks = SAMPLES.filter((s) => s[0] !== last.ctx.cat).slice(0, 2);
+  return (
+    <div className="followups" role="group" aria-label="Hỏi tiếp">
+      {picks.map((s) => <button key={s[0]} type="button" className="chip" data-a="sample" data-arg={s[0] + "|" + s[1]}>{s[1]}</button>)}
+    </div>
+  );
+}
+
+/** The programme and cycle the UI uses for its HUST pointers. Never sent to the backend. */
+function ScopePicker({ ctl, m }: Pick<ViewProps, "ctl" | "m">) {
+  const S = ctl.S, p = S.p ? m.byProg[S.p] : null, cycles = p ? p.cycles : [];
+  return (
+    <section className="scope-pick" aria-label="Phạm vi">
+      <div className="scope-row">
+        <label className="field">Chương trình đang hỏi
+          <select data-f="scope-p" id="scope-p" value={S.p ?? ""} onChange={ctl.field}>
+            <option value="">Chưa chọn chương trình</option>
+            {m.D.programmes.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}
+          </select>
+        </label>
+        <label className="field cycle-field">Kỳ tuyển
+          <select data-f="scope-c" id="scope-c" value={S.c ?? ""} onChange={ctl.field} disabled={!p}>
+            <option value="">Chưa rõ chu kỳ</option>
+            {cycles.map((id) => <option key={id} value={id}>{m.byCycle[id].label}</option>)}
+          </select>
+        </label>
+        {p && <Btn a="scope-clear" cls="icon-btn scope-clear" aria-label="Bỏ chương trình đang chọn"><Ic n="x" /></Btn>}
+      </div>
+      <p className="scope-note">{ctl.opts.mode === "provider"
+        ? "Chỉ mã chương trình và kỳ tuyển được gửi kèm câu hỏi, để AI biết bạn hỏi về chương trình nào. Nơi đọc trong nguồn HUST do ScholarLens tra, không do AI tạo."
+        : "Phạm vi chỉ dùng ở giao diện để chỉ nơi đọc trong nguồn HUST; chưa được gửi tới AI."}</p>
+    </section>
+  );
+}
+
+const PROMPTS: [string, string, string][] = [
+  ["find-level", "", "Tìm chương trình phù hợp với tôi"],
+  ["prefill", "eligibility", "Tôi có đáp ứng điều kiện của chương trình này không?"],
+  ["prefill", "compare", "So sánh hai chương trình"],
+];
+
+export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagnostics: boolean; model: string | null }) {
+  const c = ctl.S.chat, started = c.turns.length > 0 || c.pending;
+  const provider = ctl.opts.mode === "provider";
+  const help = provider
+    ? "Enter để gửi, Shift+Enter xuống dòng. Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời; đừng nhập thông tin cá nhân nhạy cảm. " +
+      (ctl.opts.signedIn ? "Hội thoại được lưu vào tài khoản của bạn; xóa được trong Lịch sử." : "Hội thoại chỉ giữ trong trang này, mất khi tải lại trang.")
+    : "Enter để gửi, Shift+Enter xuống dòng. AI chạy trên dữ liệu tổng hợp; hội thoại mất khi tải lại trang.";
+  const hint = promptHint(c.prompt, !!ctl.S.p, !!ctl.S.c);
+  // Fixed slots keep the composer mounted between the landing and the conversation, so focus stays.
+  return (
+    <div className={"chat" + (started ? " started" : " landing")}>
+      {started ? (
+        <header className="chat-bar">
+          <h1 tabIndex={-1}>Chat AI</h1>
+          <div className="actions">
+            <Btn a="hist-open" cls="btn ghost" aria-haspopup="dialog"><Ic n="clock" />Lịch sử</Btn>
+            <Btn a="new-chat" cls="btn" disabled={c.pending}>+ Chat mới</Btn>
+          </div>
+        </header>
+      ) : (
+        <header className="hero">
+          <h1 tabIndex={-1}>Tìm học bổng và chương trình trao đổi quốc tế</h1>
+          <p>Dành cho sinh viên Bách khoa Hà Nội: khám phá các chương trình do HUST công bố và hỏi AI, kèm nguồn để tự kiểm tra.</p>
+        </header>
+      )}
+      {started ? <ScopePicker ctl={ctl} m={m} /> : null}
+      {started ? (
+        <section className="conversation" aria-label="Hội thoại">
+          <div aria-live="polite">
+            {c.turns.map((t) => <TurnView key={t.id} t={t} ctl={ctl} m={m} showDiagnostics={showDiagnostics} />)}
+            {c.pending && <p role="status" className="stamp pending">{provider ? "Đang tạo câu trả lời bằng Gemini…" : "Đang truy xuất và tạo câu trả lời… Máy chủ miễn phí có thể mất khoảng một phút để khởi động."}</p>}
+          </div>
+          <FollowUps ctl={ctl} />
+        </section>
+      ) : null}
+      <form className="composer" data-form="chat" onSubmit={ctl.submit}>
+        <label className="sr-only" htmlFor="chat-input">Câu hỏi cho ScholarLens</label>
+        <div className="composer-row">
+          <textarea id="chat-input" data-f="chat-input" rows={2} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp về chương trình đang chọn..." : "Hỏi về đối tượng, hồ sơ, mốc nộp hoặc quyền lợi của một chương trình..."} aria-describedby="composer-help" />
+          <button type="submit" className="btn primary send" aria-label="Gửi câu hỏi" disabled={!c.input.trim() || c.pending}><Ic n="arrow" /></button>
+        </div>
+        {hint && <p className="composer-hint" role="note" id="composer-hint">{hint}</p>}
+        <small id="composer-help">{help}{provider && <> <Btn a="help" arg="privacy" cls="link">Quyền riêng tư</Btn></>}</small>
+      </form>
+      {started ? null : (
+        <div className="landing-more">
+          <div className="prompts" role="group" aria-label="Câu hỏi gợi ý">
+            {PROMPTS.map(([a, arg, label]) => <Btn key={label} a={a} arg={arg} cls="chip">{label}</Btn>)}
+          </div>
+          <Btn a="nav" arg="explore" cls="link">Khám phá chương trình <Ic n="arrow" /></Btn>
+        </div>
+      )}
+      {/* On the landing the picker follows the prompts, so the question and the three prompts come first. */}
+      {started ? null : <ScopePicker ctl={ctl} m={m} />}
+    </div>
+  );
+}
+
+/** A signed-in account's stored conversations, with delete and clear-all. */
+function StoredHistory({ ctl }: Pick<ViewProps, "ctl">) {
+  const c = ctl.S.chat, srv = c.server, list = srv.threads ?? [];
+  return (
+    <>
+      {srv.loading && <p className="stamp" role="status">Đang tải lịch sử…</p>}
+      {srv.failed && <p className="notice neutral" role="status">Không tải được lịch sử. Vui lòng thử lại sau.</p>}
+      {!srv.loading && !srv.failed && list.length === 0 && <p className="empty small-empty">Chưa có cuộc trò chuyện nào được lưu.</p>}
+      {list.length > 0 && (
+        <section>
+          <h3>Đã lưu trong tài khoản</h3>
+          <ul className="hist-list">
+            {list.map((x) => (
+              <li key={x.id} className={"hist-row" + (x.id === c.threadId ? " current" : "")}>
+                <Btn a="hist-thread" arg={x.id} cls="hist-item" disabled={c.pending} aria-current={x.id === c.threadId ? "true" : undefined}>
+                  <span>{x.title}</span><small>{new Date(x.updatedAt).toLocaleString("vi-VN")}</small>
+                </Btn>
+                <Btn a="hist-delete" arg={x.id} cls="icon-btn" aria-label={"Xóa cuộc trò chuyện: " + x.title}><Ic n="x" /></Btn>
+              </li>
+            ))}
+          </ul>
+          {srv.confirmClear ? (
+            <div className="acct-confirm" role="group" aria-label="Xác nhận xóa toàn bộ lịch sử">
+              <p>Xóa toàn bộ lịch sử Chat AI trong tài khoản? Không thể hoàn tác.</p>
+              <div className="actions"><Btn a="hist-clear-yes" cls="btn danger">Xóa toàn bộ</Btn><Btn a="hist-clear-no" cls="btn">Hủy</Btn></div>
+            </div>
+          ) : <Btn a="hist-clear" cls="btn">Xóa toàn bộ lịch sử…</Btn>}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Questions of this page's conversations (guest), or the account's stored ones (signed in). */
+export function History({ ctl, m }: ViewProps) {
+  const c = ctl.S.chat;
+  const stored = ctl.opts.mode === "provider" && ctl.opts.signedIn;
+  return (
+    <>
+      <div className="overlay" data-a="hist-close" data-arg="" />
+      <div className="drawer" role="dialog" aria-modal="true" aria-labelledby="hist-title" tabIndex={-1}>
+        <div className="drawer-head">
+          <div>
+            <div className="eyebrow"><Ic n="clock" />Trong Chat AI</div>
+            <h2 id="hist-title">Lịch sử trò chuyện</h2>
+            <p className="stamp">{stored ? "Lưu trong tài khoản của bạn. Bạn có thể xóa bất kỳ lúc nào." : "Chỉ trong trang này. Không lưu lên máy chủ hay trình duyệt; tải lại trang sẽ xóa."}</p>
+          </div>
+          <button type="button" className="icon-btn" data-a="hist-close" data-arg="" aria-label="Đóng lịch sử" id="hist-close"><Ic n="x" /></button>
+        </div>
+        {stored && <StoredHistory ctl={ctl} />}
+        {!stored && c.turns.length === 0 && c.past.length === 0 && <p className="empty small-empty">Chưa có câu hỏi trong phiên này.</p>}
+        {!stored && c.turns.length > 0 && (
+          <section>
+            <h3>Cuộc trò chuyện hiện tại</h3>
+            <ul className="hist-list">
+              {c.turns.map((t) => (
+                <li key={t.id}><Btn a="hist-turn" arg={t.id} cls="hist-item"><span>{t.ctx.q}</span><small>{m.scopeLabel(t.ctx.pid, t.ctx.cid)}</small></Btn></li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {!stored && c.past.length > 0 && (
+          <section>
+            <h3>Trước đó</h3>
+            <ul className="hist-list">
+              {c.past.map((x) => (
+                <li key={x.id}><Btn a="hist-past" arg={x.id} cls="hist-item" disabled={c.pending}><span>{x.turns[0].ctx.q}</span><small>{x.turns.length} lượt</small></Btn></li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </>
+  );
+}

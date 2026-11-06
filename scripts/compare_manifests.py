@@ -28,7 +28,11 @@ def _load(path: Path) -> dict[str, Any]:
 
 
 def _diff(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
-    problems = []
+    problems = [
+        f"{key}: {a.get(key)!r} != {b.get(key)!r}"
+        for key in sorted((a.keys() | b.keys()) - {"cases"})
+        if a.get(key) != b.get(key)
+    ]
     cases_a = {c["case"]: c for c in a["cases"]}
     cases_b = {c["case"]: c for c in b["cases"]}
     for name in sorted(cases_a.keys() | cases_b.keys()):

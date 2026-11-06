@@ -1,0 +1,33 @@
+{
+  "name": "sarag-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "STAGING ScholarLens R3 UI + BFF; the chat uses the synthetic baseline RAG (TEST DOUBLE models)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "node scripts/check-r3-metadata.mjs && next build && node scripts/check-r3-metadata.mjs --build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/assertion.test.mjs tests/origin.test.mjs tests/ask-client.test.mjs tests/safe-url.test.mjs tests/metadata.test.mjs tests/r3-tables.test.mjs tests/snapshot-digest.test.mjs tests/deploy-gate.test.mjs tests/v12-unit.test.mjs tests/v12-store.test.mjs",
+    "test:e2e": "node --test --test-concurrency=1 tests/route.e2e.test.mjs tests/r3.e2e.test.mjs tests/v12.e2e.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "@google/genai": "3.0.0",
+    "@netlify/database": "2.0.2",
+    "next": "16.4.3",
+    "next-auth": "4.24.15",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@netlify/database-dev": "1.0.1",
+    "@types/node": "22.19.1",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

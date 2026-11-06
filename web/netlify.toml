@@ -1,0 +1,12 @@
+# Netlify Free (ADR-002 AD2-03): Next.js BFF + UI. Base directory in the Netlify UI: web
+# Secrets live in Netlify environment variables, never in git (see .env.example).
+[build]
+  command = "npm ci && npm test && npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

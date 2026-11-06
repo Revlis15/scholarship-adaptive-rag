@@ -50,10 +50,10 @@ def _r(value: float) -> float:
     return round(float(value), 2)
 
 
-def _edges(values: list[float]) -> list[float]:
+def _edges(values: list[float], tolerance: float = _EDGE_TOLERANCE) -> list[float]:
     edges: list[float] = []
     for v in sorted(values):
-        if not edges or v - edges[-1] > _EDGE_TOLERANCE:
+        if not edges or v - edges[-1] > tolerance:
             edges.append(_r(v))
     return edges
 
@@ -166,8 +166,13 @@ class PdfParserAdapter:
     parser_version = PARSER_VERSION
     mimes = frozenset({"application/pdf"})
 
+    _edge_tolerance = _EDGE_TOLERANCE
+
     def __init__(self, config: PdfParserConfig | None = None) -> None:
         self.config = config or PdfParserConfig()
+
+    def _ignorable_sliver(self, page: Any, box: tuple[float, float, float, float]) -> bool:
+        return False
 
     @property
     def config_hash(self) -> str:
@@ -233,8 +238,8 @@ class PdfParserAdapter:
     ) -> tuple[BlockDraft, list[Finding]]:
         findings: list[Finding] = []
         raw_cells = [tuple(c) for c in table.cells]
-        col_edges = _edges([v for c in raw_cells for v in (c[0], c[2])])
-        row_edges = _edges([v for c in raw_cells for v in (c[1], c[3])])
+        col_edges = _edges([v for c in raw_cells for v in (c[0], c[2])], self._edge_tolerance)
+        row_edges = _edges([v for c in raw_cells for v in (c[1], c[3])], self._edge_tolerance)
         n_rows, n_cols = len(row_edges) - 1, len(col_edges) - 1
         origin = PdfLocator(page=page_no, bbox=_bbox(*table.bbox))
 
@@ -244,6 +249,8 @@ class PdfParserAdapter:
             r0, r1 = _index(row_edges, top), _index(row_edges, bottom)
             c0, c1 = _index(col_edges, x0), _index(col_edges, x1)
             if r1 <= r0 or c1 <= c0:
+                if self._ignorable_sliver(page, (x0, top, x1, bottom)):
+                    continue
                 findings.append(
                     Finding(
                         code="TABLE_GRID_INCONSISTENT",

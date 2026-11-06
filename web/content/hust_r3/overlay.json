@@ -1,0 +1,41 @@
+{
+  "defaultSource": "DOC-005",
+  "learnerStripSnapshot": "Metadata từ HUST Corpus V2.1 (snapshot 2026-11-03)",
+  "policyNote": "Quy định chung về học bổng trao đổi: DOC-026, Quyết định 12044/QĐ-ĐHBK, hiệu lực 2025-11-06. Không phải một chương trình; cần đối chiếu riêng cho từng chương trình.",
+  "eligibilityPolicyNote": "Chưa xác định quy định này áp dụng thế nào cho phạm vi đang chọn. Cần đối chiếu riêng, không tự cộng vào điều kiện chương trình. HUST-042 (Quyết định 1995/QĐ-ĐHBK) đã được thay thế, chỉ để tham khảo lịch sử.",
+  "conflictResolvedNote": "Văn bản đã được thay thế: DOC-026 thay thế HUST-042 theo Điều 2 của quyết định, ghi nhận RESOLVED_VERSION.",
+  "checklistOverrides": {
+    "HUST-007": [
+      { "g": "Đường nộp tại HUST", "t": "Hồ sơ dự tuyển", "src": "HUST-007", "loc": "§3" },
+      { "g": "Đường nộp tại HUST", "t": "Nộp bản gốc tại HUST", "src": "HUST-007", "loc": "§4", "due": true },
+      { "g": "Đường nộp tại HUST", "t": "Nộp online cho HUST", "src": "HUST-007", "loc": "§4", "due": true },
+      { "g": "Đường nộp tại HUST", "t": "Hướng dẫn nộp online", "src": "HUST-007", "loc": "§5" },
+      { "g": "Đường nộp tại trường đối tác", "t": "Hồ sơ theo guideline của trường", "src": "DOC-005", "loc": "§1 · p1" },
+      { "g": "Đường nộp tại trường đối tác", "t": "Nộp cho trường đối tác", "src": "DOC-005", "loc": "§1 · p1", "due": true },
+      { "g": "Đường nộp tại trường đối tác", "t": "Lịch của trường đối tác", "src": "DOC-005", "loc": "§7 · p3", "due": true },
+      { "g": "Học bổng", "t": "Số lượng và phân loại suất", "src": "HUST-007", "loc": "§2" },
+      { "g": "Nghĩa vụ, phí và bảo hiểm", "t": "Phí và hóa đơn", "src": "DOC-005", "loc": "§2 · p1–2" },
+      { "g": "Nghĩa vụ, phí và bảo hiểm", "t": "Bảo hiểm y tế", "src": "DOC-005", "loc": "§9 · p3" }
+    ]
+  },
+  "admin": {
+    "corpusName": "HUST_CORPUS_V2.1",
+    "corpusDate": "2026-11-03",
+    "corpusRoot": "12510641a9ae… (chưa ký)",
+    "adminStripSnapshot": "Snapshot chỉ đọc của HUST Corpus V2.1 (2026-11-03)",
+    "anomaly": {
+      "id": "ISS-002",
+      "tags": ["ISS-002", "DATE_ANOMALY", "CONFLICT_CANDIDATE", "Chưa giải quyết"],
+      "rows": [
+        ["Nộp bản gốc", "Đại học Bách khoa Hà Nội", "trước 17h00 ngày 10.04.2025 (Thứ Sáu)", "HUST-007 · §4"],
+        ["Nộp online", "Đại học Bách khoa Hà Nội", "trước 24h00 ngày 12.04.2026", "HUST-007 · §4"],
+        ["Nộp cho trường đối tác", "University of Ulsan", "no later than 15th of April, 2026", "DOC-005 · §1 · p1"]
+      ],
+      "notes": [
+        "Thông báo dành cho kỳ Thu 2026 nhưng dòng nộp bản gốc ghi năm 2025. Có thể ghi nhầm năm, cần đơn vị ban hành xác nhận.",
+        "Mốc của HUST và của trường đối tác có thể khác nhau một cách hợp lệ.",
+        "Không chọn nguồn đúng, không gộp thành một hạn."
+      ]
+    }
+  }
+}
