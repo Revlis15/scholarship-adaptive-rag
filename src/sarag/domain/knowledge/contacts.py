@@ -37,8 +37,32 @@ from urllib.parse import urlsplit
 # only if every character of it is understood (IR-02).
 # v5: read outwards from the "@", linear, with no limit on blanks. "/", "|", "\\", "{" and "}" no
 # longer end a local part, and a quoted or bracketed local part is recognised.
-RULE_VERSION = "contacts-v5"
+# v6: also mask Vietnamese phone contacts in outbound text and bind that rule to the index pin.
+RULE_VERSION = "contacts-v6"
 MASK = "[EMAIL]"
+PHONE_MASK = "[PHONE]"
+# No phone number has owner-approved disclosure in the current corpus. Limit the match to
+# Vietnamese mobile/area-code shapes. Currency amounts and ordinary dates stay intact.
+# These are outbound redactions only: immutable source text remains provenance evidence.
+_PHONE = re.compile(
+    r"(?<![\w])(?:\+84|0)[\s.\-]?(?:[35789](?:[\s.\-]?\d){8}"
+    r"|2(?:[\s.\-]?\d){8,10})(?![\w])",
+    re.IGNORECASE,
+)
+_CURRENCY_AFTER = re.compile(r"\s*(?:vnd|vnđ|đồng|đ)\b", re.IGNORECASE)
+
+
+def mask_phone_contacts(text: str) -> str:
+    """Hide unapproved public phone contacts in embeddings, prompts and citations.
+
+    We do not remove phone text from the original RAW or canonical provenance.
+    A phone-shaped money amount followed by a currency unit is not a phone.
+    """
+    def replace(match: re.Match[str]) -> str:
+        return match.group(0) if _CURRENCY_AFTER.match(text, match.end()) else PHONE_MASK
+
+    return _PHONE.sub(replace, text)
+
 _INVISIBLE = "\u200b\u200c\u200d\u2060\ufeff\u00ad"
 _BLANK_CLASS = rf"\s{_INVISIBLE}"
 _AT = re.compile(r"[@＠]|\[at\]|\(at\)", re.IGNORECASE)
@@ -228,8 +252,8 @@ def _replace(text: str, keep: Callable[[_Found], bool]) -> str:
 
 
 def mask_for_embedding(text: str) -> str:
-    """The only form of an e-mail that reaches the dense or lexical index by default."""
-    return _replace(text, lambda _: False)
+    """No personal email or phone contact reaches dense or lexical index inputs."""
+    return mask_phone_contacts(_replace(text, lambda _: False))
 
 
 def normal_address(address: str) -> str:
@@ -247,7 +271,7 @@ def mask_person_contacts(text: str, *, disclosed: Collection[str] = ()) -> str:
             return True
         return normal_address(address) in disclosed
 
-    return _replace(text, keep)
+    return mask_phone_contacts(_replace(text, keep))
 
 
 _CONTACT_CUE = re.compile(
@@ -322,6 +346,10 @@ def trusted_policy_pin(policy: object) -> str | None:
             "flags": int(_DOMAIN.flags),
             "local_stop": sorted(_LOCAL_STOP),
             "mask": MASK,
+            "phone_mask": PHONE_MASK,
+            "phone_pattern": _PHONE.pattern,
+            "phone_flags": int(_PHONE.flags),
+            "currency_exception": _CURRENCY_AFTER.pattern,
         },
         sort_keys=True,
     )
