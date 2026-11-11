@@ -277,6 +277,33 @@ def _matching_child_slices(
     return [(start, end) for start, end in candidates if end - start == shortest]
 
 
+def _distinct_following_lists(
+    node: _Node, spans: list[tuple[int, int]], path: str, capture_ref: str
+) -> bool:
+    """Prove repeated labels introduce disjoint and different original source lists.
+
+    Plain-text duplicate runs stay CRITICAL HOLD. Distinct evidence lists after
+    each occurrence permit an exact ordered span-to-label correspondence.
+    """
+    evidence: list[str] = []
+    for _, end in spans:
+        next_child = next(
+            (
+                item
+                for item in node.children[end:]
+                if not (isinstance(item, str) and not item.strip())
+            ),
+            None,
+        )
+        if not isinstance(next_child, _Node) or next_child.tag not in {"ul", "ol"}:
+            return False
+        actual = _normalized_visible(_text(next_child, path, capture_ref, []))
+        if not actual:
+            return False
+        evidence.append(actual)
+    return len(set(evidence)) == len(spans)
+
+
 def resolve_html_child_span(node: _Node, locator: HtmlChildSpanLocator) -> str | None:
     """Verify child indexes and original decoded text against immutable digest.
 
@@ -432,8 +459,15 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
                 elif len(candidates) > 1:
                     ordered = sorted(candidates)
                     key = (locator.element_path, block_text)
-                    if repeats[key] == len(ordered) and all(
-                        ordered[i][1] <= ordered[i + 1][0] for i in range(len(ordered) - 1)
+                    if (
+                        repeats[key] == len(ordered)
+                        and all(
+                            ordered[i][1] <= ordered[i + 1][0]
+                            for i in range(len(ordered) - 1)
+                        )
+                        and _distinct_following_lists(
+                            node, ordered, locator.element_path, capture_ref
+                        )
                     ):
                         ordinal = seen[key]
                         seen[key] += 1
