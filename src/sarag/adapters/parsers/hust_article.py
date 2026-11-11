@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 
 from sarag.contracts.locators import HtmlLocator
-from sarag.domain.knowledge.models import Finding, Severity
+from sarag.domain.knowledge.models import BlockKind, Finding, Severity
 from sarag.domain.knowledge.ports import BlockDraft, Extraction
 from sarag.domain.knowledge.table_structure import apply_declarations
 
@@ -184,3 +184,82 @@ class HustLgdTrack2026PolicyHtmlParserAdapter(HustNewsArticleHtmlParserAdapter):
             if "cơ hội học bổng lgd track 2026" in text and "50 triệu" in text:
                 matches.append(child)
         return [_original_path(matches[0])] if len(matches) == 1 else []
+
+
+class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
+    """C2 staging: hold imprecise element citations rather than treating QA PASS as sufficient.
+
+    A path resolving to a parent with additional surrounding text is not a
+    claim-specific citation even when its substring appears in that element.
+    This does not invent character ranges or silently rewrite provenance.
+    """
+
+    def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
+        extracted = super().extract(data, capture_ref=capture_ref)
+        if not extracted.blocks:
+            return extracted
+        tree = _TreeBuilder()
+        tree.feed(data.decode("utf-8-sig"))
+        tree.close()
+        by_path: dict[str, _Node] = {}
+
+        def visit(node: _Node) -> None:
+            for child in node.children:
+                if not isinstance(child, _Node):
+                    continue
+                by_path[_original_path(child)] = child
+                visit(child)
+
+        visit(tree.root)
+        findings = list(extracted.findings)
+        for block in extracted.blocks:
+            if block.kind not in {BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind.FOOTNOTE}:
+                continue
+            locator = block.locator
+            if not isinstance(locator, HtmlLocator):
+                continue
+            node = by_path.get(locator.element_path)
+            if node is None:
+                findings.append(
+                    Finding(
+                        code="HTML_LOCATOR_NOT_RESOLVED",
+                        severity=Severity.CRITICAL,
+                        message="Canonical block path cannot be resolved in original publisher DOM",
+                        locator=locator,
+                    )
+                )
+                continue
+            node_text = " ".join(_text(node, locator.element_path, capture_ref, []).split())
+            block_text = " ".join(block.text.split())
+            if node_text != block_text:
+                findings.append(
+                    Finding(
+                        code="HTML_LOCATOR_SCOPE_OVERBROAD",
+                        severity=Severity.CRITICAL,
+                        message="Element locator covers other text beyond this canonical block",
+                        locator=locator,
+                    )
+                )
+        return Extraction(blocks=extracted.blocks, findings=findings)
+
+
+class HustNewsAuditedHtmlParserAdapter(_AuditedScopedHtmlParser):
+    parser_id = "hust-news-v22-audited-article-html"
+    parser_version = "1"
+    article_class_token = "bodytext"
+
+
+class CiedArticleHtmlParserAdapter(_AuditedScopedHtmlParser):
+    """CIED SEOULTECH source article body: source role remains C1 supporting."""
+
+    parser_id = "cied-v22-scholarship-article-html"
+    parser_version = "1"
+    article_class_token = "entry-content"
+
+
+class FamiArticleHtmlParserAdapter(_AuditedScopedHtmlParser):
+    """HUST FaMI article body, never navigation or unrelated scholarship lists."""
+
+    parser_id = "hust-fami-v22-scholarship-article-html"
+    parser_version = "1"
+    article_class_token = "article-content"
