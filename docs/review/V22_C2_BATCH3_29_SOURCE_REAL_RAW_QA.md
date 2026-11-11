@@ -42,6 +42,10 @@
 | V22J-264 | PASS | PASS | 37 | 4 | — |
 | V22J-265 | PASS | PASS | 23 | 2 | — |
 
+## Independent privacy-path recheck
+
+Eight parser-QA-PASS HTML sources have public contact emails, all removed by embedding/person-answer masking. In **HUC-001, HUC-005, HUC-010**, one phone-like string per source remains after both masks. **C2 privacy release HOLD** until a verified solution; don't index raw preview or publish citations. No contact values are committed. [Privacy trace](https://drive.google.com/file/d/18Zv3sf8zTnUUW7rQylamr14McfErZ1or/view).
+
 ## Blocking details
 
 - `HUC-003` University of Ruse: QA WARN for inferred HTML table header; independent element text not exact. Must check 2025–2026 vs future cycle and table attribution.
