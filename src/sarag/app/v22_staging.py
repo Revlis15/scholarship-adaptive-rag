@@ -88,7 +88,14 @@ class V22StagingInput(BaseModel):
         allowed_ids = special_sources.get(self.parser_key)
         if allowed_ids is not None and self.source_id not in allowed_ids:
             raise ValueError("source-bound article parser used for the wrong source")
-        required = {"V22G-004": "soict_stp_2026_policy", "HUC-002": "hust_lgd_2026_policy"}
+        required = {
+            "V22G-004": "soict_stp_2026_policy",
+            "HUC-002": "hust_lgd_2026_policy",
+            "V22G-050": "cied_article",
+            "HUC-019": "fami_article",
+            "HUC-020": "fami_article",
+            "HUC-021": "fami_article",
+        }
         if self.source_id in required and self.parser_key != required[self.source_id]:
             raise ValueError("source-specific scholarship policy parser may not be bypassed")
         return self
