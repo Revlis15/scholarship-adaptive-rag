@@ -5,15 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 
-import pytest
-
 from sarag.adapters.parsers.v22_structures import (
     EhustScholarshipNextDataParserAdapter,
     HustAsPxArticleParserAdapter,
     HustCttArticleParserAdapter,
     QldtDiscoverNusNextDataParserAdapter,
 )
-from sarag.domain.knowledge.models import BlockKind
 
 
 def _run(parser, html: str):
