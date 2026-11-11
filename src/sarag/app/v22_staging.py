@@ -127,7 +127,9 @@ class V22StagingCorpus:
         )
 
     @staticmethod
-    def preview(result: IngestionResult, source_id: str, max_chars: int = 1200) -> list[dict[str, Any]]:
+    def preview(
+        result: IngestionResult, source_id: str, max_chars: int = 1200
+    ) -> list[dict[str, Any]]:
         """Measured grouping, never PC07 ChunkSet or a deployable index."""
         return preview_rows(result, source_id, max_chars)
 
