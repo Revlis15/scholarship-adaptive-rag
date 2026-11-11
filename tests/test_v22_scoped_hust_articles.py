@@ -71,8 +71,7 @@ def test_missing_verified_article_root_fails_closed() -> None:
 
 def test_multiple_verified_article_roots_fail_closed() -> None:
     result = SoictArticleHtmlParserAdapter().extract(
-        _html("<div class='entry-content'><p>A</p></div>"
-              "<div class='entry-content'><p>B</p></div>"),
+        _html("<div class='entry-content'><p>A</p></div><div class='entry-content'><p>B</p></div>"),
         capture_ref="t",
     )
     assert result.blocks == []
