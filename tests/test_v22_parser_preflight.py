@@ -103,13 +103,20 @@ def test_ctsv_sniff_disallows_other_json_and_script_only_html_shell() -> None:
 
 @pytest.mark.parametrize(
     "source_id",
-    ["DOC-001", "HUST-042", "V21-004", "HUC-001", "HLK-016", "V22G-054", "V22A-014", "V22J-265", "V22S-001", "V22D-4715686178848769"],
+    [
+        "DOC-001", "HUST-042", "V21-004", "HUC-001", "HLK-016",
+        "V22G-054", "V22A-014", "V22J-265", "V22S-001",
+        "V22D-4715686178848769",
+    ],
 )
 def test_source_id_registry_supports_v22_without_breaking_v21(source_id: str) -> None:
     assert TypeAdapter(SourceId).validate_python(source_id) == source_id
 
 
-@pytest.mark.parametrize("source_id", ["V22-001", "v22G-054", "HUC-1", "V22D-x", "V22G-054 ", "V22S-0000"])
+@pytest.mark.parametrize(
+    "source_id",
+    ["V22-001", "v22G-054", "HUC-1", "V22D-x", "V22G-054 ", "V22S-0000"],
+)
 def test_source_id_registry_keeps_rejections(source_id: str) -> None:
     with pytest.raises(ValidationError):
         TypeAdapter(SourceId).validate_python(source_id)
