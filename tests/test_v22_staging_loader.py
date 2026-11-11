@@ -227,6 +227,7 @@ def test_article_parser_source_binding_blocks_wrong_issuer(
     record = raw["sources"][2]
     record["source_id"] = source_id
     record["parser_key"] = parser
+    record["mime"] = "text/html"  # reach source-binding validation, not the MIME guard
     manifest.write_text(json.dumps(raw), "utf-8")
     with pytest.raises(ValidationError, match="source-bound article parser"):
         load_v22_staging(root, manifest)
