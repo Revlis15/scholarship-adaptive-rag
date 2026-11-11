@@ -167,7 +167,7 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
                         Finding(
                             code="CTT_CLAIM_GRANULARITY_UNVERIFIED",
                             severity=Severity.WARN,
-                            message="CTT nested inline text requires claim-level source span verification",
+                            message="CTT nested inline text has unverified claim spans",
                             locator=HtmlLocator(
                                 element_path=_original_path(body), capture_ref=capture_ref
                             ),
