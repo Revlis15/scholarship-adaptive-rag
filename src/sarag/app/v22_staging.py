@@ -44,7 +44,6 @@ from sarag.domain.source.models import (
 )
 from sarag.domain.source.registry import InMemorySourceRegistry
 
-
 STAGING_PROFILE = QAProfile(profile_id="HUST_V22_STAGING_QA", profile_version="1")
 V22_STAGING_SCHEMA = "v22-staging/1"
 ParserKey = Literal["soict_article", "hust_news_article", "ctsv_scholarship_json"]
@@ -215,7 +214,10 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         runs,
         InMemoryQAAssessmentRepository(),
         [STAGING_PROFILE],
-        {e.variant_id: (STAGING_PROFILE.profile_id, STAGING_PROFILE.profile_version) for e in entries},
+        {
+            e.variant_id: (STAGING_PROFILE.profile_id, STAGING_PROFILE.profile_version)
+            for e in entries
+        },
     )
     pipeline = IngestionPipeline(
         registry, service, SourceQualityService([STAGING_PROFILE]), runs, assessments
