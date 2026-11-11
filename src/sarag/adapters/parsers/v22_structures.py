@@ -131,6 +131,100 @@ class HustAsPxArticleParserAdapter(_BoundedHtmlParser):
         )
 
 
+
+class HustAsPxNestedPhdPolicyParserAdapter(_BoundedHtmlParser):
+    """Keep each original ASPX paragraph for the Hanoi PhD funding news item.
+
+    The original issuer snapshot contains a nested paragraph wrapper whose
+    descendant paragraphs are not separate blocks in the generic HTML walker.
+    Only one source-ID can select this parser in the staging registry. Reject
+    document-shape changes instead of silently mis-citing a 1,294-char block.
+    This checks structure, never audience eligibility or C1 admission.
+    """
+
+    parser_id = "hust-aspx-v22-phd-nested-paragraphs"
+    parser_version = "1"
+
+    def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
+        nodes = list(_nodes(_tree(data)))
+        titles = [
+            node for node in nodes if node.attrs.get("id") == "MainContent_ctl00_ctl00_lblName"
+        ]
+        bodies = [
+            node for node in nodes if node.attrs.get("id") == "MainContent_ctl00_ctl00_lblPageContent"
+        ]
+        if len(titles) != 1 or len(bodies) != 1:
+            return _fail(capture_ref, "ASPX_PHD_ROOT_UNVERIFIED", "Title/body fields not unique")
+        title = _normalized_visible(
+            _text(titles[0], _original_path(titles[0]), capture_ref, [])
+        )
+        if "Hà Nội" not in title or "nghiên cứu sinh" not in title.casefold():
+            return _fail(capture_ref, "ASPX_PHD_ISSUE_UNVERIFIED", "Wrong source title or cycle")
+
+        # A very specific invalid-but-preserved ASP.NET DOM: a blank leading
+        # <p>, followed by a <p> wrapper containing 6 real paragraphs and an
+        # ordered list of two document references. Counts may change in a later
+        # publisher snapshot: that must trigger source-bound QA, not fallback.
+        body = bodies[0]
+        if any(isinstance(child, str) and child.strip() for child in body.children):
+            return _fail(capture_ref, "ASPX_PHD_OUTER_LOOSE_TEXT", "Outer policy text unlocated")
+        direct = [child for child in body.children if isinstance(child, _Node)]
+        if len(direct) != 2 or any(child.tag != "p" for child in direct):
+            return _fail(capture_ref, "ASPX_PHD_BODY_SHAPE_UNVERIFIED", "Body changed")
+        if _normalized_visible(_text(direct[0], _original_path(direct[0]), capture_ref, [])):
+            return _fail(capture_ref, "ASPX_PHD_LEADING_TEXT_UNVERIFIED", "Leading policy omitted")
+        wrapper = direct[1]
+        parts: list[_Node] = []
+        paragraph_count = 0
+        list_count = 0
+        for child in wrapper.children:
+            if isinstance(child, str):
+                if child.strip():
+                    return _fail(capture_ref, "ASPX_PHD_LOOSE_TEXT_UNVERIFIED", "Unlocated body text")
+                continue
+            if child.tag not in {"p", "ol"}:
+                return _fail(capture_ref, "ASPX_PHD_CHILD_SHAPE_UNVERIFIED", "Unexpected node")
+            if child.tag == "p":
+                paragraph_count += 1
+                parts.append(child)
+                continue
+            list_count += 1
+            list_items = [item for item in child.children if isinstance(item, _Node)]
+            if not list_items or any(item.tag != "li" for item in list_items):
+                return _fail(capture_ref, "ASPX_PHD_LIST_UNVERIFIED", "Document list changed")
+            if any(isinstance(item, str) and item.strip() for item in child.children):
+                return _fail(capture_ref, "ASPX_PHD_LIST_UNVERIFIED", "Loose list text")
+            parts.extend(list_items)
+
+        if paragraph_count != 6 or list_count != 1 or len(parts) != 8:
+            return _fail(capture_ref, "ASPX_PHD_BODY_INSUFFICIENT", "Article sections changed")
+        blocks: list[BlockDraft] = [
+            BlockDraft(
+                kind=BlockKind.HEADING,
+                text=title,
+                locator=HtmlLocator(
+                    element_path=_original_path(titles[0]), capture_ref=capture_ref
+                ),
+            )
+        ]
+        for node in parts:
+            path = _original_path(node)
+            text = _normalized_visible(_text(node, path, capture_ref, []))
+            if not text:
+                return _fail(capture_ref, "ASPX_PHD_EMPTY_CLAIM", "Empty policy item")
+            blocks.append(
+                BlockDraft(
+                    kind=BlockKind.PARAGRAPH,
+                    text=text,
+                    locator=HtmlLocator(element_path=path, capture_ref=capture_ref),
+                )
+            )
+        parent_text = _normalized_visible(_text(wrapper, _original_path(wrapper), capture_ref, []))
+        if parent_text != _normalized_visible(" ".join(block.text for block in blocks[1:])):
+            return _fail(capture_ref, "ASPX_PHD_TEXT_LOSS", "Claim text differs from original")
+        return Extraction(blocks=blocks)
+
+
 class HustCttArticleParserAdapter(_BoundedHtmlParser):
     """HUST CTT article with exact source child spans between original <br> tags.
 
