@@ -203,10 +203,7 @@ def test_ctt_ambiguous_line_broken_span_fails_closed() -> None:
 
 
 def test_ctt_kkht_detail_original_child_lines_not_unrelated_chrome() -> None:
-    title = (
-        "[Ban CTSV-Ban ĐT] Thông báo về kết quả đánh giá điều kiện "
-        "được xét học bổng kỳ 2026.1"
-    )
+    title = "[Ban CTSV-Ban ĐT] Thông báo về kết quả đánh giá điều kiện được xét học bổng kỳ 2026.1"
     source = (
         "<html><body><nav>UNRELATED_NAV</nav>"
         "<div class='col-md-9 col-xs-12'><h3>" + title + "</h3>"
