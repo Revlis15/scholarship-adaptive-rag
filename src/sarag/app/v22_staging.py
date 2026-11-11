@@ -20,8 +20,10 @@ from pydantic import AnyUrl, BaseModel, ConfigDict, model_validator
 from sarag.adapters.artifact_store import LocalArtifactStore
 from sarag.adapters.parsers.ctsv_json import CtsvScholarshipJsonParserAdapter
 from sarag.adapters.parsers.hust_article import (
+    HustLgdTrack2026PolicyHtmlParserAdapter,
     HustNewsArticleHtmlParserAdapter,
     SoictArticleHtmlParserAdapter,
+    SoictStp2026PolicyHtmlParserAdapter,
 )
 from sarag.app.corpus import preview_rows
 from sarag.contracts.ids import NonEmptyStr, SHA256Hex, SourceId
@@ -46,7 +48,13 @@ from sarag.domain.source.registry import InMemorySourceRegistry
 
 STAGING_PROFILE = QAProfile(profile_id="HUST_V22_STAGING_QA", profile_version="1")
 V22_STAGING_SCHEMA = "v22-staging/1"
-ParserKey = Literal["soict_article", "hust_news_article", "ctsv_scholarship_json"]
+ParserKey = Literal[
+    "soict_article",
+    "hust_news_article",
+    "ctsv_scholarship_json",
+    "soict_stp_2026_policy",
+    "hust_lgd_2026_policy",
+]
 
 
 class V22StagingInput(BaseModel):
@@ -69,6 +77,13 @@ class V22StagingInput(BaseModel):
         )
         if self.mime != expected:
             raise ValueError("V2.2 staging parser MIME mismatch")
+        special_sources = {
+            "soict_stp_2026_policy": "V22G-004",
+            "hust_lgd_2026_policy": "HUC-002",
+        }
+        expected_id = special_sources.get(self.parser_key)
+        if expected_id is not None and self.source_id != expected_id:
+            raise ValueError("source-specific policy parser used for the wrong source")
         return self
 
 
@@ -154,6 +169,8 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "soict_article": SoictArticleHtmlParserAdapter,
         "hust_news_article": HustNewsArticleHtmlParserAdapter,
         "ctsv_scholarship_json": CtsvScholarshipJsonParserAdapter,
+        "soict_stp_2026_policy": SoictStp2026PolicyHtmlParserAdapter,
+        "hust_lgd_2026_policy": HustLgdTrack2026PolicyHtmlParserAdapter,
     }
     sources: list[RegisteredSource] = []
     artifacts: list[RawArtifact] = []
