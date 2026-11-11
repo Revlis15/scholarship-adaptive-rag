@@ -43,17 +43,20 @@ def _entry(
 
 def _staging(tmp_path: Path) -> tuple[Path, Path]:
     soict = (
-        b"<!doctype html><html><body class='nav-dropdown'><main>"
-        b"<div class='entry-content'><p>STP 6000 USD up to</p>"
-        b"<p>Submission 18 October 2026</p></div>"
-        b"<aside><p>Other scholarship 2028</p></aside></main></body></html>"
-    )
+        "<!doctype html><html><body class='nav-dropdown'><main>"
+        "<div class='entry-content'><p>Samsung STP prioritizes IT3680</p>"
+        "<h2>Thông tin học bổng thạc sĩ Samsung STP</h2>"
+        "<ul><li>Maximum 6.000 USD</li><li>Deadline 18/10/2026</li></ul>"
+        "<p>HR contact staff@example.invalid</p></div>"
+        "<aside><p>Other scholarship 2028</p></aside></main></body></html>"
+    ).encode("utf-8")
     hust = (
-        b"<!doctype html><html><body><div class='bodytext'>"
-        b"<p>Company visit registration 13 November 2026</p>"
-        b"<p>LGD scholarship 50 million VND</p>"
-        b"</div><div class='related'>Unrelated 2029 scholarship</div></body></html>"
-    )
+        "<!doctype html><html><body><div class='bodytext'>"
+        "<p>Company visit registration 13 November 2026</p>"
+        "<div><span>ĐẶC BIỆT: CƠ HỘI HỌC BỔNG LGD TRACK 2026</span>"
+        "<span>50 triệu đồng/sinh viên, tốt nghiệp năm 2027</span></div>"
+        "</div><div class='related'>Unrelated 2029 scholarship</div></body></html>"
+    ).encode("utf-8")
     ctsv = json.dumps(
         {
             "RespCode": 0,
@@ -71,7 +74,7 @@ def _staging(tmp_path: Path) -> tuple[Path, Path]:
             "V22G-004",
             soict,
             "raw/stp.html",
-            "soict_article",
+            "soict_stp_2026_policy",
             "text/html",
             cycle="STP_MASTER_SECOND_2026",
         ),
@@ -79,7 +82,7 @@ def _staging(tmp_path: Path) -> tuple[Path, Path]:
             "HUC-002",
             hust,
             "raw/lgd.html",
-            "hust_news_article",
+            "hust_lgd_2026_policy",
             "text/html",
             cycle="LGD_TRACK_2026",
         ),
@@ -120,10 +123,11 @@ def test_three_publisher_adapter_types_run_through_real_parser_service(tmp_path:
         assert preview
         assert all(p["chunk_id"].startswith("PREVIEW-") for p in preview)
         assert all(p["source_id"] == entry.source_id for p in preview)
-    assert "STP 6000 USD" in texts["V22G-004"]
+    assert "6.000 USD" in texts["V22G-004"]
     assert "Other scholarship 2028" not in texts["V22G-004"]
-    assert "13 November 2026" in texts["HUC-002"]
-    assert "50 million VND" in texts["HUC-002"]
+    assert "staff@example.invalid" not in texts["V22G-004"]
+    assert "13 November 2026" not in texts["HUC-002"]
+    assert "50 triệu" in texts["HUC-002"]
     assert "Unrelated 2029" not in texts["HUC-002"]
     assert "GPA 2025.1" in texts["V22J-266"]
     assert "private@example.invalid" not in texts["V22J-266"]
@@ -184,3 +188,45 @@ def test_root_not_verified_yields_hold_not_fallback_to_unrelated_content(tmp_pat
     assert result.qa.status == "HOLD"
     assert not result.document.blocks
     assert "HUST_ARTICLE_ROOT_UNVERIFIED" in {f.code for f in result.qa.findings}
+
+
+@pytest.mark.parametrize(
+    ("source_id", "wrong_parser"),
+    [
+        ("V22G-004", "soict_article"),
+        ("V22G-004", "hust_news_article"),
+        ("HUC-002", "hust_news_article"),
+        ("HUC-002", "soict_article"),
+    ],
+)
+def test_exact_scholarship_policy_parser_cannot_be_bypassed(
+    tmp_path: Path, source_id: str, wrong_parser: str
+) -> None:
+    root, manifest = _staging(tmp_path)
+    raw = json.loads(manifest.read_text("utf-8"))
+    record = next(x for x in raw["sources"] if x["source_id"] == source_id)
+    record["parser_key"] = wrong_parser
+    manifest.write_text(json.dumps(raw), "utf-8")
+    with pytest.raises(ValidationError, match="may not be bypassed"):
+        load_v22_staging(root, manifest)
+
+
+@pytest.mark.parametrize(
+    ("source_id", "parser"),
+    [
+        ("HUC-019", "cied_article"),
+        ("HUC-020", "hust_lgd_2026_policy"),
+        ("V22G-050", "fami_article"),
+    ],
+)
+def test_article_parser_source_binding_blocks_wrong_issuer(
+    tmp_path: Path, source_id: str, parser: str
+) -> None:
+    root, manifest = _staging(tmp_path)
+    raw = json.loads(manifest.read_text("utf-8"))
+    record = raw["sources"][2]
+    record["source_id"] = source_id
+    record["parser_key"] = parser
+    manifest.write_text(json.dumps(raw), "utf-8")
+    with pytest.raises(ValidationError, match="source-bound article parser"):
+        load_v22_staging(root, manifest)
