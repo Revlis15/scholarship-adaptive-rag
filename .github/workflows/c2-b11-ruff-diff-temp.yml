@@ -1,0 +1,25 @@
+name: c2-b11-ruff-diff-temp
+on:
+  push:
+    branches: [fix/c2-v22-structured-html-ctsv-json-20261111]
+    paths:
+      - '.github/workflows/c2-b11-ruff-diff-temp.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Print exact Ruff import fix without writing files
+        shell: bash
+        run: |
+          uv run --frozen ruff check --select I --fix --diff tests/test_c2_v22_phd_nested.py || true
+      - name: Print exact Ruff formatting changes without writing files
+        shell: bash
+        run: |
+          uv run --frozen ruff format --diff src/sarag/adapters/parsers/v22_structures.py tests/test_c2_v22_phd_nested.py || true
