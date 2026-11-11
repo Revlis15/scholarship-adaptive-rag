@@ -130,9 +130,7 @@ def test_lgd_scholarship_only_adapter_does_not_inherit_visit_deadline() -> None:
         "<div>Thông tin tham quan doanh nghiệp</div>"
         "</div>"
     )
-    result = HustLgdTrack2026PolicyHtmlParserAdapter().extract(
-        document, capture_ref="HUC-002"
-    )
+    result = HustLgdTrack2026PolicyHtmlParserAdapter().extract(document, capture_ref="HUC-002")
     joined = " ".join(b.text for b in result.blocks)
     assert "50 triệu" in joined and "GPA 2,5" in joined
     assert "02 năm" in joined
