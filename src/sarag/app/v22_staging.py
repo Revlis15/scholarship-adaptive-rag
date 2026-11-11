@@ -19,6 +19,11 @@ from pydantic import AnyUrl, BaseModel, ConfigDict, model_validator
 
 from sarag.adapters.artifact_store import LocalArtifactStore
 from sarag.adapters.parsers.ctsv_json import CtsvScholarshipJsonParserAdapter
+from sarag.adapters.parsers.v22_table_headers import (
+    RuseMobilityTableHtmlParserAdapter,
+    Gamuda2026TableJsonParserAdapter,
+    Goertek2027TableJsonParserAdapter,
+)
 from sarag.adapters.parsers.hust_article import (
     CiedArticleHtmlParserAdapter,
     FamiArticleHtmlParserAdapter,
@@ -60,6 +65,9 @@ ParserKey = Literal[
     "cied_article",
     "fami_article",
     "soon_gil_yoon_2026_policy",
+    "ruse_mobility_table",
+    "gamuda_2026_table",
+    "goertek_2027_table",
 ]
 
 
@@ -78,7 +86,7 @@ class V22StagingInput(BaseModel):
 
     @model_validator(mode="after")
     def mime_matches_parser(self) -> V22StagingInput:
-        expected = "application/json" if self.parser_key == "ctsv_scholarship_json" else "text/html"
+        expected = ("application/json" if self.parser_key in {"ctsv_scholarship_json", "gamuda_2026_table", "goertek_2027_table"} else "text/html")
         if self.mime != expected:
             raise ValueError("V2.2 staging parser MIME mismatch")
         special_sources = {
@@ -87,6 +95,9 @@ class V22StagingInput(BaseModel):
             "cied_article": frozenset({"V22G-050"}),
             "fami_article": frozenset({"HUC-019", "HUC-020", "HUC-021"}),
             "soon_gil_yoon_2026_policy": frozenset({"V22G-005"}),
+            "ruse_mobility_table": frozenset({"HUC-003"}),
+            "gamuda_2026_table": frozenset({"V22J-216"}),
+            "goertek_2027_table": frozenset({"V22J-224"}),
         }
         allowed_ids = special_sources.get(self.parser_key)
         if allowed_ids is not None and self.source_id not in allowed_ids:
@@ -99,6 +110,9 @@ class V22StagingInput(BaseModel):
             "HUC-020": "fami_article",
             "HUC-021": "fami_article",
             "V22G-005": "soon_gil_yoon_2026_policy",
+            "HUC-003": "ruse_mobility_table",
+            "V22J-216": "gamuda_2026_table",
+            "V22J-224": "goertek_2027_table",
         }
         if self.source_id in required and self.parser_key != required[self.source_id]:
             raise ValueError("source-specific scholarship policy parser may not be bypassed")
@@ -194,6 +208,9 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "cied_article": CiedArticleHtmlParserAdapter,
         "fami_article": FamiArticleHtmlParserAdapter,
         "soon_gil_yoon_2026_policy": SoonGilYoon2026PolicyHtmlParserAdapter,
+        "ruse_mobility_table": RuseMobilityTableHtmlParserAdapter,
+        "gamuda_2026_table": Gamuda2026TableJsonParserAdapter,
+        "goertek_2027_table": Goertek2027TableJsonParserAdapter,
     }
     sources: list[RegisteredSource] = []
     artifacts: list[RawArtifact] = []
