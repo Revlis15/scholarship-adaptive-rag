@@ -206,6 +206,7 @@ class V22StagingCorpus:
         result: IngestionResult, source_id: str, max_chars: int = 1200
     ) -> list[dict[str, Any]]:
         """Measured grouping, never PC07 ChunkSet or a deployable index."""
+
         # Operator-facing QA previews can be exported outside the immutable
         # provenance store. Mask contacts in every string field (including
         # nested table parts and header context), without altering source RAW,
