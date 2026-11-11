@@ -19,6 +19,12 @@ from pydantic import AnyUrl, BaseModel, ConfigDict, model_validator
 
 from sarag.adapters.artifact_store import LocalArtifactStore
 from sarag.adapters.parsers.ctsv_json import CtsvScholarshipJsonParserAdapter
+from sarag.adapters.parsers.v22_structures import (
+    HustAsPxArticleParserAdapter,
+    HustCttArticleParserAdapter,
+    QldtDiscoverNusNextDataParserAdapter,
+    EhustScholarshipNextDataParserAdapter,
+)
 from sarag.adapters.parsers.v22_table_headers import (
     RuseMobilityTableHtmlParserAdapter,
     Gamuda2026TableJsonParserAdapter,
@@ -68,6 +74,10 @@ ParserKey = Literal[
     "ruse_mobility_table",
     "gamuda_2026_table",
     "goertek_2027_table",
+    "aspx_hust_notice",
+    "ctt_hust_notice",
+    "qldt_discovernus_nextdata",
+    "ehust_nhatminh_nextdata",
 ]
 
 
@@ -98,6 +108,10 @@ class V22StagingInput(BaseModel):
             "ruse_mobility_table": frozenset({"HUC-003"}),
             "gamuda_2026_table": frozenset({"V22J-216"}),
             "goertek_2027_table": frozenset({"V22J-224"}),
+            "aspx_hust_notice": frozenset({"V22G-049", "V22G-051", "V22G-052"}),
+            "ctt_hust_notice": frozenset({"HUC-013"}),
+            "qldt_discovernus_nextdata": frozenset({"HUC-008"}),
+            "ehust_nhatminh_nextdata": frozenset({"V22D-4715686178848769"}),
         }
         allowed_ids = special_sources.get(self.parser_key)
         if allowed_ids is not None and self.source_id not in allowed_ids:
@@ -113,6 +127,12 @@ class V22StagingInput(BaseModel):
             "HUC-003": "ruse_mobility_table",
             "V22J-216": "gamuda_2026_table",
             "V22J-224": "goertek_2027_table",
+            "V22G-049": "aspx_hust_notice",
+            "V22G-051": "aspx_hust_notice",
+            "V22G-052": "aspx_hust_notice",
+            "HUC-013": "ctt_hust_notice",
+            "HUC-008": "qldt_discovernus_nextdata",
+            "V22D-4715686178848769": "ehust_nhatminh_nextdata",
         }
         if self.source_id in required and self.parser_key != required[self.source_id]:
             raise ValueError("source-specific scholarship policy parser may not be bypassed")
@@ -211,6 +231,10 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "ruse_mobility_table": RuseMobilityTableHtmlParserAdapter,
         "gamuda_2026_table": Gamuda2026TableJsonParserAdapter,
         "goertek_2027_table": Goertek2027TableJsonParserAdapter,
+        "aspx_hust_notice": HustAsPxArticleParserAdapter,
+        "ctt_hust_notice": HustCttArticleParserAdapter,
+        "qldt_discovernus_nextdata": QldtDiscoverNusNextDataParserAdapter,
+        "ehust_nhatminh_nextdata": EhustScholarshipNextDataParserAdapter,
     }
     sources: list[RegisteredSource] = []
     artifacts: list[RawArtifact] = []
