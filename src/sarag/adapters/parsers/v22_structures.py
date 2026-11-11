@@ -243,7 +243,6 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
         return Extraction(blocks=blocks)
 
 
-
 class CttKkhtDetail2026ParserAdapter(_BoundedHtmlParser):
     """Bounded CTT KKHT 2026.1 detail notices, never a multi-article listing.
 
@@ -277,9 +276,7 @@ class CttKkhtDetail2026ParserAdapter(_BoundedHtmlParser):
             return _fail(
                 capture_ref, "CTT_KKHT_LISTING_NOT_ARTICLE", "Index cards are not detail claims"
             )
-        headings = [
-            node for node in root.children if isinstance(node, _Node) and node.tag == "h3"
-        ]
+        headings = [node for node in root.children if isinstance(node, _Node) and node.tag == "h3"]
         if len(headings) != 1:
             return _fail(capture_ref, "CTT_KKHT_TITLE_UNVERIFIED", "No unique direct heading")
         title = _normalized_visible(
@@ -319,19 +316,13 @@ class CttKkhtDetail2026ParserAdapter(_BoundedHtmlParser):
             candidates = [
                 node
                 for node in _nodes(child)
-                if sum(
-                    isinstance(part, _Node) and part.tag == "br" for part in node.children
-                ) >= 2
+                if sum(isinstance(part, _Node) and part.tag == "br" for part in node.children) >= 2
             ]
             if len(candidates) > 1:
-                return _fail(
-                    capture_ref, "CTT_KKHT_CHILDSPAN_AMBIGUOUS", "Multiple line roots"
-                )
+                return _fail(capture_ref, "CTT_KKHT_CHILDSPAN_AMBIGUOUS", "Multiple line roots")
             if not candidates:
                 if any(node.tag == "br" for node in _nodes(child)):
-                    return _fail(
-                        capture_ref, "CTT_KKHT_UNSPLIT_LINES", "Unverified line breaks"
-                    )
+                    return _fail(capture_ref, "CTT_KKHT_UNSPLIT_LINES", "Unverified line breaks")
                 blocks.append(
                     BlockDraft(
                         kind=BlockKind.PARAGRAPH,
@@ -366,9 +357,10 @@ class CttKkhtDetail2026ParserAdapter(_BoundedHtmlParser):
                     if fragment:
                         fragments.append((start, end, fragment))
                 start = end + 1
-            if len(fragments) < 2 or _normalized_visible(
-                " ".join(part for _, _, part in fragments)
-            ) != visible:
+            if (
+                len(fragments) < 2
+                or _normalized_visible(" ".join(part for _, _, part in fragments)) != visible
+            ):
                 return _fail(
                     capture_ref, "CTT_KKHT_CHILDSPAN_TEXT_LOSS", "Claim lines not preserved"
                 )
@@ -386,9 +378,7 @@ class CttKkhtDetail2026ParserAdapter(_BoundedHtmlParser):
                         "CTT_KKHT_CHILDSPAN_ORIGIN_UNVERIFIED",
                         "Claim line does not resolve to original DOM",
                     )
-                blocks.append(
-                    BlockDraft(kind=BlockKind.PARAGRAPH, text=fragment, locator=locator)
-                )
+                blocks.append(BlockDraft(kind=BlockKind.PARAGRAPH, text=fragment, locator=locator))
         if len(blocks) < 3:
             return _fail(capture_ref, "CTT_KKHT_CONTENT_INSUFFICIENT", "No detailed notice")
         return Extraction(blocks=blocks)
