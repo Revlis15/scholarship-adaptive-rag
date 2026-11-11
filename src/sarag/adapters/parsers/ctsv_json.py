@@ -84,7 +84,7 @@ class CtsvScholarshipJsonParserAdapter(StructuredHtmlParserAdapter):
 
         # Wrap fragments with a structural article; never synthesize an HTML source SHA.
         # The adapter's outer parser_run retains the ORIGINAL JSON byte SHA.
-        html = ("<!doctype html><html><body><article>" + raw_content + "</article></body></html>")
+        html = "<!doctype html><html><body><article>" + raw_content + "</article></body></html>"
         extracted = super().extract(html.encode("utf-8"), capture_ref=capture_ref)
         for block in extracted.blocks:
             locator = block.locator
