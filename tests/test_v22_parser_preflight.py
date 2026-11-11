@@ -104,8 +104,15 @@ def test_ctsv_sniff_disallows_other_json_and_script_only_html_shell() -> None:
 @pytest.mark.parametrize(
     "source_id",
     [
-        "DOC-001", "HUST-042", "V21-004", "HUC-001", "HLK-016",
-        "V22G-054", "V22A-014", "V22J-265", "V22S-001",
+        "DOC-001",
+        "HUST-042",
+        "V21-004",
+        "HUC-001",
+        "HLK-016",
+        "V22G-054",
+        "V22A-014",
+        "V22J-265",
+        "V22S-001",
         "V22D-4715686178848769",
     ],
 )
