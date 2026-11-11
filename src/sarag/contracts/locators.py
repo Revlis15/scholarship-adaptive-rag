@@ -66,7 +66,7 @@ class HtmlLocator(BaseModel):
     capture_ref: str = Field(min_length=1)
 
 
-class HtmlChildSpanLocator(HtmlLocator):
+class HtmlChildSpanLocator(BaseModel):
     """Exact contiguous direct-child span in the original HTMLParser DOM (0-based).
 
     Each child slot is either a decoded direct text node or a whole inline
@@ -75,7 +75,11 @@ class HtmlChildSpanLocator(HtmlLocator):
     parsers emit this type; legacy HtmlLocator JSON/IDs remain unchanged.
     """
 
+    model_config = _FROZEN
+
     kind: Literal["html_child_span"] = "html_child_span"
+    element_path: str = Field(min_length=1)
+    capture_ref: str = Field(min_length=1)
     child_start: NonNegativeInt
     child_end: PositiveInt
     text_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -159,7 +163,9 @@ def locators_overlap(a: TypedLocator, b: TypedLocator) -> bool:
         return a.element_path.startswith(b.element_path + "/") or b.element_path.startswith(
             a.element_path + "/"
         )
-    if isinstance(a, HtmlLocator) and isinstance(b, HtmlLocator):
+    if isinstance(a, (HtmlLocator, HtmlChildSpanLocator)) and isinstance(
+        b, (HtmlLocator, HtmlChildSpanLocator)
+    ):
         if a.capture_ref != b.capture_ref:
             return False
         if isinstance(a, HtmlChildSpanLocator) or isinstance(b, HtmlChildSpanLocator):
