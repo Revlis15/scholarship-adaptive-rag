@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
+from typing import Any
 
 from sarag.contracts.ids import content_id
 from sarag.contracts.locators import HtmlLocator
@@ -28,7 +30,7 @@ def _tree(raw: bytes) -> _Node:
     return document.root
 
 
-def _nodes(root: _Node):
+def _nodes(root: _Node) -> Iterable[_Node]:
     for child in root.children:
         if isinstance(child, _Node) and child.tag not in _DROP:
             yield child
@@ -184,7 +186,7 @@ _NEXT_SCRIPT = re.compile(
 )
 
 
-def _pageprops(data: bytes, capture_ref: str) -> dict | None:
+def _pageprops(data: bytes, capture_ref: str) -> dict[str, Any] | None:
     html = data.decode("utf-8-sig")
     scripts = _NEXT_SCRIPT.findall(html)
     if len(scripts) != 1:
@@ -284,12 +286,20 @@ class EhustScholarshipNextDataParserAdapter(_BoundedHtmlParser):
                 ),
             )
         ]
+        # The embedded fragment parser only emits HTML locators.
+        # Reject unexpected types instead of inventing a JSON provenance path.
+        if any(not isinstance(block.locator, HtmlLocator) for block in evidence.blocks):
+            return _fail(
+                capture_ref,
+                "EHUST_NEXTDATA_LOCATOR_UNVERIFIED",
+                "Unexpected embedded document locator",
+            )
         blocks.extend(
             block.model_copy(
                 update={
                     "locator": HtmlLocator(
                         element_path="/__NEXT_DATA__/props/pageProps/currentScholarship/description"
-                        + block.locator.element_path,
+                        + block.locator.element_path,  # type: ignore[union-attr]
                         capture_ref=capture_ref,
                     )
                 }
