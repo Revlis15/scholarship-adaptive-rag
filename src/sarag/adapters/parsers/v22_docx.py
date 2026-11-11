@@ -129,7 +129,7 @@ class V22DocxParserAdapter:
                 Finding(
                     code="DOCX_TEXT_NOT_VERIFIED",
                     severity=Severity.CRITICAL,
-                    message="No verifiable paragraph text; scanned document or tables may be present",
+                    message="No verified DOCX paragraphs; scan or table text may exist",
                     locator=DocxLocator(body_block_index=1),
                 )
             )
