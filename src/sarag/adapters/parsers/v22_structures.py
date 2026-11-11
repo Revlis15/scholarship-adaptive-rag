@@ -243,6 +243,159 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
         return Extraction(blocks=blocks)
 
 
+
+class CttKkhtDetail2026ParserAdapter(_BoundedHtmlParser):
+    """Bounded CTT KKHT 2026.1 detail notices, never a multi-article listing.
+
+    Only the two SHA-pinned source IDs permitted by the staging manifest may
+    use this adapter. Every visible article paragraph or line has an original
+    DOM path or a verified half-open direct-child span; uncertain layouts HOLD.
+    This does not verify the publisher's policy, dates or C1 source role.
+    """
+
+    parser_id = "hust-ctt-kkht-2026-detail"
+    parser_version = "1"
+    _title_signals = (
+        "Thông báo về kết quả đánh giá điều kiện được xét học bổng kỳ 2026.1",
+        "Thông báo về việc điều chỉnh thời gian công bố kết quả xét cấp học bổng",
+    )
+
+    def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
+        article_roots = [
+            node
+            for node in _nodes(_tree(data))
+            if node.tag == "div"
+            and {"col-md-9", "col-xs-12"}.issubset(node.attrs.get("class", "").split())
+        ]
+        if len(article_roots) != 1:
+            return _fail(capture_ref, "CTT_KKHT_DETAIL_ROOT_UNVERIFIED", "No unique detail root")
+        root = article_roots[0]
+        if any(
+            node.tag == "li" and "serviceContent" in node.attrs.get("class", "").split()
+            for node in _nodes(root)
+        ):
+            return _fail(
+                capture_ref, "CTT_KKHT_LISTING_NOT_ARTICLE", "Index cards are not detail claims"
+            )
+        headings = [
+            node for node in root.children if isinstance(node, _Node) and node.tag == "h3"
+        ]
+        if len(headings) != 1:
+            return _fail(capture_ref, "CTT_KKHT_TITLE_UNVERIFIED", "No unique direct heading")
+        title = _normalized_visible(_text(headings[0], _original_path(headings[0]), capture_ref, []))
+        if not any(signal in title for signal in self._title_signals):
+            return _fail(
+                capture_ref, "CTT_KKHT_EDITION_UNVERIFIED", "Unexpected CTT programme or cycle"
+            )
+
+        blocks: list[BlockDraft] = []
+        for child in root.children:
+            if isinstance(child, str):
+                if child.strip():
+                    return _fail(
+                        capture_ref, "CTT_KKHT_LOOSE_TEXT_UNVERIFIED", "Loose article text"
+                    )
+                continue
+            path = _original_path(child)
+            visible = _normalized_visible(_text(child, path, capture_ref, []))
+            if not visible:
+                continue
+            if child is headings[0]:
+                blocks.append(
+                    BlockDraft(
+                        kind=BlockKind.HEADING,
+                        text=visible,
+                        locator=HtmlLocator(element_path=path, capture_ref=capture_ref),
+                    )
+                )
+                continue
+            if child.tag not in {"span", "div"}:
+                return _fail(
+                    capture_ref, "CTT_KKHT_BODY_SHAPE_UNVERIFIED", "Unexpected article child"
+                )
+
+            candidates = [
+                node
+                for node in _nodes(child)
+                if sum(
+                    isinstance(part, _Node) and part.tag == "br" for part in node.children
+                ) >= 2
+            ]
+            if len(candidates) > 1:
+                return _fail(
+                    capture_ref, "CTT_KKHT_CHILDSPAN_AMBIGUOUS", "Multiple line roots"
+                )
+            if not candidates:
+                if any(node.tag == "br" for node in _nodes(child)):
+                    return _fail(
+                        capture_ref, "CTT_KKHT_UNSPLIT_LINES", "Unverified line breaks"
+                    )
+                blocks.append(
+                    BlockDraft(
+                        kind=BlockKind.PARAGRAPH,
+                        text=visible,
+                        locator=HtmlLocator(element_path=path, capture_ref=capture_ref),
+                    )
+                )
+                continue
+
+            original = candidates[0]
+            parent_path = _original_path(original)
+            if visible != _normalized_visible(_text(original, parent_path, capture_ref, [])):
+                return _fail(
+                    capture_ref, "CTT_KKHT_CHILDSPAN_BODY_MISMATCH", "Some article text omitted"
+                )
+            fragments: list[tuple[int, int, str]] = []
+            start = 0
+
+            def flush(end: int) -> None:
+                nonlocal start
+                if start >= end:
+                    return
+                fragment = _normalized_visible(
+                    " ".join(
+                        part
+                        if isinstance(part, str)
+                        else _text(part, parent_path, capture_ref, [])
+                        for part in original.children[start:end]
+                    )
+                )
+                if fragment:
+                    fragments.append((start, end, fragment))
+
+            for index, part in enumerate(original.children):
+                if isinstance(part, _Node) and part.tag == "br":
+                    flush(index)
+                    start = index + 1
+            flush(len(original.children))
+            if len(fragments) < 2 or _normalized_visible(
+                " ".join(part for _, _, part in fragments)
+            ) != visible:
+                return _fail(
+                    capture_ref, "CTT_KKHT_CHILDSPAN_TEXT_LOSS", "Claim lines not preserved"
+                )
+            for begin, end, fragment in fragments:
+                locator = HtmlChildSpanLocator(
+                    element_path=parent_path,
+                    capture_ref=capture_ref,
+                    child_start=begin,
+                    child_end=end,
+                    text_sha256=hashlib.sha256(fragment.encode("utf-8")).hexdigest(),
+                )
+                if resolve_html_child_span(original, locator) != fragment:
+                    return _fail(
+                        capture_ref,
+                        "CTT_KKHT_CHILDSPAN_ORIGIN_UNVERIFIED",
+                        "Claim line does not resolve to original DOM",
+                    )
+                blocks.append(
+                    BlockDraft(kind=BlockKind.PARAGRAPH, text=fragment, locator=locator)
+                )
+        if len(blocks) < 3:
+            return _fail(capture_ref, "CTT_KKHT_CONTENT_INSUFFICIENT", "No detailed notice")
+        return Extraction(blocks=blocks)
+
+
 _NEXT_SCRIPT = re.compile(
     r'<script\b(?=[^>]*\bid=["\\\']__NEXT_DATA__["\\\'])[^>]*>(.*?)</script\s*>',
     re.IGNORECASE | re.DOTALL,
