@@ -231,3 +231,26 @@ def test_article_parser_source_binding_blocks_wrong_issuer(
     manifest.write_text(json.dumps(raw), "utf-8")
     with pytest.raises(ValidationError, match="source-bound article parser"):
         load_v22_staging(root, manifest)
+
+
+@pytest.mark.parametrize(
+    ("source_id", "wrong_parser"),
+    [
+        ("V22G-050", "soict_article"),
+        ("HUC-019", "hust_news_article"),
+        ("HUC-020", "hust_news_article"),
+        ("HUC-021", "hust_news_article"),
+    ],
+)
+def test_audited_publisher_policy_cannot_be_bypassed(
+    tmp_path: Path, source_id: str, wrong_parser: str
+) -> None:
+    root, manifest = _staging(tmp_path)
+    raw = json.loads(manifest.read_text("utf-8"))
+    record = raw["sources"][2]
+    record["source_id"] = source_id
+    record["mime"] = "text/html"
+    record["parser_key"] = wrong_parser
+    manifest.write_text(json.dumps(raw), "utf-8")
+    with pytest.raises(ValidationError, match="may not be bypassed"):
+        load_v22_staging(root, manifest)
