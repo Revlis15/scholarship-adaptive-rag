@@ -22,10 +22,10 @@ from sarag.adapters.parsers.ctsv_json import CtsvScholarshipJsonParserAdapter
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
 from sarag.adapters.parsers.v22_structures import (
+    EhustScholarshipNextDataParserAdapter,
     HustAsPxArticleParserAdapter,
     HustCttArticleParserAdapter,
     QldtDiscoverNusNextDataParserAdapter,
-    EhustScholarshipNextDataParserAdapter,
 )
 from sarag.adapters.parsers.v22_table_headers import (
     RuseMobilityTableHtmlParserAdapter,
@@ -91,7 +91,12 @@ class V22StagingInput(BaseModel):
     source_id: SourceId
     local_path: NonEmptyStr
     sha256: SHA256Hex
-    mime: Literal["text/html", "application/json", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+    mime: Literal[
+        "text/html",
+        "application/json",
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ]
     parser_key: ParserKey
     issuer: NonEmptyStr
     original_url: AnyUrl
@@ -100,7 +105,14 @@ class V22StagingInput(BaseModel):
 
     @model_validator(mode="after")
     def mime_matches_parser(self) -> V22StagingInput:
-        expected = ("application/json" if self.parser_key in {"ctsv_scholarship_json", "gamuda_2026_table", "goertek_2027_table"} else "application/pdf" if self.parser_key == "v22_pdf_hybrid" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if self.parser_key == "v22_docx_ooxml" else "text/html")
+        if self.parser_key in {"ctsv_scholarship_json", "gamuda_2026_table", "goertek_2027_table"}:
+            expected = "application/json"
+        elif self.parser_key == "v22_pdf_hybrid":
+            expected = "application/pdf"
+        elif self.parser_key == "v22_docx_ooxml":
+            expected = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        else:
+            expected = "text/html"
         if self.mime != expected:
             raise ValueError("V2.2 staging parser MIME mismatch")
         special_sources = {
