@@ -49,7 +49,7 @@ class CtsvScholarshipJsonParserAdapter(StructuredHtmlParserAdapter):
                     Finding(
                         code="CTSV_POLICY_CONTENT_MISSING",
                         severity=Severity.CRITICAL,
-                        message="ScholarshipInfo.Content is absent or empty; no policy may be indexed",
+                        message="ScholarshipInfo.Content missing or empty; source cannot be indexed",
                         locator=HtmlLocator(
                             element_path="/ScholarshipInfo/Content", capture_ref=capture_ref
                         ),
