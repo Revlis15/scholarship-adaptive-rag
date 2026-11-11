@@ -282,7 +282,9 @@ class CttKkhtDetail2026ParserAdapter(_BoundedHtmlParser):
         ]
         if len(headings) != 1:
             return _fail(capture_ref, "CTT_KKHT_TITLE_UNVERIFIED", "No unique direct heading")
-        title = _normalized_visible(_text(headings[0], _original_path(headings[0]), capture_ref, []))
+        title = _normalized_visible(
+            _text(headings[0], _original_path(headings[0]), capture_ref, [])
+        )
         if not any(signal in title for signal in self._title_signals):
             return _fail(
                 capture_ref, "CTT_KKHT_EDITION_UNVERIFIED", "Unexpected CTT programme or cycle"
@@ -347,27 +349,23 @@ class CttKkhtDetail2026ParserAdapter(_BoundedHtmlParser):
                 )
             fragments: list[tuple[int, int, str]] = []
             start = 0
-
-            def flush(end: int) -> None:
-                nonlocal start
-                if start >= end:
-                    return
-                fragment = _normalized_visible(
-                    " ".join(
-                        part
-                        if isinstance(part, str)
-                        else _text(part, parent_path, capture_ref, [])
-                        for part in original.children[start:end]
+            for end in range(len(original.children) + 1):
+                if end < len(original.children):
+                    part = original.children[end]
+                    if not (isinstance(part, _Node) and part.tag == "br"):
+                        continue
+                if start < end:
+                    fragment = _normalized_visible(
+                        " ".join(
+                            part
+                            if isinstance(part, str)
+                            else _text(part, parent_path, capture_ref, [])
+                            for part in original.children[start:end]
+                        )
                     )
-                )
-                if fragment:
-                    fragments.append((start, end, fragment))
-
-            for index, part in enumerate(original.children):
-                if isinstance(part, _Node) and part.tag == "br":
-                    flush(index)
-                    start = index + 1
-            flush(len(original.children))
+                    if fragment:
+                        fragments.append((start, end, fragment))
+                start = end + 1
             if len(fragments) < 2 or _normalized_visible(
                 " ".join(part for _, _, part in fragments)
             ) != visible:
