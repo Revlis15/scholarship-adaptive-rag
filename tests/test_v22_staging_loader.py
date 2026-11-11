@@ -68,16 +68,28 @@ def _staging(tmp_path: Path) -> tuple[Path, Path]:
     ).encode()
     members = [
         _entry(
-            "V22G-004", soict, "raw/stp.html", "soict_article", "text/html",
+            "V22G-004",
+            soict,
+            "raw/stp.html",
+            "soict_article",
+            "text/html",
             cycle="STP_MASTER_SECOND_2026",
         ),
         _entry(
-            "HUC-002", hust, "raw/lgd.html", "hust_news_article", "text/html",
+            "HUC-002",
+            hust,
+            "raw/lgd.html",
+            "hust_news_article",
+            "text/html",
             cycle="LGD_TRACK_2026",
         ),
         _entry(
-            "V22J-266", ctsv, "raw/ctsv.json", "ctsv_scholarship_json",
-            "application/json", cycle="NHAT_MINH_2026",
+            "V22J-266",
+            ctsv,
+            "raw/ctsv.json",
+            "ctsv_scholarship_json",
+            "application/json",
+            cycle="NHAT_MINH_2026",
         ),
     ]
     (tmp_path / "raw").mkdir(parents=True)
