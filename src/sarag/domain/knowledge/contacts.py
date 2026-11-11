@@ -58,6 +58,7 @@ def mask_phone_contacts(text: str) -> str:
     We do not remove phone text from the original RAW or canonical provenance.
     A phone-shaped money amount followed by a currency unit is not a phone.
     """
+
     def replace(match: re.Match[str]) -> str:
         return match.group(0) if _CURRENCY_AFTER.match(text, match.end()) else PHONE_MASK
 
