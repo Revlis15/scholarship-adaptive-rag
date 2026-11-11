@@ -222,7 +222,16 @@ class QldtDiscoverNusNextDataParserAdapter(_AuditedScopedHtmlParser):
         # The SSR detail view is this one matching target's policy body;
         # pageProps.exchanges and the initialState cache are NEVER traversed.
         result = super().extract(data, capture_ref=capture_ref)
-        if result.blocks and not any(
+        if not result.blocks:
+            # Real QLDT snapshot has an empty selected SSR detail root and an empty
+            # pageProps.exchange.content. Other programme cards have tables, but
+            # these are NOT evidence about this selected DiscoverNUS edition.
+            return _fail(
+                capture_ref,
+                "QLDT_SELECTED_POLICY_EMPTY",
+                "Selected exchange has no policy body; related programme cards are excluded",
+            )
+        if not any(
             "NUS" in b.text or "Singapore" in b.text for b in result.blocks
         ):
             return _fail(
