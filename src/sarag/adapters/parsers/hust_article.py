@@ -248,6 +248,36 @@ def _direct_loose_ranges(
     return spans
 
 
+def _matching_child_slices(
+    node: _Node, parent_path: str, capture_ref: str, block_text: str
+) -> list[tuple[int, int]]:
+    """Find minimal exact child slices, not substring positions in a parent.
+
+    This also handles a source-specific DOM cut at a contact marker where an
+    otherwise continuous loose-text run is intentionally shortened. If two
+    disjoint slices have the same exact text, the caller MUST keep HOLD.
+    """
+    candidates: list[tuple[int, int]] = []
+    for start, end, _ in _direct_loose_ranges(node, parent_path, capture_ref):
+        # A bounded per-parent search avoids quadratic publisher HTML growth.
+        if end - start > 128:
+            continue
+        fragments = [
+            child
+            if isinstance(child, str)
+            else _text(child, parent_path, capture_ref, [])
+            for child in node.children[start:end]
+        ]
+        for a in range(len(fragments)):
+            for b in range(a + 1, len(fragments) + 1):
+                if _normalized_visible(" ".join(fragments[a:b])) == block_text:
+                    candidates.append((start + a, start + b))
+    if not candidates:
+        return []
+    shortest = min(end - start for start, end in candidates)
+    return [(start, end) for start, end in candidates if end - start == shortest]
+
+
 def resolve_html_child_span(node: _Node, locator: HtmlChildSpanLocator) -> str | None:
     """Verify child indexes and original decoded text against immutable digest.
 
@@ -328,13 +358,9 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
             node_text = _normalized_visible(_text(node, locator.element_path, capture_ref, []))
             block_text = _normalized_visible(block.text)
             if node_text != block_text:
-                candidates = [
-                    (start, end)
-                    for start, end, text in _direct_loose_ranges(
-                        node, locator.element_path, capture_ref
-                    )
-                    if text == block_text
-                ]
+                candidates = _matching_child_slices(
+                    node, locator.element_path, capture_ref, block_text
+                )
                 if len(candidates) == 1:
                     start, end = candidates[0]
                     precise = HtmlChildSpanLocator(
