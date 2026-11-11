@@ -14,7 +14,7 @@ from sarag.domain.knowledge.models import Finding, Severity
 from sarag.domain.knowledge.ports import BlockDraft, Extraction
 from sarag.domain.knowledge.table_structure import apply_declarations
 
-from .html import _DROP, _Node, _TreeBuilder, _injected
+from .html import _DROP, _injected, _Node, _TreeBuilder
 from .html_tables import StructuredHtmlParserAdapter
 
 
