@@ -19,6 +19,15 @@ from pydantic import AnyUrl, BaseModel, ConfigDict, model_validator
 
 from sarag.adapters.artifact_store import LocalArtifactStore
 from sarag.adapters.parsers.ctsv_json import CtsvScholarshipJsonParserAdapter
+from sarag.adapters.parsers.hust_article import (
+    CiedArticleHtmlParserAdapter,
+    FamiArticleHtmlParserAdapter,
+    HustLgdTrack2026PolicyHtmlParserAdapter,
+    HustNewsAuditedHtmlParserAdapter,
+    SoictArticleHtmlParserAdapter,
+    SoictStp2026PolicyHtmlParserAdapter,
+    SoonGilYoon2026PolicyHtmlParserAdapter,
+)
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
 from sarag.adapters.parsers.v22_structures import (
@@ -28,18 +37,9 @@ from sarag.adapters.parsers.v22_structures import (
     QldtDiscoverNusNextDataParserAdapter,
 )
 from sarag.adapters.parsers.v22_table_headers import (
-    RuseMobilityTableHtmlParserAdapter,
     Gamuda2026TableJsonParserAdapter,
     Goertek2027TableJsonParserAdapter,
-)
-from sarag.adapters.parsers.hust_article import (
-    CiedArticleHtmlParserAdapter,
-    FamiArticleHtmlParserAdapter,
-    HustLgdTrack2026PolicyHtmlParserAdapter,
-    HustNewsAuditedHtmlParserAdapter,
-    SoictArticleHtmlParserAdapter,
-    SoictStp2026PolicyHtmlParserAdapter,
-    SoonGilYoon2026PolicyHtmlParserAdapter,
+    RuseMobilityTableHtmlParserAdapter,
 )
 from sarag.app.corpus import preview_rows
 from sarag.contracts.ids import NonEmptyStr, SHA256Hex, SourceId
