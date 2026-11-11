@@ -231,9 +231,7 @@ class QldtDiscoverNusNextDataParserAdapter(_AuditedScopedHtmlParser):
                 "QLDT_SELECTED_POLICY_EMPTY",
                 "Selected exchange has no policy body; related programme cards are excluded",
             )
-        if not any(
-            "NUS" in b.text or "Singapore" in b.text for b in result.blocks
-        ):
+        if not any("NUS" in b.text or "Singapore" in b.text for b in result.blocks):
             return _fail(
                 capture_ref,
                 "QLDT_NEXTDATA_BODY_MISMATCH",
