@@ -6,6 +6,7 @@ import hashlib
 import json
 
 from sarag.adapters.parsers.v22_structures import (
+    CttKkhtDetail2026ParserAdapter,
     EhustScholarshipNextDataParserAdapter,
     HustAsPxArticleParserAdapter,
     HustCttArticleParserAdapter,
@@ -199,3 +200,76 @@ def test_ctt_ambiguous_line_broken_span_fails_closed() -> None:
     result = _run(HustCttArticleParserAdapter(), raw)
     assert result.blocks == []
     assert {f.code for f in result.findings} == {"CTT_CHILDSPAN_ROOT_UNVERIFIED"}
+
+
+def test_ctt_kkht_detail_original_child_lines_not_unrelated_chrome() -> None:
+    title = (
+        "[Ban CTSV-Ban ĐT] Thông báo về kết quả đánh giá điều kiện "
+        "được xét học bổng kỳ 2026.1"
+    )
+    source = (
+        "<html><body><nav>UNRELATED_NAV</nav>"
+        "<div class='col-md-9 col-xs-12'><h3>" + title + "</h3>"
+        "<span><span style='font-size:16px;'>"
+        "Preliminary conditions<br/>Questions deadline 01/11/2026"
+        "<br/>Award decision will be published later"
+        "</span></span><div>Student Affairs Department</div>"
+        "<br/><br/></div><footer>UNRELATED_FOOTER</footer></body></html>"
+    )
+    result = _run(CttKkhtDetail2026ParserAdapter(), source)
+    assert not result.findings
+    assert [b.text for b in result.blocks[1:]] == [
+        "Preliminary conditions",
+        "Questions deadline 01/11/2026",
+        "Award decision will be published later",
+        "Student Affairs Department",
+    ]
+    assert all(isinstance(b.locator, HtmlChildSpanLocator) for b in result.blocks[1:4])
+    assert "UNRELATED_" not in " ".join(b.text for b in result.blocks)
+
+
+def test_ctt_kkht_detail_amendment_individual_paragraphs() -> None:
+    title = (
+        "Thông báo về việc điều chỉnh thời gian công bố kết quả xét cấp "
+        "học bổng khuyến khích học tập học kỳ 2026.1"
+    )
+    source = (
+        "<html><body><div class='col-md-9 col-xs-12'>"
+        "<h3>" + title + "</h3>"
+        "<div><span>Publication postponed</span></div>"
+        "<div>&nbsp;</div><div><span>New date to be announced</span></div>"
+        "<div><span>Check official HUST channels</span></div></div>"
+        "<aside>UNRELATED_NOTICE</aside></body></html>"
+    )
+    result = _run(CttKkhtDetail2026ParserAdapter(), source)
+    assert not result.findings
+    assert [b.text for b in result.blocks[1:]] == [
+        "Publication postponed",
+        "New date to be announced",
+        "Check official HUST channels",
+    ]
+    assert "UNRELATED_NOTICE" not in " ".join(b.text for b in result.blocks)
+
+
+def test_ctt_kkht_listing_and_unknown_cycle_fail_closed() -> None:
+    title = (
+        "Thông báo về việc điều chỉnh thời gian công bố kết quả xét cấp "
+        "học bổng khuyến khích học tập học kỳ 2026.1"
+    )
+    listing = _run(
+        CttKkhtDetail2026ParserAdapter(),
+        "<html><body><div class='col-md-9 col-xs-12'>"
+        "<h3>" + title + "</h3>"
+        "<li class='serviceContent'>Different programme card</li>"
+        "<div>Notice body</div></div></body></html>",
+    )
+    assert not listing.blocks
+    assert {f.code for f in listing.findings} == {"CTT_KKHT_LISTING_NOT_ARTICLE"}
+    wrong = _run(
+        CttKkhtDetail2026ParserAdapter(),
+        "<html><body><div class='col-md-9 col-xs-12'>"
+        "<h3>Unrelated programme 2025</h3><div>Policy paragraph</div>"
+        "</div></body></html>",
+    )
+    assert not wrong.blocks
+    assert {f.code for f in wrong.findings} == {"CTT_KKHT_EDITION_UNVERIFIED"}
