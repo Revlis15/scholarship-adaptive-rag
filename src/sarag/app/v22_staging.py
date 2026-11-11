@@ -19,6 +19,8 @@ from pydantic import AnyUrl, BaseModel, ConfigDict, model_validator
 
 from sarag.adapters.artifact_store import LocalArtifactStore
 from sarag.adapters.parsers.ctsv_json import CtsvScholarshipJsonParserAdapter
+from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
+from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
 from sarag.adapters.parsers.v22_structures import (
     HustAsPxArticleParserAdapter,
     HustCttArticleParserAdapter,
@@ -78,6 +80,8 @@ ParserKey = Literal[
     "ctt_hust_notice",
     "qldt_discovernus_nextdata",
     "ehust_nhatminh_nextdata",
+    "v22_pdf_hybrid",
+    "v22_docx_ooxml",
 ]
 
 
@@ -87,7 +91,7 @@ class V22StagingInput(BaseModel):
     source_id: SourceId
     local_path: NonEmptyStr
     sha256: SHA256Hex
-    mime: Literal["text/html", "application/json"]
+    mime: Literal["text/html", "application/json", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
     parser_key: ParserKey
     issuer: NonEmptyStr
     original_url: AnyUrl
@@ -96,7 +100,7 @@ class V22StagingInput(BaseModel):
 
     @model_validator(mode="after")
     def mime_matches_parser(self) -> V22StagingInput:
-        expected = ("application/json" if self.parser_key in {"ctsv_scholarship_json", "gamuda_2026_table", "goertek_2027_table"} else "text/html")
+        expected = ("application/json" if self.parser_key in {"ctsv_scholarship_json", "gamuda_2026_table", "goertek_2027_table"} else "application/pdf" if self.parser_key == "v22_pdf_hybrid" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if self.parser_key == "v22_docx_ooxml" else "text/html")
         if self.mime != expected:
             raise ValueError("V2.2 staging parser MIME mismatch")
         special_sources = {
@@ -112,6 +116,8 @@ class V22StagingInput(BaseModel):
             "ctt_hust_notice": frozenset({"HUC-013"}),
             "qldt_discovernus_nextdata": frozenset({"HUC-008"}),
             "ehust_nhatminh_nextdata": frozenset({"V22D-4715686178848769"}),
+            "v22_pdf_hybrid": frozenset({"V22G-054"}),
+            "v22_docx_ooxml": frozenset({"V22G-055"}),
         }
         allowed_ids = special_sources.get(self.parser_key)
         if allowed_ids is not None and self.source_id not in allowed_ids:
@@ -133,6 +139,8 @@ class V22StagingInput(BaseModel):
             "HUC-013": "ctt_hust_notice",
             "HUC-008": "qldt_discovernus_nextdata",
             "V22D-4715686178848769": "ehust_nhatminh_nextdata",
+            "V22G-054": "v22_pdf_hybrid",
+            "V22G-055": "v22_docx_ooxml",
         }
         if self.source_id in required and self.parser_key != required[self.source_id]:
             raise ValueError("source-specific scholarship policy parser may not be bypassed")
@@ -235,6 +243,8 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "ctt_hust_notice": HustCttArticleParserAdapter,
         "qldt_discovernus_nextdata": QldtDiscoverNusNextDataParserAdapter,
         "ehust_nhatminh_nextdata": EhustScholarshipNextDataParserAdapter,
+        "v22_pdf_hybrid": HybridPdfParserAdapter,
+        "v22_docx_ooxml": V22DocxParserAdapter,
     }
     sources: list[RegisteredSource] = []
     artifacts: list[RawArtifact] = []
