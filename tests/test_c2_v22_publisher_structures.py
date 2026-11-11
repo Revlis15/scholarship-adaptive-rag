@@ -20,11 +20,16 @@ def _run(parser, html: str):
 
 def _next_data(key: str, value: dict, other: str = "SECRET_PRIVATE") -> str:
     payload = json.dumps(
-        {"props": {"pageProps": {
-            key: value,
-            "exchanges": [{"name": "UNRELATED-PRIVATE"}],
-            "initialState": {"privateUser": other},
-        }}}, ensure_ascii=False,
+        {
+            "props": {
+                "pageProps": {
+                    key: value,
+                    "exchanges": [{"name": "UNRELATED-PRIVATE"}],
+                    "initialState": {"privateUser": other},
+                }
+            }
+        },
+        ensure_ascii=False,
     )
     return '<script id="__NEXT_DATA__" type="application/json">' + payload + "</script>"
 
@@ -74,11 +79,16 @@ def test_nus_nextdata_binds_exact_selected_exchange_not_sidebar_exchanges() -> N
     source = (
         "<html><body><div class='scholarship-info-detail_content-main'>"
         "<p>NUS Singapore: student exchange details</p></div>"
-        "<aside>UNRELATED-PRIVATE</aside>" +
-        _next_data("exchange", {
-            "name": "DiscoverNUS Semester 2 AY2026-27 (Jan–May 2027)",
-            "contactIds": [9988], "content": "",
-        }) + "</body></html>"
+        "<aside>UNRELATED-PRIVATE</aside>"
+        + _next_data(
+            "exchange",
+            {
+                "name": "DiscoverNUS Semester 2 AY2026-27 (Jan–May 2027)",
+                "contactIds": [9988],
+                "content": "",
+            },
+        )
+        + "</body></html>"
     )
     result = _run(QldtDiscoverNusNextDataParserAdapter(), source)
     text = " ".join(b.text for b in result.blocks)
@@ -94,11 +104,20 @@ def test_nextdata_wrong_or_missing_target_fails_closed() -> None:
 
 
 def test_ehust_nextdata_extracts_selected_policy_without_personal_state() -> None:
-    raw = "<html><body>" + _next_data("currentScholarship", {
-        "name": "Học bổng Nhật Minh năm 2026",
-        "description": "<p>Eligibility for HUST K70</p><p>Deadline 06/11/2026</p>",
-        "userId": 999, "userName": "SECRET_PRIVATE", "registerNum": 88,
-    }) + "</body></html>"
+    raw = (
+        "<html><body>"
+        + _next_data(
+            "currentScholarship",
+            {
+                "name": "Học bổng Nhật Minh năm 2026",
+                "description": "<p>Eligibility for HUST K70</p><p>Deadline 06/11/2026</p>",
+                "userId": 999,
+                "userName": "SECRET_PRIVATE",
+                "registerNum": 88,
+            },
+        )
+        + "</body></html>"
+    )
     result = _run(EhustScholarshipNextDataParserAdapter(), raw)
     text = " ".join(b.text for b in result.blocks)
     assert "HUST K70" in text and "Nhật Minh" in text
@@ -111,10 +130,17 @@ def test_ehust_nextdata_extracts_selected_policy_without_personal_state() -> Non
 
 
 def test_ehust_nextdata_rejects_other_programme_even_if_html_contains_policy() -> None:
-    raw = "<html><body>" + _next_data("currentScholarship", {
-        "name": "Other scholarship",
-        "description": "<p>Eligibility for HUST K70</p>",
-    }) + "</body></html>"
+    raw = (
+        "<html><body>"
+        + _next_data(
+            "currentScholarship",
+            {
+                "name": "Other scholarship",
+                "description": "<p>Eligibility for HUST K70</p>",
+            },
+        )
+        + "</body></html>"
+    )
     result = _run(EhustScholarshipNextDataParserAdapter(), raw)
     assert not result.blocks
     assert result.findings[0].severity.value == "CRITICAL"
