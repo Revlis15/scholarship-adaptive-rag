@@ -148,18 +148,19 @@ class SoictStp2026PolicyHtmlParserAdapter(SoictArticleHtmlParserAdapter):
         direct = [c for c in target.children if isinstance(c, _Node)]
         texts = [_text(c, _original_path(c), "policy-probe", []) for c in direct]
         intro = [
-            i for i, c in enumerate(direct)
+            i
+            for i, c in enumerate(direct)
             if c.tag == "p" and "Samsung STP" in texts[i] and "IT3680" in texts[i]
         ]
         heading = [
-            i for i, c in enumerate(direct)
+            i
+            for i, c in enumerate(direct)
             if c.tag == "h2" and "Thông tin học bổng thạc sĩ Samsung STP" in texts[i]
         ]
         calls = [
-            i for i, c in enumerate(direct)
-            if c.tag == "ul"
-            and "6.000 USD" in texts[i]
-            and "18/10/2026" in texts[i]
+            i
+            for i, c in enumerate(direct)
+            if c.tag == "ul" and "6.000 USD" in texts[i] and "18/10/2026" in texts[i]
         ]
         if len(intro) != 1 or len(heading) != 1 or len(calls) != 1:
             return []
