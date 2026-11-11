@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 
+from sarag.contracts.locators import HtmlChildSpanLocator
+
 from sarag.adapters.parsers.v22_structures import (
     EhustScholarshipNextDataParserAdapter,
     HustAsPxArticleParserAdapter,
@@ -60,7 +62,7 @@ def test_aspx_missing_or_ambiguous_article_root_holds() -> None:
     assert result.findings[0].severity.value == "CRITICAL"
 
 
-def test_ctt_only_adjacent_scholarship_body_but_claim_spans_still_hold() -> None:
+def test_ctt_article_has_exact_source_child_spans_without_unrelated_content() -> None:
     raw = (
         "<html><body><nav>OUTSIDE_ARTICLE</nav><div class='col-md-9 col-xs-12'>"
         "<h3>Học bổng Trần Đại Nghĩa học kỳ I năm học 2026-2027</h3>"
@@ -72,7 +74,12 @@ def test_ctt_only_adjacent_scholarship_body_but_claim_spans_still_hold() -> None
     text = " ".join(b.text for b in result.blocks)
     assert "Trần Đại Nghĩa" in text and "09/10/2026" in text
     assert "OUTSIDE_ARTICLE" not in text and "UNRELATED_NEWS" not in text
-    assert "CTT_CLAIM_GRANULARITY_UNVERIFIED" in {f.code for f in result.findings}
+    assert result.findings == []
+    assert [b.text for b in result.blocks[1:]] == [
+        "Điều kiện", "K71 applies", "Hạn 09/10/2026"
+    ]
+    assert all(isinstance(b.locator, HtmlChildSpanLocator) for b in result.blocks[1:])
+    assert all(b.locator.child_end > b.locator.child_start for b in result.blocks[1:])
 
 
 def test_nus_nextdata_binds_exact_selected_exchange_not_sidebar_exchanges() -> None:
@@ -170,3 +177,28 @@ def test_nus_original_shape_empty_ssr_body_must_not_promote_other_card() -> None
     assert result.blocks == []
     assert {f.code for f in result.findings} == {"QLDT_SELECTED_POLICY_EMPTY"}
     assert all(f.severity.value == "CRITICAL" for f in result.findings)
+
+
+def test_ctt_unverified_extra_body_text_holds_instead_of_misciting() -> None:
+    raw = (
+        "<html><body><h3>Học bổng Trần Đại Nghĩa học kỳ I năm học 2026-2027</h3>"
+        "<div style='text-align: justify;'><span><span>"
+        "<strong>Eligibility</strong><br/>K71 applies<br/>Deadline 09/10/2026"
+        "</span></span><p>Additional eligibility not in the selected span</p>"
+        "</div></body></html>"
+    )
+    result = _run(HustCttArticleParserAdapter(), raw)
+    assert result.blocks == []
+    assert {f.code for f in result.findings} == {"CTT_CHILDSPAN_BODY_MISMATCH"}
+
+
+def test_ctt_ambiguous_line_broken_span_fails_closed() -> None:
+    raw = (
+        "<html><body><h3>Học bổng Trần Đại Nghĩa học kỳ I năm học 2026-2027</h3>"
+        "<div style='text-align: justify;'>"
+        "<span>A<br/>B<br/>C</span><span>D<br/>E<br/>F</span>"
+        "</div></body></html>"
+    )
+    result = _run(HustCttArticleParserAdapter(), raw)
+    assert result.blocks == []
+    assert {f.code for f in result.findings} == {"CTT_CHILDSPAN_ROOT_UNVERIFIED"}
