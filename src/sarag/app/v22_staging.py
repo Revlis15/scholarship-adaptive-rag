@@ -26,6 +26,7 @@ from sarag.adapters.parsers.hust_article import (
     HustNewsAuditedHtmlParserAdapter,
     SoictArticleHtmlParserAdapter,
     SoictStp2026PolicyHtmlParserAdapter,
+    SoonGilYoon2026PolicyHtmlParserAdapter,
 )
 from sarag.app.corpus import preview_rows
 from sarag.contracts.ids import NonEmptyStr, SHA256Hex, SourceId
@@ -58,6 +59,7 @@ ParserKey = Literal[
     "hust_lgd_2026_policy",
     "cied_article",
     "fami_article",
+    "soon_gil_yoon_2026_policy",
 ]
 
 
@@ -84,6 +86,7 @@ class V22StagingInput(BaseModel):
             "hust_lgd_2026_policy": frozenset({"HUC-002"}),
             "cied_article": frozenset({"V22G-050"}),
             "fami_article": frozenset({"HUC-019", "HUC-020", "HUC-021"}),
+            "soon_gil_yoon_2026_policy": frozenset({"V22G-005"}),
         }
         allowed_ids = special_sources.get(self.parser_key)
         if allowed_ids is not None and self.source_id not in allowed_ids:
@@ -95,6 +98,7 @@ class V22StagingInput(BaseModel):
             "HUC-019": "fami_article",
             "HUC-020": "fami_article",
             "HUC-021": "fami_article",
+            "V22G-005": "soon_gil_yoon_2026_policy",
         }
         if self.source_id in required and self.parser_key != required[self.source_id]:
             raise ValueError("source-specific scholarship policy parser may not be bypassed")
@@ -189,6 +193,7 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "hust_lgd_2026_policy": HustLgdTrack2026PolicyHtmlParserAdapter,
         "cied_article": CiedArticleHtmlParserAdapter,
         "fami_article": FamiArticleHtmlParserAdapter,
+        "soon_gil_yoon_2026_policy": SoonGilYoon2026PolicyHtmlParserAdapter,
     }
     sources: list[RegisteredSource] = []
     artifacts: list[RawArtifact] = []
