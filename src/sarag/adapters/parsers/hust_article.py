@@ -464,7 +464,7 @@ class SoonGilYoon2026PolicyHtmlParserAdapter(HustNewsAuditedHtmlParserAdapter):
                     Finding(
                         code="HUST_CONTACT_PRIVACY_GUARD",
                         severity=Severity.CRITICAL,
-                        message="Policy extraction includes contact data or omits key scholarship terms",
+                        message="Unsafe contacts or missing scholarship terms in policy extraction",
                         locator=HtmlLocator(element_path="/", capture_ref=capture_ref),
                     )
                 ],
