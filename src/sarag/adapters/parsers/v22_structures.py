@@ -38,10 +38,14 @@ def _nodes(root: _Node):
 def _fail(capture_ref: str, code: str, message: str) -> Extraction:
     return Extraction(
         blocks=[],
-        findings=[Finding(
-            code=code, severity=Severity.CRITICAL, message=message,
-            locator=HtmlLocator(element_path="/", capture_ref=capture_ref),
-        )],
+        findings=[
+            Finding(
+                code=code,
+                severity=Severity.CRITICAL,
+                message=message,
+                locator=HtmlLocator(element_path="/", capture_ref=capture_ref),
+            )
+        ],
     )
 
 
@@ -53,10 +57,14 @@ class _BoundedHtmlParser(StructuredHtmlParserAdapter):
 
     @property
     def config_hash(self) -> str:
-        return content_id("parser_config", {
-            "parser_id": self.parser_id, "parser_version": self.parser_version,
-            "text_normalization": TEXT_NORMALIZATION,
-        })
+        return content_id(
+            "parser_config",
+            {
+                "parser_id": self.parser_id,
+                "parser_version": self.parser_version,
+                "text_normalization": TEXT_NORMALIZATION,
+            },
+        )
 
     def _walk_selected(self, nodes: list[_Node], capture_ref: str) -> Extraction:
         blocks: list[BlockDraft] = []
@@ -64,11 +72,13 @@ class _BoundedHtmlParser(StructuredHtmlParserAdapter):
         for node in nodes:
             path = _original_path(node)
             if node.tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
-                blocks.append(BlockDraft(
-                    kind=BlockKind.HEADING,
-                    text=_text(node, path, capture_ref, []),
-                    locator=HtmlLocator(element_path=path, capture_ref=capture_ref),
-                ))
+                blocks.append(
+                    BlockDraft(
+                        kind=BlockKind.HEADING,
+                        text=_text(node, path, capture_ref, []),
+                        locator=HtmlLocator(element_path=path, capture_ref=capture_ref),
+                    )
+                )
             else:
                 self._walk(node, path, [], capture_ref, blocks, findings)
         if not blocks:
@@ -99,11 +109,16 @@ class HustAsPxArticleParserAdapter(_BoundedHtmlParser):
         if not result.blocks:
             return result
         return Extraction(
-            blocks=[BlockDraft(
-                kind=BlockKind.HEADING,
-                text=_text(title[0], _original_path(title[0]), capture_ref, []),
-                locator=HtmlLocator(element_path=_original_path(title[0]), capture_ref=capture_ref),
-            ), *result.blocks],
+            blocks=[
+                BlockDraft(
+                    kind=BlockKind.HEADING,
+                    text=_text(title[0], _original_path(title[0]), capture_ref, []),
+                    locator=HtmlLocator(
+                        element_path=_original_path(title[0]), capture_ref=capture_ref
+                    ),
+                ),
+                *result.blocks,
+            ],
             findings=result.findings,
         )
 
@@ -114,7 +129,8 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         nodes = list(_nodes(_tree(data)))
         titles = [
-            n for n in nodes
+            n
+            for n in nodes
             if n.tag == "h3"
             and "Trần Đại Nghĩa" in _text(n, "", capture_ref, [])
             and "2026-2027" in _text(n, "", capture_ref, [])
@@ -126,10 +142,7 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
                 "No unique CTT scholarship heading",
             )
         siblings = titles[0].parent.children
-        following = [
-            c for c in siblings[siblings.index(titles[0]) + 1:]
-            if isinstance(c, _Node)
-        ]
+        following = [c for c in siblings[siblings.index(titles[0]) + 1 :] if isinstance(c, _Node)]
         if not following or following[0].tag != "div":
             return _fail(
                 capture_ref,
@@ -147,15 +160,21 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
         # This publisher uses a single nested span with <br> as section boundaries.
         # Do not call its enclosing paragraph a claim-specific citation.
         if result.blocks:
-            result = result.model_copy(update={"findings": [
-                *result.findings,
-                Finding(
-                    code="CTT_CLAIM_GRANULARITY_UNVERIFIED",
-                    severity=Severity.WARN,
-                    message="CTT nested inline text requires claim-level source span verification",
-                    locator=HtmlLocator(element_path=_original_path(body), capture_ref=capture_ref),
-                ),
-            ]})
+            result = result.model_copy(
+                update={
+                    "findings": [
+                        *result.findings,
+                        Finding(
+                            code="CTT_CLAIM_GRANULARITY_UNVERIFIED",
+                            severity=Severity.WARN,
+                            message="CTT nested inline text requires claim-level source span verification",
+                            locator=HtmlLocator(
+                                element_path=_original_path(body), capture_ref=capture_ref
+                            ),
+                        ),
+                    ]
+                }
+            )
         return result
 
 
@@ -255,21 +274,40 @@ class EhustScholarshipNextDataParserAdapter(_BoundedHtmlParser):
                 "EHUST_NEXTDATA_CONTENT_UNVERIFIED",
                 "Public policy yielded no blocks",
             )
-        blocks = [BlockDraft(
-            kind=BlockKind.HEADING, text=name,
-            locator=HtmlLocator(
-                element_path="/__NEXT_DATA__/props/pageProps/currentScholarship/name",
-                capture_ref=capture_ref,
-            ),
-        )]
-        blocks.extend(block.model_copy(update={"locator": HtmlLocator(
-            element_path="/__NEXT_DATA__/props/pageProps/currentScholarship/description" +
-            block.locator.element_path,
-            capture_ref=capture_ref,
-        )}) for block in evidence.blocks)
-        findings = [f.model_copy(update={"locator": HtmlLocator(
-            element_path="/__NEXT_DATA__/props/pageProps/currentScholarship/description" +
-            f.locator.element_path,
-            capture_ref=capture_ref,
-        )}) if isinstance(f.locator, HtmlLocator) else f for f in evidence.findings]
+        blocks = [
+            BlockDraft(
+                kind=BlockKind.HEADING,
+                text=name,
+                locator=HtmlLocator(
+                    element_path="/__NEXT_DATA__/props/pageProps/currentScholarship/name",
+                    capture_ref=capture_ref,
+                ),
+            )
+        ]
+        blocks.extend(
+            block.model_copy(
+                update={
+                    "locator": HtmlLocator(
+                        element_path="/__NEXT_DATA__/props/pageProps/currentScholarship/description"
+                        + block.locator.element_path,
+                        capture_ref=capture_ref,
+                    )
+                }
+            )
+            for block in evidence.blocks
+        )
+        findings = [
+            f.model_copy(
+                update={
+                    "locator": HtmlLocator(
+                        element_path="/__NEXT_DATA__/props/pageProps/currentScholarship/description"
+                        + f.locator.element_path,
+                        capture_ref=capture_ref,
+                    )
+                }
+            )
+            if isinstance(f.locator, HtmlLocator)
+            else f
+            for f in evidence.findings
+        ]
         return Extraction(blocks=blocks, findings=findings)
