@@ -86,9 +86,7 @@ def test_pdf_and_docx_run_through_full_non_admitting_staging(tmp_path: Path) -> 
 
     docx_result = results["V22G-055"]
     assert docx_result.run.raw_sha256 == hashlib.sha256(docx).hexdigest()
-    assert "DOCX_TABLE_STRUCTURE_UNVERIFIED" in {
-        f.code for f in docx_result.qa.findings
-    }
+    assert "DOCX_TABLE_STRUCTURE_UNVERIFIED" in {f.code for f in docx_result.qa.findings}
     assert docx_result.qa.status == "HOLD"
     assert "UPVD" in " ".join(b.text for b in docx_result.document.blocks)
     assert corpus.preview(docx_result, "V22G-055")
