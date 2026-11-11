@@ -131,7 +131,6 @@ class HustAsPxArticleParserAdapter(_BoundedHtmlParser):
         )
 
 
-
 class HustAsPxNestedPhdPolicyParserAdapter(_BoundedHtmlParser):
     """Keep each original ASPX paragraph for the Hanoi PhD funding news item.
 
@@ -157,9 +156,7 @@ class HustAsPxNestedPhdPolicyParserAdapter(_BoundedHtmlParser):
         ]
         if len(titles) != 1 or len(bodies) != 1:
             return _fail(capture_ref, "ASPX_PHD_ROOT_UNVERIFIED", "Title/body fields not unique")
-        title = _normalized_visible(
-            _text(titles[0], _original_path(titles[0]), capture_ref, [])
-        )
+        title = _normalized_visible(_text(titles[0], _original_path(titles[0]), capture_ref, []))
         if "Hà Nội" not in title or "nghiên cứu sinh" not in title.casefold():
             return _fail(capture_ref, "ASPX_PHD_ISSUE_UNVERIFIED", "Wrong source title or cycle")
 
