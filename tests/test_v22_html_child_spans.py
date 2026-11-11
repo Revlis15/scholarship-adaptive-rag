@@ -34,11 +34,11 @@ def _loc(start: int, end: int, text: str = "abc") -> HtmlChildSpanLocator:
 def test_legacy_html_locator_json_is_byte_stable() -> None:
     legacy = HtmlLocator(element_path="/html[1]/body[1]/p[1]", capture_ref="SHA")
     assert legacy.model_dump(mode="json") == {
-        "kind": "html", "element_path": "/html[1]/body[1]/p[1]", "capture_ref": "SHA"
+        "kind": "html",
+        "element_path": "/html[1]/body[1]/p[1]",
+        "capture_ref": "SHA",
     }
-    assert TypeAdapter(TypedLocator).validate_python(
-        legacy.model_dump(mode="json")
-    ) == legacy
+    assert TypeAdapter(TypedLocator).validate_python(legacy.model_dump(mode="json")) == legacy
 
 
 def test_additive_span_json_and_validation() -> None:
@@ -101,9 +101,7 @@ def test_existing_exact_paragraph_locator_does_not_change() -> None:
         "<!doctype html><html><body><div class='bodytext'>"
         "<p>Một chính sách đủ rõ</p></div></body></html>"
     ).encode()
-    extracted = HustNewsAuditedHtmlParserAdapter().extract(
-        original, capture_ref="sha256:original"
-    )
+    extracted = HustNewsAuditedHtmlParserAdapter().extract(original, capture_ref="sha256:original")
     assert extracted.findings == []
     assert len(extracted.blocks) == 1
     assert type(extracted.blocks[0].locator) is HtmlLocator
@@ -116,8 +114,6 @@ def test_entity_and_unicode_nfc_match_without_fuzzy_substrings() -> None:
         "<p>Nhóm khác</p>"
         "</div></body></html>"
     ).encode()
-    extracted = HustNewsAuditedHtmlParserAdapter().extract(
-        original, capture_ref="sha256:nfc"
-    )
+    extracted = HustNewsAuditedHtmlParserAdapter().extract(original, capture_ref="sha256:nfc")
     assert not extracted.findings
     assert isinstance(extracted.blocks[0].locator, HtmlChildSpanLocator)
