@@ -442,7 +442,7 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
 
 class HustNewsAuditedHtmlParserAdapter(_AuditedScopedHtmlParser):
     parser_id = "hust-news-v22-audited-article-html"
-    parser_version = "1"
+    parser_version = "2"
     article_class_token = "bodytext"
 
 
@@ -450,7 +450,7 @@ class CiedArticleHtmlParserAdapter(_AuditedScopedHtmlParser):
     """CIED SEOULTECH source article body: source role remains C1 supporting."""
 
     parser_id = "cied-v22-scholarship-article-html"
-    parser_version = "1"
+    parser_version = "2"
     article_class_token = "entry-content"
 
 
@@ -458,7 +458,7 @@ class FamiArticleHtmlParserAdapter(_AuditedScopedHtmlParser):
     """HUST FaMI article body, never navigation or unrelated scholarship lists."""
 
     parser_id = "hust-fami-v22-scholarship-article-html"
-    parser_version = "1"
+    parser_version = "2"
     article_class_token = "article-content"
 
 
@@ -471,7 +471,7 @@ class SoonGilYoon2026PolicyHtmlParserAdapter(HustNewsAuditedHtmlParserAdapter):
     """
 
     parser_id = "hust-soon-gil-yoon-2026-policy"
-    parser_version = "2"
+    parser_version = "3"
 
     def _prepare_target(self, target: _Node, capture_ref: str) -> str | None:
         marker_indices = [
