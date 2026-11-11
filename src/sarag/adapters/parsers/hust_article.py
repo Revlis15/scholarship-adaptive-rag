@@ -8,8 +8,9 @@ The output is staging evidence only, never corpus admission.
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 
-from sarag.contracts.locators import HtmlLocator
+from sarag.contracts.locators import HtmlChildSpanLocator, HtmlLocator
 from sarag.domain.knowledge.models import BlockKind, Finding, Severity
 from sarag.domain.knowledge.ports import BlockDraft, Extraction
 from sarag.domain.knowledge.table_structure import apply_declarations
@@ -186,13 +187,91 @@ class HustLgdTrack2026PolicyHtmlParserAdapter(HustNewsArticleHtmlParserAdapter):
         return [_original_path(matches[0])] if len(matches) == 1 else []
 
 
+def _normalized_visible(value: str) -> str:
+    """Unicode-NFC, whitespace-collapsed text used by the HTML block walker."""
+    return unicodedata.normalize("NFC", " ".join(value.split()))
+
+
+def _direct_loose_ranges(
+    node: _Node, parent_path: str, capture_ref: str
+) -> list[tuple[int, int, str]]:
+    """The exact direct-child runs that the V2 HTML walker can emit as loose text.
+
+    Indexes address original HTMLParser children, including decoded text nodes
+    and inline element subtrees. Non-inline elements terminate a loose run;
+    a source-specific citation must never silently include adjacent lists or
+    paragraphs. No fuzzy substring matching is used.
+    """
+    spans: list[tuple[int, int, str]] = []
+    start: int | None = None
+    parts: list[str] = []
+
+    def flush(end: int) -> None:
+        nonlocal start
+        text = _normalized_visible(" ".join(parts))
+        if start is not None and text:
+            spans.append((start, end, text))
+        parts.clear()
+        start = None
+
+    for index, child in enumerate(node.children):
+        if isinstance(child, str):
+            if start is None:
+                start = index
+            parts.append(child)
+        elif (
+            child.tag in {"br", "span", "a", "b", "i", "strong", "em"}
+            and not _injected(child)
+        ):
+            if start is None:
+                start = index
+            parts.append(" " + _text(child, parent_path, capture_ref, []) + " ")
+        else:
+            flush(index)
+    flush(len(node.children))
+    return spans
+
+
+def resolve_html_child_span(
+    node: _Node, locator: HtmlChildSpanLocator
+) -> str | None:
+    """Verify child indexes and original decoded text against immutable digest.
+
+    The caller must first resolve locator.element_path on the SAME original
+    raw bytes and confirm locator.capture_ref equals the pinned raw SHA.
+    """
+    if locator.child_end > len(node.children):
+        return None
+    subset = node.children[locator.child_start : locator.child_end]
+    if any(
+        isinstance(child, _Node)
+        and (child.tag not in {"br", "span", "a", "b", "i", "strong", "em"}
+             or _injected(child))
+        for child in subset
+    ):
+        return None
+    text = _normalized_visible(
+        " ".join(
+            child
+            if isinstance(child, str)
+            else _text(child, locator.element_path, locator.capture_ref, [])
+            for child in subset
+        )
+    )
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return text if text and digest == locator.text_sha256 else None
+
+
 class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
-    """C2 staging: hold imprecise element citations rather than treating QA PASS as sufficient.
+    """C2 staging: cite original direct-child spans; HOLD when no exact range exists.
 
     A path resolving to a parent with additional surrounding text is not a
     claim-specific citation even when its substring appears in that element.
-    This does not invent character ranges or silently rewrite provenance.
+    New child-span locators are exact, SHA-verified and typed. Legacy
+    HtmlLocator values, parser identities and V2.1 semantics are unchanged.
     """
+
+    parser_version = "4"
 
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         extracted = super().extract(data, capture_ref=capture_ref)
@@ -212,11 +291,14 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
 
         visit(tree.root)
         findings = list(extracted.findings)
+        audited: list[BlockDraft] = []
         for block in extracted.blocks:
             if block.kind not in {BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind.FOOTNOTE}:
+                audited.append(block)
                 continue
             locator = block.locator
             if not isinstance(locator, HtmlLocator):
+                audited.append(block)
                 continue
             node = by_path.get(locator.element_path)
             if node is None:
@@ -228,19 +310,49 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
                         locator=locator,
                     )
                 )
+                audited.append(block)
                 continue
-            node_text = " ".join(_text(node, locator.element_path, capture_ref, []).split())
-            block_text = " ".join(block.text.split())
+            node_text = _normalized_visible(
+                _text(node, locator.element_path, capture_ref, [])
+            )
+            block_text = _normalized_visible(block.text)
             if node_text != block_text:
+                candidates = [
+                    (start, end)
+                    for start, end, text in _direct_loose_ranges(
+                        node, locator.element_path, capture_ref
+                    )
+                    if text == block_text
+                ]
+                if len(candidates) == 1:
+                    start, end = candidates[0]
+                    precise = HtmlChildSpanLocator(
+                        element_path=locator.element_path,
+                        capture_ref=locator.capture_ref,
+                        child_start=start,
+                        child_end=end,
+                        text_sha256=hashlib.sha256(
+                            block_text.encode("utf-8")
+                        ).hexdigest(),
+                    )
+                    if resolve_html_child_span(node, precise) == block_text:
+                        audited.append(
+                            block.model_copy(update={"locator": precise})
+                        )
+                        continue
                 findings.append(
                     Finding(
                         code="HTML_LOCATOR_SCOPE_OVERBROAD",
                         severity=Severity.CRITICAL,
-                        message="Element locator covers other text beyond this canonical block",
+                        message=(
+                            "Original DOM has no unique exact child-span "
+                            "for this canonical block"
+                        ),
                         locator=locator,
                     )
                 )
-        return Extraction(blocks=extracted.blocks, findings=findings)
+            audited.append(block)
+        return Extraction(blocks=audited, findings=findings)
 
 
 class HustNewsAuditedHtmlParserAdapter(_AuditedScopedHtmlParser):
