@@ -69,7 +69,9 @@ class SemSeed2MirrorParserAdapter(_BoundedHtmlParser):
             or "2026-2027" not in values[0]
             or "Thông tin chi tiết" not in values[1]
         ):
-            return _fail(capture_ref, "SEM_SEED2_VISIBLE_CLAIM_UNVERIFIED", "Visible claim mismatch")
+            return _fail(
+                capture_ref, "SEM_SEED2_VISIBLE_CLAIM_UNVERIFIED", "Visible claim mismatch"
+            )
         anchors = [n for n in _nodes(visible[0]) if n.tag == "a"]
         if len(anchors) != 1 or anchors[0] not in list(_nodes(lines[1])):
             return _fail(capture_ref, "SEM_SEED2_ISSUER_LINK_UNVERIFIED", "Link count changed")
