@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import unicodedata
+from collections import Counter, defaultdict
 
 from sarag.contracts.locators import HtmlChildSpanLocator, HtmlLocator
 from sarag.domain.knowledge.models import BlockKind, Finding, Severity
@@ -312,7 +313,7 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
     HtmlLocator values, parser identities and V2.1 semantics are unchanged.
     """
 
-    parser_version = "5"  # exact original DOM row paths for two-column layout tables
+    parser_version = "6"  # verified duplicate child spans and original tbody row paths
 
     def _table(
         self,
@@ -387,6 +388,15 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
 
         visit(tree.root)
         findings = list(extracted.findings)
+        # Cite repeated labels only if every emitted occurrence maps one-to-one
+        # onto non-overlapping original-DOM child spans in source order.
+        repeats = Counter(
+            (b.locator.element_path, _normalized_visible(b.text))
+            for b in extracted.blocks
+            if b.kind in {BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind.FOOTNOTE}
+            and isinstance(b.locator, HtmlLocator)
+        )
+        seen: dict[tuple[str, str], int] = defaultdict(int)
         audited: list[BlockDraft] = []
         for block in extracted.blocks:
             if block.kind not in {BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind.FOOTNOTE}:
@@ -414,8 +424,23 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
                 candidates = _matching_child_slices(
                     node, locator.element_path, capture_ref, block_text
                 )
+                # A repeated label is not unique by text. Resolve its ordinal
+                # only when there is a complete exact original-source bijection.
+                exact: tuple[int, int] | None = None
                 if len(candidates) == 1:
-                    start, end = candidates[0]
+                    exact = candidates[0]
+                elif len(candidates) > 1:
+                    ordered = sorted(candidates)
+                    key = (locator.element_path, block_text)
+                    if repeats[key] == len(ordered) and all(
+                        ordered[i][1] <= ordered[i + 1][0]
+                        for i in range(len(ordered) - 1)
+                    ):
+                        ordinal = seen[key]
+                        seen[key] += 1
+                        exact = ordered[ordinal]
+                if exact is not None:
+                    start, end = exact
                     precise = HtmlChildSpanLocator(
                         element_path=locator.element_path,
                         capture_ref=locator.capture_ref,
@@ -442,7 +467,7 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
 
 class HustNewsAuditedHtmlParserAdapter(_AuditedScopedHtmlParser):
     parser_id = "hust-news-v22-audited-article-html"
-    parser_version = "2"
+    parser_version = "3"
     article_class_token = "bodytext"
 
 
@@ -450,7 +475,7 @@ class CiedArticleHtmlParserAdapter(_AuditedScopedHtmlParser):
     """CIED SEOULTECH source article body: source role remains C1 supporting."""
 
     parser_id = "cied-v22-scholarship-article-html"
-    parser_version = "2"
+    parser_version = "3"
     article_class_token = "entry-content"
 
 
@@ -458,7 +483,7 @@ class FamiArticleHtmlParserAdapter(_AuditedScopedHtmlParser):
     """HUST FaMI article body, never navigation or unrelated scholarship lists."""
 
     parser_id = "hust-fami-v22-scholarship-article-html"
-    parser_version = "2"
+    parser_version = "3"
     article_class_token = "article-content"
 
 
@@ -471,7 +496,7 @@ class SoonGilYoon2026PolicyHtmlParserAdapter(HustNewsAuditedHtmlParserAdapter):
     """
 
     parser_id = "hust-soon-gil-yoon-2026-policy"
-    parser_version = "3"
+    parser_version = "4"
 
     def _prepare_target(self, target: _Node, capture_ref: str) -> str | None:
         marker_indices = [
