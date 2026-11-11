@@ -219,10 +219,7 @@ def _direct_loose_ranges(
             if start is None:
                 start = index
             parts.append(child)
-        elif (
-            child.tag in {"br", "span", "a", "b", "i", "strong", "em"}
-            and not _injected(child)
-        ):
+        elif child.tag in {"br", "span", "a", "b", "i", "strong", "em"} and not _injected(child):
             if start is None:
                 start = index
             parts.append(" " + _text(child, parent_path, capture_ref, []) + " ")
@@ -232,9 +229,7 @@ def _direct_loose_ranges(
     return spans
 
 
-def resolve_html_child_span(
-    node: _Node, locator: HtmlChildSpanLocator
-) -> str | None:
+def resolve_html_child_span(node: _Node, locator: HtmlChildSpanLocator) -> str | None:
     """Verify child indexes and original decoded text against immutable digest.
 
     The caller must first resolve locator.element_path on the SAME original
@@ -245,8 +240,7 @@ def resolve_html_child_span(
     subset = node.children[locator.child_start : locator.child_end]
     if any(
         isinstance(child, _Node)
-        and (child.tag not in {"br", "span", "a", "b", "i", "strong", "em"}
-             or _injected(child))
+        and (child.tag not in {"br", "span", "a", "b", "i", "strong", "em"} or _injected(child))
         for child in subset
     ):
         return None
@@ -312,9 +306,7 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
                 )
                 audited.append(block)
                 continue
-            node_text = _normalized_visible(
-                _text(node, locator.element_path, capture_ref, [])
-            )
+            node_text = _normalized_visible(_text(node, locator.element_path, capture_ref, []))
             block_text = _normalized_visible(block.text)
             if node_text != block_text:
                 candidates = [
@@ -331,22 +323,17 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
                         capture_ref=locator.capture_ref,
                         child_start=start,
                         child_end=end,
-                        text_sha256=hashlib.sha256(
-                            block_text.encode("utf-8")
-                        ).hexdigest(),
+                        text_sha256=hashlib.sha256(block_text.encode("utf-8")).hexdigest(),
                     )
                     if resolve_html_child_span(node, precise) == block_text:
-                        audited.append(
-                            block.model_copy(update={"locator": precise})
-                        )
+                        audited.append(block.model_copy(update={"locator": precise}))
                         continue
                 findings.append(
                     Finding(
                         code="HTML_LOCATOR_SCOPE_OVERBROAD",
                         severity=Severity.CRITICAL,
                         message=(
-                            "Original DOM has no unique exact child-span "
-                            "for this canonical block"
+                            "Original DOM has no unique exact child-span for this canonical block"
                         ),
                         locator=locator,
                     )
@@ -426,23 +413,21 @@ class SoonGilYoon2026PolicyHtmlParserAdapter(HustNewsAuditedHtmlParserAdapter):
             for i, child in enumerate(root.children)
             if isinstance(child, _Node)
             and child.tag == "strong"
-            and "Thắc mắc liên hệ" in _text(
-                child, _original_path(child), capture_ref, []
-            )
+            and "Thắc mắc liên hệ" in _text(child, _original_path(child), capture_ref, [])
         ]
         if len(markers) != 1:
             return deny("HUST_CONTACT_BOUNDARY_UNVERIFIED")
         cutoff = markers[0]
         before = _normalized_visible(
             " ".join(
-                child if isinstance(child, str)
+                child
+                if isinstance(child, str)
                 else _text(child, _original_path(child), capture_ref, [])
                 for child in root.children[:cutoff]
             )
         )
         if not all(
-            token in before
-            for token in ("Số lượng", "Điều kiện", "Hạn đăng ký", "03/11/2026")
+            token in before for token in ("Số lượng", "Điều kiện", "Hạn đăng ký", "03/11/2026")
         ):
             return deny("HUST_CONTACT_BOUNDARY_UNVERIFIED")
 
