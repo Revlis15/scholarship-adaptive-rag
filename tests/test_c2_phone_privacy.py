@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import re
-import json
 import hashlib
+import json
+import re
 from pathlib import Path
 
 import pytest
