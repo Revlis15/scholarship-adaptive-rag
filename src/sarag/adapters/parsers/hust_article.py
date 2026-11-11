@@ -461,10 +461,7 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
                     key = (locator.element_path, block_text)
                     if (
                         repeats[key] == len(ordered)
-                        and all(
-                            ordered[i][1] <= ordered[i + 1][0]
-                            for i in range(len(ordered) - 1)
-                        )
+                        and all(ordered[i][1] <= ordered[i + 1][0] for i in range(len(ordered) - 1))
                         and _distinct_following_lists(
                             node, ordered, locator.element_path, capture_ref
                         )
