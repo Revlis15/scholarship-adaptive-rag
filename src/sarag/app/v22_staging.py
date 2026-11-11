@@ -20,8 +20,10 @@ from pydantic import AnyUrl, BaseModel, ConfigDict, model_validator
 from sarag.adapters.artifact_store import LocalArtifactStore
 from sarag.adapters.parsers.ctsv_json import CtsvScholarshipJsonParserAdapter
 from sarag.adapters.parsers.hust_article import (
+    CiedArticleHtmlParserAdapter,
+    FamiArticleHtmlParserAdapter,
     HustLgdTrack2026PolicyHtmlParserAdapter,
-    HustNewsArticleHtmlParserAdapter,
+    HustNewsAuditedHtmlParserAdapter,
     SoictArticleHtmlParserAdapter,
     SoictStp2026PolicyHtmlParserAdapter,
 )
@@ -54,6 +56,8 @@ ParserKey = Literal[
     "ctsv_scholarship_json",
     "soict_stp_2026_policy",
     "hust_lgd_2026_policy",
+    "cied_article",
+    "fami_article",
 ]
 
 
@@ -76,12 +80,17 @@ class V22StagingInput(BaseModel):
         if self.mime != expected:
             raise ValueError("V2.2 staging parser MIME mismatch")
         special_sources = {
-            "soict_stp_2026_policy": "V22G-004",
-            "hust_lgd_2026_policy": "HUC-002",
+            "soict_stp_2026_policy": frozenset({"V22G-004"}),
+            "hust_lgd_2026_policy": frozenset({"HUC-002"}),
+            "cied_article": frozenset({"V22G-050"}),
+            "fami_article": frozenset({"HUC-019", "HUC-020", "HUC-021"}),
         }
-        expected_id = special_sources.get(self.parser_key)
-        if expected_id is not None and self.source_id != expected_id:
-            raise ValueError("source-specific policy parser used for the wrong source")
+        allowed_ids = special_sources.get(self.parser_key)
+        if allowed_ids is not None and self.source_id not in allowed_ids:
+            raise ValueError("source-bound article parser used for the wrong source")
+        required = {"V22G-004": "soict_stp_2026_policy", "HUC-002": "hust_lgd_2026_policy"}
+        if self.source_id in required and self.parser_key != required[self.source_id]:
+            raise ValueError("source-specific scholarship policy parser may not be bypassed")
         return self
 
 
@@ -167,10 +176,12 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
 
     parser_classes: dict[str, type[ParserAdapter]] = {
         "soict_article": SoictArticleHtmlParserAdapter,
-        "hust_news_article": HustNewsArticleHtmlParserAdapter,
+        "hust_news_article": HustNewsAuditedHtmlParserAdapter,
         "ctsv_scholarship_json": CtsvScholarshipJsonParserAdapter,
         "soict_stp_2026_policy": SoictStp2026PolicyHtmlParserAdapter,
         "hust_lgd_2026_policy": HustLgdTrack2026PolicyHtmlParserAdapter,
+        "cied_article": CiedArticleHtmlParserAdapter,
+        "fami_article": FamiArticleHtmlParserAdapter,
     }
     sources: list[RegisteredSource] = []
     artifacts: list[RawArtifact] = []
