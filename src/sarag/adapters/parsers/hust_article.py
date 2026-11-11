@@ -16,7 +16,7 @@ from sarag.domain.knowledge.ports import BlockDraft, Extraction
 from sarag.domain.knowledge.table_structure import apply_declarations
 
 from .html import _DROP, _injected, _Node, _text, _TreeBuilder
-from .html_tables import StructuredHtmlParserAdapter
+from .html_tables import StructuredHtmlParserAdapter, _rows
 
 
 def _original_path(node: _Node) -> str:
@@ -312,7 +312,62 @@ class _AuditedScopedHtmlParser(_ScopedHustHtmlParser):
     HtmlLocator values, parser identities and V2.1 semantics are unchanged.
     """
 
-    parser_version = "4"
+    parser_version = "5"  # exact original DOM row paths for two-column layout tables
+
+    def _table(
+        self,
+        node: _Node,
+        path: str,
+        sections: list[str],
+        capture_ref: str,
+        blocks: list[BlockDraft],
+        findings: list[Finding],
+    ) -> None:
+        """Repair staging-only synthetic /tr paths when real tbody nodes exist.
+
+        The V2.1 structured parser is untouched. Each emitted row is cited as its
+        exact original DOM text and path, without synthetic pipe characters.
+        """
+        start = len(blocks)
+        super()._table(node, path, sections, capture_ref, blocks, findings)
+        made = blocks[start:]
+        if not made or not all(
+            block.kind is BlockKind.PARAGRAPH
+            and isinstance(block.locator, HtmlLocator)
+            and block.locator.element_path.startswith(path + "/tr[")
+            for block in made
+        ):
+            return
+        rows = _rows(node)
+        if len(rows) != len(made):
+            findings.append(
+                Finding(
+                    code="HTML_ROW_ORIGIN_MAPPING_UNVERIFIED",
+                    severity=Severity.CRITICAL,
+                    message="Cannot map every emitted table row to an original DOM row",
+                    locator=HtmlLocator(element_path=path, capture_ref=capture_ref),
+                )
+            )
+            return
+        for index, row in enumerate(rows):
+            row_path = _original_path(row)
+            original = _normalized_visible(_text(row, row_path, capture_ref, []))
+            if not original:
+                findings.append(
+                    Finding(
+                        code="HTML_ROW_ORIGIN_MAPPING_UNVERIFIED",
+                        severity=Severity.CRITICAL,
+                        message="Original DOM table row has no visible text",
+                        locator=HtmlLocator(element_path=row_path, capture_ref=capture_ref),
+                    )
+                )
+                continue
+            blocks[start + index] = made[index].model_copy(
+                update={
+                    "text": original,
+                    "locator": HtmlLocator(element_path=row_path, capture_ref=capture_ref),
+                }
+            )
 
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         extracted = super().extract(data, capture_ref=capture_ref)
