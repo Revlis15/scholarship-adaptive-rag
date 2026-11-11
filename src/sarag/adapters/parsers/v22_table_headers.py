@@ -100,7 +100,9 @@ def _header_proof(
     if len(flagged) != 1:
         return extraction
     return extraction.model_copy(
-        update={"findings": [finding for finding in extraction.findings if finding is not flagged[0]]}
+        update={
+            "findings": [finding for finding in extraction.findings if finding is not flagged[0]]
+        }
     )
 
 
