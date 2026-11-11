@@ -43,6 +43,10 @@ class _ScopedHustHtmlParser(StructuredHtmlParserAdapter):
         """Explicit document regions to retain; generic subclasses keep the whole root."""
         return [_original_path(target)]
 
+    def _prepare_target(self, target: _Node, capture_ref: str) -> str | None:
+        """Optional source-specific DOM cut-off BEFORE block construction."""
+        return None
+
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         tree = _TreeBuilder()
         tree.feed(data.decode("utf-8-sig"))
@@ -75,6 +79,21 @@ class _ScopedHustHtmlParser(StructuredHtmlParserAdapter):
             )
         target = found[0]
         prefixes = self._policy_prefixes(target)
+        guard_failure = self._prepare_target(target, capture_ref)
+        if guard_failure is not None:
+            return Extraction(
+                blocks=[],
+                findings=[
+                    Finding(
+                        code=guard_failure,
+                        severity=Severity.CRITICAL,
+                        message="Verified publisher policy boundary missing or unsafe",
+                        locator=HtmlLocator(
+                            element_path=_original_path(target), capture_ref=capture_ref
+                        ),
+                    )
+                ],
+            )
         if not prefixes:
             return Extraction(
                 blocks=[],
@@ -365,109 +384,63 @@ class FamiArticleHtmlParserAdapter(_AuditedScopedHtmlParser):
 
 
 class SoonGilYoon2026PolicyHtmlParserAdapter(HustNewsAuditedHtmlParserAdapter):
-    """Exclude source-verified staff contacts without erasing scholarship rules.
+    """Source-bound, fail-closed exclusion of the staff contact section.
 
-    The source's contact heading is a structural cut-off. Missing, repeated
-    or reordered markers fail closed; no phone or private email enters a
-    canonical block. This is confined to the audited V22G-005 candidate.
+    The published article has adjacent scholarship deadline and contact
+    text inside one loose-parent block. Remove contact children from the
+    *ephemeral DOM* before walking it; never edit archived HTML bytes.
     """
 
     parser_id = "hust-soon-gil-yoon-2026-policy"
-    parser_version = "1"
+    parser_version = "2"
 
-    def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
-        tree = _TreeBuilder()
-        tree.feed(data.decode("utf-8-sig"))
-        tree.close()
-        roots: list[_Node] = []
-
-        def visit(node: _Node) -> None:
-            for child in node.children:
-                if not isinstance(child, _Node):
-                    continue
-                if child.tag == "div" and "bodytext" in child.attrs.get("class", "").split():
-                    roots.append(child)
-                visit(child)
-
-        visit(tree.root)
-
-        def deny(code: str) -> Extraction:
-            return Extraction(
-                blocks=[],
-                findings=[
-                    Finding(
-                        code=code,
-                        severity=Severity.CRITICAL,
-                        message="Publisher policy/contact boundary cannot be verified",
-                        locator=HtmlLocator(element_path="/", capture_ref=capture_ref),
-                    )
-                ],
-            )
-
-        if len(roots) != 1:
-            return deny("HUST_CONTACT_BOUNDARY_UNVERIFIED")
-        root = roots[0]
-        root_path = _original_path(root)
-        markers = [
-            i
-            for i, child in enumerate(root.children)
+    def _prepare_target(self, target: _Node, capture_ref: str) -> str | None:
+        marker_indices = [
+            index
+            for index, child in enumerate(target.children)
             if isinstance(child, _Node)
             and child.tag == "strong"
             and "Thắc mắc liên hệ" in _text(child, _original_path(child), capture_ref, [])
         ]
-        if len(markers) != 1:
-            return deny("HUST_CONTACT_BOUNDARY_UNVERIFIED")
-        cutoff = markers[0]
-        before = _normalized_visible(
+        if len(marker_indices) != 1:
+            return "HUST_CONTACT_BOUNDARY_UNVERIFIED"
+        cutoff = marker_indices[0]
+        public_part = _normalized_visible(
             " ".join(
                 child
                 if isinstance(child, str)
                 else _text(child, _original_path(child), capture_ref, [])
-                for child in root.children[:cutoff]
+                for child in target.children[:cutoff]
             )
         )
         if not all(
-            token in before for token in ("Số lượng", "Điều kiện", "Hạn đăng ký", "03/11/2026")
+            term in public_part
+            for term in ("Số lượng", "Điều kiện", "Hạn đăng ký", "03/11/2026")
         ):
-            return deny("HUST_CONTACT_BOUNDARY_UNVERIFIED")
+            return "HUST_CONTACT_BOUNDARY_UNVERIFIED"
+        target.children = target.children[:cutoff]
+        return None
 
+    def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         extracted = super().extract(data, capture_ref=capture_ref)
-        safe: list[BlockDraft] = []
-        for block in extracted.blocks:
-            loc = block.locator
-            if not isinstance(loc, (HtmlLocator, HtmlChildSpanLocator)):
-                return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
-            if loc.element_path == root_path:
-                if not isinstance(loc, HtmlChildSpanLocator):
-                    return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
-                if loc.child_start >= cutoff:
-                    continue
-                if loc.child_end > cutoff:
-                    return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
-                safe.append(block)
-                continue
-            indices = [
-                i
-                for i, child in enumerate(root.children)
-                if isinstance(child, _Node)
-                and (
-                    loc.element_path == _original_path(child)
-                    or loc.element_path.startswith(_original_path(child) + "/")
-                )
-            ]
-            if len(indices) != 1:
-                return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
-            if indices[0] < cutoff:
-                safe.append(block)
-
-        body = _normalized_visible(" ".join(block.text for block in safe))
+        if not extracted.blocks:
+            return extracted
+        text = _normalized_visible(" ".join(block.text for block in extracted.blocks))
         if (
-            not all(token in body for token in ("7 suất", "03/11/2026", "Vi điện tử"))
-            or "Thắc mắc liên hệ" in body
-            or "SĐT:" in body
-            or "Email:" in body
+            not all(term in text for term in ("7 suất", "Vi điện tử", "03/11/2026"))
+            or "Thắc mắc liên hệ" in text
+            or "SĐT:" in text
+            or "Email:" in text
         ):
-            return deny("HUST_CONTACT_PRIVACY_GUARD")
-        # No cross-source contact numbers are logged or retained in this
-        # sanitized output; unrelated upstream QA findings still propagate.
-        return Extraction(blocks=safe, findings=extracted.findings)
+            return Extraction(
+                blocks=[],
+                findings=[
+                    Finding(
+                        code="HUST_CONTACT_PRIVACY_GUARD",
+                        severity=Severity.CRITICAL,
+                        message="Policy extraction includes contact data or omits key scholarship terms",
+                        locator=HtmlLocator(element_path="/", capture_ref=capture_ref),
+                    )
+                ],
+            )
+        return extracted
