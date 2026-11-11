@@ -11,7 +11,6 @@ from sarag.adapters.parsers.v22_structures import HustAsPxNestedPhdPolicyParserA
 from sarag.app.v22_staging import V22StagingInput
 from sarag.contracts.locators import HtmlLocator
 
-
 _TITLE = "Hà Nội ban hành chính sách hỗ trợ tài chính cho nghiên cứu sinh"
 
 
@@ -61,9 +60,7 @@ def test_nested_aspx_bad_title_extra_body_and_table_fail_closed() -> None:
         "<p>Policy paragraph 3</p>", "<table><tr><td>Unknown award</td></tr></table>"
     )
     assert not _extract(unexpected).blocks
-    assert {f.code for f in _extract(unexpected).findings} == {
-        "ASPX_PHD_CHILD_SHAPE_UNVERIFIED"
-    }
+    assert {f.code for f in _extract(unexpected).findings} == {"ASPX_PHD_CHILD_SHAPE_UNVERIFIED"}
 
 
 def test_nested_aspx_parser_source_id_and_no_bypass_guards() -> None:
