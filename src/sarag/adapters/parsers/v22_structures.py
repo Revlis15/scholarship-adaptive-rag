@@ -7,20 +7,26 @@ panels, footer, suggested programmes and state blobs are excluded.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterable
 from typing import Any
 
 from sarag.contracts.ids import content_id
-from sarag.contracts.locators import HtmlLocator
+from sarag.contracts.locators import HtmlChildSpanLocator, HtmlLocator
 from sarag.domain.knowledge.models import BlockKind, Finding, Severity
 from sarag.domain.knowledge.normalization import TEXT_NORMALIZATION
 from sarag.domain.knowledge.ports import BlockDraft, Extraction
 
 from .html import _DROP, _Node, _text, _TreeBuilder
 from .html_tables import StructuredHtmlParserAdapter
-from .hust_article import _AuditedScopedHtmlParser, _original_path
+from .hust_article import (
+    _AuditedScopedHtmlParser,
+    _normalized_visible,
+    _original_path,
+    resolve_html_child_span,
+)
 
 
 def _tree(raw: bytes) -> _Node:
@@ -126,58 +132,119 @@ class HustAsPxArticleParserAdapter(_BoundedHtmlParser):
 
 
 class HustCttArticleParserAdapter(_BoundedHtmlParser):
+    """HUST CTT article with exact source child spans between original <br> tags.
+
+    A broad enclosing paragraph is never issued as a citation. Only a unique
+    verified inner span can be split into original half-open child-index ranges.
+    The complete article body text must be preserved, otherwise fail closed.
+    """
+
     parser_id = "hust-ctt-v22-notice-scoped"
+    parser_version = "2"
 
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         nodes = list(_nodes(_tree(data)))
         titles = [
-            n
-            for n in nodes
+            n for n in nodes
             if n.tag == "h3"
             and "Trần Đại Nghĩa" in _text(n, "", capture_ref, [])
             and "2026-2027" in _text(n, "", capture_ref, [])
         ]
         if len(titles) != 1 or titles[0].parent is None:
-            return _fail(
-                capture_ref,
-                "CTT_POLICY_ROOT_UNVERIFIED",
-                "No unique CTT scholarship heading",
-            )
+            return _fail(capture_ref, "CTT_POLICY_ROOT_UNVERIFIED", "No unique CTT heading")
         siblings = titles[0].parent.children
-        following = [c for c in siblings[siblings.index(titles[0]) + 1 :] if isinstance(c, _Node)]
+        following = [
+            c for c in siblings[siblings.index(titles[0]) + 1 :]
+            if isinstance(c, _Node)
+        ]
         if not following or following[0].tag != "div":
-            return _fail(
-                capture_ref,
-                "CTT_POLICY_BODY_UNVERIFIED",
-                "CTT article body not adjacent",
-            )
+            return _fail(capture_ref, "CTT_POLICY_BODY_UNVERIFIED", "No adjacent body")
         body = following[0]
         if "text-align: justify" not in body.attrs.get("style", ""):
+            return _fail(capture_ref, "CTT_POLICY_BODY_UNVERIFIED", "Body signature changed")
+        candidates = [
+            n for n in _nodes(body)
+            if n.tag == "span"
+            and sum(
+                isinstance(c, _Node) and c.tag == "br" for c in n.children
+            ) >= 2
+        ]
+        if len(candidates) != 1:
             return _fail(
                 capture_ref,
-                "CTT_POLICY_BODY_UNVERIFIED",
-                "CTT body signature changed",
+                "CTT_CHILDSPAN_ROOT_UNVERIFIED",
+                "No unique original line-broken policy span",
             )
-        result = self._walk_selected([titles[0], body], capture_ref)
-        # This publisher uses a single nested span with <br> as section boundaries.
-        # Do not call its enclosing paragraph a claim-specific citation.
-        if result.blocks:
-            result = result.model_copy(
-                update={
-                    "findings": [
-                        *result.findings,
-                        Finding(
-                            code="CTT_CLAIM_GRANULARITY_UNVERIFIED",
-                            severity=Severity.WARN,
-                            message="CTT nested inline text has unverified claim spans",
-                            locator=HtmlLocator(
-                                element_path=_original_path(body), capture_ref=capture_ref
-                            ),
-                        ),
-                    ]
-                }
+        original = candidates[0]
+        parent_path = _original_path(original)
+        visible = _normalized_visible(_text(body, _original_path(body), capture_ref, []))
+        if not visible or visible != _normalized_visible(
+            _text(original, parent_path, capture_ref, [])
+        ):
+            return _fail(
+                capture_ref,
+                "CTT_CHILDSPAN_BODY_MISMATCH",
+                "Article body has text outside exact policy span",
             )
-        return result
+
+        fragments: list[tuple[int, int, str]] = []
+        start = 0
+
+        def flush(end: int) -> None:
+            nonlocal start
+            if start >= end:
+                return
+            selected = original.children[start:end]
+            fragment = _normalized_visible(
+                " ".join(
+                    c if isinstance(c, str) else _text(c, parent_path, capture_ref, [])
+                    for c in selected
+                )
+            )
+            if fragment:
+                fragments.append((start, end, fragment))
+
+        for index, child in enumerate(original.children):
+            if isinstance(child, _Node) and child.tag == "br":
+                flush(index)
+                start = index + 1
+        flush(len(original.children))
+        if len(fragments) < 2 or _normalized_visible(
+            " ".join(s for _, _, s in fragments)
+        ) != visible:
+            return _fail(
+                capture_ref,
+                "CTT_CHILDSPAN_TEXT_NOT_PRESERVED",
+                "Line segmentation lost or changed original text",
+            )
+
+        blocks: list[BlockDraft] = [
+            BlockDraft(
+                kind=BlockKind.HEADING,
+                text=_normalized_visible(_text(titles[0], "", capture_ref, [])),
+                locator=HtmlLocator(
+                    element_path=_original_path(titles[0]), capture_ref=capture_ref
+                ),
+            )
+        ]
+        for begin, end, fragment in fragments:
+            locator = HtmlChildSpanLocator(
+                element_path=parent_path,
+                capture_ref=capture_ref,
+                child_start=begin,
+                child_end=end,
+                text_sha256=hashlib.sha256(fragment.encode("utf-8")).hexdigest(),
+            )
+            if resolve_html_child_span(original, locator) != fragment:
+                return _fail(
+                    capture_ref,
+                    "CTT_CHILDSPAN_ORIGIN_UNVERIFIED",
+                    "Original-source child span did not validate",
+                )
+            blocks.append(
+                BlockDraft(kind=BlockKind.PARAGRAPH, text=fragment, locator=locator)
+            )
+        return Extraction(blocks=blocks)
 
 
 _NEXT_SCRIPT = re.compile(
