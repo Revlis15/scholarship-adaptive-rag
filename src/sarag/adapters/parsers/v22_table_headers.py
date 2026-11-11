@@ -34,16 +34,13 @@ def _clean(value: str) -> str:
 
 def _row_cells(node: _Node) -> list[_Node]:
     return [
-        child
-        for child in node.children
-        if isinstance(child, _Node) and child.tag in {"td", "th"}
+        child for child in node.children if isinstance(child, _Node) and child.tag in {"td", "th"}
     ]
 
 
 def _has_bold(node: _Node) -> bool:
     return any(
-        isinstance(child, _Node)
-        and (child.tag in {"strong", "b"} or _has_bold(child))
+        isinstance(child, _Node) and (child.tag in {"strong", "b"} or _has_bold(child))
         for child in node.children
     )
 
@@ -78,9 +75,10 @@ def _header_proof(
         labels = tuple(_clean(_text(c, "", capture_ref, [])) for c in cells[0])
         if labels != headers:
             continue
-        if row_labels and tuple(
-            _clean(_text(row[0], "", capture_ref, [])) for row in cells[1:]
-        ) != row_labels:
+        if (
+            row_labels
+            and tuple(_clean(_text(row[0], "", capture_ref, [])) for row in cells[1:]) != row_labels
+        ):
             continue
         if not all(_has_bold(cells[0][col]) for col in bold_columns):
             continue
