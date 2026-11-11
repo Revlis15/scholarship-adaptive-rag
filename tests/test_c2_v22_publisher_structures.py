@@ -74,9 +74,7 @@ def test_ctt_article_has_exact_source_child_spans_without_unrelated_content() ->
     assert "Trần Đại Nghĩa" in text and "09/10/2026" in text
     assert "OUTSIDE_ARTICLE" not in text and "UNRELATED_NEWS" not in text
     assert result.findings == []
-    assert [b.text for b in result.blocks[1:]] == [
-        "Điều kiện", "K71 applies", "Hạn 09/10/2026"
-    ]
+    assert [b.text for b in result.blocks[1:]] == ["Điều kiện", "K71 applies", "Hạn 09/10/2026"]
     assert all(isinstance(b.locator, HtmlChildSpanLocator) for b in result.blocks[1:])
     assert all(b.locator.child_end > b.locator.child_start for b in result.blocks[1:])
 
