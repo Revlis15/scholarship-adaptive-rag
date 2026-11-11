@@ -263,9 +263,7 @@ def _matching_child_slices(
         if end - start > 128:
             continue
         fragments = [
-            child
-            if isinstance(child, str)
-            else _text(child, parent_path, capture_ref, [])
+            child if isinstance(child, str) else _text(child, parent_path, capture_ref, [])
             for child in node.children[start:end]
         ]
         for a in range(len(fragments)):
@@ -440,8 +438,7 @@ class SoonGilYoon2026PolicyHtmlParserAdapter(HustNewsAuditedHtmlParserAdapter):
             )
         )
         if not all(
-            term in public_part
-            for term in ("Số lượng", "Điều kiện", "Hạn đăng ký", "03/11/2026")
+            term in public_part for term in ("Số lượng", "Điều kiện", "Hạn đăng ký", "03/11/2026")
         ):
             return "HUST_CONTACT_BOUNDARY_UNVERIFIED"
         target.children = target.children[:cutoff]
