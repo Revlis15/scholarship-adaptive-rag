@@ -63,6 +63,7 @@ def mask_phone_contacts(text: str) -> str:
 
     return _PHONE.sub(replace, text)
 
+
 _INVISIBLE = "\u200b\u200c\u200d\u2060\ufeff\u00ad"
 _BLANK_CLASS = rf"\s{_INVISIBLE}"
 _AT = re.compile(r"[@＠]|\[at\]|\(at\)", re.IGNORECASE)
