@@ -175,8 +175,9 @@ def test_manifest_order_does_not_change_root_sha(tmp_path: Path) -> None:
 def test_root_not_verified_yields_hold_not_fallback_to_unrelated_content(tmp_path: Path) -> None:
     root, manifest = _staging(tmp_path)
     raw = json.loads(manifest.read_text("utf-8"))
-    raw["sources"][0]["sha256"] = hashlib.sha256(b"<main>Other news</main>").hexdigest()
-    (root / "raw/stp.html").write_bytes(b"<main>Other news</main>")
+    unrelated = b"<!doctype html><html><body><main>Other news</main></body></html>"
+    raw["sources"][0]["sha256"] = hashlib.sha256(unrelated).hexdigest()
+    (root / "raw/stp.html").write_bytes(unrelated)
     manifest.write_text(json.dumps(raw), "utf-8")
     corpus = load_v22_staging(root, manifest)
     result = corpus.ingest(corpus.entries[0])
