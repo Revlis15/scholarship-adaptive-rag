@@ -91,6 +91,16 @@ class HtmlChildSpanLocator(BaseModel):
         return self
 
 
+class DocxLocator(BaseModel):
+    """Physical Word document.xml body child index; never an inferred page number."""
+
+    model_config = _FROZEN
+
+    kind: Literal["docx"] = "docx"
+    part: Literal["word/document.xml"] = "word/document.xml"
+    body_block_index: PositiveInt
+
+
 class XlsxLocator(BaseModel):
     model_config = _FROZEN
 
@@ -101,7 +111,7 @@ class XlsxLocator(BaseModel):
 
 
 TypedLocator = Annotated[
-    PdfLocator | HtmlLocator | HtmlChildSpanLocator | XlsxLocator,
+    PdfLocator | HtmlLocator | HtmlChildSpanLocator | DocxLocator | XlsxLocator,
     Field(discriminator="kind"),
 ]
 
@@ -132,6 +142,8 @@ def locator_within(inner: TypedLocator, outer: TypedLocator) -> bool:
             inner.element_path == outer.element_path
             or inner.element_path.startswith(outer.element_path + "/")
         )
+    if isinstance(inner, DocxLocator) and isinstance(outer, DocxLocator):
+        return inner == outer
     if isinstance(inner, XlsxLocator) and isinstance(outer, XlsxLocator):
         return inner == outer
     return False
