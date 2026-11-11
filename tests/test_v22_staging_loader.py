@@ -1,0 +1,173 @@
+"""Synthetic-only V2.2 staging integration tests.
+
+The staging code runs actual ParserService -> QA -> structure-aware PREVIEW, never
+the PC07 admitted ChunkSet, a candidate release or BM25/Dense builders.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from sarag.app.v22_staging import V22StagingIntegrityError, load_v22_staging
+
+
+def _entry(
+    source_id: str,
+    payload: bytes,
+    filename: str,
+    parser: str,
+    mime: str,
+    *,
+    cycle: str,
+) -> tuple[dict, bytes]:
+    return (
+        {
+            "source_id": source_id,
+            "local_path": filename,
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "mime": mime,
+            "parser_key": parser,
+            "issuer": "HUST PUBLIC TEST ONLY",
+            "original_url": f"https://example.invalid/{source_id}",
+            "programme_id": source_id,
+            "cycle_id": cycle,
+        },
+        payload,
+    )
+
+
+def _staging(tmp_path: Path) -> tuple[Path, Path]:
+    soict = (
+        b"<!doctype html><html><body class='nav-dropdown'><main>"
+        b"<div class='entry-content'><p>STP 6000 USD up to</p>"
+        b"<p>Submission 18 October 2026</p></div>"
+        b"<aside><p>Other scholarship 2028</p></aside></main></body></html>"
+    )
+    hust = (
+        b"<!doctype html><html><body><div class='bodytext'>"
+        b"<p>Company visit registration 13 November 2026</p>"
+        b"<p>LGD scholarship 50 million VND</p>"
+        b"</div><div class='related'>Unrelated 2029 scholarship</div></body></html>"
+    )
+    ctsv = json.dumps(
+        {
+            "RespCode": 0,
+            "ScholarshipInfo": {
+                "Title": "Nhat Minh 2026",
+                "Content": "<p>GPA 2025.1 and 2025.2 >= 2.5</p>",
+                "Deadline": "2026-11-06 23:55:00",
+                "Quantity": 10,
+                "CreateMail": "private@example.invalid",
+            },
+        }
+    ).encode()
+    members = [
+        _entry(
+            "V22G-004", soict, "raw/stp.html", "soict_article", "text/html",
+            cycle="STP_MASTER_SECOND_2026",
+        ),
+        _entry(
+            "HUC-002", hust, "raw/lgd.html", "hust_news_article", "text/html",
+            cycle="LGD_TRACK_2026",
+        ),
+        _entry(
+            "V22J-266", ctsv, "raw/ctsv.json", "ctsv_scholarship_json",
+            "application/json", cycle="NHAT_MINH_2026",
+        ),
+    ]
+    (tmp_path / "raw").mkdir(parents=True)
+    for record, payload in members:
+        (tmp_path / record["local_path"]).write_bytes(payload)
+    manifest = tmp_path / "staging.json"
+    manifest.write_text(
+        json.dumps({"schema_version": "v22-staging/1", "sources": [x[0] for x in members]}),
+        "utf-8",
+    )
+    return tmp_path, manifest
+
+
+def test_three_publisher_adapter_types_run_through_real_parser_service(tmp_path: Path) -> None:
+    root, manifest = _staging(tmp_path)
+    corpus = load_v22_staging(root, manifest)
+    assert len(corpus.entries) == 3
+    assert corpus.registry.source_count == 3
+    texts: dict[str, str] = {}
+    for entry in corpus.entries:
+        result = corpus.ingest(entry)
+        assert result.run.raw_sha256 == entry.raw_sha256
+        assert result.document.blocks
+        assert result.run.parser_id == entry.parser.parser_id
+        assert result.run.config_hash == entry.parser.config_hash
+        texts[entry.source_id] = " ".join(block.text for block in result.document.blocks)
+        preview = corpus.preview(result, entry.source_id)
+        assert preview
+        assert all(p["chunk_id"].startswith("PREVIEW-") for p in preview)
+        assert all(p["source_id"] == entry.source_id for p in preview)
+    assert "STP 6000 USD" in texts["V22G-004"]
+    assert "Other scholarship 2028" not in texts["V22G-004"]
+    assert "13 November 2026" in texts["HUC-002"]
+    assert "50 million VND" in texts["HUC-002"]
+    assert "Unrelated 2029" not in texts["HUC-002"]
+    assert "GPA 2025.1" in texts["V22J-266"]
+    assert "private@example.invalid" not in texts["V22J-266"]
+    assert not hasattr(corpus, "build_corpus_index")
+    assert not hasattr(corpus, "candidate_manifest")
+
+
+def test_sha_mismatch_aborts_before_parse(tmp_path: Path) -> None:
+    root, manifest = _staging(tmp_path)
+    (root / "raw/stp.html").write_bytes(b"<p>TAMPERED</p>")
+    with pytest.raises(V22StagingIntegrityError, match="SHA-256 mismatch"):
+        load_v22_staging(root, manifest)
+
+
+@pytest.mark.parametrize("bad_path", ["../outside.html", "/etc/passwd", "raw/nonexistent.html"])
+def test_missing_or_unsafe_path_aborts(tmp_path: Path, bad_path: str) -> None:
+    root, manifest = _staging(tmp_path)
+    raw = json.loads(manifest.read_text("utf-8"))
+    raw["sources"][0]["local_path"] = bad_path
+    manifest.write_text(json.dumps(raw), "utf-8")
+    with pytest.raises(V22StagingIntegrityError, match="RAW path invalid"):
+        load_v22_staging(root, manifest)
+
+
+def test_duplicate_source_ids_and_mime_rejected(tmp_path: Path) -> None:
+    root, manifest = _staging(tmp_path)
+    raw = json.loads(manifest.read_text("utf-8"))
+    raw["sources"].append(raw["sources"][0])
+    manifest.write_text(json.dumps(raw), "utf-8")
+    with pytest.raises(V22StagingIntegrityError, match="duplicate source ID"):
+        load_v22_staging(root, manifest)
+    raw["sources"].pop()
+    raw["sources"][0]["mime"] = "application/json"
+    manifest.write_text(json.dumps(raw), "utf-8")
+    with pytest.raises(ValidationError, match="parser MIME mismatch"):
+        load_v22_staging(root, manifest)
+
+
+def test_manifest_order_does_not_change_root_sha(tmp_path: Path) -> None:
+    root, manifest = _staging(tmp_path)
+    first = load_v22_staging(root, manifest)
+    raw = json.loads(manifest.read_text("utf-8"))
+    raw["sources"].reverse()
+    manifest.write_text(json.dumps(raw), "utf-8")
+    second = load_v22_staging(root, manifest)
+    assert first.root_sha256 == second.root_sha256
+
+
+def test_root_not_verified_yields_hold_not_fallback_to_unrelated_content(tmp_path: Path) -> None:
+    root, manifest = _staging(tmp_path)
+    raw = json.loads(manifest.read_text("utf-8"))
+    raw["sources"][0]["sha256"] = hashlib.sha256(b"<main>Other news</main>").hexdigest()
+    (root / "raw/stp.html").write_bytes(b"<main>Other news</main>")
+    manifest.write_text(json.dumps(raw), "utf-8")
+    corpus = load_v22_staging(root, manifest)
+    result = corpus.ingest(corpus.entries[0])
+    assert result.qa.status == "HOLD"
+    assert not result.document.blocks
+    assert "HUST_ARTICLE_ROOT_UNVERIFIED" in {f.code for f in result.qa.findings}
