@@ -36,6 +36,7 @@ def test_v22_audited_parser_cites_original_tbody_rows_not_synthetic_tr() -> None
     assert any("/table[1]/tr[1]" in b.locator.element_path for b in legacy.blocks)
     assert any(" | " in b.text for b in legacy.blocks if b.kind is BlockKind.PARAGRAPH)
 
+
 def test_identical_section_labels_cite_distinct_verified_dom_spans() -> None:
     # Same heading for two distinct programmes; each original child span remains unique.
     raw = (
