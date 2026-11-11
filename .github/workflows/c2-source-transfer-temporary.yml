@@ -1,0 +1,34 @@
+name: C2 one-off source checkout archive (no dataset)
+on:
+  push:
+    branches:
+      - fix/c2-v22-structured-html-ctsv-json-20261111
+    paths:
+      - ".github/workflows/c2-source-transfer-temporary.yml"
+permissions:
+  contents: read
+jobs:
+  archive-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Package only tracked repository sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > source-head.txt
+          git archive --format=tar.gz --output=repo-source.tar.gz HEAD
+          sha256sum repo-source.tar.gz > source-archive.sha256
+      - name: Upload repository source archive (NO RAW)
+        uses: actions/upload-artifact@v4
+        with:
+          name: c2-temp-repo-source-no-raw
+          path: |
+            repo-source.tar.gz
+            source-head.txt
+            source-archive.sha256
+          retention-days: 1
+          if-no-files-found: error
