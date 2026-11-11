@@ -32,17 +32,21 @@ def _ruse(header: str = "Number") -> bytes:
 
 def _ctsv(table: str) -> bytes:
     return json.dumps(
-        {"ScholarshipInfo": {"Title": "Fixture 2026", "Content": table,
-                             "CreateMail": "private@example.invalid"},
-         "private": {"secret": "DO_NOT_EXTRACT"}},
+        {
+            "ScholarshipInfo": {
+                "Title": "Fixture 2026",
+                "Content": table,
+                "CreateMail": "private@example.invalid",
+            },
+            "private": {"secret": "DO_NOT_EXTRACT"},
+        },
         ensure_ascii=False,
     ).encode()
 
 
 def _gamuda(header: str = "Thời gian dự kiến") -> bytes:
     entries = "".join(
-        f"<tr><td>Vòng {n}</td><td>Stage {n}</td><td>May 2026</td></tr>"
-        for n in range(1, 6)
+        f"<tr><td>Vòng {n}</td><td>Stage {n}</td><td>May 2026</td></tr>" for n in range(1, 6)
     )
     return _ctsv(
         "<table><tbody><tr><td><strong>Vòng</strong></td>"
@@ -93,12 +97,20 @@ def test_exact_publisher_table_headers_or_hold(parser, data: bytes, expected_ok:
 )
 def test_bind_source_to_reviewer_scope(source_id: str, parser_key: str, mime: str) -> None:
     base = dict(
-        source_id=source_id, local_path="raw/synthetic",
-        sha256="a" * 64, mime=mime,
-        issuer="synthetic publisher", original_url="https://example.invalid/source",
-        programme_id=source_id, cycle_id="synthetic-cycle",
+        source_id=source_id,
+        local_path="raw/synthetic",
+        sha256="a" * 64,
+        mime=mime,
+        issuer="synthetic publisher",
+        original_url="https://example.invalid/source",
+        programme_id=source_id,
+        cycle_id="synthetic-cycle",
     )
     assert V22StagingInput(**base, parser_key=parser_key)
     with pytest.raises(ValidationError, match="may not be bypassed"):
-        V22StagingInput(**base, parser_key="ctsv_scholarship_json"
-                        if mime == "application/json" else "hust_news_article")
+        V22StagingInput(
+            **base,
+            parser_key="ctsv_scholarship_json"
+            if mime == "application/json"
+            else "hust_news_article",
+        )
