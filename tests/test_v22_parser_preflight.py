@@ -8,13 +8,13 @@ from __future__ import annotations
 import json
 
 import pytest
+from pydantic import TypeAdapter, ValidationError
 
 from sarag.adapters.parsers.ctsv_json import CtsvScholarshipJsonParserAdapter
 from sarag.adapters.parsers.html_tables import StructuredHtmlParserAdapter
 from sarag.contracts.ids import SourceId
 from sarag.contracts.locators import HtmlLocator
 from sarag.domain.knowledge.models import BlockKind
-from pydantic import TypeAdapter, ValidationError
 
 
 def _ctsv(content: str | None) -> bytes:
