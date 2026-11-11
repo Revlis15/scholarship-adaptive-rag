@@ -60,6 +60,13 @@ jobs:
           uv run sarag ask-sandbox "Hồ sơ cần nộp gồm những gì?"
           --embedder test-hashing --llm test-extractive > reports/m3_answer_smoke.json
           && python -c "import json; d = json.load(open('reports/m3_answer_smoke.json', encoding='utf-8')); assert d['action'] == 'ANSWER' and d['citations'], d"
+      # Temporary C2 source-only runtime bundle for replaying frozen local RAW offline.
+      # No corpus, source documents, secrets or user data are included.
+      - name: C2 offline runtime bundle (private GitHub artifact, no RAW)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          mkdir -p reports
+          zip -qr reports/c2-offline-runtime.zip src/sarag scripts/v22_staging_smoke.py pyproject.toml uv.lock
       - name: Contract result summary
         if: always()
         run: cat reports/contract_results.md >> "$GITHUB_STEP_SUMMARY" || true
