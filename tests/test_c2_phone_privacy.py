@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import json
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -46,3 +48,49 @@ def test_phone_outbound_mask_controls(input_text: str, expected: str) -> None:
     assert mask_phone_contacts(input_text) == expected
     assert mask_for_embedding(input_text) == expected
     assert mask_person_contacts(input_text) == expected
+
+
+def test_v22_staging_preview_masks_every_nested_realistic_contact(tmp_path: Path) -> None:
+    """The staging preview is an outbound/export boundary, not protected RAW."""
+    html = (
+        "<!doctype html><html><body><div class='bodytext'>"
+        "<p>Student exchange eligibility: 2027</p>"
+        "<p>Liên hệ: 0912 345 678 và person@example.edu</p>"
+        "</div></body></html>"
+    ).encode()
+    root = tmp_path / "raw"
+    root.mkdir()
+    (root / "source.html").write_bytes(html)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "schema_version": "v22-staging/1",
+                "sources": [
+                    {
+                        "source_id": "HUC-001",
+                        "local_path": "raw/source.html",
+                        "sha256": hashlib.sha256(html).hexdigest(),
+                        "mime": "text/html",
+                        "parser_key": "hust_news_article",
+                        "issuer": "HUST SYNTHETIC",
+                        "original_url": "https://example.invalid/article",
+                        "programme_id": "AOTULE_TEST",
+                        "cycle_id": "2027_TEST",
+                    }
+                ],
+            }
+        ),
+        "utf-8",
+    )
+    corpus = load_v22_staging(tmp_path, manifest)
+    ingested = corpus.ingest(corpus.entries[0])
+    original = " ".join(b.text for b in ingested.document.blocks)
+    assert "0912 345 678" in original  # internal provenance remains immutable
+    preview = corpus.preview(ingested, "HUC-001")
+    exported = json.dumps(preview, ensure_ascii=False)
+    assert "0912 345 678" not in exported
+    assert "person@example.edu" not in exported
+    assert PHONE_MASK in exported
+    assert "[EMAIL]" in exported
+    assert "Student exchange eligibility" in exported
