@@ -252,6 +252,4 @@ def test_soon_gil_missing_or_reordered_contact_boundary_fails_closed() -> None:
     ):
         result = adapter.extract(data, capture_ref="sha256:synthetic")
         assert result.blocks == []
-        assert [finding.code for finding in result.findings] == [
-            "HUST_CONTACT_BOUNDARY_UNVERIFIED"
-        ]
+        assert [finding.code for finding in result.findings] == ["HUST_CONTACT_BOUNDARY_UNVERIFIED"]
