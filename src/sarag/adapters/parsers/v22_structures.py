@@ -151,7 +151,9 @@ class HustAsPxNestedPhdPolicyParserAdapter(_BoundedHtmlParser):
             node for node in nodes if node.attrs.get("id") == "MainContent_ctl00_ctl00_lblName"
         ]
         bodies = [
-            node for node in nodes if node.attrs.get("id") == "MainContent_ctl00_ctl00_lblPageContent"
+            node
+            for node in nodes
+            if node.attrs.get("id") == "MainContent_ctl00_ctl00_lblPageContent"
         ]
         if len(titles) != 1 or len(bodies) != 1:
             return _fail(capture_ref, "ASPX_PHD_ROOT_UNVERIFIED", "Title/body fields not unique")
@@ -180,7 +182,9 @@ class HustAsPxNestedPhdPolicyParserAdapter(_BoundedHtmlParser):
         for child in wrapper.children:
             if isinstance(child, str):
                 if child.strip():
-                    return _fail(capture_ref, "ASPX_PHD_LOOSE_TEXT_UNVERIFIED", "Unlocated body text")
+                    return _fail(
+                        capture_ref, "ASPX_PHD_LOOSE_TEXT_UNVERIFIED", "Unlocated body text"
+                    )
                 continue
             if child.tag not in {"p", "ol"}:
                 return _fail(capture_ref, "ASPX_PHD_CHILD_SHAPE_UNVERIFIED", "Unexpected node")
