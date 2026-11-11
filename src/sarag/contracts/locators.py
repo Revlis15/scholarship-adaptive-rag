@@ -156,9 +156,8 @@ def locators_overlap(a: TypedLocator, b: TypedLocator) -> bool:
             return min(a.child_end, b.child_end) > max(a.child_start, b.child_start)
         # Different ancestor paths may refer to nested content; do not
         # declare them disjoint without inspecting the original DOM.
-        return (
-            a.element_path.startswith(b.element_path + "/")
-            or b.element_path.startswith(a.element_path + "/")
+        return a.element_path.startswith(b.element_path + "/") or b.element_path.startswith(
+            a.element_path + "/"
         )
     if isinstance(a, HtmlLocator) and isinstance(b, HtmlLocator):
         if a.capture_ref != b.capture_ref:
