@@ -10,6 +10,7 @@ from sarag.adapters.parsers.hust_article import (
     HustNewsAuditedHtmlParserAdapter,
     SoictArticleHtmlParserAdapter,
     SoictStp2026PolicyHtmlParserAdapter,
+    SoonGilYoon2026PolicyHtmlParserAdapter,
 )
 from sarag.contracts.locators import HtmlChildSpanLocator, HtmlLocator
 from sarag.domain.knowledge.models import Severity
@@ -208,3 +209,49 @@ def test_audited_article_missing_or_duplicate_root_fails_closed() -> None:
         result = HustNewsAuditedHtmlParserAdapter().extract(_html(body), capture_ref="TEST")
         assert not result.blocks
         assert "HUST_ARTICLE_ROOT_UNVERIFIED" in {f.code for f in result.findings}
+
+
+def _soon_gil_article(*, contact_heading: str = "Thắc mắc liên hệ") -> bytes:
+    return _html(
+        "<div class='bodytext'>"
+        "<strong>Số lượng:</strong> 7 suất (3 suất 10 triệu đồng)"
+        "<br><strong>Điều kiện:</strong>"
+        "<ul><li>Vi điện tử và công nghệ nano HUST</li></ul>"
+        "<strong>Hồ sơ xét cấp học bổng</strong> trên QLĐT"
+        "<strong>Hạn đăng ký 03/11/2026</strong>."
+        f"<strong>{contact_heading}</strong>"
+        "<p>Email: person@example.invalid - SĐT: 0123456789</p>"
+        "</div>"
+    )
+
+
+def test_soon_gil_contact_section_excluded_before_chunk_preview() -> None:
+    adapter = SoonGilYoon2026PolicyHtmlParserAdapter()
+    result = adapter.extract(_soon_gil_article(), capture_ref="sha256:synthetic")
+    assert not result.findings
+    policy = " ".join(block.text for block in result.blocks)
+    assert "7 suất" in policy and "Vi điện tử" in policy
+    assert "03/11/2026" in policy
+    assert "0123456789" not in policy
+    assert "person@example.invalid" not in policy
+    assert "Thắc mắc liên hệ" not in policy
+
+
+def test_soon_gil_missing_or_reordered_contact_boundary_fails_closed() -> None:
+    adapter = SoonGilYoon2026PolicyHtmlParserAdapter()
+    for data in (
+        _soon_gil_article(contact_heading="Bộ phận hỗ trợ không xác minh"),
+        _html(
+            "<div class='bodytext'>"
+            "<strong>Thắc mắc liên hệ</strong>"
+            "<strong>Số lượng:</strong>7 suất"
+            "<strong>Điều kiện:</strong>Vi điện tử"
+            "<strong>Hạn đăng ký 03/11/2026</strong>"
+            "</div>"
+        ),
+    ):
+        result = adapter.extract(data, capture_ref="sha256:synthetic")
+        assert result.blocks == []
+        assert [finding.code for finding in result.findings] == [
+            "HUST_CONTACT_BOUNDARY_UNVERIFIED"
+        ]
