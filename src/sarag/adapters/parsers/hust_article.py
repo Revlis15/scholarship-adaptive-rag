@@ -435,7 +435,7 @@ class SoonGilYoon2026PolicyHtmlParserAdapter(HustNewsAuditedHtmlParserAdapter):
         safe: list[BlockDraft] = []
         for block in extracted.blocks:
             loc = block.locator
-            if not isinstance(loc, HtmlLocator):
+            if not isinstance(loc, (HtmlLocator, HtmlChildSpanLocator)):
                 return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
             if loc.element_path == root_path:
                 if not isinstance(loc, HtmlChildSpanLocator):
