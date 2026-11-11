@@ -254,3 +254,55 @@ def test_audited_publisher_policy_cannot_be_bypassed(
     manifest.write_text(json.dumps(raw), "utf-8")
     with pytest.raises(ValidationError, match="may not be bypassed"):
         load_v22_staging(root, manifest)
+
+
+def _add_synthetic_soon_gil(tmp_path: Path) -> tuple[Path, Path]:
+    root, manifest = _staging(tmp_path)
+    payload = (
+        "<!doctype html><html><body><div class='bodytext'>"
+        "<strong>Số lượng:</strong> 7 suất (3 suất 10 triệu đồng)"
+        "<strong>Điều kiện:</strong><ul><li>Vi điện tử HUST</li></ul>"
+        "<strong>Hồ sơ:</strong> trên QLĐT"
+        "<strong>Hạn đăng ký 03/11/2026</strong>."
+        "<strong>Thắc mắc liên hệ</strong>"
+        "<p>Email: staff@example.invalid, SĐT: 0123456789</p>"
+        "</div></body></html>"
+    ).encode()
+    record, _ = _entry(
+        "V22G-005",
+        payload,
+        "raw/soon_gil.html",
+        "soon_gil_yoon_2026_policy",
+        "text/html",
+        cycle="SOON_GIL_YOON_2026",
+    )
+    (root / record["local_path"]).write_bytes(payload)
+    data = json.loads(manifest.read_text("utf-8"))
+    data["sources"].append(record)
+    manifest.write_text(json.dumps(data), "utf-8")
+    return root, manifest
+
+
+def test_soon_gil_private_staff_contacts_never_reach_staging_preview(tmp_path: Path) -> None:
+    root, manifest = _add_synthetic_soon_gil(tmp_path)
+    corpus = load_v22_staging(root, manifest)
+    entry = next(e for e in corpus.entries if e.source_id == "V22G-005")
+    result = corpus.ingest(entry)
+    assert result.qa.status == "PASS"
+    content = " ".join(b.text for b in result.document.blocks)
+    assert "Vi điện tử" in content
+    assert "7 suất" in content and "03/11/2026" in content
+    assert "0123456789" not in content
+    assert "staff@example.invalid" not in content
+    assert not any(f.severity.value == "CRITICAL" for f in result.qa.findings)
+    assert "0123456789" not in " ".join(p["text"] for p in corpus.preview(result, entry.source_id))
+
+
+def test_soon_gil_can_not_bypass_source_specific_privacy_parser(tmp_path: Path) -> None:
+    root, manifest = _add_synthetic_soon_gil(tmp_path)
+    data = json.loads(manifest.read_text("utf-8"))
+    record = next(x for x in data["sources"] if x["source_id"] == "V22G-005")
+    record["parser_key"] = "hust_news_article"
+    manifest.write_text(json.dumps(data), "utf-8")
+    with pytest.raises(ValidationError, match="may not be bypassed"):
+        load_v22_staging(root, manifest)
