@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from sarag.adapters.parsers.hust_article import (
+    HustLgdTrack2026PolicyHtmlParserAdapter,
     HustNewsArticleHtmlParserAdapter,
     SoictArticleHtmlParserAdapter,
+    SoictStp2026PolicyHtmlParserAdapter,
 )
 from sarag.contracts.locators import HtmlLocator
 from sarag.domain.knowledge.models import Severity
@@ -92,3 +94,61 @@ def test_site_scoping_is_distinguishable_in_parser_fingerprint() -> None:
         SoictArticleHtmlParserAdapter().config_hash
         != HustNewsArticleHtmlParserAdapter().config_hash
     )
+
+
+def test_stp_second_call_adapter_excludes_recruiter_phone_and_email() -> None:
+    document = _html(
+        "<div class='entry-content'>"
+        "<p>Samsung STP ưu tiên IT3680</p>"
+        "<h2>Thông tin học bổng thạc sĩ Samsung STP</h2>"
+        "<ul><li>Giá trị lên tới 6.000 USD</li>"
+        "<li>Hạn nộp hồ sơ 18/10/2026</li></ul>"
+        "<h3>LIÊN HỆ HỖ TRỢ</h3>"
+        "<p>SĐT: 091 507 8688</p>"
+        "<p>Email: staff@company.example</p>"
+        "</div>"
+    )
+    result = SoictStp2026PolicyHtmlParserAdapter().extract(document, capture_ref="V22G-004")
+    joined = " ".join(b.text for b in result.blocks)
+    assert "IT3680" in joined and "6.000 USD" in joined
+    assert "18/10/2026" in joined
+    assert "091 507 8688" not in joined
+    assert "staff@company.example" not in joined
+    assert "LIÊN HỆ HỖ TRỢ" not in joined
+    assert result.findings == []
+
+
+def test_lgd_scholarship_only_adapter_does_not_inherit_visit_deadline() -> None:
+    document = _html(
+        "<div class='bodytext'>"
+        "<div>📌 THÔNG TIN CHƯƠNG TRÌNH</div>"
+        "<ul><li>ĐĂNG KÝ THAM GIA TRƯỚC 13/11/2026</li>"
+        "<li>Tham quan 19/11/2026</li></ul>"
+        "<div><span>🎓 ĐẶC BIỆT: CƠ HỘI HỌC BỔNG LGD TRACK 2026</span>"
+        "<span>Học bổng 50 triệu đồng/sinh viên, GPA 2,5, tốt nghiệp năm 2027</span>"
+        "<span>Làm việc 02 năm</span></div>"
+        "<div>Thông tin tham quan doanh nghiệp</div>"
+        "</div>"
+    )
+    result = HustLgdTrack2026PolicyHtmlParserAdapter().extract(
+        document, capture_ref="HUC-002"
+    )
+    joined = " ".join(b.text for b in result.blocks)
+    assert "50 triệu" in joined and "GPA 2,5" in joined
+    assert "02 năm" in joined
+    assert "13/11/2026" not in joined and "19/11/2026" not in joined
+    assert "Thông tin tham quan" not in joined
+
+
+def test_specialized_policy_adapter_fails_closed_if_publisher_structure_changes() -> None:
+    samsung = SoictStp2026PolicyHtmlParserAdapter().extract(
+        _html("<div class='entry-content'><p>Samsung STP 2026</p></div>"),
+        capture_ref="V22G-004",
+    )
+    lgd = HustLgdTrack2026PolicyHtmlParserAdapter().extract(
+        _html("<div class='bodytext'><p>Học bổng khác</p></div>"),
+        capture_ref="HUC-002",
+    )
+    for result in (samsung, lgd):
+        assert result.blocks == []
+        assert [f.code for f in result.findings] == ["HUST_POLICY_REGION_UNVERIFIED"]
