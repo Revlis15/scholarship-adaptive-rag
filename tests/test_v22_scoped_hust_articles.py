@@ -11,7 +11,7 @@ from sarag.adapters.parsers.hust_article import (
     SoictArticleHtmlParserAdapter,
     SoictStp2026PolicyHtmlParserAdapter,
 )
-from sarag.contracts.locators import HtmlLocator
+from sarag.contracts.locators import HtmlChildSpanLocator, HtmlLocator
 from sarag.domain.knowledge.models import Severity
 
 
@@ -155,7 +155,7 @@ def test_specialized_policy_adapter_fails_closed_if_publisher_structure_changes(
         assert [f.code for f in result.findings] == ["HUST_POLICY_REGION_UNVERIFIED"]
 
 
-def test_audited_article_requires_exact_element_scope_for_claim_citations() -> None:
+def test_audited_article_repairs_unique_loose_text_ranges_without_parent_citations() -> None:
     source = _html(
         "<main><div class='bodytext'>Prefix unsupported context "
         "<p>Specific verified programme requirement</p>"
@@ -163,10 +163,13 @@ def test_audited_article_requires_exact_element_scope_for_claim_citations() -> N
     )
     result = HustNewsAuditedHtmlParserAdapter().extract(source, capture_ref="V22G-005")
     assert any(b.text == "Specific verified programme requirement" for b in result.blocks)
-    overbroad = [f for f in result.findings if f.code == "HTML_LOCATOR_SCOPE_OVERBROAD"]
-    assert overbroad
-    assert all(f.severity is Severity.CRITICAL for f in overbroad)
-    assert all(isinstance(f.locator, HtmlLocator) for f in overbroad)
+    assert not result.findings
+    loose = [b for b in result.blocks if "unrelated" in b.text or "Prefix" in b.text]
+    assert len(loose) == 2
+    assert all(isinstance(b.locator, HtmlChildSpanLocator) for b in loose)
+    assert loose[0].locator.child_end <= loose[1].locator.child_start
+    exact = [b for b in result.blocks if b.text == "Specific verified programme requirement"]
+    assert len(exact) == 1 and type(exact[0].locator) is HtmlLocator
 
 
 def test_audited_article_with_exact_paragraph_path_passes() -> None:
