@@ -144,3 +144,29 @@ def test_ehust_nextdata_rejects_other_programme_even_if_html_contains_policy() -
     result = _run(EhustScholarshipNextDataParserAdapter(), raw)
     assert not result.blocks
     assert result.findings[0].severity.value == "CRITICAL"
+
+
+def test_nus_original_shape_empty_ssr_body_must_not_promote_other_card() -> None:
+    # Reproduces the original-source structure, not private RAW bytes.
+    # NextData describes the correct edition, but its selected content is empty;
+    # the only table lives inside an unrelated exchange recommendation card.
+    source = (
+        "<html><body><div class='scholarship-info-detail_content-main'></div>"
+        "<a><div class='other-scholarship-card'><table>"
+        "<tr><th>Loại học bổng</th><th>Trợ cấp</th></tr>"
+        "<tr><td>Other exchange</td><td>850 EUR</td></tr>"
+        "</table></div></a>"
+        + _next_data(
+            "exchange",
+            {
+                "name": "DiscoverNUS Semester 2 AY2026-27 (Jan–May 2027)",
+                "content": "",
+                "info": "",
+            },
+        )
+        + "</body></html>"
+    )
+    result = _run(QldtDiscoverNusNextDataParserAdapter(), source)
+    assert result.blocks == []
+    assert {f.code for f in result.findings} == {"QLDT_SELECTED_POLICY_EMPTY"}
+    assert all(f.severity.value == "CRITICAL" for f in result.findings)
