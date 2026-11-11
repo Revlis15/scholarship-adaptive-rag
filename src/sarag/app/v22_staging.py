@@ -33,8 +33,8 @@ from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
 from sarag.adapters.parsers.v22_structures import (
     EhustScholarshipNextDataParserAdapter,
     HustAsPxArticleParserAdapter,
-    HustCttArticleParserAdapter,
     CttKkhtDetail2026ParserAdapter,
+    HustCttArticleParserAdapter,
     QldtDiscoverNusNextDataParserAdapter,
 )
 from sarag.adapters.parsers.v22_table_headers import (
