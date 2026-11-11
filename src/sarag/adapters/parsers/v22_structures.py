@@ -7,7 +7,6 @@ panels, footer, suggested programmes and state blobs are excluded.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 
