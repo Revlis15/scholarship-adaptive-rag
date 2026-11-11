@@ -727,7 +727,7 @@ def test_cx012_corpus_build_masks_every_address_before_the_provider(tmp_path: Pa
     assert build.model_versions is not None
     assert build.model_versions.model_id == "spy"
     assert config.index_input_policy is not None
-    assert config.index_input_policy.startswith("contacts-v5/all-addresses@sha256:")
+    assert config.index_input_policy.startswith("contacts-v6/all-addresses@sha256:")
 
 
 def test_cx012_address_broken_by_pdf_text_is_masked_and_a_handle_is_not_an_address() -> None:
