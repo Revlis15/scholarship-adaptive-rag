@@ -10,11 +10,11 @@ from sarag.domain.knowledge.models import BlockKind
 
 def test_v22_audited_parser_cites_original_tbody_rows_not_synthetic_tr() -> None:
     raw = (
-        "<!doctype html><html><body><div class='bodytext'><p>Exchange information</p>"
-        "<table><tbody><tr><td>Term</td><td>Summer 2026</td></tr>"
-        "<tr><td>Tuition</td><td>Waived</td></tr></tbody></table>"
-        "</div></body></html>"
-    ).encode()
+        b"<!doctype html><html><body><div class='bodytext'><p>Exchange information</p>"
+        b"<table><tbody><tr><td>Term</td><td>Summer 2026</td></tr>"
+        b"<tr><td>Tuition</td><td>Waived</td></tr></tbody></table>"
+        b"</div></body></html>"
+    )
     ref = "sha256:" + hashlib.sha256(raw).hexdigest()
     v22 = HustNewsAuditedHtmlParserAdapter().extract(raw, capture_ref=ref)
     rows = [
