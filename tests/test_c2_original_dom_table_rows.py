@@ -1,4 +1,5 @@
 """C2: original DOM table-row locators; V2.1 parser unchanged."""
+
 from __future__ import annotations
 
 import hashlib
