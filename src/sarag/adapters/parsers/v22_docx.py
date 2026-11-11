@@ -100,16 +100,16 @@ class V22DocxParserAdapter:
             for node in element.iter():
                 if node.tag == W + "t" and node.text:
                     tokens.append(node.text)
-                elif node.tag == W + "tab":
-                    tokens.append(" ")
-                elif node.tag in {W + "br", W + "cr"}:
+                elif node.tag in {W + "tab", W + "br", W + "cr"}:
                     tokens.append(" ")
             text = " ".join("".join(tokens).split())
             if not text:
                 continue
             pstyle = element.find("./" + W + "pPr/" + W + "pStyle")
             style = pstyle.get(W + "val", "") if pstyle is not None else ""
-            kind = BlockKind.HEADING if style.startswith(("Heading", "Title")) else BlockKind.PARAGRAPH
+            kind = (
+                BlockKind.HEADING if style.startswith(("Heading", "Title")) else BlockKind.PARAGRAPH
+            )
             blocks.append(BlockDraft(kind=kind, text=text, locator=loc))
         if not blocks:
             findings.append(Finding(
