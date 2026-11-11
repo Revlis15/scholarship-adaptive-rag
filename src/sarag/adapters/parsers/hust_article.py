@@ -14,7 +14,7 @@ from sarag.domain.knowledge.models import Finding, Severity
 from sarag.domain.knowledge.ports import BlockDraft, Extraction
 from sarag.domain.knowledge.table_structure import apply_declarations
 
-from .html import _DROP, _injected, _Node, _TreeBuilder
+from .html import _DROP, _injected, _text, _Node, _TreeBuilder
 from .html_tables import StructuredHtmlParserAdapter
 
 
@@ -37,6 +37,10 @@ class _ScopedHustHtmlParser(StructuredHtmlParserAdapter):
     """A fixed article-root class token, selected without touching raw bytes."""
 
     article_class_token: str
+
+    def _policy_prefixes(self, target: _Node) -> list[str]:
+        """Explicit document regions to retain; generic subclasses keep the whole root."""
+        return [_original_path(target)]
 
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         tree = _TreeBuilder()
@@ -69,9 +73,39 @@ class _ScopedHustHtmlParser(StructuredHtmlParserAdapter):
                 ],
             )
         target = found[0]
+        prefixes = self._policy_prefixes(target)
+        if not prefixes:
+            return Extraction(
+                blocks=[],
+                findings=[
+                    Finding(
+                        code="HUST_POLICY_REGION_UNVERIFIED",
+                        severity=Severity.CRITICAL,
+                        message="Publisher policy section markers missing or ambiguous",
+                        locator=HtmlLocator(
+                            element_path=_original_path(target), capture_ref=capture_ref
+                        ),
+                    )
+                ],
+            )
         blocks: list[BlockDraft] = []
         findings: list[Finding] = []
         self._walk(target, _original_path(target), [], capture_ref, blocks, findings)
+
+        def within(path: str) -> bool:
+            return any(path == prefix or path.startswith(prefix + "/") for prefix in prefixes)
+
+        blocks = [
+            b
+            for b in blocks
+            if isinstance(b.locator, HtmlLocator) and within(b.locator.element_path)
+        ]
+        findings = [
+            f
+            for f in findings
+            if f.locator is None
+            or (isinstance(f.locator, HtmlLocator) and within(f.locator.element_path))
+        ]
         if not blocks:
             findings.append(
                 Finding(
@@ -102,3 +136,50 @@ class HustNewsArticleHtmlParserAdapter(_ScopedHustHtmlParser):
     parser_id = "hust-news-v22-article-html"
     parser_version = "1"
     article_class_token = "bodytext"
+
+
+class SoictStp2026PolicyHtmlParserAdapter(SoictArticleHtmlParserAdapter):
+    """Only the 2026 second-call scholarship paragraphs, not recruiter contact or site news."""
+
+    parser_id = "hust-soict-stp-2026-master-policy"
+    parser_version = "1"
+
+    def _policy_prefixes(self, target: _Node) -> list[str]:
+        direct = [c for c in target.children if isinstance(c, _Node)]
+        texts = [_text(c, _original_path(c), "policy-probe", []) for c in direct]
+        intro = [
+            i for i, c in enumerate(direct)
+            if c.tag == "p" and "Samsung STP" in texts[i] and "IT3680" in texts[i]
+        ]
+        heading = [
+            i for i, c in enumerate(direct)
+            if c.tag == "h2" and "Thông tin học bổng thạc sĩ Samsung STP" in texts[i]
+        ]
+        calls = [
+            i for i, c in enumerate(direct)
+            if c.tag == "ul"
+            and "6.000 USD" in texts[i]
+            and "18/10/2026" in texts[i]
+        ]
+        if len(intro) != 1 or len(heading) != 1 or len(calls) != 1:
+            return []
+        if not intro[0] < heading[0] < calls[0]:
+            return []
+        return [_original_path(direct[i]) for i in (intro[0], heading[0], calls[0])]
+
+
+class HustLgdTrack2026PolicyHtmlParserAdapter(HustNewsArticleHtmlParserAdapter):
+    """Only LGD Track scholarship body, not the Nov-13 company-visit registration."""
+
+    parser_id = "hust-lgd-track-2026-scholarship-policy"
+    parser_version = "1"
+
+    def _policy_prefixes(self, target: _Node) -> list[str]:
+        matches = []
+        for child in target.children:
+            if not isinstance(child, _Node) or child.tag != "div":
+                continue
+            text = _text(child, _original_path(child), "policy-probe", []).casefold()
+            if "cơ hội học bổng lgd track 2026" in text and "50 triệu" in text:
+                matches.append(child)
+        return [_original_path(matches[0])] if len(matches) == 1 else []
