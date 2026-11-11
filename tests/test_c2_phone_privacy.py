@@ -1,4 +1,5 @@
 """C2: public contacts must be masked in outbound text, never mutated in RAW."""
+
 from __future__ import annotations
 
 import re
