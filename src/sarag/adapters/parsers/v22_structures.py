@@ -145,7 +145,8 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         nodes = list(_nodes(_tree(data)))
         titles = [
-            n for n in nodes
+            n
+            for n in nodes
             if n.tag == "h3"
             and "Trần Đại Nghĩa" in _text(n, "", capture_ref, [])
             and "2026-2027" in _text(n, "", capture_ref, [])
@@ -153,21 +154,17 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
         if len(titles) != 1 or titles[0].parent is None:
             return _fail(capture_ref, "CTT_POLICY_ROOT_UNVERIFIED", "No unique CTT heading")
         siblings = titles[0].parent.children
-        following = [
-            c for c in siblings[siblings.index(titles[0]) + 1 :]
-            if isinstance(c, _Node)
-        ]
+        following = [c for c in siblings[siblings.index(titles[0]) + 1 :] if isinstance(c, _Node)]
         if not following or following[0].tag != "div":
             return _fail(capture_ref, "CTT_POLICY_BODY_UNVERIFIED", "No adjacent body")
         body = following[0]
         if "text-align: justify" not in body.attrs.get("style", ""):
             return _fail(capture_ref, "CTT_POLICY_BODY_UNVERIFIED", "Body signature changed")
         candidates = [
-            n for n in _nodes(body)
+            n
+            for n in _nodes(body)
             if n.tag == "span"
-            and sum(
-                isinstance(c, _Node) and c.tag == "br" for c in n.children
-            ) >= 2
+            and sum(isinstance(c, _Node) and c.tag == "br" for c in n.children) >= 2
         ]
         if len(candidates) != 1:
             return _fail(
@@ -209,9 +206,10 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
                 flush(index)
                 start = index + 1
         flush(len(original.children))
-        if len(fragments) < 2 or _normalized_visible(
-            " ".join(s for _, _, s in fragments)
-        ) != visible:
+        if (
+            len(fragments) < 2
+            or _normalized_visible(" ".join(s for _, _, s in fragments)) != visible
+        ):
             return _fail(
                 capture_ref,
                 "CTT_CHILDSPAN_TEXT_NOT_PRESERVED",
@@ -241,9 +239,7 @@ class HustCttArticleParserAdapter(_BoundedHtmlParser):
                     "CTT_CHILDSPAN_ORIGIN_UNVERIFIED",
                     "Original-source child span did not validate",
                 )
-            blocks.append(
-                BlockDraft(kind=BlockKind.PARAGRAPH, text=fragment, locator=locator)
-            )
+            blocks.append(BlockDraft(kind=BlockKind.PARAGRAPH, text=fragment, locator=locator))
         return Extraction(blocks=blocks)
 
 
