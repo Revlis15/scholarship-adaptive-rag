@@ -13,7 +13,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AnyUrl, BaseModel, ConfigDict, model_validator
 
@@ -127,7 +127,7 @@ class V22StagingCorpus:
         )
 
     @staticmethod
-    def preview(result: IngestionResult, source_id: str, max_chars: int = 1200) -> list[dict]:
+    def preview(result: IngestionResult, source_id: str, max_chars: int = 1200) -> list[dict[str, Any]]:
         """Measured grouping, never PC07 ChunkSet or a deployable index."""
         return preview_rows(result, source_id, max_chars)
 
@@ -163,7 +163,7 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         rel = file_path.relative_to(root).as_posix()
         blobs.append((record, digest, len(original), rel))
 
-    parser_classes: dict[str, type[ParserAdapter]] = {  # type: ignore[type-arg]
+    parser_classes: dict[str, type[ParserAdapter]] = {
         "soict_article": SoictArticleHtmlParserAdapter,
         "hust_news_article": HustNewsArticleHtmlParserAdapter,
         "ctsv_scholarship_json": CtsvScholarshipJsonParserAdapter,
