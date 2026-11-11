@@ -31,9 +31,9 @@ from sarag.adapters.parsers.hust_article import (
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
 from sarag.adapters.parsers.v22_structures import (
+    CttKkhtDetail2026ParserAdapter,
     EhustScholarshipNextDataParserAdapter,
     HustAsPxArticleParserAdapter,
-    CttKkhtDetail2026ParserAdapter,
     HustCttArticleParserAdapter,
     QldtDiscoverNusNextDataParserAdapter,
 )
