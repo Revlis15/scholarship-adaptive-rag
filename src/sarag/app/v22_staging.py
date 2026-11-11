@@ -30,6 +30,7 @@ from sarag.adapters.parsers.hust_article import (
 )
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
+from sarag.adapters.parsers.v22_seed2 import SemSeed2MirrorParserAdapter
 from sarag.adapters.parsers.v22_structures import (
     CttKkhtDetail2026ParserAdapter,
     EhustScholarshipNextDataParserAdapter,
@@ -81,6 +82,7 @@ ParserKey = Literal[
     "goertek_2027_table",
     "aspx_hust_notice",
     "aspx_hust_phd_nested",
+    "sem_seed2_mirror",
     "ctt_hust_notice",
     "ctt_kkht_detail",
     "qldt_discovernus_nextdata",
@@ -131,6 +133,7 @@ class V22StagingInput(BaseModel):
             "goertek_2027_table": frozenset({"V22J-224"}),
             "aspx_hust_notice": frozenset({"V22G-049", "V22G-051", "V22G-052"}),
             "aspx_hust_phd_nested": frozenset({"V22G-053"}),
+            "sem_seed2_mirror": frozenset({"V22G-047"}),
             "ctt_hust_notice": frozenset({"HUC-013"}),
             "ctt_kkht_detail": frozenset({"HUC-014", "V22A-001"}),
             "qldt_discovernus_nextdata": frozenset({"HUC-008"}),
@@ -156,6 +159,7 @@ class V22StagingInput(BaseModel):
             "V22G-051": "aspx_hust_notice",
             "V22G-052": "aspx_hust_notice",
             "V22G-053": "aspx_hust_phd_nested",
+            "V22G-047": "sem_seed2_mirror",
             "HUC-013": "ctt_hust_notice",
             "HUC-014": "ctt_kkht_detail",
             "V22A-001": "ctt_kkht_detail",
@@ -277,6 +281,7 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "goertek_2027_table": Goertek2027TableJsonParserAdapter,
         "aspx_hust_notice": HustAsPxArticleParserAdapter,
         "aspx_hust_phd_nested": HustAsPxNestedPhdPolicyParserAdapter,
+        "sem_seed2_mirror": SemSeed2MirrorParserAdapter,
         "ctt_hust_notice": HustCttArticleParserAdapter,
         "ctt_kkht_detail": CttKkhtDetail2026ParserAdapter,
         "qldt_discovernus_nextdata": QldtDiscoverNusNextDataParserAdapter,
