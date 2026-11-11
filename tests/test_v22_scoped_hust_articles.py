@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from sarag.adapters.parsers.hust_article import (
+    CiedArticleHtmlParserAdapter,
+    FamiArticleHtmlParserAdapter,
     HustLgdTrack2026PolicyHtmlParserAdapter,
     HustNewsArticleHtmlParserAdapter,
+    HustNewsAuditedHtmlParserAdapter,
     SoictArticleHtmlParserAdapter,
     SoictStp2026PolicyHtmlParserAdapter,
 )
@@ -150,3 +153,55 @@ def test_specialized_policy_adapter_fails_closed_if_publisher_structure_changes(
     for result in (samsung, lgd):
         assert result.blocks == []
         assert [f.code for f in result.findings] == ["HUST_POLICY_REGION_UNVERIFIED"]
+
+
+def test_audited_article_requires_exact_element_scope_for_claim_citations() -> None:
+    source = _html(
+        "<main><div class='bodytext'>Prefix unsupported context "
+        "<p>Specific verified programme requirement</p>"
+        "Suffix unrelated paragraph</div></main>"
+    )
+    result = HustNewsAuditedHtmlParserAdapter().extract(source, capture_ref="V22G-005")
+    assert any(b.text == "Specific verified programme requirement" for b in result.blocks)
+    overbroad = [f for f in result.findings if f.code == "HTML_LOCATOR_SCOPE_OVERBROAD"]
+    assert overbroad
+    assert all(f.severity is Severity.CRITICAL for f in overbroad)
+    assert all(isinstance(f.locator, HtmlLocator) for f in overbroad)
+
+
+def test_audited_article_with_exact_paragraph_path_passes() -> None:
+    source = _html("<div class='bodytext'><p>Only exact policy content</p></div>")
+    result = HustNewsAuditedHtmlParserAdapter().extract(source, capture_ref="V22G-002")
+    assert result.findings == []
+    assert [b.text for b in result.blocks] == ["Only exact policy content"]
+
+
+def test_cied_and_fami_opt_in_article_root_selectors() -> None:
+    source_cied = _html(
+        "<main><div class='navigation'>Other opportunities</div>"
+        "<div class='entry-content'><h2>SEOULTECH 2027</h2><p>Documented policy</p></div></main>"
+    )
+    cied = CiedArticleHtmlParserAdapter().extract(source_cied, capture_ref="V22G-050")
+    assert cied.findings == []
+    assert "SEOULTECH 2027" in " ".join(b.text for b in cied.blocks)
+    assert "Other opportunities" not in " ".join(b.text for b in cied.blocks)
+
+    source_fami = _html(
+        "<div class='article-content'><h2>FaMI scholarship 2026</h2>"
+        "<p>Application conditions documented</p></div>"
+        "<aside>Unrelated scholarship 2028</aside>"
+    )
+    fami = FamiArticleHtmlParserAdapter().extract(source_fami, capture_ref="HUC-019")
+    assert fami.findings == []
+    assert "FaMI scholarship 2026" in " ".join(b.text for b in fami.blocks)
+    assert "Unrelated scholarship" not in " ".join(b.text for b in fami.blocks)
+
+
+def test_audited_article_missing_or_duplicate_root_fails_closed() -> None:
+    for body in (
+        "<div class='article-content'><p>Wrong root</p></div>",
+        "<div class='bodytext'><p>A</p></div><div class='bodytext'><p>B</p></div>",
+    ):
+        result = HustNewsAuditedHtmlParserAdapter().extract(_html(body), capture_ref="TEST")
+        assert not result.blocks
+        assert "HUST_ARTICLE_ROOT_UNVERIFIED" in {f.code for f in result.findings}
