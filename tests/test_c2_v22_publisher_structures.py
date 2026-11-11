@@ -5,14 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 
-from sarag.contracts.locators import HtmlChildSpanLocator
-
 from sarag.adapters.parsers.v22_structures import (
     EhustScholarshipNextDataParserAdapter,
     HustAsPxArticleParserAdapter,
     HustCttArticleParserAdapter,
     QldtDiscoverNusNextDataParserAdapter,
 )
+from sarag.contracts.locators import HtmlChildSpanLocator
 
 
 def _run(parser, html: str):
