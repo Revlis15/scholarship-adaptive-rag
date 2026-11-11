@@ -55,15 +55,10 @@ class SemSeed2MirrorParserAdapter(_BoundedHtmlParser):
             return _fail(
                 capture_ref, "SEM_SEED2_LANGUAGE_ROOT_UNVERIFIED", "Language panels changed"
             )
-        lines = [
-            n for n in _nodes(visible[0]) if n.tag == "div" and n.attrs.get("dir") == "auto"
-        ]
+        lines = [n for n in _nodes(visible[0]) if n.tag == "div" and n.attrs.get("dir") == "auto"]
         if len(lines) != 2:
             return _fail(capture_ref, "SEM_SEED2_VISIBLE_LINES_UNVERIFIED", "Visible copy changed")
-        values = [
-            _normalized_visible(_text(n, _original_path(n), capture_ref, []))
-            for n in lines
-        ]
+        values = [_normalized_visible(_text(n, _original_path(n), capture_ref, [])) for n in lines]
         if (
             "SEED-2" not in values[0]
             or "2026-2027" not in values[0]
@@ -104,9 +99,7 @@ class SemSeed2MirrorParserAdapter(_BoundedHtmlParser):
                 BlockDraft(
                     kind=BlockKind.PARAGRAPH,
                     text=value,
-                    locator=HtmlLocator(
-                        element_path=_original_path(node), capture_ref=capture_ref
-                    ),
+                    locator=HtmlLocator(element_path=_original_path(node), capture_ref=capture_ref),
                 )
             )
         return Extraction(blocks=blocks)
