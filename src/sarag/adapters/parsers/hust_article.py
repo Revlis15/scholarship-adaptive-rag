@@ -375,3 +375,114 @@ class FamiArticleHtmlParserAdapter(_AuditedScopedHtmlParser):
     parser_id = "hust-fami-v22-scholarship-article-html"
     parser_version = "1"
     article_class_token = "article-content"
+
+
+class SoonGilYoon2026PolicyHtmlParserAdapter(HustNewsAuditedHtmlParserAdapter):
+    """Exclude source-verified staff contacts without erasing scholarship rules.
+
+    The source's contact heading is a structural cut-off. Missing, repeated
+    or reordered markers fail closed; no phone or private email enters a
+    canonical block. This is confined to the audited V22G-005 candidate.
+    """
+
+    parser_id = "hust-soon-gil-yoon-2026-policy"
+    parser_version = "1"
+
+    def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
+        tree = _TreeBuilder()
+        tree.feed(data.decode("utf-8-sig"))
+        tree.close()
+        roots: list[_Node] = []
+
+        def visit(node: _Node) -> None:
+            for child in node.children:
+                if not isinstance(child, _Node):
+                    continue
+                if child.tag == "div" and "bodytext" in child.attrs.get("class", "").split():
+                    roots.append(child)
+                visit(child)
+
+        visit(tree.root)
+
+        def deny(code: str) -> Extraction:
+            return Extraction(
+                blocks=[],
+                findings=[
+                    Finding(
+                        code=code,
+                        severity=Severity.CRITICAL,
+                        message="Publisher policy/contact boundary cannot be verified",
+                        locator=HtmlLocator(element_path="/", capture_ref=capture_ref),
+                    )
+                ],
+            )
+
+        if len(roots) != 1:
+            return deny("HUST_CONTACT_BOUNDARY_UNVERIFIED")
+        root = roots[0]
+        root_path = _original_path(root)
+        markers = [
+            i
+            for i, child in enumerate(root.children)
+            if isinstance(child, _Node)
+            and child.tag == "strong"
+            and "Thắc mắc liên hệ" in _text(
+                child, _original_path(child), capture_ref, []
+            )
+        ]
+        if len(markers) != 1:
+            return deny("HUST_CONTACT_BOUNDARY_UNVERIFIED")
+        cutoff = markers[0]
+        before = _normalized_visible(
+            " ".join(
+                child if isinstance(child, str)
+                else _text(child, _original_path(child), capture_ref, [])
+                for child in root.children[:cutoff]
+            )
+        )
+        if not all(
+            token in before
+            for token in ("Số lượng", "Điều kiện", "Hạn đăng ký", "03/11/2026")
+        ):
+            return deny("HUST_CONTACT_BOUNDARY_UNVERIFIED")
+
+        extracted = super().extract(data, capture_ref=capture_ref)
+        safe: list[BlockDraft] = []
+        for block in extracted.blocks:
+            loc = block.locator
+            if not isinstance(loc, HtmlLocator):
+                return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
+            if loc.element_path == root_path:
+                if not isinstance(loc, HtmlChildSpanLocator):
+                    return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
+                if loc.child_start >= cutoff:
+                    continue
+                if loc.child_end > cutoff:
+                    return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
+                safe.append(block)
+                continue
+            indices = [
+                i
+                for i, child in enumerate(root.children)
+                if isinstance(child, _Node)
+                and (
+                    loc.element_path == _original_path(child)
+                    or loc.element_path.startswith(_original_path(child) + "/")
+                )
+            ]
+            if len(indices) != 1:
+                return deny("HUST_CONTACT_LOCATOR_UNVERIFIED")
+            if indices[0] < cutoff:
+                safe.append(block)
+
+        body = _normalized_visible(" ".join(block.text for block in safe))
+        if (
+            not all(token in body for token in ("7 suất", "03/11/2026", "Vi điện tử"))
+            or "Thắc mắc liên hệ" in body
+            or "SĐT:" in body
+            or "Email:" in body
+        ):
+            return deny("HUST_CONTACT_PRIVACY_GUARD")
+        # No cross-source contact numbers are logged or retained in this
+        # sanitized output; unrelated upstream QA findings still propagate.
+        return Extraction(blocks=safe, findings=extracted.findings)
