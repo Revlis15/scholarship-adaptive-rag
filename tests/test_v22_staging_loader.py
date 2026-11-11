@@ -49,14 +49,14 @@ def _staging(tmp_path: Path) -> tuple[Path, Path]:
         "<ul><li>Maximum 6.000 USD</li><li>Deadline 18/10/2026</li></ul>"
         "<p>HR contact staff@example.invalid</p></div>"
         "<aside><p>Other scholarship 2028</p></aside></main></body></html>"
-    ).encode("utf-8")
+    ).encode()
     hust = (
         "<!doctype html><html><body><div class='bodytext'>"
         "<p>Company visit registration 13 November 2026</p>"
         "<div><span>ĐẶC BIỆT: CƠ HỘI HỌC BỔNG LGD TRACK 2026</span>"
         "<span>50 triệu đồng/sinh viên, tốt nghiệp năm 2027</span></div>"
         "</div><div class='related'>Unrelated 2029 scholarship</div></body></html>"
-    ).encode("utf-8")
+    ).encode()
     ctsv = json.dumps(
         {
             "RespCode": 0,
