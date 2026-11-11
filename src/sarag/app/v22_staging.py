@@ -47,6 +47,7 @@ from sarag.domain.knowledge.assessment import (
     InMemoryQAAssessmentRepository,
     QAAssessmentService,
 )
+from sarag.domain.knowledge.contacts import mask_for_embedding
 from sarag.domain.knowledge.models import QAProfile
 from sarag.domain.knowledge.parsing import InMemoryExtractionRepository, ParserService
 from sarag.domain.knowledge.pipeline import IngestionPipeline, IngestionResult
@@ -205,7 +206,20 @@ class V22StagingCorpus:
         result: IngestionResult, source_id: str, max_chars: int = 1200
     ) -> list[dict[str, Any]]:
         """Measured grouping, never PC07 ChunkSet or a deployable index."""
-        return preview_rows(result, source_id, max_chars)
+        # Operator-facing QA previews can be exported outside the immutable
+        # provenance store. Mask contacts in every string field (including
+        # nested table parts and header context), without altering source RAW,
+        # parser runs, QA findings or the underlying measurement chunks.
+        def safe(value: Any) -> Any:
+            if isinstance(value, str):
+                return mask_for_embedding(value)
+            if isinstance(value, list):
+                return [safe(item) for item in value]
+            if isinstance(value, dict):
+                return {key: safe(item) for key, item in value.items()}
+            return value
+
+        return [safe(row) for row in preview_rows(result, source_id, max_chars)]
 
 
 def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
