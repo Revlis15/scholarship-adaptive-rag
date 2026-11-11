@@ -34,7 +34,8 @@ def test_docx_typed_original_body_position_and_no_core_metadata_leak() -> None:
     result = parser.extract(raw, capture_ref="sha256:original")
     assert [b.text for b in result.blocks] == ["Deadline 19/04/2025", "Scholarship"]
     assert [b.locator for b in result.blocks] == [
-        DocxLocator(body_block_index=1), DocxLocator(body_block_index=2)
+        DocxLocator(body_block_index=1),
+        DocxLocator(body_block_index=2),
     ]
     assert result.blocks[1].kind is BlockKind.HEADING
     assert "SECRET_PRIVATE" not in " ".join(b.text for b in result.blocks)
