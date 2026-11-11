@@ -104,8 +104,10 @@ def test_ehust_nextdata_extracts_selected_policy_without_personal_state() -> Non
     assert "HUST K70" in text and "Nhật Minh" in text
     assert "SECRET_PRIVATE" not in text and "UNRELATED-PRIVATE" not in text
     assert not result.findings
-    assert all(b.locator.element_path.startswith("/__NEXT_DATA__/props/pageProps/currentScholarship/")
-               for b in result.blocks)
+    assert all(
+        b.locator.element_path.startswith("/__NEXT_DATA__/props/pageProps/currentScholarship/")
+        for b in result.blocks
+    )
 
 
 def test_ehust_nextdata_rejects_other_programme_even_if_html_contains_policy() -> None:
