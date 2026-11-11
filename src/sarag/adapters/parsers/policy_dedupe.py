@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from sarag.contracts.ids import content_id
 
-from .html import _TreeBuilder, _text
+from .html import _text, _TreeBuilder
 
 
 def policy_text_fingerprint(
