@@ -72,9 +72,7 @@ class V22StagingInput(BaseModel):
 
     @model_validator(mode="after")
     def mime_matches_parser(self) -> V22StagingInput:
-        expected = (
-            "application/json" if self.parser_key == "ctsv_scholarship_json" else "text/html"
-        )
+        expected = "application/json" if self.parser_key == "ctsv_scholarship_json" else "text/html"
         if self.mime != expected:
             raise ValueError("V2.2 staging parser MIME mismatch")
         special_sources = {
