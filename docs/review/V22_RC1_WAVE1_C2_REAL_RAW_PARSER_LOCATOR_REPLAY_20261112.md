@@ -54,3 +54,15 @@ Next action: source-specific claim-to-block relation checks on the 78 Wave1 guar
 - These extra HOLD sources are not in Wave1 primary 8. Their correct refusal preserves the partial-release path: do not allow unrelated legacy OLE/scan obstacles to block an otherwise approved smaller RC1, but record their source-specific C1/C2 blockers.
 
 **Additional evidence:** local non-admitting reviewer output `wave1_claim_anchor_audit.json` (47 positive SHA/typed-locator references, no source text); `hard_sources_hold_replay.json` (two sources); `wave1_source_locator_audit.json` (182 block proofs). The source-bound audit scripts and original RAW remain local/private, not added to Git. 
+
+
+## Gold G0 evidence readiness crosswalk (separate from C3)
+
+Compared the 32 `52_V22_G0_W1_Q32` questions with the 78 `240_RC1_W1_CLAIM_EVIDENCE` source-claim records and the 47 primary-source positive text-anchor probes. Of **69 claim references** across 32 questions, **49 question-to-claim references** pointed to positively text-anchored primary claims (some claims appear in multiple questions). Classified the question-level readiness:
+
+- 20 questions: all required claim IDs have primary text anchors (**not** full semantic correctness / official chunk QREL).
+- 10 questions: one or more required claim IDs still lack direct text-anchor proof; additional claim/annex checks needed.
+- 1 question `W1Q-008`: ABSTAIN over the absent **numeric renewal CPA/DRL** values for Chắp Cánh K71. Absence must be established over the eventual approved bounded corpus; do not create fake positive text evidence.
+- 1 question `W1Q-016`: Osaka 50,000 JPY/month / maximum 3 months requires original host annex `HLK-004`, not included in this eight-primary-source replay. Must stay HOLD until verified.
+
+Recorded all 32 cases in newly created Gold working tab `53_V22_G0_W1_EVIDENCE_GATE`, with anchored count, total refs, unresolved claim IDs, scoped blocker and next action. All remain `CANDIDATE_NOT_GOLD`, `UNMAPPED_UNTIL_C4`; no held-out split or Gold verdict was silently changed.
