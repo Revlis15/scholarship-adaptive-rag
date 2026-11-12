@@ -19,10 +19,10 @@ The previous report incorrectly claimed the 318,976-byte `V22A-016` was an incom
 | Code | Course | ECTS | 1st semester | 2nd semester | Locator |
 |---|---|---:|---|---|---|
 | S01604 | Mathematics 1 | 6 | YES | YES | DOC converted PDF page 1, bachelor |
-| S00755 | Short Circuits | 5 | YES | **NO** | DOC converted PDF page 1, bachelor |
-| SB17681 | Design and Technology of Electronic Systems | 6 | **NO** | YES | DOC converted PDF page 1, bachelor |
+| S00755 | Short Circuits | 5 | YES | **NO** | DOC converted PDF page 2, bachelor |
+| SB17681 | Design and Technology of Electronic Systems | 6 | **NO** | YES | DOC converted PDF page 2, bachelor |
 | S03067 | Databases | 6 | YES | **NO** | DOC converted PDF page 2, bachelor |
-| SM12981 | Photovoltaic energy systems and farms | 7 | YES | YES | DOC converted PDF page 4–5, master |
+| SM12981 | Photovoltaic energy systems and farms | 7 | YES | YES | DOC converted PDF page 5, master |
 | S00313 | Computer Vision | 8 | YES | YES | DOC converted PDF page 4–5, master |
 
 **Row-level guard:** Sampled positive/negative semester flag relationships are preserved by `pdftotext -layout`, but broken column wraps exist (e.g., titles spanning multiple lines). RAG must use a typed table row locator, not free-text concatenation or arbitrary page sections. Verify page numbers / row indexes with the production parser before citation release.
