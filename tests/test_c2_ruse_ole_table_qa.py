@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
+from runpy import run_path
 
 import pytest
-from scripts.v22_ruse_doc_table_audit import RuseSourceHold, audit, extract_rows
+
+# The operator CLI is deliberately excluded from the installed sarag package.
+# Load it by repository-relative path so pytest also works with src-layout CI.
+_audit = run_path(
+    str(Path(__file__).resolve().parents[1] / "scripts" / "v22_ruse_doc_table_audit.py"),
+    run_name="v22_ruse_doc_table_audit_test",
+)
+RuseSourceHold = _audit["RuseSourceHold"]
+audit = _audit["audit"]
+extract_rows = _audit["extract_rows"]
 
 
 def _row(code: int, title: str, *, s1: str = "YES", s2: str = "YES") -> list[str]:
