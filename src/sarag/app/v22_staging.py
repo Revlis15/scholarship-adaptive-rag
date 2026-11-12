@@ -104,7 +104,9 @@ ParserKey = Literal[
     "ehust_nhatminh_nextdata",
     "v22_pdf_hybrid",
     "v22_pdf_scanned_hold",
+    "v22_pdf_partner_annex",
     "v22_docx_ooxml",
+    "v22_docx_application_hold",
     "v22_ole_doc_hold",
 ]
 
@@ -132,9 +134,9 @@ class V22StagingInput(BaseModel):
     def mime_matches_parser(self) -> V22StagingInput:
         if self.parser_key in {"ctsv_scholarship_json", "gamuda_2026_table", "goertek_2027_table"}:
             expected = "application/json"
-        elif self.parser_key in {"v22_pdf_hybrid", "v22_pdf_scanned_hold"}:
+        elif self.parser_key in {"v22_pdf_hybrid", "v22_pdf_scanned_hold", "v22_pdf_partner_annex"}:
             expected = "application/pdf"
-        elif self.parser_key == "v22_docx_ooxml":
+        elif self.parser_key in {"v22_docx_ooxml", "v22_docx_application_hold"}:
             expected = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         elif self.parser_key == "v22_ole_doc_hold":
             expected = "application/msword"
@@ -171,6 +173,8 @@ class V22StagingInput(BaseModel):
                     "HLK-007",
                 }
             ),
+            "v22_pdf_partner_annex": frozenset({"HLK-002", "V22A-014", "HLK-004"}),
+            "v22_docx_application_hold": frozenset({"HLK-005", "V22A-025"}),
             "v22_docx_ooxml": frozenset({"V22G-055"}),
             "v22_ole_doc_hold": frozenset({"V22A-016"}),
         }
@@ -207,6 +211,11 @@ class V22StagingInput(BaseModel):
             "V22A-011": "v22_pdf_scanned_hold",
             "V22A-028": "v22_pdf_scanned_hold",
             "HLK-007": "v22_pdf_scanned_hold",
+            "HLK-002": "v22_pdf_partner_annex",
+            "V22A-014": "v22_pdf_partner_annex",
+            "HLK-004": "v22_pdf_partner_annex",
+            "HLK-005": "v22_docx_application_hold",
+            "V22A-025": "v22_docx_application_hold",
             "V22G-055": "v22_docx_ooxml",
             "V22A-016": "v22_ole_doc_hold",
         }
@@ -330,7 +339,9 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "ehust_nhatminh_nextdata": EhustScholarshipNextDataParserAdapter,
         "v22_pdf_hybrid": HybridPdfParserAdapter,
         "v22_pdf_scanned_hold": V22ScannedPdfHoldAdapter,
+        "v22_pdf_partner_annex": V22ScannedPdfHoldAdapter,
         "v22_docx_ooxml": V22DocxParserAdapter,
+        "v22_docx_application_hold": V22DocxParserAdapter,
         "v22_ole_doc_hold": V22LegacyWordDocHoldAdapter,
     }
     sources: list[RegisteredSource] = []
