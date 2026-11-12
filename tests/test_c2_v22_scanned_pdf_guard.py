@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 
+import pytest
 from PIL import Image
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
@@ -88,3 +89,49 @@ def test_source_pinned_seoultech_scan_remains_hold_in_full_staging(tmp_path: Pat
     assert not result.document.blocks
     assert not hasattr(corpus, "build_corpus_index")
     assert not hasattr(corpus, "candidate_manifest")
+
+
+def test_iccr_mixed_scan_pdf_staging_cannot_silently_pass(
+    tmp_path: Path,
+) -> None:
+    """V22A-024: scanned Embassy poster followed by searchable catalogue text."""
+    payload = _scan(mixed=True)
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / "V22A-024.pdf").write_bytes(payload)
+    source = {
+        "source_id": "V22A-024",
+        "local_path": "raw/V22A-024.pdf",
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "mime": "application/pdf",
+        "parser_key": "v22_pdf_scanned_hold",
+        "issuer": "SYNTHETIC ICCR HANOI POSTER",
+        "original_url": "https://example.invalid/iccr",
+        "programme_id": "ICCR_2026_SYNTHETIC",
+        "cycle_id": "TEST_2026",
+    }
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps({"schema_version": "v22-staging/1", "sources": [source]}),
+        "utf8",
+    )
+    corpus = load_v22_staging(tmp_path, manifest)
+    result = corpus.ingest(corpus.entries[0])
+    assert result.document.blocks, "Searchable second page must survive extraction"
+    page_holds = [
+        f for f in result.qa.findings if f.code == "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"
+    ]
+    assert len(page_holds) == 1
+    assert page_holds[0].locator is not None
+    assert page_holds[0].locator.page == 1
+    assert result.qa.status == "HOLD"
+    assert not hasattr(corpus, "build_corpus_index")
+
+    # Source-bound adapter cannot be bypassed through the general PDF parser.
+    source["parser_key"] = "v22_pdf_hybrid"
+    manifest.write_text(
+        json.dumps({"schema_version": "v22-staging/1", "sources": [source]}),
+        "utf8",
+    )
+    with pytest.raises(ValueError, match="source-specific scholarship policy parser"):
+        load_v22_staging(tmp_path, manifest)
