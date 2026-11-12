@@ -41,11 +41,7 @@ def inspect_file(path: Path) -> dict[str, Any]:
                 category = "TEXT_AND_LARGE_IMAGE"
             else:
                 category = "TEXT_LAYER"
-            paths = (
-                len(page.get_drawings())
-                if category == "NO_TEXT_NO_IMAGE_REVIEW"
-                else None
-            )
+            paths = len(page.get_drawings()) if category == "NO_TEXT_NO_IMAGE_REVIEW" else None
             pages.append(
                 {
                     "page": page.number + 1,
@@ -92,9 +88,7 @@ def main() -> None:
         "sources": sources,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(
-        json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf8"
-    )
+    args.out.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     print(f"Source files checked: {len(sources)}; file: {args.out}")
 
 
