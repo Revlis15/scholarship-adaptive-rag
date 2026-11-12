@@ -32,8 +32,8 @@ from sarag.adapters.parsers.hust_article import (
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
 from sarag.adapters.parsers.v22_ole_doc import V22LegacyWordDocHoldAdapter
-from sarag.adapters.parsers.v22_pdf_scanned import V22ScannedPdfHoldAdapter
 from sarag.adapters.parsers.v22_pdf_partner_annex import V22PartnerAnnexPdfHoldAdapter
+from sarag.adapters.parsers.v22_pdf_scanned import V22ScannedPdfHoldAdapter
 from sarag.adapters.parsers.v22_seed2 import SemSeed2MirrorParserAdapter
 from sarag.adapters.parsers.v22_structures import (
     CttKkhtDetail2026ParserAdapter,
