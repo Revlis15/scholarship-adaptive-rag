@@ -62,7 +62,9 @@ def test_review_only_manifest_contains_804_digests_and_never_raw_cell_text(
         _fake_page(codes[120:]),
     ]
     _mock_source(monkeypatch, pages)
-    manifest = mod.cell_manifest(Path("unused.doc"), Path("unused.pdf"))
+    manifest = mod.cell_manifest(
+            Path("unused.doc"), Path("unused.pdf"), expected_conversion_sha256="a" * 64
+        )
     payload = json.dumps(manifest)
     assert manifest["rows_with_six_cell_boxes"] == 134
     assert manifest["cells_with_text_hash_and_bbox"] == 804
@@ -83,7 +85,9 @@ def test_missing_conversion_cell_fails_closed(monkeypatch: pytest.MonkeyPatch) -
     ]
     _mock_source(monkeypatch, pages)
     with pytest.raises(mod.RuseSourceHold, match="missing conversion cell"):
-        mod.cell_manifest(Path("unused.doc"), Path("unused.pdf"))
+        mod.cell_manifest(
+            Path("unused.doc"), Path("unused.pdf"), expected_conversion_sha256="a" * 64
+        )
 
 
 def test_duplicate_course_code_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -97,4 +101,16 @@ def test_duplicate_course_code_fails_closed(monkeypatch: pytest.MonkeyPatch) -> 
     ]
     _mock_source(monkeypatch, pages)
     with pytest.raises(mod.RuseSourceHold, match="incomplete or duplicated"):
-        mod.cell_manifest(Path("unused.doc"), Path("unused.pdf"))
+        mod.cell_manifest(
+            Path("unused.doc"), Path("unused.pdf"), expected_conversion_sha256="a" * 64
+        )
+
+
+def test_conversion_hash_drift_blocks_reviewer_cell_manifest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mock_source(monkeypatch, [])
+    with pytest.raises(mod.RuseSourceHold, match="converted PDF SHA-256 mismatch"):
+        mod.cell_manifest(
+            Path("unused.doc"), Path("unused.pdf"), expected_conversion_sha256="b" * 64
+        )
