@@ -269,3 +269,39 @@ def test_unverified_source_adapter_config_is_distinct_from_v2() -> None:
     )
     assert adapter.parser_version == "3"
     assert adapter.config_hash != prior_config
+
+
+def test_staging_preview_never_emits_suspect_overlay_claim(tmp_path: Path) -> None:
+    stream = io.BytesIO()
+    pdf = canvas.Canvas(stream, pagesize=(595, 842))
+    art = ImageReader(Image.new("RGB", (120, 180), color="white"))
+    pdf.drawImage(art, 0, 0, width=595, height=842)
+    pdf.drawString(60, 750, "MISLEADING deadline 2031")
+    pdf.showPage()
+    pdf.drawString(60, 750, "Verified source text on page two")
+    pdf.showPage()
+    pdf.save()
+    payload = stream.getvalue()
+    (tmp_path / "raw").mkdir()
+    (tmp_path / "raw" / "V22A-005.pdf").write_bytes(payload)
+    source = {
+        "source_id": "V22A-005",
+        "local_path": "raw/V22A-005.pdf",
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "mime": "application/pdf",
+        "parser_key": "v22_pdf_scanned_hold",
+        "issuer": "SYNTHETIC QA ONLY",
+        "original_url": "https://example.invalid/test",
+        "programme_id": "NO_ADMISSION",
+        "cycle_id": "TEST_ONLY",
+    }
+    mp = tmp_path / "manifest.json"
+    mp.write_text(json.dumps({"schema_version": "v22-staging/1", "sources": [source]}))
+    staging = load_v22_staging(tmp_path, mp)
+    result = staging.ingest(staging.entries[0])
+    preview = staging.preview(result, "V22A-005")
+    joined = " ".join(str(row["text"]) for row in preview)
+    assert result.qa.status == "HOLD"
+    assert "MISLEADING" not in joined
+    assert "Verified source text on page two" in joined
+    assert not hasattr(staging, "build_corpus_index")
