@@ -28,8 +28,16 @@ from v22_ruse_doc_table_audit import (
 )
 
 
-def cell_manifest(raw_doc: Path, converted_pdf: Path) -> dict[str, Any]:
+def cell_manifest(
+    raw_doc: Path, converted_pdf: Path, *, expected_conversion_sha256: str
+) -> dict[str, Any]:
     summary = audit(raw_doc, converted_pdf)
+    if (
+        len(expected_conversion_sha256) != 64
+        or any(c not in "0123456789abcdef" for c in expected_conversion_sha256)
+        or summary["conversion_sha256"] != expected_conversion_sha256
+    ):
+        raise RuseSourceHold("converted PDF SHA-256 mismatch: different rendering is unverified")
     rows: list[dict[str, Any]] = []
     with pdfplumber.open(converted_pdf) as pdf:
         for page_number, page in enumerate(pdf.pages, 1):
@@ -97,9 +105,14 @@ def main() -> int:
     p.add_argument("--raw-doc", required=True, type=Path)
     p.add_argument("--converted-pdf", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
+    p.add_argument("--expected-converted-sha256", required=True)
     args = p.parse_args()
     try:
-        result = cell_manifest(args.raw_doc, args.converted_pdf)
+        result = cell_manifest(
+            args.raw_doc,
+            args.converted_pdf,
+            expected_conversion_sha256=args.expected_converted_sha256,
+        )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", "utf-8")
         print(json.dumps({key: value for key, value in result.items() if key != "rows"}))
