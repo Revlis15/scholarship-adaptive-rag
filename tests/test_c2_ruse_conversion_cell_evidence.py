@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import importlib
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
-from scripts import v22_ruse_conversion_cell_evidence as mod
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+mod = importlib.import_module("v22_ruse_conversion_cell_evidence")
 
 
 def _source_summary() -> dict[str, object]:
