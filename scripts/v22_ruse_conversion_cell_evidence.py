@@ -50,16 +50,12 @@ def cell_manifest(raw_doc: Path, converted_pdf: Path) -> dict[str, Any]:
                     if bbox is None or not normalize(text):
                         raise RuseSourceHold(f"{code}: missing conversion cell {column}")
                     x0, top, x1, bottom = (float(value) for value in bbox)
-                    if not (
-                        0 <= x0 < x1 <= page.width and 0 <= top < bottom <= page.height
-                    ):
+                    if not (0 <= x0 < x1 <= page.width and 0 <= top < bottom <= page.height):
                         raise RuseSourceHold(f"{code}: out-of-page conversion cell {column}")
                     cells.append(
                         {
                             "column": column,
-                            "bbox_pdf_points": [
-                                round(v, 3) for v in (x0, top, x1, bottom)
-                            ],
+                            "bbox_pdf_points": [round(v, 3) for v in (x0, top, x1, bottom)],
                             "normalized_text_sha256": hashlib.sha256(
                                 normalize(text).encode("utf-8")
                             ).hexdigest(),
@@ -76,10 +72,7 @@ def cell_manifest(raw_doc: Path, converted_pdf: Path) -> dict[str, Any]:
                 )
     if len(rows) != EXPECTED_CODES or len({r["course_code"] for r in rows}) != EXPECTED_CODES:
         raise RuseSourceHold("course cell evidence incomplete or duplicated")
-    if (
-        summary["original_sha256"] != SOURCE_SHA256
-        or summary["converted_pages"] != EXPECTED_PAGES
-    ):
+    if summary["original_sha256"] != SOURCE_SHA256 or summary["converted_pages"] != EXPECTED_PAGES:
         raise RuseSourceHold("source or conversion drift")
     return {
         "schema": "v22-ruse-conversion-cell-review/1",
