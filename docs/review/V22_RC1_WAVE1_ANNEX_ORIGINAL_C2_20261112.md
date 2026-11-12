@@ -1,3 +1,5 @@
+> **PROVENANCE CORRECTION (2026-11-12, later pass):** The original Drive RAW hashes were verified, but three separate local PDF *staging copies* used for the earlier runtime table below had different SHA-256 from the manifest originals (HLK-002, V22A-014, HLK-004). Treat the earlier parser execution numbers for these three as **SUPERSEDED_FOR_PROVENANCE**, not evidence of an exact-original parser replay. A fresh verified-original run supersedes those rows: [SHA correction, AOTULE diagram and Osaka bullet report](V22_RC1_ANNEX_C2_ORIGINAL_SHA_CORRECTION_FIGURE_BULLETS_20261112.md). No owner or C3 approvals changed.
+
 # ScholarLens V2.2 — RC1 Wave 1: original annex C2 re-fetch and provenance QA
 
 **Execution:** 2026-11-12, non-admitting local staging. **PR #9 Draft.** C1 publisher/field approval **HOLD**; C2 composite programme **PARTIAL/HOLD**; C3 **0/106 ADMITTED**. No index, Gold freeze, merge or deployment.
