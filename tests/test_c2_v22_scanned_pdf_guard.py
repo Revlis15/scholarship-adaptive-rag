@@ -12,6 +12,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
+from sarag.adapters.parsers.v22_pdf_scanned import V22ScannedPdfHoldAdapter
 from sarag.app.v22_staging import load_v22_staging
 from sarag.domain.knowledge.models import Severity
 
@@ -30,7 +31,7 @@ def _scan(*, mixed: bool = False) -> bytes:
 
 
 def test_image_only_pdf_reports_a_critical_original_page_locator() -> None:
-    extracted = HybridPdfParserAdapter().extract(_scan(), capture_ref="test://scan")
+    extracted = V22ScannedPdfHoldAdapter().extract(_scan(), capture_ref="test://scan")
     findings = [f for f in extracted.findings if f.code == "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"]
     assert len(findings) == 1
     assert findings[0].severity == Severity.CRITICAL
@@ -41,11 +42,20 @@ def test_image_only_pdf_reports_a_critical_original_page_locator() -> None:
 
 
 def test_mixed_text_and_scanned_pdf_cannot_pass_by_document_level_text() -> None:
-    extracted = HybridPdfParserAdapter().extract(_scan(mixed=True), capture_ref="test://mixed")
+    extracted = V22ScannedPdfHoldAdapter().extract(_scan(mixed=True), capture_ref="test://mixed")
     assert extracted.blocks, "Second page provides genuine text but not first-page content"
     critical = [f for f in extracted.findings if f.code == "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"]
     assert len(critical) == 1
     assert critical[0].locator.page == 1
+
+
+def test_signed_pdf_v5_remains_unchanged_and_config_is_source_specific() -> None:
+    baseline = HybridPdfParserAdapter()
+    scoped = V22ScannedPdfHoldAdapter()
+    assert baseline.parser_version == "5"
+    assert baseline.config_hash != scoped.config_hash
+    baseline_codes = {f.code for f in baseline.extract(_scan(), capture_ref="test://old").findings}
+    assert "PDF_IMAGE_ONLY_PAGE_UNVERIFIED" not in baseline_codes
 
 
 def test_source_pinned_seoultech_scan_remains_hold_in_full_staging(tmp_path: Path) -> None:
@@ -61,7 +71,7 @@ def test_source_pinned_seoultech_scan_remains_hold_in_full_staging(tmp_path: Pat
                 "local_path": "raw/V22A-003.pdf",
                 "sha256": hashlib.sha256(payload).hexdigest(),
                 "mime": "application/pdf",
-                "parser_key": "v22_pdf_hybrid",
+                "parser_key": "v22_pdf_scanned_hold",
                 "issuer": "SYNTHETIC SEOULTECH",
                 "original_url": "https://example.invalid/scan",
                 "programme_id": "SEOULTECH_SYNTHETIC",
