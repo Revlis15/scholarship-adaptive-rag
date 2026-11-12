@@ -61,3 +61,26 @@ The existing source-bound staging loader, signed V2.1 parser, signed corpus admi
 - No index, C3 allowlist, Gold freeze, deploy or merge. `0/106` V2.2 sources ADMITTED.
 
 **The previous annex QA report is preserved for traceability, but its original-C2-PDF runtime statements for the three rewritten staging copies are superseded by this report.**
+
+## 6. Osaka footnote recovery queue — 29 exact issues, no invented links
+
+On the **immutable original** `HLK-004` SHA `fc2ab7bc...`, reran `load_v22_staging → ingest → QA` and exported **all 29** `UNRESOLVED_FOOTNOTE_MARKER` CRITICAL instances as distinct `OSA-NOTE-01..29`. Each issue has original physical PDF page, original table row and column index reported by the parser, table bounding box, source hash, warning text, required independent check and NO_PUBLIC_CITATION/NOT_ADMITTED status. Count by physical page: **p2:2, p3:2, p5:1, p6:3, p7:4, p8:5, p9:3, p10:9**. There are **zero** entries on p11; this does not mean the p11 scholarship table is automatically an admissible source.
+
+Additional source-text check found *candidate printed definitions* within these pages, but no automatic row-cell-to-footnote link is yet proven. At least these editorial boundaries are necessary:
+
+- p2: `(*)` graduate enrollment-through-Aug-2027 explanation; verify the actual cell marker association.
+- p3: `CoE*` explanation **and separate** spring course term `(*)` exception for Computational Materials Design; do not merge them.
+- p5: `*` working-professional tuition liability note, not a general HUST postgraduate tuition rule.
+- p6–7, p9: `*` choose 2–3 PSA courses and `**` Japan/suitable-term PSA course clause. A `1*` credit marker and a `(PSA)**` course label are not the same token.
+- **p8 contains TWO separate programme tables with different `*` course selection requirements:** one programme says choose two or three PSA courses, while **Introduction to Computational Materials Design** says choose **two** PSA courses. Joining footnotes solely by the page number would misattribute course requirements.
+- p10: `*` choose two or three PSA, `**` Japanese PSA attendance condition, and `***` two additional Halalan–Toyyiban subprogramme course requirements. Triple-star notes must not be collapsed into single-star rules.
+
+**Stored working evidence:** Source Manifest tab `247_RC1_OSAKA_NOTE29_C2_QUEUE` (29 issues, two candidate-note columns). Reference: https://docs.google.com/spreadsheets/d/1GFZpKG3e1cXriz7-9gVJknHLdHYmv_Y96zZlz0zDCvA/edit#gid=23689043. Local reviewer JSON `osaka_note29_queue.json` SHA-256 `2dee2c5395476b18c99bc18866878766dcded36c936627c3aa1614a4414a401d`; no text of personal forms or RAW embedded.
+
+**Gate:** All 29 remain `HOLD_UNRESOLVED_FOOTNOTE`; candidate printed definitions are **not** resolved typed locator/row-cell relations. A verified next pass must compare the actual course table row and signed exact source-page note spans, save per-issue row/col-to-note evidence, then rebuild C2 proof. Do **not** downgrade warnings merely because `*` appears somewhere on the same page. C1/C3 still unsigned.
+
+## 7. CI test stability and result
+
+During CI #306, the Web guest per-minute rate-limit E2E test crossed a UTC minute boundary: three requests in one fixed-minute bucket, fourth in the next, so it correctly got 200 instead of 429. The test expected a perpetual rolling minute. **No production limiter bypass was demonstrated.**
+
+Changed only `web/tests/v12.e2e.test.mjs` to discard boundary-crossing attempts and retry once using a fresh synthetic IP; preserves the fixed-bucket production rate limiter and 429 assertions. **CI #307 for that code commit completed SUCCESS**, including Windows/Ubuntu Python, Web, API, secret scan and cross-OS. The report-only updates after this commit must be separately checked; no merge/deploy.
