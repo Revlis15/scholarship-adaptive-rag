@@ -257,6 +257,24 @@ test("public Gemini answer and saved assistant history mask synthetic contact ca
   // The GET boundary masks without silently altering the owner's private database records.
   const raw = await db.pool.query("SELECT title FROM chat_threads WHERE id = $1", [r.json.threadId]);
   assert.ok(raw.rows[0].title.includes(phone));
+  // A message saved before the outbound guard must also be sanitized when read.
+  const savedAssistant = await db.pool.query(
+    "SELECT id, content FROM chat_messages WHERE thread_id = $1 AND role = 'assistant' LIMIT 1",
+    [r.json.threadId],
+  );
+  const oldAssistant = savedAssistant.rows[0];
+  assert.ok(oldAssistant);
+  const legacyContent = "Legacy contact " + phone + " and " + email;
+  await db.pool.query("UPDATE chat_messages SET content = $1 WHERE id = $2", [legacyContent, oldAssistant.id]);
+  const oldHistory = await call("/api/threads/" + r.json.threadId, { method: "GET", cookie });
+  const legacyRead = oldHistory.json.thread.messages.find((m) => m.role === "assistant");
+  assert.ok(!legacyRead.content.includes(phone));
+  assert.ok(!legacyRead.content.includes(email));
+  assert.ok(legacyRead.content.includes("[PHONE]"));
+  assert.ok(legacyRead.content.includes("[EMAIL]"));
+  const savedRaw = await db.pool.query("SELECT content FROM chat_messages WHERE id = $1", [oldAssistant.id]);
+  assert.equal(savedRaw.rows[0].content, legacyContent);
+  await db.pool.query("UPDATE chat_messages SET content = $1 WHERE id = $2", [oldAssistant.content, oldAssistant.id]);
   // Do not leave an extra thread that changes the existing delete-history fixture.
   assert.equal((await call("/api/threads/" + r.json.threadId, { method: "DELETE", cookie })).status, 200);
 });
