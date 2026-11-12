@@ -1,4 +1,5 @@
 """Source-scoped PDF scan fail-closed tests on generated, not applicant, bytes."""
+
 from __future__ import annotations
 
 import hashlib
@@ -54,17 +55,19 @@ def test_source_pinned_seoultech_scan_remains_hold_in_full_staging(tmp_path: Pat
     (raw / "V22A-003.pdf").write_bytes(payload)
     manifest = {
         "schema_version": "v22-staging/1",
-        "sources": [{
-            "source_id": "V22A-003",
-            "local_path": "raw/V22A-003.pdf",
-            "sha256": hashlib.sha256(payload).hexdigest(),
-            "mime": "application/pdf",
-            "parser_key": "v22_pdf_hybrid",
-            "issuer": "SYNTHETIC SEOULTECH",
-            "original_url": "https://example.invalid/scan",
-            "programme_id": "SEOULTECH_SYNTHETIC",
-            "cycle_id": "TEST_2027",
-        }],
+        "sources": [
+            {
+                "source_id": "V22A-003",
+                "local_path": "raw/V22A-003.pdf",
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "mime": "application/pdf",
+                "parser_key": "v22_pdf_hybrid",
+                "issuer": "SYNTHETIC SEOULTECH",
+                "original_url": "https://example.invalid/scan",
+                "programme_id": "SEOULTECH_SYNTHETIC",
+                "cycle_id": "TEST_2027",
+            }
+        ],
     }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest), "utf8")
     corpus = load_v22_staging(tmp_path, tmp_path / "manifest.json")
