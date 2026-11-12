@@ -232,8 +232,8 @@ test("public Gemini answer and saved assistant history mask synthetic contact ca
   assert.equal(r.json.saved, true);
   assert.ok(!r.json.answer.includes(phone));
   assert.ok(!r.json.answer.includes(email));
-  assert.match(r.json.answer, /\\[PHONE\\]/);
-  assert.match(r.json.answer, /\\[EMAIL\\]/);
+  assert.ok(r.json.answer.includes("[PHONE]"));
+  assert.ok(r.json.answer.includes("[EMAIL]"));
   const thread = await call("/api/threads/" + r.json.threadId, { method: "GET", cookie });
   assert.equal(thread.status, 200);
   const assistant = thread.json.thread.messages.find((m) => m.role === "assistant");
