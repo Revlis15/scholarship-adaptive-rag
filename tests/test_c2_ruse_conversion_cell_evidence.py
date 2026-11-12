@@ -25,10 +25,7 @@ def _source_summary() -> dict[str, object]:
 
 
 def _fake_page(codes: list[str], *, missing_cell: bool = False) -> SimpleNamespace:
-    texts = [
-        [code, "SYNTHETIC TEACHER", "5", "SYNTHETIC PERSON", "YES", "YES"]
-        for code in codes
-    ]
+    texts = [[code, "SYNTHETIC TEACHER", "5", "SYNTHETIC PERSON", "YES", "YES"] for code in codes]
     geometry = [
         SimpleNamespace(
             cells=[
@@ -57,9 +54,13 @@ def test_review_only_manifest_contains_804_digests_and_never_raw_cell_text(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     codes = [f"S{i:05d}" for i in range(134)]
-    pages = [_fake_page(codes[:30]), _fake_page(codes[30:60]),
-             _fake_page(codes[60:90]), _fake_page(codes[90:120]),
-             _fake_page(codes[120:])]
+    pages = [
+        _fake_page(codes[:30]),
+        _fake_page(codes[30:60]),
+        _fake_page(codes[60:90]),
+        _fake_page(codes[90:120]),
+        _fake_page(codes[120:]),
+    ]
     _mock_source(monkeypatch, pages)
     manifest = mod.cell_manifest(Path("unused.doc"), Path("unused.pdf"))
     payload = json.dumps(manifest)
@@ -73,9 +74,13 @@ def test_review_only_manifest_contains_804_digests_and_never_raw_cell_text(
 
 def test_missing_conversion_cell_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     codes = [f"S{i:05d}" for i in range(134)]
-    pages = [_fake_page(codes[:30], missing_cell=True), _fake_page(codes[30:60]),
-             _fake_page(codes[60:90]), _fake_page(codes[90:120]),
-             _fake_page(codes[120:])]
+    pages = [
+        _fake_page(codes[:30], missing_cell=True),
+        _fake_page(codes[30:60]),
+        _fake_page(codes[60:90]),
+        _fake_page(codes[90:120]),
+        _fake_page(codes[120:]),
+    ]
     _mock_source(monkeypatch, pages)
     with pytest.raises(mod.RuseSourceHold, match="missing conversion cell"):
         mod.cell_manifest(Path("unused.doc"), Path("unused.pdf"))
@@ -83,9 +88,13 @@ def test_missing_conversion_cell_fails_closed(monkeypatch: pytest.MonkeyPatch) -
 
 def test_duplicate_course_code_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     codes = [f"S{i:05d}" for i in range(133)] + ["S00000"]
-    pages = [_fake_page(codes[:30]), _fake_page(codes[30:60]),
-             _fake_page(codes[60:90]), _fake_page(codes[90:120]),
-             _fake_page(codes[120:])]
+    pages = [
+        _fake_page(codes[:30]),
+        _fake_page(codes[30:60]),
+        _fake_page(codes[60:90]),
+        _fake_page(codes[90:120]),
+        _fake_page(codes[120:]),
+    ]
     _mock_source(monkeypatch, pages)
     with pytest.raises(mod.RuseSourceHold, match="incomplete or duplicated"):
         mod.cell_manifest(Path("unused.doc"), Path("unused.pdf"))
