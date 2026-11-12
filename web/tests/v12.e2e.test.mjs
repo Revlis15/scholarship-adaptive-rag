@@ -310,12 +310,27 @@ test("chat and account changes need the site's own Origin and JSON", async () =>
   assert.equal((await call("/api/account", { method: "DELETE", body: { confirm: "DELETE" }, cookie, origin: null })).status, 403);
 });
 test("a guest is rate-limited per address, with Retry-After", async () => {
-  const ip = nextIp();
-  for (let i = 0; i < 3; i++) assert.equal((await call("/api/chat", { body: { message: "q" + i }, ip })).status, 200);
-  const r = await call("/api/chat", { body: { message: "q4" }, ip });
-  assert.equal(r.status, 429);
-  assert.equal(r.json.error.code, "RATE_LIMITED");
-  assert.ok(Number(r.retryAfter) > 0);
+  // The production limiter uses fixed UTC minute buckets. If requests straddle
+  // a minute boundary, a new bucket legitimately returns 200 rather than 429.
+  // Reprobe once with a fresh test IP instead of weakening production limits.
+  let result;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ip = nextIp();
+    const minute = Math.floor(Date.now() / 60_000);
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      statuses.push((await call("/api/chat", { body: { message: "q" + i }, ip })).status);
+    }
+    const fourth = await call("/api/chat", { body: { message: "q4" }, ip });
+    if (Math.floor(Date.now() / 60_000) !== minute) continue;
+    assert.deepEqual(statuses, [200, 200, 200]);
+    result = fourth;
+    break;
+  }
+  assert.ok(result, "test requests crossed two consecutive UTC minute boundaries");
+  assert.equal(result.status, 429);
+  assert.equal(result.json.error.code, "RATE_LIMITED");
+  assert.ok(Number(result.retryAfter) > 0);
   assert.equal((await call("/api/chat", { body: { message: "q5" } })).status, 200); // another address is not affected
 });
 test("one question at a time per guest: a second concurrent one is BUSY", async () => {
