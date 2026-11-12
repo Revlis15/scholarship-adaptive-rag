@@ -223,6 +223,24 @@ test("an account's conversation is stored and its history is read on the server,
   assert.ok(!("metadata" in t.json.thread.messages[1]));
   users.a.thread = first.json.threadId;
 });
+test("public Gemini answer and saved assistant history mask synthetic contact canaries", async () => {
+  const cookie = await sessionFor(users.a);
+  const phone = "+82-42-865-2426";
+  const email = "qa.contact@example.org";
+  const r = await call("/api/chat", { body: { message: `Kiểm thử liên hệ ${phone} và ${email}` }, cookie });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.saved, true);
+  assert.ok(!r.json.answer.includes(phone));
+  assert.ok(!r.json.answer.includes(email));
+  assert.match(r.json.answer, /\\[PHONE\\]/);
+  assert.match(r.json.answer, /\\[EMAIL\\]/);
+  const thread = await call("/api/threads/" + r.json.threadId, { method: "GET", cookie });
+  assert.equal(thread.status, 200);
+  const assistant = thread.json.thread.messages.find((m) => m.role === "assistant");
+  assert.ok(assistant);
+  assert.ok(!assistant.content.includes(phone));
+  assert.ok(!assistant.content.includes(email));
+});
 test("user A's conversation is invisible and untouchable for user B", async () => {
   const cookie = await sessionFor(users.b);
   const id = users.a.thread;
