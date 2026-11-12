@@ -4,7 +4,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from scripts.v22_ruse_doc_table_audit import RuseSourceHold, audit, extract_rows
 
 
