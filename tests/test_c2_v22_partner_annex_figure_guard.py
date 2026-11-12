@@ -121,10 +121,7 @@ def _osaka_fixture(extra: str | None = None) -> Extraction:
         BBox(x0=36.72, top=154.74, x1=340.66, bottom=164.56),
         BBox(x0=36.72, top=175.62, x1=559.16, bottom=197.92),
     ]
-    blocks = [
-        _block(f"SYNTHETIC bullet {i}", box, page=2)
-        for i, box in enumerate(boxes, start=1)
-    ]
+    blocks = [_block(f"SYNTHETIC bullet {i}", box, page=2) for i, box in enumerate(boxes, start=1)]
     if extra is not None:
         blocks.append(_block(extra, BBox(x0=100, top=125, x1=200, bottom=140), page=2))
     return Extraction(
@@ -134,17 +131,13 @@ def _osaka_fixture(extra: str | None = None) -> Extraction:
                 code="UNVERIFIED_TABLE_STRUCTURE",
                 severity=Severity.CRITICAL,
                 message="first aligned bullet pair",
-                locator=PdfLocator(
-                    page=2, bbox=BBox(x0=36, top=100.49, x1=559.93, bottom=131.34)
-                ),
+                locator=PdfLocator(page=2, bbox=BBox(x0=36, top=100.49, x1=559.93, bottom=131.34)),
             ),
             Finding(
                 code="UNVERIFIED_TABLE_STRUCTURE",
                 severity=Severity.CRITICAL,
                 message="second aligned bullet pair",
-                locator=PdfLocator(
-                    page=2, bbox=BBox(x0=36, top=154.61, x1=559.86, bottom=185.46)
-                ),
+                locator=PdfLocator(page=2, bbox=BBox(x0=36, top=154.61, x1=559.86, bottom=185.46)),
             ),
             Finding(
                 code="UNRESOLVED_FOOTNOTE_MARKER",
