@@ -5,6 +5,7 @@ provenance, production ParserService, C1 owner approval, or C3 admission.
 Fail closed if original bytes, table geometry or any row relation drifts.
 Do not export staff names or applicant records.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -70,20 +71,25 @@ def extract_rows(
                     raise RuseSourceHold(f"course {key}: semester fields not intact")
                 if row[4] == row[5] == "NO":
                     raise RuseSourceHold(f"course {key}: both semesters NO")
-                result.append({
-                    "code": key,
-                    "title": row[1],
-                    "ects": int(row[2]),
-                    "semester_1": row[4],
-                    "semester_2": row[5],
-                    "conversion_locator": [{"page": page_idx, "table": 1, "row": row_idx}],
-                })
+                result.append(
+                    {
+                        "code": key,
+                        "title": row[1],
+                        "ects": int(row[2]),
+                        "semester_1": row[4],
+                        "semester_2": row[5],
+                        "conversion_locator": [{"page": page_idx, "table": 1, "row": row_idx}],
+                    }
+                )
                 continue
             if (
                 page_idx in {2, 3}
                 and row_idx == 1
-                and not row[0] and bool(row[1]) and not any(row[2:])
-                and result and result[-1]["conversion_locator"][-1]["page"] == page_idx - 1
+                and not row[0]
+                and bool(row[1])
+                and not any(row[2:])
+                and result
+                and result[-1]["conversion_locator"][-1]["page"] == page_idx - 1
             ):
                 if (page_idx, row[1]) not in {(2, "Engineering"), (3, "Security")}:
                     raise RuseSourceHold("unexpected cross-page title continuation")
@@ -127,12 +133,10 @@ def audit(doc_path: Path, converted_pdf: Path) -> dict[str, Any]:
     rows = extract_rows(pages)
     ordered = sorted(rows, key=lambda x: x["code"])
     compact = "\n".join(
-        f'{x["code"]}|{x["ects"]}|{x["semester_1"]}|{x["semester_2"]}'
-        for x in ordered
+        f"{x['code']}|{x['ects']}|{x['semester_1']}|{x['semester_2']}" for x in ordered
     )
     titles = "\n".join(
-        f'{x["code"]}|{x["title"]}|{x["ects"]}|{x["semester_1"]}|{x["semester_2"]}'
-        for x in ordered
+        f"{x['code']}|{x['title']}|{x['ects']}|{x['semester_1']}|{x['semester_2']}" for x in ordered
     )
     return {
         "source_id": SOURCE_ID,
@@ -146,7 +150,8 @@ def audit(doc_path: Path, converted_pdf: Path) -> dict[str, Any]:
         "sum_ects": sum(x["ects"] for x in rows),
         "cross_page_title_continuations": [
             {"code": x["code"], "conversion_locators": x["conversion_locator"]}
-            for x in rows if len(x["conversion_locator"]) > 1
+            for x in rows
+            if len(x["conversion_locator"]) > 1
         ],
         "code_ects_semester_sha256": hashlib.sha256(compact.encode()).hexdigest(),
         "code_title_ects_semester_sha256": hashlib.sha256(titles.encode()).hexdigest(),
@@ -173,10 +178,20 @@ def main() -> int:
             with tempfile.TemporaryDirectory(prefix="ruse_qa_") as temporary:
                 user_profile = (Path(temporary) / "lo_profile").as_uri()
                 p = subprocess.run(
-                    ["libreoffice", f"-env:UserInstallation={user_profile}",
-                     "--headless", "--convert-to", "pdf", "--outdir", temporary,
-                     str(args.raw_doc.resolve())],
-                    capture_output=True, text=True, timeout=90, check=False,
+                    [
+                        "libreoffice",
+                        f"-env:UserInstallation={user_profile}",
+                        "--headless",
+                        "--convert-to",
+                        "pdf",
+                        "--outdir",
+                        temporary,
+                        str(args.raw_doc.resolve()),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                    check=False,
                 )
                 pdf = Path(temporary) / (args.raw_doc.stem + ".pdf")
                 if p.returncode != 0 or not pdf.is_file():
