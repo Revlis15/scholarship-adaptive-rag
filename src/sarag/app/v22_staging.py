@@ -147,7 +147,16 @@ class V22StagingInput(BaseModel):
             "ehust_nhatminh_nextdata": frozenset({"V22D-4715686178848769"}),
             "v22_pdf_hybrid": frozenset({"V22G-054"}),
             "v22_pdf_scanned_hold": frozenset(
-                {"V22A-002", "V22A-003", "V22A-004", "V22A-005", "V22A-011", "V22A-024", "V22A-028", "HLK-007"}
+                {
+                    "V22A-002",
+                    "V22A-003",
+                    "V22A-004",
+                    "V22A-005",
+                    "V22A-011",
+                    "V22A-024",
+                    "V22A-028",
+                    "HLK-007",
+                }
             ),
             "v22_docx_ooxml": frozenset({"V22G-055"}),
             "v22_ole_doc_hold": frozenset({"V22A-016"}),
