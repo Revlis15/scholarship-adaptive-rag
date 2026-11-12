@@ -74,7 +74,7 @@ V22_STAGING_SCHEMA = "v22-staging/1"
 # C2-only outbound guard for international contacts in public-oriented previews.
 # The signed V2.1 contact policy and its pinned index fingerprint are unchanged.
 _V22_INTERNATIONAL_PHONE = re.compile(
-    r"(?<![\\w])\\+(?:[1-9]\\d{0,2})[\\s.()\\-]*(?:\\d[\\s.()\\-]*){7,12}(?![\\w])"
+    r"(?<![\w])\+(?:[1-9]\d{0,2})[\s.()\-]*(?:\d[\s.()\-]*){7,12}(?![\w])"
 )
 
 
