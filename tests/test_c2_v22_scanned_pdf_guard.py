@@ -133,3 +133,102 @@ def test_iccr_mixed_scan_pdf_staging_cannot_silently_pass(
     )
     with pytest.raises(ValueError, match="source-bound article parser"):
         load_v22_staging(tmp_path, manifest)
+
+
+def _vector_only() -> bytes:
+    """A PDF page with drawn vector art but zero PDF text and image objects."""
+    stream = io.BytesIO()
+    pdf = canvas.Canvas(stream, pagesize=(595, 842))
+    pdf.setStrokeColorRGB(0.1, 0.2, 0.5)
+    for n in range(12):
+        pdf.circle(75 + n * 30, 400, 10, fill=0, stroke=1)
+    pdf.showPage()
+    pdf.save()
+    return stream.getvalue()
+
+
+def _full_page_raster_with_overlay() -> bytes:
+    """Full-page artwork and short printable overlay; text layer is incomplete."""
+    stream = io.BytesIO()
+    pdf = canvas.Canvas(stream, pagesize=(595, 842))
+    art = ImageReader(Image.new("RGB", (120, 180), color="white"))
+    pdf.drawImage(art, 0, 0, width=595, height=842)
+    pdf.drawString(60, 750, "Admissions 2026")
+    pdf.showPage()
+    pdf.save()
+    return stream.getvalue()
+
+
+def test_vector_only_and_sparse_overlay_pages_fail_closed() -> None:
+    adapter = V22ScannedPdfHoldAdapter()
+    vectors = adapter.extract(_vector_only(), capture_ref="test://vector")
+    code = "PDF_NO_GLYPHS_NO_RASTER_UNVERIFIED"
+    holds = [f for f in vectors.findings if f.code == code]
+    assert len(holds) == 1
+    assert holds[0].severity == Severity.CRITICAL
+    assert holds[0].locator is not None
+    assert holds[0].locator.page == 1
+
+    overlaid = adapter.extract(_full_page_raster_with_overlay(), capture_ref="test://overlay")
+    code = "PDF_DOMINANT_RASTER_SPARSE_TEXT_UNVERIFIED"
+    holds = [f for f in overlaid.findings if f.code == code]
+    assert len(holds) == 1
+    assert holds[0].severity == Severity.CRITICAL
+    assert holds[0].locator is not None
+    assert holds[0].locator.page == 1
+
+
+@pytest.mark.parametrize(
+    ("source_id", "family", "required_code"),
+    [
+        ("HLK-007", "vector", "PDF_NO_GLYPHS_NO_RASTER_UNVERIFIED"),
+        ("V22A-005", "overlay", "PDF_DOMINANT_RASTER_SPARSE_TEXT_UNVERIFIED"),
+        ("V22A-011", "scan", "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"),
+        ("V22A-028", "scan", "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"),
+    ],
+)
+def test_new_source_ids_are_scoped_to_fail_closed_staging(
+    tmp_path: Path,
+    source_id: str,
+    family: str,
+    required_code: str,
+) -> None:
+    payload = (
+        _vector_only()
+        if family == "vector"
+        else _full_page_raster_with_overlay()
+        if family == "overlay"
+        else _scan()
+    )
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / f"{source_id}.pdf").write_bytes(payload)
+    source = {
+        "source_id": source_id,
+        "local_path": f"raw/{source_id}.pdf",
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "mime": "application/pdf",
+        "parser_key": "v22_pdf_scanned_hold",
+        "issuer": "SYNTHETIC SOURCE-PINNED PDF QA",
+        "original_url": "https://example.invalid/probe",
+        "programme_id": "NO_ADMISSION_SYNTHETIC",
+        "cycle_id": "TEST_ONLY",
+    }
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps({"schema_version": "v22-staging/1", "sources": [source]}),
+        "utf8",
+    )
+    corpus = load_v22_staging(tmp_path, manifest)
+    result = corpus.ingest(corpus.entries[0])
+    assert result.qa.status == "HOLD"
+    assert required_code in {f.code for f in result.qa.findings}
+    assert not hasattr(corpus, "candidate_manifest")
+
+    source["parser_key"] = "v22_pdf_hybrid"
+    manifest.write_text(
+        json.dumps({"schema_version": "v22-staging/1", "sources": [source]}),
+        "utf8",
+    )
+    with pytest.raises(ValueError, match="source-bound article parser"):
+        load_v22_staging(tmp_path, manifest)
