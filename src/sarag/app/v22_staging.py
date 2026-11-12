@@ -82,6 +82,7 @@ def mask_v22_preview_text(text: str) -> str:
     """Mask all emails, Vietnamese phones and international +dial-prefix contacts."""
     return _V22_INTERNATIONAL_PHONE.sub("[PHONE]", mask_for_embedding(text))
 
+
 ParserKey = Literal[
     "soict_article",
     "hust_news_article",
