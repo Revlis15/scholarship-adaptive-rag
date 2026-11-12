@@ -30,6 +30,7 @@ from sarag.adapters.parsers.hust_article import (
 )
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
+from sarag.adapters.parsers.v22_ole_doc import V22LegacyWordDocHoldAdapter
 from sarag.adapters.parsers.v22_pdf_scanned import V22ScannedPdfHoldAdapter
 from sarag.adapters.parsers.v22_seed2 import SemSeed2MirrorParserAdapter
 from sarag.adapters.parsers.v22_structures import (
@@ -91,6 +92,7 @@ ParserKey = Literal[
     "v22_pdf_hybrid",
     "v22_pdf_scanned_hold",
     "v22_docx_ooxml",
+    "v22_ole_doc_hold",
 ]
 
 
@@ -104,6 +106,7 @@ class V22StagingInput(BaseModel):
         "text/html",
         "application/json",
         "application/pdf",
+        "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ]
     parser_key: ParserKey
@@ -120,6 +123,8 @@ class V22StagingInput(BaseModel):
             expected = "application/pdf"
         elif self.parser_key == "v22_docx_ooxml":
             expected = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        elif self.parser_key == "v22_ole_doc_hold":
+            expected = "application/msword"
         else:
             expected = "text/html"
         if self.mime != expected:
@@ -145,6 +150,7 @@ class V22StagingInput(BaseModel):
                 {"V22A-002", "V22A-003", "V22A-004", "V22A-005", "V22A-011", "V22A-024", "V22A-028", "HLK-007"}
             ),
             "v22_docx_ooxml": frozenset({"V22G-055"}),
+            "v22_ole_doc_hold": frozenset({"V22A-016"}),
         }
         allowed_ids = special_sources.get(self.parser_key)
         if allowed_ids is not None and self.source_id not in allowed_ids:
@@ -180,6 +186,7 @@ class V22StagingInput(BaseModel):
             "V22A-028": "v22_pdf_scanned_hold",
             "HLK-007": "v22_pdf_scanned_hold",
             "V22G-055": "v22_docx_ooxml",
+            "V22A-016": "v22_ole_doc_hold",
         }
         if self.source_id in required and self.parser_key != required[self.source_id]:
             raise ValueError("source-specific scholarship policy parser may not be bypassed")
@@ -302,6 +309,7 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "v22_pdf_hybrid": HybridPdfParserAdapter,
         "v22_pdf_scanned_hold": V22ScannedPdfHoldAdapter,
         "v22_docx_ooxml": V22DocxParserAdapter,
+        "v22_ole_doc_hold": V22LegacyWordDocHoldAdapter,
     }
     sources: list[RegisteredSource] = []
     artifacts: list[RawArtifact] = []
