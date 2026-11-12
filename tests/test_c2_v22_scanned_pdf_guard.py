@@ -1,0 +1,77 @@
+"""Source-scoped PDF scan fail-closed tests on generated, not applicant, bytes."""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+from pathlib import Path
+
+from PIL import Image
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
+
+from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
+from sarag.app.v22_staging import load_v22_staging
+from sarag.domain.knowledge.models import Severity
+
+
+def _scan(*, mixed: bool = False) -> bytes:
+    stream = io.BytesIO()
+    pdf = canvas.Canvas(stream, pagesize=(595, 842))
+    raster = ImageReader(Image.new("RGB", (75, 100), color="white"))
+    pdf.drawImage(raster, 20, 40, width=555, height=760)
+    if mixed:
+        pdf.showPage()
+        pdf.drawString(40, 700, "Separate text page which must not validate the scan")
+    pdf.showPage()
+    pdf.save()
+    return stream.getvalue()
+
+
+def test_image_only_pdf_reports_a_critical_original_page_locator() -> None:
+    extracted = HybridPdfParserAdapter().extract(_scan(), capture_ref="test://scan")
+    findings = [f for f in extracted.findings if f.code == "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"]
+    assert len(findings) == 1
+    assert findings[0].severity == Severity.CRITICAL
+    assert findings[0].locator is not None
+    assert findings[0].locator.kind == "pdf"
+    assert findings[0].locator.page == 1
+    assert extracted.blocks == []  # no fake OCR/citations
+
+
+def test_mixed_text_and_scanned_pdf_cannot_pass_by_document_level_text() -> None:
+    extracted = HybridPdfParserAdapter().extract(_scan(mixed=True), capture_ref="test://mixed")
+    assert extracted.blocks, "Second page provides genuine text but not first-page content"
+    critical = [f for f in extracted.findings if f.code == "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"]
+    assert len(critical) == 1
+    assert critical[0].locator.page == 1
+
+
+def test_source_pinned_seoultech_scan_remains_hold_in_full_staging(tmp_path: Path) -> None:
+    payload = _scan()
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / "V22A-003.pdf").write_bytes(payload)
+    manifest = {
+        "schema_version": "v22-staging/1",
+        "sources": [{
+            "source_id": "V22A-003",
+            "local_path": "raw/V22A-003.pdf",
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "mime": "application/pdf",
+            "parser_key": "v22_pdf_hybrid",
+            "issuer": "SYNTHETIC SEOULTECH",
+            "original_url": "https://example.invalid/scan",
+            "programme_id": "SEOULTECH_SYNTHETIC",
+            "cycle_id": "TEST_2027",
+        }],
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), "utf8")
+    corpus = load_v22_staging(tmp_path, tmp_path / "manifest.json")
+    result = corpus.ingest(corpus.entries[0])
+    codes = {f.code for f in result.qa.findings}
+    assert "PDF_IMAGE_ONLY_PAGE_UNVERIFIED" in codes
+    assert result.qa.status == "HOLD"
+    assert not result.document.blocks
+    assert not hasattr(corpus, "build_corpus_index")
+    assert not hasattr(corpus, "candidate_manifest")
