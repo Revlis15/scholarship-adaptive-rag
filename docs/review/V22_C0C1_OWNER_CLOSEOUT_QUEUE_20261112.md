@@ -9,7 +9,7 @@
 | Gate | Risk | Subject | Exact decision/evidence required | Owner | State |
 |---|---|---|---|---|---|
 | `G01` | `P0_ISSUER` | Niigata 2027 MEXT conditional grant | Freeze adopted MEXT scheme + final 2027 call and actual submission deadline; slide says XX Nov | SOURCE_STEWARD/ISSUER | `HOLD_DRAFT_OCT2026` |
-| `G02` | `P0_INTEGRITY` | Ruse source binary invalid for DOC | Re-acquire genuine course catalogue/document and hash; no Word document.xml in frozen 318976 bytes | SOURCE_STEWARD | `HOLD_BYTES_INCOMPLETE` |
+| `G02` | `P1_DOC_PARSER` | Ruse DOC is valid OLE; HUST edition and link unresolved | OLE SHA PASS, antiword+LibreOffice 5p, 134 codes; run actual DOC table locator/parser regression; obtain HUST 2025/26 title vs 2026/27 body and wrong application link correction. [Erratum](https://github.com/Revlis15/scholarship-adaptive-rag/blob/fix/c2-v22-structured-html-ctsv-json-20261111/docs/review/V22_C2_RUSE_OLE_DOC_ERRATUM_AND_COURSE_QA_20261112.md) | PARSER_OWNER/HUST_OWNER | `HOLD_C2_DOC_TABLE_AND_C1_PUBLISHER` |
 | `G03` | `P0_ISSUER_CONFLICT` | UPVD third call issuer guide & dates | Acquire canonical issuer 13p SHA; resolve 19Apr/20Apr and 6mo/10mo; keep 4th call separate | ISSUER_OWNER | `HOLD_13P_BINARY_AND_DATES` |
 | `G04` | `P0_FINANCIAL_POLICY` | ICCR HRA exclusion contradiction | Verify publication chronology/corrigendum for stipend+HRA vs excludes HRA; never majority vote | ICCR_ISSUER_OWNER | `HOLD_SOURCE_CONFLICT` |
 | `G05` | `P1_ISSUER_ACTOR` | ICCR national vs Hanoi local application stages | Confirm whether 22Apr A2A portal and Hanoi 15Apr hardcopy deadline coexisted or were amended | ISSUER_OWNER | `HOLD_STAGE_QUALIFICATION` |
