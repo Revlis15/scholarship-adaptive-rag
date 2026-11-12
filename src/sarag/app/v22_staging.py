@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,17 @@ from sarag.domain.source.registry import InMemorySourceRegistry
 
 STAGING_PROFILE = QAProfile(profile_id="HUST_V22_STAGING_QA", profile_version="1")
 V22_STAGING_SCHEMA = "v22-staging/1"
+# C2-only outbound guard for international contacts in public-oriented previews.
+# The signed V2.1 contact policy and its pinned index fingerprint are unchanged.
+_V22_INTERNATIONAL_PHONE = re.compile(
+    r"(?<![\\w])\\+(?:[1-9]\\d{0,2})[\\s.()\\-]*(?:\\d[\\s.()\\-]*){7,12}(?![\\w])"
+)
+
+
+def mask_v22_preview_text(text: str) -> str:
+    """Mask all emails, Vietnamese phones and international +dial-prefix contacts."""
+    return _V22_INTERNATIONAL_PHONE.sub("[PHONE]", mask_for_embedding(text))
+
 ParserKey = Literal[
     "soict_article",
     "hust_news_article",
@@ -255,7 +267,7 @@ class V22StagingCorpus:
         # parser runs, QA findings or the underlying measurement chunks.
         def safe(value: Any) -> Any:
             if isinstance(value, str):
-                return mask_for_embedding(value)
+                return mask_v22_preview_text(value)
             if isinstance(value, list):
                 return [safe(item) for item in value]
             if isinstance(value, dict):
