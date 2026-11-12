@@ -112,3 +112,82 @@ def test_changed_overlay_text_fails_closed(monkeypatch: pytest.MonkeyPatch) -> N
     _mock_parent(monkeypatch, fixture)
     monkeypatch.setattr(guarded, "AOTULE_2027_SHA256", hashlib.sha256(_RAW).hexdigest())
     assert guarded.V22PartnerAnnexPdfHoldAdapter().extract(_RAW, capture_ref="test") == fixture
+
+
+def _osaka_fixture(extra: str | None = None) -> Extraction:
+    boxes = [
+        BBox(x0=36.72, top=100.62, x1=533.59, bottom=110.44),
+        BBox(x0=36.72, top=121.5, x1=559.57, bottom=143.8),
+        BBox(x0=36.72, top=154.74, x1=340.66, bottom=164.56),
+        BBox(x0=36.72, top=175.62, x1=559.16, bottom=197.92),
+    ]
+    blocks = [
+        _block(f"SYNTHETIC bullet {i}", box, page=2)
+        for i, box in enumerate(boxes, start=1)
+    ]
+    if extra is not None:
+        blocks.append(_block(extra, BBox(x0=100, top=125, x1=200, bottom=140), page=2))
+    return Extraction(
+        blocks=blocks,
+        findings=[
+            Finding(
+                code="UNVERIFIED_TABLE_STRUCTURE",
+                severity=Severity.CRITICAL,
+                message="first aligned bullet pair",
+                locator=PdfLocator(
+                    page=2, bbox=BBox(x0=36, top=100.49, x1=559.93, bottom=131.34)
+                ),
+            ),
+            Finding(
+                code="UNVERIFIED_TABLE_STRUCTURE",
+                severity=Severity.CRITICAL,
+                message="second aligned bullet pair",
+                locator=PdfLocator(
+                    page=2, bbox=BBox(x0=36, top=154.61, x1=559.86, bottom=185.46)
+                ),
+            ),
+            Finding(
+                code="UNRESOLVED_FOOTNOTE_MARKER",
+                severity=Severity.CRITICAL,
+                message="real unresolved note on another page",
+                locator=PdfLocator(page=7, bbox=BBox(x0=35, top=90, x1=550, bottom=380)),
+            ),
+        ],
+    )
+
+
+def test_osaka_verified_bullets_preserve_other_critical_findings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixture = _osaka_fixture()
+    _mock_parent(monkeypatch, fixture)
+    monkeypatch.setattr(guarded, "OSAKA_OUICP_SHA256", hashlib.sha256(_RAW).hexdigest())
+    monkeypatch.setattr(
+        guarded,
+        "_OSAKA_BULLET_HASHES",
+        frozenset(hashlib.sha256(b.text.encode()).hexdigest() for b in fixture.blocks),
+    )
+    result = guarded.V22PartnerAnnexPdfHoldAdapter().extract(_RAW, capture_ref="test")
+    assert result.blocks == fixture.blocks
+    assert [f.code for f in result.findings] == [
+        "V22_PDF_ALIGNED_BULLET_LIST_NOT_TABLE",
+        "V22_PDF_ALIGNED_BULLET_LIST_NOT_TABLE",
+        "UNRESOLVED_FOOTNOTE_MARKER",
+    ]
+    assert [f.severity for f in result.findings] == [
+        Severity.INFO,
+        Severity.INFO,
+        Severity.CRITICAL,
+    ]
+
+
+def test_osaka_extra_bullet_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    fixture = _osaka_fixture(extra="new unexpected text")
+    _mock_parent(monkeypatch, fixture)
+    monkeypatch.setattr(guarded, "OSAKA_OUICP_SHA256", hashlib.sha256(_RAW).hexdigest())
+    monkeypatch.setattr(
+        guarded,
+        "_OSAKA_BULLET_HASHES",
+        frozenset(hashlib.sha256(b.text.encode()).hexdigest() for b in fixture.blocks[:4]),
+    )
+    assert guarded.V22PartnerAnnexPdfHoldAdapter().extract(_RAW, capture_ref="test") == fixture
