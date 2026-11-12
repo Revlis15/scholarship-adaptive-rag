@@ -69,6 +69,17 @@ jobs:
           name: test-reports-${{ matrix.os }}
           path: reports/
           retention-days: 30
+      # Temporary source-only archive for a local original-RAW QA replay.
+      # No private original files are present in the checked-out Git tree.
+      - name: Temporary C2 source-only replay bundle
+        if: matrix.os == 'ubuntu-latest'
+        run: git archive --format=tar.gz --output=c2-source-only.tar.gz HEAD
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: c2-source-only-local-replay
+          path: c2-source-only.tar.gz
+          retention-days: 1
 
   cross-os-compare:
     name: cross-os-compare (derived IDs, hashes, payload digests)
