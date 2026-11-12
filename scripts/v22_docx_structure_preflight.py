@@ -50,9 +50,7 @@ def inspect_file(path: Path) -> dict[str, object]:
         external_relations = 0
         if "word/_rels/document.xml.rels" in paths:
             rel = ET.fromstring(zf.read("word/_rels/document.xml.rels"))
-            external_relations = sum(
-                node.attrib.get("TargetMode") == "External" for node in rel
-            )
+            external_relations = sum(node.attrib.get("TargetMode") == "External" for node in rel)
         result.update(
             {
                 "direct_body_blocks": len(blocks),
