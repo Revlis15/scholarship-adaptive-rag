@@ -253,7 +253,7 @@ def test_dominant_raster_page_quarantines_partial_text_but_not_next_page() -> No
     assert any("Verified" in b.text for b in extracted.blocks)
 
 
-def test_unverified_source_adapter_config_is_distinct_from_v2() -> None:
+def test_unverified_source_adapter_config_is_distinct_from_v3() -> None:
     from sarag.contracts.ids import content_id
     from sarag.domain.knowledge.normalization import TEXT_NORMALIZATION
 
@@ -262,12 +262,12 @@ def test_unverified_source_adapter_config_is_distinct_from_v2() -> None:
         "parser_config",
         {
             "parser_id": adapter.parser_id,
-            "parser_version": "2",
+            "parser_version": "3",
             "text_normalization": TEXT_NORMALIZATION,
             "source_role": "pdf",
         },
     )
-    assert adapter.parser_version == "3"
+    assert adapter.parser_version == "4"
     assert adapter.config_hash != prior_config
 
 
@@ -305,3 +305,24 @@ def test_staging_preview_never_emits_suspect_overlay_claim(tmp_path: Path) -> No
     assert "MISLEADING" not in joined
     assert "Verified source text on page two" in joined
     assert not hasattr(staging, "build_corpus_index")
+
+
+def test_long_selectable_overlay_does_not_bypass_dominant_raster_quarantine() -> None:
+    stream = io.BytesIO()
+    pdf = canvas.Canvas(stream, pagesize=(595, 842))
+    artwork = ImageReader(Image.new("RGB", (120, 180), color="white"))
+    pdf.drawImage(artwork, 0, 0, width=595, height=842)
+    # The old 100-glyph threshold would let these incomplete source claims through.
+    for n in range(9):
+        pdf.drawString(40, 750 - n * 22, "UNVERIFIED scholarship eligibility deadline 2028")
+    pdf.showPage()
+    pdf.drawString(40, 700, "Separate machine-readable notice for internal QA")
+    pdf.showPage()
+    pdf.save()
+    extracted = V22ScannedPdfHoldAdapter().extract(
+        stream.getvalue(), capture_ref="test://long-overlay"
+    )
+    assert any(f.code == "PDF_DOMINANT_RASTER_SPARSE_TEXT_UNVERIFIED" for f in extracted.findings)
+    assert all(b.locator.page == 2 for b in extracted.blocks)
+    assert all("UNVERIFIED" not in b.text for b in extracted.blocks)
+    assert any("Separate machine-readable" in b.text for b in extracted.blocks)
