@@ -49,17 +49,19 @@ def _load(tmp_path: Path, sid: str, raw: bytes, key: str, mime: str):
     (target / "annex.bin").write_bytes(raw)
     manifest = {
         "schema_version": "v22-staging/1",
-        "sources": [{
-            "source_id": sid,
-            "local_path": "raw/annex.bin",
-            "sha256": hashlib.sha256(raw).hexdigest(),
-            "mime": mime,
-            "parser_key": key,
-            "issuer": "SYNTHETIC TEST SOURCE",
-            "original_url": "https://example.invalid/partner-annex",
-            "programme_id": "TEST_PARTNER",
-            "cycle_id": "2027_TEST",
-        }],
+        "sources": [
+            {
+                "source_id": sid,
+                "local_path": "raw/annex.bin",
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "mime": mime,
+                "parser_key": key,
+                "issuer": "SYNTHETIC TEST SOURCE",
+                "original_url": "https://example.invalid/partner-annex",
+                "programme_id": "TEST_PARTNER",
+                "cycle_id": "2027_TEST",
+            }
+        ],
     }
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -67,9 +69,7 @@ def _load(tmp_path: Path, sid: str, raw: bytes, key: str, mime: str):
 
 
 @pytest.mark.parametrize("sid", PDF_IDS)
-def test_pdf_annex_real_staging_provenance_and_no_admission(
-    tmp_path: Path, sid: str
-) -> None:
+def test_pdf_annex_real_staging_provenance_and_no_admission(tmp_path: Path, sid: str) -> None:
     raw = _pdf()
     stage = _load(tmp_path, sid, raw, "v22_pdf_partner_annex", "application/pdf")
     result = stage.ingest(stage.entries[0])
@@ -92,9 +92,7 @@ def test_docx_annex_table_hold_and_no_admission(tmp_path: Path, sid: str) -> Non
 
 
 @pytest.mark.parametrize("sid", PDF_IDS)
-def test_pdf_partner_cannot_bypass_source_bound_parser(
-    tmp_path: Path, sid: str
-) -> None:
+def test_pdf_partner_cannot_bypass_source_bound_parser(tmp_path: Path, sid: str) -> None:
     with pytest.raises(ValidationError, match="source-bound article parser"):
         _load(tmp_path, sid, _pdf(), "v22_pdf_hybrid", "application/pdf")
 
@@ -105,10 +103,13 @@ def test_docx_partner_cannot_bypass_table_hold(tmp_path: Path, sid: str) -> None
         _load(tmp_path, sid, _docx(), "v22_docx_ooxml", DOCX_MIME)
 
 
-@pytest.mark.parametrize("sid,mime", [
-    ("V22A-015", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-    ("HLK-003", "image/png"),
-])
+@pytest.mark.parametrize(
+    "sid,mime",
+    [
+        ("V22A-015", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        ("HLK-003", "image/png"),
+    ],
+)
 def test_non_parser_media_must_remain_source_review_only(
     tmp_path: Path, sid: str, mime: str
 ) -> None:
