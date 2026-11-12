@@ -232,3 +232,38 @@ def test_new_source_ids_are_scoped_to_fail_closed_staging(
     )
     with pytest.raises(ValueError, match="source-bound article parser"):
         load_v22_staging(tmp_path, manifest)
+
+
+def test_dominant_raster_page_quarantines_partial_text_but_not_next_page() -> None:
+    stream = io.BytesIO()
+    pdf = canvas.Canvas(stream, pagesize=(595, 842))
+    artwork = ImageReader(Image.new("RGB", (120, 180), color="white"))
+    pdf.drawImage(artwork, 0, 0, width=595, height=842)
+    pdf.drawString(60, 750, "MISLEADING scholarship deadline 2027")
+    pdf.showPage()
+    pdf.drawString(60, 750, "Verified text-only supplementary section")
+    pdf.showPage()
+    pdf.save()
+    extracted = V22ScannedPdfHoldAdapter().extract(stream.getvalue(), capture_ref="test://quarantine")
+    assert any(f.code == "PDF_DOMINANT_RASTER_SPARSE_TEXT_UNVERIFIED" for f in extracted.findings)
+    assert all(b.locator.page == 2 for b in extracted.blocks)
+    assert all("MISLEADING" not in b.text for b in extracted.blocks)
+    assert any("Verified" in b.text for b in extracted.blocks)
+
+
+def test_unverified_source_adapter_config_is_distinct_from_v2() -> None:
+    from sarag.contracts.ids import content_id
+    from sarag.domain.knowledge.normalization import TEXT_NORMALIZATION
+
+    adapter = V22ScannedPdfHoldAdapter()
+    prior_config = content_id(
+        "parser_config",
+        {
+            "parser_id": adapter.parser_id,
+            "parser_version": "2",
+            "text_normalization": TEXT_NORMALIZATION,
+            "source_role": "pdf",
+        },
+    )
+    assert adapter.parser_version == "3"
+    assert adapter.config_hash != prior_config
