@@ -58,13 +58,19 @@ class V22ScannedPdfHoldAdapter(HybridPdfParserAdapter):
                 message = "Image-only page lacks verified text and cell-level evidence"
             else:
                 code = "PDF_NO_GLYPHS_NO_RASTER_UNVERIFIED"
-                message = "No text or raster objects; vector content or blank-page status unverified"
+                message = (
+                    "No text or raster objects; vector content or blank-page "
+                    "status unverified"
+                )
         elif (
             glyphs < MIN_GLYPHS_FOR_DOMINANT_SCAN
             and _max_image_coverage(page, width, height) >= DOMINANT_RASTER_PAGE_FRACTION
         ):
             code = "PDF_DOMINANT_RASTER_SPARSE_TEXT_UNVERIFIED"
-            message = "Dominant raster with sparse PDF text; overlaid glyphs do not verify image content"
+            message = (
+                "Dominant raster with sparse PDF text; overlaid glyphs do not "
+                "verify image content"
+            )
         else:
             return drafts
 
