@@ -27,6 +27,10 @@ The previous report incorrectly claimed the 318,976-byte `V22A-016` was an incom
 
 **Row-level guard:** Sampled positive/negative semester flag relationships are preserved by `pdftotext -layout`, but broken column wraps exist (e.g., titles spanning multiple lines). RAG must use a typed table row locator, not free-text concatenation or arbitrary page sections. Verify page numbers / row indexes with the production parser before citation release.
 
+## Latest publisher-index check (12 Nov 2026)
+
+The publicly indexed HUST DPE original page (https://hust.edu.vn/vi/su-kien-noi-bat/hop-tac-doi-ngoai-truyen-thong/call-for-erasmus-ka1-credit-mobility-for-hust-students-angel-kanchev-university-of-ruse-bulgaria-2025-2026-654841.html) still exposes headline year **2025–2026** versus body **Spring AY2026–2027**, 2 undergraduate places, 4 months, EUR800/month and EUR1188 travel and 10 Oct 2026 deadline. This public corroboration does **not** resolve the year inconsistency or incorrect eHUST application href independently found in frozen HUC-003. No new HUST official publisher correction identified.
+
 ## Corrected gates
 
 - **RAW integrity/format for V22A-016:** **PASS_VALID_OLE_DOC**, prior `REACQUIRE_ACTUAL_COURSE_DOCUMENT` removed.
