@@ -131,5 +131,5 @@ def test_iccr_mixed_scan_pdf_staging_cannot_silently_pass(
         json.dumps({"schema_version": "v22-staging/1", "sources": [source]}),
         "utf8",
     )
-    with pytest.raises(ValueError, match="source-bound article parser|source-specific scholarship policy parser"):
+    with pytest.raises(ValueError, match="source-bound article parser"):
         load_v22_staging(tmp_path, manifest)
