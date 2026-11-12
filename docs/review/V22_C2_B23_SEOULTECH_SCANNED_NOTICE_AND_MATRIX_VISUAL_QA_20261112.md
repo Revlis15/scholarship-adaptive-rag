@@ -59,6 +59,12 @@ Header uses **o = programme offered**, **x = not offered** for the academic leve
 
 **Row and column sanity checks:** **28 rows** total (14/p1, 14/p2). Master's o 28/28. PhD o **26/28** (Fine Arts and Sport Science = x). Integrated o **22/28**; six x (Chemical & Biomolecular Engineering, Metal Arts & Design, Fine Arts, Sport Science, MSDE and Smart City Engineering). Each column status is tied to the same source page/row, not a free-floating label.
 
+## Independent official web cross-check (source-role QA, not approval)
+
+- The [CIED's own official announcement dated 21–22 August 2026](https://cied.vn/2026/08/21/chuong-trinh-hoc-bong-sau-dai-hoc-tai-dai-hoc-khoa-hoc-va-cong-nghe-quoc-gia-seoultech-han-quochoc-bong-sau-dai-hoc-tai-dai-hoc-khoa-hoc-va-cong-nghe-quoc-gia-seoultech-han-quoc/) independently confirms **20 places subject to results**, March 2027 entry, three degrees, three scholarship tiers (100% + year-one dorm, 100%, 75%) and 20 Sep 2026 deadline. The scanned three-page notice is thus not based solely on an undocumented third-party mirror. Do not infer HUST-specific reserved places.
+- SeoulTech's [own graduate-scholarship site](https://en.seoultech.ac.kr/adm/scholar/grad/) describes **other** programmes, including International Graduate Student Scholarship and SeoulTech Alliance Scholarship. It explicitly lists **HUST** as a Vietnam partner for the Alliance scholarship, which advertises 100% tuition and first-year dorm preference. These benefits are **NOT automatically identical** to a CIED/SeoulTech award in the 2027 CIED notice. Keep **CIED_2027_CALL** vs **SEOULTECH_ALLIANCE / GENERIC_GRADUATE** as **SEPARATE_SCHEME_UNTIL_ISSUER_CONFIRMS_RELATIONSHIP**.
+- SeoulTech's [global scholarship page](https://global.seoultech.ac.kr/apply/scholar) corroborates general academic maintenance requirements including minimum previous-semester credits and GPA, but these are not a substitute for a final recipient's award letter.
+
 ## Gate disposition and output usage
 
 - **C0:** CIED SeoulTech 2027 nationwide study grant core candidate and matrix+form supporting attachments, NOT 28 independent scholarship cards, NOT GKS SeoulTech.
