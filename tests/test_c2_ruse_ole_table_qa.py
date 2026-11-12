@@ -1,4 +1,5 @@
 """Synthetic negative and page-break tests; not source admission or real-RAG QA."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +15,8 @@ def _row(code: int, title: str, *, s1: str = "YES", s2: str = "YES") -> list[str
 def _tables() -> list[list[list[list[str]]]]:
     all_rows = [
         _row(
-            i, f"Course {i}",
+            i,
+            f"Course {i}",
             s1="NO" if i <= 2 else "YES",
             s2="NO" if 3 <= i <= 12 else "YES",
         )
