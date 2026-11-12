@@ -240,6 +240,23 @@ test("public Gemini answer and saved assistant history mask synthetic contact ca
   assert.ok(assistant);
   assert.ok(!assistant.content.includes(phone));
   assert.ok(!assistant.content.includes(email));
+  const originalQuestion = thread.json.thread.messages.find((m) => m.role === "user");
+  assert.ok(originalQuestion);
+  assert.ok(!originalQuestion.content.includes(phone));
+  assert.ok(!originalQuestion.content.includes(email));
+  assert.ok(originalQuestion.content.includes("[PHONE]"));
+  assert.ok(originalQuestion.content.includes("[EMAIL]"));
+  assert.ok(!thread.json.thread.title.includes(phone));
+  assert.ok(!thread.json.thread.title.includes(email));
+  const titles = await call("/api/threads", { method: "GET", cookie });
+  const listed = titles.json.threads.find((t) => t.id === r.json.threadId);
+  assert.ok(listed);
+  assert.ok(!listed.title.includes(phone));
+  assert.ok(!listed.title.includes(email));
+  assert.ok(listed.title.includes("[PHONE]"));
+  // The GET boundary masks without silently altering the owner's private database records.
+  const raw = await db.pool.query("SELECT title FROM chat_threads WHERE id = $1", [r.json.threadId]);
+  assert.ok(raw.rows[0].title.includes(phone));
   // Do not leave an extra thread that changes the existing delete-history fixture.
   assert.equal((await call("/api/threads/" + r.json.threadId, { method: "DELETE", cookie })).status, 200);
 });
