@@ -25,14 +25,15 @@ The original C1 claim QA rows (e.g., AOTULE tab116, Osaka tab121, EVN tab169) we
 ## 2. New live working tabs
 
 Source Manifest workbook:
-- `240_RC1_W1_CLAIM_EVIDENCE`: **62 unique bounded/guarded claim candidates**, grouped by 8 programmes. Every row retains prior QA claim ID, stated locator, source, source-integrity scope, caution/unknown, C1 owner gate and C2 exact-claim locator gate. 49 are ordinary bounded candidates, 13 require special caution, source quarantine, historical reference or evidence hold. **None is marked approved for public claims.**
+- `240_RC1_W1_CLAIM_EVIDENCE`: **78 unique bounded/guarded claim candidates**, grouped by 8 programmes. Every row retains prior QA claim ID, stated locator, source, source-integrity scope, caution/unknown, C1 owner gate and C2 exact-claim locator gate. 62 are ordinary bounded candidates, 16 require special caution, source quarantine, historical reference or evidence hold. **None is marked approved for public claims.**
 - `241_RC1_W1_OWNER_DECISIONS`: 8 programme-level review packets, each with rehashed primary raw SHA, source roles, safe wording, blockers, explicit owner question, C2 next gate and owner/steward decision PENDING.
 - Updated only working tabs `236`, `237`, `238` for `V22G-017` provisional quarantine and `V22J-265` source role. Historical/source-master tabs were not overwritten.
 
 Gold RC1 working workbook:
 - `52_V22_G0_W1_Q32`: **32 new question candidates**, 4 per programme: **25 ANSWER**, **7 ABSTAIN** (preliminary), each with expected fact atoms, prohibited inference, linked claim ID lineage, source, draft locator, as-of date and NO-GOLD/NO-QREL labels.
-- All **51 question-to-source-claim references** were checked against the 8 existing C1 claim QA tabs: **0 missing IDs**. This checks IDs, **not** entailment or final source authority.
+- All **69 question-to-source-claim references** were checked against the 8 existing C1 claim QA tabs: **0 missing IDs**. This checks IDs, **not** entailment or final source authority.
 - Existing V2.1 60 main questions, 14 smoke, 96 source-level QREL, previous 30/20/10 migration triage and frozen Gold were **not rewritten**.
+- A QA correction expanded the evidence sheet by 16 source-grounded claim IDs (eligible cohorts/schools, K71 hardship and quota, Osaka programme boundary, Trần Đại Nghĩa exact GPA/DRL, EVN common scope, Nhật Minh payout/zero-placeholder, Petrolimex first-degree and semester-6 rules). Updated nine Golden question lineages. **Every one of 69 lineage references now resolves to the new 78-row Wave1 claim evidence tab (0 orphan IDs).** This validates referential integrity, **not** semantic entailment.
 
 ## 3. High-risk claim/cycle distinctions that must survive C2
 
@@ -54,6 +55,8 @@ Gold RC1 working workbook:
 - Run the actual source-bound **ParserService → structure-aware chunking → claim-to-typed-locator** pipeline on the 8 primary RAW + approved annex candidates in local/dev, with table/AND-OR/edition assertions. Fail closed on any field with unresolved claim support.
 - Produce `candidate_chunks.jsonl`, `candidate_claim_evidence.jsonl`, source SHA/path/provenance checks and a C2 QA log. Keep all under non-admitting staging; **do not update C3 allowlist/index**.
 - After signed C3 freeze and C4 index, remap QREL to real chunk IDs and double-review each selected new question. Rebuild NEW held-out TEST by leakage groups, never claim the prior seen V2.1 TEST is pristine.
+
+**New crosswalk validation:** `240` contains 78 unique claim IDs distributed across eight programmes (11/10/6/10/11/9/10/11). `241` has eight pending owner records. `52` contains 32 unique candidate question IDs (25 ANSWER, 7 ABSTAIN) and 69 declared claim links, all resolving to `240`. `V22G-017` source-role quarantine is only a proposed working-layer decision.
 
 **Current official counts remain unchanged:** C1/C3 release approval: pending; C3 admitted `0/106`; Gold V2.2 approved `0`. This is a completed **Wave1 original-RAW integrity + bounded evidence/Gold-candidate preparation pass**, not a finished corpus or evaluated Golden Set.
 
