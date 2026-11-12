@@ -33,6 +33,7 @@ from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
 from sarag.adapters.parsers.v22_ole_doc import V22LegacyWordDocHoldAdapter
 from sarag.adapters.parsers.v22_pdf_scanned import V22ScannedPdfHoldAdapter
+from sarag.adapters.parsers.v22_pdf_partner_annex import V22PartnerAnnexPdfHoldAdapter
 from sarag.adapters.parsers.v22_seed2 import SemSeed2MirrorParserAdapter
 from sarag.adapters.parsers.v22_structures import (
     CttKkhtDetail2026ParserAdapter,
@@ -339,7 +340,7 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "ehust_nhatminh_nextdata": EhustScholarshipNextDataParserAdapter,
         "v22_pdf_hybrid": HybridPdfParserAdapter,
         "v22_pdf_scanned_hold": V22ScannedPdfHoldAdapter,
-        "v22_pdf_partner_annex": V22ScannedPdfHoldAdapter,
+        "v22_pdf_partner_annex": V22PartnerAnnexPdfHoldAdapter,
         "v22_docx_ooxml": V22DocxParserAdapter,
         "v22_docx_application_hold": V22DocxParserAdapter,
         "v22_ole_doc_hold": V22LegacyWordDocHoldAdapter,
