@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { signAssertion } from "@/lib/assertion.mjs";
 import { checkSameOrigin } from "@/lib/origin.mjs";
 import { invitedEmail } from "@/lib/auth";
+import { legacyAskAnswerIsSafe, safeBackendErrorCode } from "@/lib/r3/ask-privacy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,7 +64,16 @@ export async function POST(request: NextRequest) {
         !response.headers.get("content-type")?.includes("application/json")) {
       return fail(503, "BACKEND_WAKING", "the backend is starting, retry in a minute", 30);
     }
-    const data = await response.json();
+    const data: unknown = await response.json();
+    if (!response.ok) {
+      // The backend error may contain question text or internal details.
+      return fail(response.status, safeBackendErrorCode(data), "the backend could not answer");
+    }
+    // Never redact individual citation excerpts: doing so would break the
+    // original evidence relationship. Quarantine the complete response instead.
+    if (!legacyAskAnswerIsSafe(data)) {
+      return fail(502, "OUTPUT_PRIVACY_HOLD", "the backend response was withheld");
+    }
     return NextResponse.json(data, {
       status: response.status,
       headers: { "Cache-Control": "no-store" },
