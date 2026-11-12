@@ -18,6 +18,7 @@ The fake-Gemini production-build E2E now uses a synthetic international phone nu
 - GET /api/threads/:id masks the user message, assistant message and title.
 - GET /api/threads masks the listed title.
 - A direct test-only database read confirms the title in the private DB remains unchanged; masking is a response boundary, not a destructive DB rewrite.
+- The E2E suite also places an unmasked synthetic **legacy assistant message** directly into the test database, fetches it through the history API, verifies it is masked, and confirms the underlying stored bytes have not been modified. The test restores the row before cleanup.
 - The synthetic thread is deleted before the existing history-delete test to keep expected counts independent.
 
 This is a **synthetic, local server-path test**, not proof that deployed browser DOM, network traffic, diagnostic traces, legacy imported content or all personally identifying information categories are safe. The mask recognizes a bounded set of email and telephone shapes; uncommon obfuscations and numbers without a recognized country prefix remain a separate risk. Retained chat content, including users' questions, is not automatically purged or rewritten.
