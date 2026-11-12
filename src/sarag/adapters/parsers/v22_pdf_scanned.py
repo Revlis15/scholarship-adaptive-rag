@@ -5,6 +5,7 @@ or cell-level locator. This adapter emits an unadjudicable CRITICAL omission
 even if adjacent text pages contribute enough blocks to pass a document-wide
 min-content threshold. It NEVER performs OCR or fabricates source text.
 """
+
 from __future__ import annotations
 
 from typing import Any
