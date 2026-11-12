@@ -118,9 +118,7 @@ def test_iccr_mixed_scan_pdf_staging_cannot_silently_pass(
     corpus = load_v22_staging(tmp_path, manifest)
     result = corpus.ingest(corpus.entries[0])
     assert result.document.blocks, "Searchable second page must survive extraction"
-    page_holds = [
-        f for f in result.qa.findings if f.code == "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"
-    ]
+    page_holds = [f for f in result.qa.findings if f.code == "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"]
     assert len(page_holds) == 1
     assert page_holds[0].locator is not None
     assert page_holds[0].locator.page == 1
