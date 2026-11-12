@@ -5,6 +5,9 @@ import { publicLink } from "./safe-url.mjs";
 
 /** Text that must only ever appear in a reviewed `url` field. */
 const LINK_OR_CONTACT = /:\/\/|\bwww\.|@|sharepoint\.com|1drv\.ms/i;
+// Public metadata must not silently carry unapproved telephone contacts in free text.
+// Restrict detection to phone-shaped values (not arbitrary long numbers/years).
+const PHONE_CONTACT = /(?<![\w])(?:\+84|0)[\s.\-]?(?:[35789](?:[\s.\-]?\d){8}|2(?:[\s.\-]?\d){8,10})(?![\w])|(?<![\w])\+(?:[1-9]\d{0,2})[\s.()\-]*(?:\d[\s.()\-]*){7,12}(?![\w])/;
 
 const SCALARS = {
   string: (v) => typeof v === "string",
@@ -38,7 +41,7 @@ function walkValidate(value, rawNode, schema, path, problems) {
     for (const key of Object.keys(value)) walkValidate(value[key], node.values, schema, `${path}.${key}`, problems);
   } else if (!SCALARS[node.type]?.(value)) {
     problems.push(`${path}: expected ${node.type}${node.nullable ? " or null" : ""}`);
-  } else if (node.type === "string" && LINK_OR_CONTACT.test(value)) {
+  } else if (node.type === "string" && (LINK_OR_CONTACT.test(value) || PHONE_CONTACT.test(value))) {
     problems.push(`${path}: link or contact text outside a reviewed url field`);
   }
 }
