@@ -650,6 +650,22 @@ class HybridPdfParserAdapter(PdfParserAdapter):
                 ],
             )
         )
+        # Fail closed for full-page scans even inside otherwise text-bearing PDFs.
+        # Without this finding a mixed PDF can leak incomplete claims because
+        # the normal min_blocks gate only checks the whole document.
+        # This is an original-page locator, not OCR or evidence that image text
+        # has been extracted. Never quietly treat a scanned page as blank.
+        if not any((char.get("text") or "").strip() for char in page.chars) and page.images:
+            findings.append(
+                Finding(
+                    code="PDF_IMAGE_ONLY_PAGE_UNVERIFIED",
+                    severity=Severity.CRITICAL,
+                    message="Full-page raster content has no verified text or cell-level locator",
+                    locator=PdfLocator(
+                        page=page_no, bbox=BBox(x0=0, top=0, x1=width, bottom=height)
+                    ),
+                )
+            )
         return drafts
 
 
