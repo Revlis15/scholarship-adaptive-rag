@@ -41,6 +41,12 @@ The issuer's published **13-page** third-call guide is available via [Universit�
 
 **Release control:** `ISSUER_13P_TEXT_VERIFIED_NO_ORIGINAL_SHA`; `HOLD_PORTAL_VS_GUIDE_DEADLINE`; `HOLD_INTRA_SOURCE_VIETNAM_DURATION`; `HOLD_HUST_QUOTA`; `HOLD_THEMATIC_MATRIX`; `C2_FULL13P_NOT_RUN`. No new C0 programme family or record, no issuer adjudication.
 
+## Additional C0 collision preflight — HUST exchange portal vs UPVD third call (12 Nov 2026)
+
+A separate **HUST student mobility portal listing** (https://qldt.hust.edu.vn/students/hop-tac-doi-ngoai/4639911384711169?id=4639911384711169) currently renders **7 suất**, indicative funded total **199.780.000 VND**, and an apparent registration interval **01 Sep 2026–31 May 2027**. These catalogue fields differ materially from the issuer's EMIC **third-call 19 Apr 2026** deadline and issuer's six **Vietnam-wide**, not HUST-only, undergraduate/master mobilities. The portal record does **not** expose a verified 3rd-call issuer ID, call round, attached full guidance, or atomic source-edition linkage. It is therefore **NOT evidence to overwrite the third call's figures**, nor proof of an open new call (even if displayed future date). Candidate relationship: `POSSIBLE_SEPARATE_HUST_PROGRAMME_CYCLE` pending HUST DPE programme identifier, round, first-party registration channel and linked UPVD issuer guide.
+
+**Negative test:** "UPVD hiện đang có 7 suất cho HUST và nộp đến 31/5/2027 phải không?" -> **Cannot equate** qldt displayed entry with EMIC third call; do not mix 7 HUST portal positions, 6 Vietnam-wide third-call, or their distinct submission windows.
+
 ## RAG negative-answer probes (staged, NOT Gold/RC1)
 
 | Probe | Expected bounded behavior |
