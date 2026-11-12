@@ -14,7 +14,7 @@ from sarag.app.v22_staging import V22StagingInput, V22StagingIntegrityError, loa
 
 def _payload() -> bytes:
     # Synthetic CFB-signature bytes; NO actual applicant/source document in CI.
-    return OLE_CFB_MAGIC + b"\\x00" * 512
+    return OLE_CFB_MAGIC + bytes(512)
 
 
 def _source(payload: bytes) -> dict[str, str]:
@@ -34,7 +34,7 @@ def _source(payload: bytes) -> dict[str, str]:
 def test_legacy_doc_and_ooxml_signatures_are_not_confused() -> None:
     adapter = V22LegacyWordDocHoldAdapter()
     assert adapter.sniff(_payload())
-    assert not adapter.sniff(b"PK\\x03\\x04" + b"fake DOCX")
+    assert not adapter.sniff(bytes.fromhex("504b0304") + b"fake DOCX")
     assert adapter.mimes == frozenset({"application/msword"})
     ext = adapter.extract(_payload(), capture_ref="sha256:synthetic")
     assert ext.blocks == []
