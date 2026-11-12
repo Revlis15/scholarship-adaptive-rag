@@ -17,7 +17,6 @@ from sarag.domain.knowledge.ports import BlockDraft
 from .pdf_hybrid import HybridPdfParserAdapter
 
 # Conservative V2.2 source-bound preflight thresholds, not general OCR heuristics.
-MIN_GLYPHS_FOR_DOMINANT_SCAN = 100
 DOMINANT_RASTER_PAGE_FRACTION = 0.85
 
 
@@ -39,7 +38,7 @@ def _max_image_coverage(page: Any, width: float, height: float) -> float:
 
 class V22ScannedPdfHoldAdapter(HybridPdfParserAdapter):
     parser_id = "v22-pdf-scanned-page-hold"
-    parser_version = "3"
+    parser_version = "4"
 
     def _page(
         self,
@@ -62,12 +61,11 @@ class V22ScannedPdfHoldAdapter(HybridPdfParserAdapter):
             else:
                 code = "PDF_NO_GLYPHS_NO_RASTER_UNVERIFIED"
                 message = "Vector content or blank page unverified; no text or raster object"
-        elif (
-            glyphs < MIN_GLYPHS_FOR_DOMINANT_SCAN
-            and _max_image_coverage(page, width, height) >= DOMINANT_RASTER_PAGE_FRACTION
-        ):
+        elif _max_image_coverage(page, width, height) >= DOMINANT_RASTER_PAGE_FRACTION:
+            # Even a long selectable text overlay does not validate the image beneath it.
+            # Fail closed rather than using a glyph-count threshold as a bypass.
             code = "PDF_DOMINANT_RASTER_SPARSE_TEXT_UNVERIFIED"
-            message = "Sparse text over a dominant raster; page content not verified"
+            message = "Text overlay over a dominant raster; page content not verified"
         else:
             return drafts
 
