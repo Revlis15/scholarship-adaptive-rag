@@ -32,7 +32,7 @@ def _fake_page(codes: list[str], *, missing_cell: bool = False) -> SimpleNamespa
     geometry = [
         SimpleNamespace(
             cells=[
-                None if missing_cell and i == 0 and j == 0 else (10.0 + j * 20, 50.0, 30.0 + j * 20, 80.0)
+                (None if missing_cell and i == 0 and j == 0 else (10.0 + j * 20, 50.0, 30.0 + j * 20, 80.0))
                 for j in range(6)
             ]
         )
