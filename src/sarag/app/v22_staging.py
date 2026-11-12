@@ -30,6 +30,7 @@ from sarag.adapters.parsers.hust_article import (
 )
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
+from sarag.adapters.parsers.v22_pdf_scanned import V22ScannedPdfHoldAdapter
 from sarag.adapters.parsers.v22_seed2 import SemSeed2MirrorParserAdapter
 from sarag.adapters.parsers.v22_structures import (
     CttKkhtDetail2026ParserAdapter,
@@ -88,6 +89,7 @@ ParserKey = Literal[
     "qldt_discovernus_nextdata",
     "ehust_nhatminh_nextdata",
     "v22_pdf_hybrid",
+    "v22_pdf_scanned_hold",
     "v22_docx_ooxml",
 ]
 
@@ -114,7 +116,7 @@ class V22StagingInput(BaseModel):
     def mime_matches_parser(self) -> V22StagingInput:
         if self.parser_key in {"ctsv_scholarship_json", "gamuda_2026_table", "goertek_2027_table"}:
             expected = "application/json"
-        elif self.parser_key == "v22_pdf_hybrid":
+        elif self.parser_key in {"v22_pdf_hybrid", "v22_pdf_scanned_hold"}:
             expected = "application/pdf"
         elif self.parser_key == "v22_docx_ooxml":
             expected = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -138,7 +140,8 @@ class V22StagingInput(BaseModel):
             "ctt_kkht_detail": frozenset({"HUC-014", "V22A-001"}),
             "qldt_discovernus_nextdata": frozenset({"HUC-008"}),
             "ehust_nhatminh_nextdata": frozenset({"V22D-4715686178848769"}),
-            "v22_pdf_hybrid": frozenset({"V22G-054", "V22A-002", "V22A-003", "V22A-004"}),
+            "v22_pdf_hybrid": frozenset({"V22G-054"}),
+            "v22_pdf_scanned_hold": frozenset({"V22A-002", "V22A-003", "V22A-004"}),
             "v22_docx_ooxml": frozenset({"V22G-055"}),
         }
         allowed_ids = special_sources.get(self.parser_key)
@@ -166,9 +169,9 @@ class V22StagingInput(BaseModel):
             "HUC-008": "qldt_discovernus_nextdata",
             "V22D-4715686178848769": "ehust_nhatminh_nextdata",
             "V22G-054": "v22_pdf_hybrid",
-            "V22A-002": "v22_pdf_hybrid",
-            "V22A-003": "v22_pdf_hybrid",
-            "V22A-004": "v22_pdf_hybrid",
+            "V22A-002": "v22_pdf_scanned_hold",
+            "V22A-003": "v22_pdf_scanned_hold",
+            "V22A-004": "v22_pdf_scanned_hold",
             "V22G-055": "v22_docx_ooxml",
         }
         if self.source_id in required and self.parser_key != required[self.source_id]:
@@ -290,6 +293,7 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "qldt_discovernus_nextdata": QldtDiscoverNusNextDataParserAdapter,
         "ehust_nhatminh_nextdata": EhustScholarshipNextDataParserAdapter,
         "v22_pdf_hybrid": HybridPdfParserAdapter,
+        "v22_pdf_scanned_hold": V22ScannedPdfHoldAdapter,
         "v22_docx_ooxml": V22DocxParserAdapter,
     }
     sources: list[RegisteredSource] = []
