@@ -39,7 +39,7 @@ def _max_image_coverage(page: Any, width: float, height: float) -> float:
 
 class V22ScannedPdfHoldAdapter(HybridPdfParserAdapter):
     parser_id = "v22-pdf-scanned-page-hold"
-    parser_version = "2"
+    parser_version = "3"
 
     def _page(
         self,
@@ -49,6 +49,9 @@ class V22ScannedPdfHoldAdapter(HybridPdfParserAdapter):
         findings: list[Finding],
         loose: list[tuple[int, list[dict[str, Any]], list[dict[str, Any]]]],
     ) -> list[BlockDraft]:
+        # Parse the page for detection, but never retain partial claims from a
+        # page whose visible contents cannot be verified.
+        loose_before = len(loose)
         drafts = super()._page(page, fpage, page_no, findings, loose)
         width, height = float(page.width), float(page.height)
         glyphs = sum(bool((ch.get("text") or "").strip()) for ch in page.chars)
@@ -76,4 +79,5 @@ class V22ScannedPdfHoldAdapter(HybridPdfParserAdapter):
                 locator=PdfLocator(page=page_no, bbox=BBox(x0=0, top=0, x1=width, bottom=height)),
             )
         )
-        return drafts
+        del loose[loose_before:]  # unverified page cannot back downstream claims
+        return []  # including any sparse text overlay on a full-page raster
