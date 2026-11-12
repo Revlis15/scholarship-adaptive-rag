@@ -240,6 +240,8 @@ test("public Gemini answer and saved assistant history mask synthetic contact ca
   assert.ok(assistant);
   assert.ok(!assistant.content.includes(phone));
   assert.ok(!assistant.content.includes(email));
+  // Do not leave an extra thread that changes the existing delete-history fixture.
+  assert.equal((await call("/api/threads/" + r.json.threadId, { method: "DELETE", cookie })).status, 200);
 });
 test("user A's conversation is invisible and untouchable for user B", async () => {
   const cookie = await sessionFor(users.b);
