@@ -10,6 +10,7 @@ import type { NextRequest } from "next/server";
 import { currentViewer } from "@/lib/auth";
 import { CHAT_LIMITS, GEMINI_LABELS, parseChatRequest, programmeContext, systemFor, trimHistory } from "@/lib/chat/policy.mjs";
 import { ProviderError, chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
+import { maskPublicProviderAnswer } from "@/lib/chat/outbound-privacy.mjs";
 import { publicSnapshot } from "@/lib/r3/snapshot";
 import { fail, jsonBody, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
 import { getDb } from "@/lib/server/db";
@@ -103,6 +104,8 @@ export async function POST(request: NextRequest) {
       const retry = error instanceof ProviderError ? error.retryAfter : null;
       return fail(PROVIDER_STATUS[code] ?? 502, code, "the AI provider could not answer", retry);
     }
+    // Apply before both public return and account-history persistence.
+    result = { ...result, text: maskPublicProviderAnswer(result.text) };
     await recordTokens(db, result.tokens).catch(() => {});
 
     let threadId: string | null = null;
