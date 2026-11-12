@@ -1,9 +1,9 @@
-"""V2.2-only PDF raster page guard; does not change signed V2.1 PDF parser v5.
+"""V2.2-only PDF incomplete-page HOLD; signed V2.1 PDF parser v5 unchanged.
 
-A scanned page has original physical-page provenance but no verified textual
-or cell-level locator. This adapter emits an unadjudicable CRITICAL omission
-even if adjacent text pages contribute enough blocks to pass a document-wide
-min-content threshold. It NEVER performs OCR or fabricates source text.
+An absent PDF text layer does not prove a page is blank: a rendered page
+may contain image scans or vector/outlined text. A small text overlay can
+also hide a full-page raster. Each such page needs separate source review
+before any claim/citation is allowed. No OCR text or locators are fabricated.
 """
 
 from __future__ import annotations
@@ -16,10 +16,30 @@ from sarag.domain.knowledge.ports import BlockDraft
 
 from .pdf_hybrid import HybridPdfParserAdapter
 
+# Conservative V2.2 source-bound preflight thresholds, not general OCR heuristics.
+MIN_GLYPHS_FOR_DOMINANT_SCAN = 100
+DOMINANT_RASTER_PAGE_FRACTION = 0.85
+
+
+def _max_image_coverage(page: Any, width: float, height: float) -> float:
+    """Largest single raster's bounded page area, not a sum of overlaps."""
+    if width <= 0 or height <= 0:
+        return 0.0
+    maximum = 0.0
+    for image in page.images:
+        x0 = float(image.get("x0", 0))
+        x1 = float(image.get("x1", 0))
+        top = float(image.get("top", 0))
+        bottom = float(image.get("bottom", 0))
+        iw = min(max(0.0, x1 - x0), width)
+        ih = min(max(0.0, bottom - top), height)
+        maximum = max(maximum, iw * ih / (width * height))
+    return maximum
+
 
 class V22ScannedPdfHoldAdapter(HybridPdfParserAdapter):
     parser_id = "v22-pdf-scanned-page-hold"
-    parser_version = "1"
+    parser_version = "2"
 
     def _page(
         self,
@@ -31,15 +51,31 @@ class V22ScannedPdfHoldAdapter(HybridPdfParserAdapter):
     ) -> list[BlockDraft]:
         drafts = super()._page(page, fpage, page_no, findings, loose)
         width, height = float(page.width), float(page.height)
-        if not any((ch.get("text") or "").strip() for ch in page.chars) and page.images:
-            findings.append(
-                Finding(
-                    code="PDF_IMAGE_ONLY_PAGE_UNVERIFIED",
-                    severity=Severity.CRITICAL,
-                    message="Image-only page has no verified text or cell-level evidence locator",
-                    locator=PdfLocator(
-                        page=page_no, bbox=BBox(x0=0, top=0, x1=width, bottom=height)
-                    ),
-                )
+        glyphs = sum(bool((ch.get("text") or "").strip()) for ch in page.chars)
+        if glyphs == 0:
+            if page.images:
+                code = "PDF_IMAGE_ONLY_PAGE_UNVERIFIED"
+                message = "Image-only page lacks verified text and cell-level evidence"
+            else:
+                code = "PDF_NO_GLYPHS_NO_RASTER_UNVERIFIED"
+                message = "No text or raster objects; vector content or blank-page status unverified"
+        elif (
+            glyphs < MIN_GLYPHS_FOR_DOMINANT_SCAN
+            and _max_image_coverage(page, width, height) >= DOMINANT_RASTER_PAGE_FRACTION
+        ):
+            code = "PDF_DOMINANT_RASTER_SPARSE_TEXT_UNVERIFIED"
+            message = "Dominant raster with sparse PDF text; overlaid glyphs do not verify image content"
+        else:
+            return drafts
+
+        findings.append(
+            Finding(
+                code=code,
+                severity=Severity.CRITICAL,
+                message=message,
+                locator=PdfLocator(
+                    page=page_no, bbox=BBox(x0=0, top=0, x1=width, bottom=height)
+                ),
             )
+        )
         return drafts
