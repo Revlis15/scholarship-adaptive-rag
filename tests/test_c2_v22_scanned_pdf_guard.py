@@ -244,7 +244,9 @@ def test_dominant_raster_page_quarantines_partial_text_but_not_next_page() -> No
     pdf.drawString(60, 750, "Verified text-only supplementary section")
     pdf.showPage()
     pdf.save()
-    extracted = V22ScannedPdfHoldAdapter().extract(stream.getvalue(), capture_ref="test://quarantine")
+    extracted = V22ScannedPdfHoldAdapter().extract(
+        stream.getvalue(), capture_ref="test://quarantine"
+    )
     assert any(f.code == "PDF_DOMINANT_RASTER_SPARSE_TEXT_UNVERIFIED" for f in extracted.findings)
     assert all(b.locator.page == 2 for b in extracted.blocks)
     assert all("MISLEADING" not in b.text for b in extracted.blocks)
