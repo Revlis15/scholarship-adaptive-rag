@@ -97,8 +97,7 @@ def main() -> None:
                 }
             )
     aggregate = Counter(
-        "table_present" if entry.get("all_tables", 0) else "no_table_or_error"
-        for entry in results
+        "table_present" if entry.get("all_tables", 0) else "no_table_or_error" for entry in results
     )
     payload = {
         "schema": "v22_docx_preflight/1",
