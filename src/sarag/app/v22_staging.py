@@ -138,7 +138,7 @@ class V22StagingInput(BaseModel):
             "ctt_kkht_detail": frozenset({"HUC-014", "V22A-001"}),
             "qldt_discovernus_nextdata": frozenset({"HUC-008"}),
             "ehust_nhatminh_nextdata": frozenset({"V22D-4715686178848769"}),
-            "v22_pdf_hybrid": frozenset({"V22G-054"}),
+            "v22_pdf_hybrid": frozenset({"V22G-054", "V22A-002", "V22A-003", "V22A-004"}),
             "v22_docx_ooxml": frozenset({"V22G-055"}),
         }
         allowed_ids = special_sources.get(self.parser_key)
@@ -166,6 +166,9 @@ class V22StagingInput(BaseModel):
             "HUC-008": "qldt_discovernus_nextdata",
             "V22D-4715686178848769": "ehust_nhatminh_nextdata",
             "V22G-054": "v22_pdf_hybrid",
+            "V22A-002": "v22_pdf_hybrid",
+            "V22A-003": "v22_pdf_hybrid",
+            "V22A-004": "v22_pdf_hybrid",
             "V22G-055": "v22_docx_ooxml",
         }
         if self.source_id in required and self.parser_key != required[self.source_id]:
