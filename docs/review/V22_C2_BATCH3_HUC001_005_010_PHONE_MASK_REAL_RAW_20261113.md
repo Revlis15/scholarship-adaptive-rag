@@ -27,3 +27,13 @@ The original bytes were fetched privately from the existing Google Drive corpus,
 **Public privacy release remains HOLD.** Need a separately approved, controlled end-to-end API/UI/citation/log replay with negative phone examples, complete index/retrieval→LLM→citations→JSON response checks and masking of any operator-side export; C1 owner/source-steward field-level signoff; C3 signed admission (0/106 to date). HUC-010 additionally needs claim-level segmentation because one large canonical block is too coarse for reliable specific citations. Do not infer that a technical parser PASS or local masking PASS authorizes publishing.
 
 Internal sanitized proof: `SCHOLARLENS_C2_THREE_HUC_PHONE_ORIGINAL_RAW_RECHECK_20261113.json` (SHA-bound source metrics and only truncated salted phone digests; no contact values).
+
+## Pinned existing regression suite with all three private originals
+
+Staged only within the private local QA workspace, the three immutable, manifest-verified originals were supplied to the existing guarded tests that normally SKIP if private RAW is absent. Using Python 3.12.13 and pinned dependencies, the following existing test files were executed without adding source documents to the repository:
+
+- `tests/test_c2_phone_privacy.py` — three original-RAW parameterizations plus synthetic outbound masking/preview controls.
+- `tests/test_c2_phone_outbound_e2e.py` — synthetic only, verifies index/retrieval/LLM/citation/serialized API-answer non-disclosure.
+- **Result: 13 passed, 0 failed, 0 skipped**; JUnit XML recorded in the local audit workspace. No secret contact values printed or committed.
+
+This raises the confidence of the narrowly scoped phone-mask regression. **It still does not test an authenticated, deployed public endpoint or browser, production log aggregation, the owner-approved contact disclosure policy, or every other private source. PUBLIC PRIVACY RELEASE: HOLD.**
