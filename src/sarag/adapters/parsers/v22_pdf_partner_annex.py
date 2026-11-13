@@ -50,13 +50,15 @@ def _within(inner: BBox, outer: BBox) -> bool:
 
 class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
     parser_id = "v22-pdf-partner-annex-figure-guard"
-    parser_version = "3"
+    parser_version = "4"
 
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         result = super().extract(data, capture_ref=capture_ref)
         digest = hashlib.sha256(data).hexdigest()
         if digest == OSAKA_OUICP_SHA256:
-            return self._review_osaka_short_psa_notes(self._review_osaka_bullets(result))
+            return self._review_osaka_timetable_notes(
+                self._review_osaka_short_psa_notes(self._review_osaka_bullets(result))
+            )
         if digest != AOTULE_2027_SHA256:
             return result
 
@@ -98,6 +100,85 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
                     ),
                     locator=PdfLocator(page=3, bbox=_AOTULE_FIGURE),
                 )
+            ],
+        )
+
+    @staticmethod
+    def _review_osaka_timetable_notes(result: Extraction) -> Extraction:
+        """Original Osaka p3: bind two exact post-table CoE/term exceptions.
+
+        PDF prints *CoE without a space and (*) as a non-numeric marker;
+        neither is recognized by the shared note resolver. This correction
+        is source-bound by the caller's SHA guard and by two exact table and
+        note boxes. It is all-or-none: any changed text, table marker or
+        geometry leaves the preexisting HOLD untouched.
+        """
+        expected = (
+            (
+                (57.14, 54.48, 538.90, 317.64),
+                (36.31, 319.75, 547.06, 341.56),
+                "*CoE (Certificate of Eligibility) registration can be completed",
+                "Student’s CoE* registration deadline",
+                "* ",
+                1,
+            ),
+            (
+                (37.60, 366.14, 559.04, 420.12),
+                (36.36, 443.24, 548.16, 463.07),
+                '(*) The program "Introduction to Computational Materials Design"',
+                "Spring (25 Feb 2027 – 1 May 2027)(*)",
+                "* ",
+                4,
+            ),
+        )
+
+        def near(box: BBox, coords: tuple[float, ...]) -> bool:
+            return all(
+                abs(x - y) <= 1.5
+                for x, y in zip(
+                    (box.x0, box.top, box.x1, box.bottom), coords, strict=True
+                )
+            )
+
+        converted: dict[int, object] = {}
+        for table_box, note_box, note_start, marker_cell, replacement, cut in expected:
+            tables = [
+                b for b in result.blocks
+                if b.kind is BlockKind.TABLE
+                and isinstance(b.locator, PdfLocator)
+                and b.locator.page == 3
+                and near(b.locator.bbox, table_box)
+                and b.table_context is not None
+                and sum(marker_cell in (c.text or "") for c in b.table_context.cells) == 1
+            ]
+            notes = [
+                (i, b) for i, b in enumerate(result.blocks)
+                if b.kind is BlockKind.PARAGRAPH
+                and isinstance(b.locator, PdfLocator)
+                and b.locator.page == 3
+                and near(b.locator.bbox, note_box)
+                and b.text.startswith(note_start)
+            ]
+            if len(tables) != 1 or len(notes) != 1:
+                return result
+            idx, note = notes[0]
+            if idx in converted:
+                return result
+            converted[idx] = note.model_copy(
+                update={"kind": BlockKind.FOOTNOTE, "text": replacement + note.text[cut:]}
+            )
+        if len(converted) != 2:
+            return result
+        return Extraction(
+            blocks=[converted.get(i, block) for i, block in enumerate(result.blocks)],
+            findings=[
+                *result.findings,
+                Finding(
+                    code="V22_OSAKA_SOURCE_SCOPED_TIMETABLE_NOTES_NORMALIZED",
+                    severity=Severity.INFO,
+                    message="Original SHA-pinned CoE and exceptional Spring timetable notes linked to their exact tables; still C2-only",
+                    locator=PdfLocator(page=3, bbox=BBox(x0=36.31, top=54.48, x1=559.04, bottom=463.07)),
+                ),
             ],
         )
 
