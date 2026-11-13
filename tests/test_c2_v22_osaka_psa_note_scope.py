@@ -99,7 +99,10 @@ def test_source_scoped_six_notes_are_real_footnotes(monkeypatch: pytest.MonkeyPa
         f"* Participants have to choose {quantity} PSA courses."
         for _, _, quantity, _ in ROWS
     ]
-    assert len([f for f in parsed.findings if f.code == "V22_OSAKA_SIX_SOURCE_SCOPED_PSA_NOTES_NORMALIZED"]) == 1
+    assert sum(
+        f.code == "V22_OSAKA_SIX_SOURCE_SCOPED_PSA_NOTES_NORMALIZED"
+        for f in parsed.findings
+    ) == 1
 
 
 @pytest.mark.parametrize(
@@ -119,4 +122,7 @@ def test_no_silent_partial_normalization(monkeypatch: pytest.MonkeyPatch, change
     )
     assert out == original
     assert all(b.kind is not BlockKind.FOOTNOTE for b in out.blocks)
-    assert not any(f.code == "V22_OSAKA_SIX_SOURCE_SCOPED_PSA_NOTES_NORMALIZED" for f in out.findings)
+    assert not any(
+        f.code == "V22_OSAKA_SIX_SOURCE_SCOPED_PSA_NOTES_NORMALIZED"
+        for f in out.findings
+    )
