@@ -6,8 +6,8 @@ import hashlib
 
 import pytest
 
-from sarag.adapters.parsers import v22_pdf_partner_annex as guarded
 from sarag.adapters.parsers import v22_pdf_osaka_inline as source
+from sarag.adapters.parsers import v22_pdf_partner_annex as guarded
 from sarag.adapters.parsers.v22_pdf_scanned import V22ScannedPdfHoldAdapter
 from sarag.contracts.locators import BBox, PdfLocator
 from sarag.domain.knowledge.models import (
