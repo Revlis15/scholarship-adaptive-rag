@@ -58,3 +58,20 @@ Private sanitized evidence: iccr_c2_v2_all39_original_replay_20261113.json (no a
 **G05** separate online A2A vs Vietnam mission age/date rules remain HOLD. **G07** references a different 100-page catalogue (HLK-009 and V22A-024), not these two allowance tables, so G07 stays HOLD. **G11/G13** live public masking and source/field owner/steward approval remain unverified. **G14** 0/106 admission; no publication or indexing, no Golden/QREL freeze, no merge. Source technical PASS does NOT authorize claim publication.
 
 Source Manifest: https://docs.google.com/spreadsheets/d/1GFZpKG3e1cXriz7-9gVJknHLdHYmv_Y96zZlz0zDCvA/edit
+
+
+## Addendum: original-pinned two-source local outbound contact QA
+
+The same SHA-verified source documents were processed through bounded local mask_for_embedding, mask_person_contacts, and recursively serialized V2.2 QA preview, without exporting the original contact strings. Sanitized output evidence is iccr_two_original_masking_audit_v2_20261113.json, SHA-256 d36151ce59a3e58bc9e036123e72d1edd911de006b1860bc70ab5fc131687db8.
+
+| Local source-only check | HLK-019 | HLK-022 |
+|---|---:|---:|
+| Original distinct recognized email strings | 3 | 0 |
+| Source emails remaining in embedding / preview | 0 / 0 | 0 / 0 |
+| Original PERSON_NAMED emails remaining in answer-masked text | 0 | 0 |
+| Original ROLE emails retained in answer-masked text | **1** | 0 |
+| Recognized phone-like source patterns | 0 | 0 |
+
+The single HLK-019 ROLE mailbox is preserved **by the existing role-contact policy**; this is not proof of field-level public disclosure permission. No email literal is included in this report or audit JSON. No recognized phone numbers appeared in these two canonical sources under the current Vietnamese-form recognizer; this test therefore cannot establish detection coverage for international phone formats in other source documents.
+
+**Release status:** all index/QA preview email strings were removed in these local pathways. Actual public API, retrieval-linked citation, LLM/logging and browser E2E masking on these sources was **not executed**. G11 privacy release and G13 owner-source-field permission still HOLD; C3 unchanged. Technical C2 PASS does not override these boundaries.
