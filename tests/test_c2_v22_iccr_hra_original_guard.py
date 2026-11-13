@@ -140,7 +140,10 @@ def _synthetic_grid(page: int, shape: tuple[float, float, float, float]) -> Extr
         ),
         table_geometry=TableGeometry(
             page=page,
-            row_edges=[shape[1], shape[1] + 10, shape[1] + 30, shape[1] + 50, shape[1] + 60, shape[3]],
+            row_edges=[
+                shape[1], shape[1] + 10, shape[1] + 30,
+                shape[1] + 50, shape[1] + 60, shape[3],
+            ],
             col_edges=[shape[0], 129, 209, 285, 362, 453, shape[2]],
         ),
     )
