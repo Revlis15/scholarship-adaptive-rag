@@ -135,15 +135,14 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
         def near(box: BBox, coords: tuple[float, ...]) -> bool:
             return all(
                 abs(x - y) <= 1.5
-                for x, y in zip(
-                    (box.x0, box.top, box.x1, box.bottom), coords, strict=True
-                )
+                for x, y in zip((box.x0, box.top, box.x1, box.bottom), coords, strict=True)
             )
 
         converted: dict[int, BlockDraft] = {}
         for table_box, note_box, note_start, marker_cell, replacement, cut in expected:
             tables = [
-                b for b in result.blocks
+                b
+                for b in result.blocks
                 if b.kind is BlockKind.TABLE
                 and isinstance(b.locator, PdfLocator)
                 and b.locator.page == 3
@@ -152,7 +151,8 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
                 and sum(marker_cell in (c.text or "") for c in b.table_context.cells) == 1
             ]
             notes = [
-                (i, b) for i, b in enumerate(result.blocks)
+                (i, b)
+                for i, b in enumerate(result.blocks)
                 if b.kind is BlockKind.PARAGRAPH
                 and isinstance(b.locator, PdfLocator)
                 and b.locator.page == 3
