@@ -154,7 +154,8 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
             matched = [
                 (i, b)
                 for i, b in candidates
-                if b.locator.page == page
+                if isinstance(b.locator, PdfLocator)
+                and b.locator.page == page
                 and b.text.strip() == exact
                 and -4 <= b.locator.bbox.top - bbox[3] <= 25
             ]
@@ -168,6 +169,8 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
             ):
                 return result
             index, note = matched[0]
+            if not isinstance(note.locator, PdfLocator):
+                return result
             if index in updates:
                 return result
             # No other table may separate the matched original table and its note.
