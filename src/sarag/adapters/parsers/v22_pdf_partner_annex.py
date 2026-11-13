@@ -14,6 +14,7 @@ from sarag.contracts.locators import BBox, PdfLocator
 from sarag.domain.knowledge.models import BlockKind, Finding, Severity
 from sarag.domain.knowledge.ports import BlockDraft, Extraction
 
+from .v22_pdf_osaka_inline import normalize_osaka_inline_notes
 from .v22_pdf_scanned import V22ScannedPdfHoldAdapter
 
 OSAKA_OUICP_SHA256 = "fc2ab7bc27eca0077cd37450323c89f658336876f140ecfcb6631e4c8ff76ed3"
@@ -50,14 +51,16 @@ def _within(inner: BBox, outer: BBox) -> bool:
 
 class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
     parser_id = "v22-pdf-partner-annex-figure-guard"
-    parser_version = "4"
+    parser_version = "5"
 
     def extract(self, data: bytes, *, capture_ref: str) -> Extraction:
         result = super().extract(data, capture_ref=capture_ref)
         digest = hashlib.sha256(data).hexdigest()
         if digest == OSAKA_OUICP_SHA256:
-            return self._review_osaka_timetable_notes(
-                self._review_osaka_short_psa_notes(self._review_osaka_bullets(result))
+            return normalize_osaka_inline_notes(
+                self._review_osaka_timetable_notes(
+                    self._review_osaka_short_psa_notes(self._review_osaka_bullets(result))
+                )
             )
         if digest != AOTULE_2027_SHA256:
             return result
