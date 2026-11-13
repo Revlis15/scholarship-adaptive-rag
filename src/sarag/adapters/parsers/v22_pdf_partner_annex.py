@@ -101,7 +101,6 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
             ],
         )
 
-
     @staticmethod
     def _review_osaka_short_psa_notes(result: Extraction) -> Extraction:
         """Recognize six source-verified no-space PSA notes, never a page-wide '*' rule.
@@ -128,8 +127,7 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
         candidates = [
             (i, b)
             for i, b in enumerate(result.blocks)
-            if isinstance(b.locator, PdfLocator)
-            and b.text.strip().startswith(starts)
+            if isinstance(b.locator, PdfLocator) and b.text.strip().startswith(starts)
         ]
         if len(candidates) != len(expected):
             return result
@@ -163,9 +161,11 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
             if len(tables) != 1 or len(matched) != 1:
                 return result
             table = tables[0]
-            if table.table_context is None or sum(
-                (cell.text or "").strip() == "1*" for cell in table.table_context.cells
-            ) != credits:
+            if (
+                table.table_context is None
+                or sum((cell.text or "").strip() == "1*" for cell in table.table_context.cells)
+                != credits
+            ):
                 return result
             index, note = matched[0]
             if index in updates:
