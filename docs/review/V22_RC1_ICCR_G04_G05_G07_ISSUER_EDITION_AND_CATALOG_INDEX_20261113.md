@@ -39,3 +39,9 @@ No applicant forms or person contacts copied into this report. One ROLE mailbox 
 - Local sanitized original-source index: iccr_g07_audit_20261113/serial_qc.json, SHA 0883f5bde122310d7fe61be90ab93dfbbcf00801dd4963f81a19d7fc4be3ad8e; includes 1951 numeric serial word locators, no personal data or raw applicant files.
 
 Next actions remain: signed ICCR G04 version precedence; India Mission Vietnam G05 hardcopy and age-policy edition; exact HLK009 100-page row/cell/rowspan C2 QA before citation; source+field owner approval and live public privacy control. All gates HOLD until then.
+
+## G07 follow-up erratum — original gridline review
+
+A later SHA-matched ruled-grid and character-position audit examined all 100 PDF pages. The earlier suggestion that p75 #1447 has a source-merged University cell was **incorrect**: #1447 has its own clearly ruled row and University value (Andhra University). The failed extraction was a *serial-word-y crop boundary error*, not proof of a merged printed cell. Likewise p100 #1919 and #1920 have distinct ruled source rows. This correction is preserved in Source Manifest tab 258 and the new detailed G07 QA report: [V22_RC1_C2_HLK009_1951_COURSE_CELLS_QA_20261113.md](./V22_RC1_C2_HLK009_1951_COURSE_CELLS_QA_20261113.md).
+
+The same audit located 1951 x 10 = 19,510 source cell rectangles, and quarantined one genuinely blank eligibility cell (#26) plus 53 Stream/Course glyph-boundary exceptions. These are **non-admitting** geometry QA results; G07 and all publication/C3 gates remain HOLD.
