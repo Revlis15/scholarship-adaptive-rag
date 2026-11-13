@@ -1,0 +1,43 @@
+name: c2-pinned-runtime-handoff
+
+on:
+  push:
+    branches:
+      - fix/c2-v22-structured-html-ctsv-json-20261111
+    paths:
+      - .github/workflows/c2-pinned-runtime-handoff.yml
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.21"
+          enable-cache: false
+      - name: Build source-free and RAW-free pinned offline runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv python install 3.12.13
+          PYDIR="$(uv python dir)"
+          PYROOT="$(find "$PYDIR" -maxdepth 1 -type d -name 'cpython-3.12.13-*' | head -n 1)"
+          test -n "$PYROOT"
+          test -x "$PYROOT/bin/python3.12"
+          uv sync --locked --python "$PYROOT/bin/python3.12"
+          SITE="$(.venv/bin/python -c 'import site; print(next(p for p in site.getsitepackages() if p.endswith("site-packages")))')"
+          mkdir -p dist
+          tar -czf dist/cpython31213.tar.gz -C "$(dirname "$PYROOT")" "$(basename "$PYROOT")"
+          tar -czf dist/pinned_sitepackages.tar.gz -C "$(dirname "$SITE")" "$(basename "$SITE")"
+          .venv/bin/python -c 'import sys, pdfplumber, pypdfium2, pydantic; print(sys.version, pdfplumber.__version__, pypdfium2.__version__, pydantic.__version__)' > dist/runtime_manifest.txt
+          sha256sum dist/*.tar.gz >> dist/runtime_manifest.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c2-pinned-runtime-only-no-corpus
+          path: dist/
+          retention-days: 1
