@@ -54,9 +54,7 @@ def _box(c: tuple[float, ...]) -> BBox:
 def _near(actual: BBox, expected: tuple[float, ...]) -> bool:
     return all(
         abs(a - b) <= 1.0
-        for a, b in zip(
-            (actual.x0, actual.top, actual.x1, actual.bottom), expected, strict=True
-        )
+        for a, b in zip((actual.x0, actual.top, actual.x1, actual.bottom), expected, strict=True)
     )
 
 
