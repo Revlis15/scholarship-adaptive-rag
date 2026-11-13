@@ -76,3 +76,20 @@ All **14** prior G01–G14 external evidence/owner decision gates remain unsigne
   - Original tabs 236/237/239/240/241 retain historical evidence and owner gate values.
 
 **Verdict: C0 inventory membership PASS; content scope/approval still pending. C1 source-evidence advanced for 12 audited items, not signed. C2 and C3 remain independently gated; C3 remains 0/106.**
+
+## Addendum: byte-exact source archive provenance and two missing-primary cases
+
+Archive integrity check (separate from family-membership check):
+
+- Eleven distinct source IDs intentionally share one Drive archive URL: `V22_PUBLIC_HTML_ORIGINAL_BYTES.zip`, 198,532 bytes, SHA-256 `58cdefcf49bddd434c27597a157ec088985507881e0d426b8c21070bfb797277`. **This is not an erroneous duplicate source file.**
+- Inspected `ORIGINAL_BYTES_MANIFEST.json` and opened all eleven `raw_html/<source_id>__*.html` members from the actual original ZIP. The 11 member payloads match their archive manifest by **SHA-256 and byte length**, and all 11 member hashes equal the corresponding `236_RC1_SOURCE106_QA` SHA values.
+- A proper RAW locator for these sources is the pair **(Drive ZIP file ID, exact member path)**, not the ZIP URL alone. Tab `250_RC1_C0_ZIP11_MEMBER_PROVENANCE` (gid `1442565132`) now records the exact member path, hash, byte length and unapproved C3 status for all 11. The original `raw_uri` values remain unchanged to preserve history.
+- Technical output `zip_member_audit_20261113.json` is a sanitized checksum/member index, with no applicant data. This closes a C0 *byte-provenance mapping* ambiguity, not source-content or publication approval.
+
+**HAT-NGOC-2026-27:** Original `V22G-020` HUST SCLS news HTML is the ZIP member `raw_html/V22G-020__phan-bon-ca-mau-hat-ngoc-mua-vang-tiep-suc-sinh-vien-bach-khoa-ha-noi-746.html`, SHA `0d1b4a27d2c6aed7ca65b984749c069530b74e1a03aba98223eb6be9cc165c9b`. It supports the historical 2026–27 15-award, 7m-VND/award, first-to-third-year Chemical Engineering scope and application until 11:00 on 22Oct2026. **It is a programme news article**, not a separately captured signed selection form or current-cycle eligibility policy. Family retains `CANDIDATE_HOLD_NO_PRIMARY_RAW`; C3 NOT_ADMITTED. HUST article: https://scls.hust.edu.vn/vi/news/tuyen-dung-hoc-bong/phan-bon-ca-mau-hat-ngoc-mua-vang-tiep-suc-sinh-vien-bach-khoa-ha-noi-746.html
+
+**DiscoverNUS Semester 1 AY2026–27:** Found the exact official HUST 9 March 2026 article at https://www.hust.edu.vn/en/cooperation/general-information/call-discovernus-semester-1-ay2026-27-aug-dec-2026-scholarship-for-hust-students-651441.html. Its HUST deadline is 11:55 GMT+7 on 14 March 2026; exchange starts August 2026. HUST links a general DiscoverNUS programme info sheet plus separate Areas-of-Study PDF. **The original page and linked PDFs have not been downloaded and byte-SHA registered in this RC1 pass**; the HTML could not be downloaded from the restricted local runtime. Do not assign a fabricated RAW hash or replace this with the *Semester 2 (Jan–May 2027)* `HUC-008` record. Keep `HOLD_NO_PRIMARY_RAW` pending archived bytes, provenance IDs, annex checking and owner signoff.
+
+The two C0 discovery notes were added (without changing values/approvals) to `248_RC1_C0_RECON_51!M23` and `!M46`. These are evidence leads, not C1 approval or newly ADMITTED records.
+
+**Updated verdict:** original 106 member-to-family assignment PASS, eleven shared ZIP members individually verified; two primary-source gaps remain open; C0 scope owner-signed 0/51, C3 0/106, privacy and issuer conflict gates remain separate.
