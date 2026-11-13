@@ -176,8 +176,13 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
                 Finding(
                     code="V22_OSAKA_SOURCE_SCOPED_TIMETABLE_NOTES_NORMALIZED",
                     severity=Severity.INFO,
-                    message="Original SHA-pinned CoE and exceptional Spring timetable notes linked to their exact tables; still C2-only",
-                    locator=PdfLocator(page=3, bbox=BBox(x0=36.31, top=54.48, x1=559.04, bottom=463.07)),
+                    message=(
+                        "Original SHA-pinned CoE and exceptional Spring timetable notes "
+                        "linked to their exact tables; still C2-only"
+                    ),
+                    locator=PdfLocator(
+                        page=3, bbox=BBox(x0=36.31, top=54.48, x1=559.04, bottom=463.07)
+                    ),
                 ),
             ],
         )
