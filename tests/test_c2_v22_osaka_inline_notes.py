@@ -74,9 +74,7 @@ def _fixture() -> Extraction:
                 text=source._table_text(ctx),
                 locator=locator,
                 table_context=ctx,
-                table_geometry=TableGeometry(
-                    page=page, row_edges=redges, col_edges=cedges
-                ),
+                table_geometry=TableGeometry(page=page, row_edges=redges, col_edges=cedges),
             )
         )
     return Extraction(blocks=tables, findings=[])
@@ -116,14 +114,12 @@ def test_original_cells_become_typed_source_located_notes(
     ctx2, ctx5 = out.blocks[0].table_context, out.blocks[2].table_context
     assert ctx2 is not None and ctx5 is not None
     assert (
-        next(c for c in ctx2.cells if (c.row_index, c.col_index) == (5, 2)).text
-        == source._P2_REF
+        next(c for c in ctx2.cells if (c.row_index, c.col_index) == (5, 2)).text == source._P2_REF
     )
     assert next(c for c in ctx2.cells if (c.row_index, c.col_index) == (6, 3)).text == ""
     assert next(c for c in ctx2.cells if (c.row_index, c.col_index) == (7, 3)).text == ""
     assert (
-        next(c for c in ctx5.cells if (c.row_index, c.col_index) == (1, 1)).text
-        == source._P5_INTRO
+        next(c for c in ctx5.cells if (c.row_index, c.col_index) == (1, 1)).text == source._P5_INTRO
     )
     linked = link_notes(out.blocks)
     assert linked[0].table_context is not None
