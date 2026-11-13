@@ -12,7 +12,7 @@ import hashlib
 
 from sarag.contracts.locators import BBox, PdfLocator
 from sarag.domain.knowledge.models import BlockKind, Finding, Severity
-from sarag.domain.knowledge.ports import Extraction
+from sarag.domain.knowledge.ports import BlockDraft, Extraction
 
 from .v22_pdf_scanned import V22ScannedPdfHoldAdapter
 
@@ -140,7 +140,7 @@ class V22PartnerAnnexPdfHoldAdapter(V22ScannedPdfHoldAdapter):
                 )
             )
 
-        converted: dict[int, object] = {}
+        converted: dict[int, BlockDraft] = {}
         for table_box, note_box, note_start, marker_cell, replacement, cut in expected:
             tables = [
                 b for b in result.blocks
