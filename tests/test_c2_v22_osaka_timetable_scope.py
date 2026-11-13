@@ -69,10 +69,10 @@ def test_exact_original_coe_and_special_spring_notes() -> None:
     assert len(notes) == 2
     assert notes[0].text.startswith("* CoE")
     assert notes[1].text.startswith('* The program "Introduction')
-    assert sum(
-        f.code == "V22_OSAKA_SOURCE_SCOPED_TIMETABLE_NOTES_NORMALIZED"
-        for f in result.findings
-    ) == 1
+    assert (
+        sum(f.code == "V22_OSAKA_SOURCE_SCOPED_TIMETABLE_NOTES_NORMALIZED" for f in result.findings)
+        == 1
+    )
 
 
 def test_timetable_date_or_note_drift_preserves_hold() -> None:
