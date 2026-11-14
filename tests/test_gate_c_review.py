@@ -789,4 +789,4 @@ def test_dense_input_has_no_address_and_chunk_text_is_untouched() -> None:
     text = "Contact first.last@example.edu or international@example.edu by 1 May."
     assert ContactMaskingPolicy().apply(text) == "Contact [EMAIL] or [EMAIL] by 1 May."
     assert "first.last@example.edu" in text
-    assert ContactMaskingPolicy.policy_id == "contacts-v5/all-addresses"
+    assert ContactMaskingPolicy.policy_id == "contacts-v6/all-addresses"

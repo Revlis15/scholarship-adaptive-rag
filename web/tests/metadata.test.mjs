@@ -102,6 +102,11 @@ test("validation rejects unknown fields, wrong types and link or contact text in
   const wrong = structuredClone(data);
   wrong.docs[0].pages = "7";
   assert.ok(check(wrong).some((p) => p.startsWith("data.docs[0].pages")));
+  for (const phone of ["0912 345 678", "+82-42-865-2426"]) {
+    const smuggledPhone = structuredClone(data);
+    smuggledPhone.docs[0].title = "University office " + phone;
+    assert.ok(check(smuggledPhone).some((p) => p.startsWith("data.docs[0].title: link or contact")));
+  }
   for (const hidden of [SHARE_URL, "someone@example.edu"]) {
     const smuggled = structuredClone(data);
     smuggled.docs[0].title = hidden;
@@ -245,4 +250,22 @@ test("the candidate snapshot passes, and its hashes match the manifest", () => {
     assert.equal(byId[id].ver, "CONTENT_VERIFIED");
     assert.equal(byId[id].adm, "ADMITTED");
   }
+});
+
+test("public snapshot audit: projected free-text does not contain recognized phone contacts", () => {
+  const data = read("data.json");
+  const projected = projectSnapshot({
+    data, overlay: read("overlay.json"), schema, audience: "learner",
+  });
+  const checkString = (value, path = "snapshot") => {
+    if (typeof value === "string") {
+      if (/^https?:\/\//.test(value)) return; // URLs have independent admission policy.
+      assert.doesNotMatch(value, /(?<![\w])(?:\+84|0)[\s.\-]?(?:[35789](?:[\s.\-]?\d){8}|2(?:[\s.\-]?\d){8,10})(?![\w])/, path);
+      assert.doesNotMatch(value, /(?<![\w])\+(?:[1-9]\d{0,2})[\s.()\-]*(?:\d[\s.()\-]*){7,12}(?![\w])/, path);
+    } else if (Array.isArray(value)) value.forEach((v, i) => checkString(v, path + "[" + i + "]"));
+    else if (value && typeof value === "object") {
+      Object.entries(value).forEach(([k, v]) => checkString(v, path + "." + k));
+    }
+  };
+  checkString(projected);
 });

@@ -46,7 +46,7 @@ from sarag.domain.knowledge.table_structure import (
 from .html import HtmlParserAdapter, _injected, _Node, _removed, _text
 
 PARSER_ID = "stdlib-html-structured-tables"
-PARSER_VERSION = "2"
+PARSER_VERSION = "3"  # root-tag chrome guard; extraction semantics changed
 
 # Menu/footer filter, a testable rule (D-Gate C): site chrome is recognised by semantic tags,
 # ARIA roles, or an exact class/id token. Content inside <main> or <article> is never removed,
@@ -73,6 +73,10 @@ _DATE_CELL = re.compile(r"\d{1,4}(?:[/.\-]\d{1,4})+(?:\s*[-–]\s*\d{1,4}(?:[/.\
 
 
 def is_boilerplate(tag: str, attrs: dict[str, str], ancestors: tuple[str, ...]) -> bool:
+    # Site themes may set `ast-no-sidebar` / `nav-dropdown` on <body> or <html>.
+    # Neither structural root is site chrome: dropping either loses all source claims.
+    if tag in {"html", "body"}:
+        return False
     if tag == "nav":
         return True
     if _CONTENT_TAGS & set(ancestors) or tag in _CONTENT_TAGS:

@@ -4,6 +4,7 @@
 // DELETE /api/threads/:id   200 { deleted: true }
 import type { NextRequest } from "next/server";
 import { currentViewer } from "@/lib/auth";
+import { maskPublicProviderAnswer } from "@/lib/chat/outbound-privacy.mjs";
 import { fail, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
 import { getDb } from "@/lib/server/db";
 import { deleteThread, getThread } from "@/lib/server/store.mjs";
@@ -24,12 +25,12 @@ export async function GET(_request: NextRequest, { params }: Params) {
     if (!thread) return fail(404, "NOT_FOUND", "conversation not found");
     // Message metadata stays on the server except the scope the UI needs to show.
     const messages = thread.messages.map((m: { id: string; role: string; content: string; provider: string | null; metadata: Record<string, unknown>; createdAt: string }) => ({
-      id: m.id, role: m.role, content: m.content, provider: m.provider, createdAt: m.createdAt,
+      id: m.id, role: m.role, content: maskPublicProviderAnswer(m.content), provider: m.provider, createdAt: m.createdAt,
       programmeId: typeof m.metadata.programmeId === "string" ? m.metadata.programmeId : null,
       cycleId: typeof m.metadata.cycleId === "string" ? m.metadata.cycleId : null,
       truncated: m.metadata.truncated === true,
     }));
-    return ok({ thread: { ...thread, messages } });
+    return ok({ thread: { ...thread, title: maskPublicProviderAnswer(thread.title), messages } });
   } catch {
     return storeUnavailable();
   }

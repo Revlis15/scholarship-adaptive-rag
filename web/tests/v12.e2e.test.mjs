@@ -223,6 +223,61 @@ test("an account's conversation is stored and its history is read on the server,
   assert.ok(!("metadata" in t.json.thread.messages[1]));
   users.a.thread = first.json.threadId;
 });
+test("public Gemini answer and saved assistant history mask synthetic contact canaries", async () => {
+  const cookie = await sessionFor(users.a);
+  const phone = "+82-42-865-2426";
+  const email = "qa.contact@example.org";
+  const r = await call("/api/chat", { body: { message: `Kiểm thử liên hệ ${phone} và ${email}` }, cookie });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.saved, true);
+  assert.ok(!r.json.answer.includes(phone));
+  assert.ok(!r.json.answer.includes(email));
+  assert.ok(r.json.answer.includes("[PHONE]"));
+  assert.ok(r.json.answer.includes("[EMAIL]"));
+  const thread = await call("/api/threads/" + r.json.threadId, { method: "GET", cookie });
+  assert.equal(thread.status, 200);
+  const assistant = thread.json.thread.messages.find((m) => m.role === "assistant");
+  assert.ok(assistant);
+  assert.ok(!assistant.content.includes(phone));
+  assert.ok(!assistant.content.includes(email));
+  const originalQuestion = thread.json.thread.messages.find((m) => m.role === "user");
+  assert.ok(originalQuestion);
+  assert.ok(!originalQuestion.content.includes(phone));
+  assert.ok(!originalQuestion.content.includes(email));
+  assert.ok(originalQuestion.content.includes("[PHONE]"));
+  assert.ok(originalQuestion.content.includes("[EMAIL]"));
+  assert.ok(!thread.json.thread.title.includes(phone));
+  assert.ok(!thread.json.thread.title.includes(email));
+  const titles = await call("/api/threads", { method: "GET", cookie });
+  const listed = titles.json.threads.find((t) => t.id === r.json.threadId);
+  assert.ok(listed);
+  assert.ok(!listed.title.includes(phone));
+  assert.ok(!listed.title.includes(email));
+  assert.ok(listed.title.includes("[PHONE]"));
+  // The GET boundary masks without silently altering the owner's private database records.
+  const raw = await db.pool.query("SELECT title FROM chat_threads WHERE id = $1", [r.json.threadId]);
+  assert.ok(raw.rows[0].title.includes(phone));
+  // A message saved before the outbound guard must also be sanitized when read.
+  const savedAssistant = await db.pool.query(
+    "SELECT id, content FROM chat_messages WHERE thread_id = $1 AND role = 'assistant' LIMIT 1",
+    [r.json.threadId],
+  );
+  const oldAssistant = savedAssistant.rows[0];
+  assert.ok(oldAssistant);
+  const legacyContent = "Legacy contact " + phone + " and " + email;
+  await db.pool.query("UPDATE chat_messages SET content = $1 WHERE id = $2", [legacyContent, oldAssistant.id]);
+  const oldHistory = await call("/api/threads/" + r.json.threadId, { method: "GET", cookie });
+  const legacyRead = oldHistory.json.thread.messages.find((m) => m.role === "assistant");
+  assert.ok(!legacyRead.content.includes(phone));
+  assert.ok(!legacyRead.content.includes(email));
+  assert.ok(legacyRead.content.includes("[PHONE]"));
+  assert.ok(legacyRead.content.includes("[EMAIL]"));
+  const savedRaw = await db.pool.query("SELECT content FROM chat_messages WHERE id = $1", [oldAssistant.id]);
+  assert.equal(savedRaw.rows[0].content, legacyContent);
+  await db.pool.query("UPDATE chat_messages SET content = $1 WHERE id = $2", [oldAssistant.content, oldAssistant.id]);
+  // Do not leave an extra thread that changes the existing delete-history fixture.
+  assert.equal((await call("/api/threads/" + r.json.threadId, { method: "DELETE", cookie })).status, 200);
+});
 test("user A's conversation is invisible and untouchable for user B", async () => {
   const cookie = await sessionFor(users.b);
   const id = users.a.thread;
@@ -255,12 +310,27 @@ test("chat and account changes need the site's own Origin and JSON", async () =>
   assert.equal((await call("/api/account", { method: "DELETE", body: { confirm: "DELETE" }, cookie, origin: null })).status, 403);
 });
 test("a guest is rate-limited per address, with Retry-After", async () => {
-  const ip = nextIp();
-  for (let i = 0; i < 3; i++) assert.equal((await call("/api/chat", { body: { message: "q" + i }, ip })).status, 200);
-  const r = await call("/api/chat", { body: { message: "q4" }, ip });
-  assert.equal(r.status, 429);
-  assert.equal(r.json.error.code, "RATE_LIMITED");
-  assert.ok(Number(r.retryAfter) > 0);
+  // The production limiter uses fixed UTC minute buckets. If requests straddle
+  // a minute boundary, a new bucket legitimately returns 200 rather than 429.
+  // Reprobe once with a fresh test IP instead of weakening production limits.
+  let result;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ip = nextIp();
+    const minute = Math.floor(Date.now() / 60_000);
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      statuses.push((await call("/api/chat", { body: { message: "q" + i }, ip })).status);
+    }
+    const fourth = await call("/api/chat", { body: { message: "q4" }, ip });
+    if (Math.floor(Date.now() / 60_000) !== minute) continue;
+    assert.deepEqual(statuses, [200, 200, 200]);
+    result = fourth;
+    break;
+  }
+  assert.ok(result, "test requests crossed two consecutive UTC minute boundaries");
+  assert.equal(result.status, 429);
+  assert.equal(result.json.error.code, "RATE_LIMITED");
+  assert.ok(Number(result.retryAfter) > 0);
   assert.equal((await call("/api/chat", { body: { message: "q5" } })).status, 200); // another address is not affected
 });
 test("one question at a time per guest: a second concurrent one is BUSY", async () => {
