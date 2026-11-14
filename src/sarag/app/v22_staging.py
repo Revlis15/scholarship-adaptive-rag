@@ -30,9 +30,10 @@ from sarag.adapters.parsers.hust_article import (
     SoonGilYoon2026PolicyHtmlParserAdapter,
 )
 from sarag.adapters.parsers.pdf_hybrid import HybridPdfParserAdapter
-from sarag.adapters.parsers.v22_pdf_iccr import V22IccrHraPdfHoldAdapter
 from sarag.adapters.parsers.v22_docx import V22DocxParserAdapter
 from sarag.adapters.parsers.v22_ole_doc import V22LegacyWordDocHoldAdapter
+from sarag.adapters.parsers.v22_pdf_iccr import V22IccrHraPdfHoldAdapter
+from sarag.adapters.parsers.v22_pdf_iccr_catalogue import V22IccrCataloguePdfHoldAdapter
 from sarag.adapters.parsers.v22_pdf_partner_annex import V22PartnerAnnexPdfHoldAdapter
 from sarag.adapters.parsers.v22_pdf_scanned import V22ScannedPdfHoldAdapter
 from sarag.adapters.parsers.v22_seed2 import SemSeed2MirrorParserAdapter
@@ -106,6 +107,7 @@ ParserKey = Literal[
     "ehust_nhatminh_nextdata",
     "v22_pdf_hybrid",
     "v22_pdf_iccr_hold",
+    "v22_pdf_iccr_catalogue_hold",
     "v22_pdf_scanned_hold",
     "v22_pdf_partner_annex",
     "v22_docx_ooxml",
@@ -137,7 +139,13 @@ class V22StagingInput(BaseModel):
     def mime_matches_parser(self) -> V22StagingInput:
         if self.parser_key in {"ctsv_scholarship_json", "gamuda_2026_table", "goertek_2027_table"}:
             expected = "application/json"
-        elif self.parser_key in {"v22_pdf_hybrid", "v22_pdf_iccr_hold", "v22_pdf_scanned_hold", "v22_pdf_partner_annex"}:
+        elif self.parser_key in {
+            "v22_pdf_hybrid",
+            "v22_pdf_iccr_catalogue_hold",
+            "v22_pdf_iccr_hold",
+            "v22_pdf_scanned_hold",
+            "v22_pdf_partner_annex",
+        }:
             expected = "application/pdf"
         elif self.parser_key in {"v22_docx_ooxml", "v22_docx_application_hold"}:
             expected = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -164,6 +172,7 @@ class V22StagingInput(BaseModel):
             "qldt_discovernus_nextdata": frozenset({"HUC-008"}),
             "ehust_nhatminh_nextdata": frozenset({"V22D-4715686178848769"}),
             "v22_pdf_hybrid": frozenset({"V22G-054"}),
+            "v22_pdf_iccr_catalogue_hold": frozenset({"HLK-009"}),
             "v22_pdf_iccr_hold": frozenset({"HLK-019", "HLK-022"}),
             "v22_pdf_scanned_hold": frozenset(
                 {
@@ -207,6 +216,7 @@ class V22StagingInput(BaseModel):
             "HUC-008": "qldt_discovernus_nextdata",
             "V22D-4715686178848769": "ehust_nhatminh_nextdata",
             "V22G-054": "v22_pdf_hybrid",
+            "HLK-009": "v22_pdf_iccr_catalogue_hold",
             "HLK-019": "v22_pdf_iccr_hold",
             "HLK-022": "v22_pdf_iccr_hold",
             "V22A-002": "v22_pdf_scanned_hold",
@@ -344,6 +354,7 @@ def load_v22_staging(root: Path, manifest_path: Path) -> V22StagingCorpus:
         "qldt_discovernus_nextdata": QldtDiscoverNusNextDataParserAdapter,
         "ehust_nhatminh_nextdata": EhustScholarshipNextDataParserAdapter,
         "v22_pdf_hybrid": HybridPdfParserAdapter,
+        "v22_pdf_iccr_catalogue_hold": V22IccrCataloguePdfHoldAdapter,
         "v22_pdf_iccr_hold": V22IccrHraPdfHoldAdapter,
         "v22_pdf_scanned_hold": V22ScannedPdfHoldAdapter,
         "v22_pdf_partner_annex": V22PartnerAnnexPdfHoldAdapter,

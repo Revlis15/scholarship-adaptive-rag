@@ -1,0 +1,272 @@
+{
+  "mode": "PRIVATE_C2_RUNTIME_AUDIT_NOT_ADMISSION",
+  "source_id": "HLK-009",
+  "source_sha256": "091a8799fe837e135861116a2bad0b0cafbaaf8b1eb565fcc811f6000f1c0d0b",
+  "reference_sha256": "4d1ce939f5ee4e5ea6056f9a004c4d47800a8b45af8c832517ad79c5ea7bf59f",
+  "parser_id": "v22-iccr-catalogue-original-cells-hold",
+  "parser_version": "1",
+  "config_hash": "8c6766c5c2da210ca3dff6dc434b6597e09aa31a7aa9c073998152f5525f77bc",
+  "run_id": "1b857a9925446da8c71c7a6132894a0ffe955521b49d5fa4dcaf155d7d809da1",
+  "qa_status": "HOLD",
+  "canonical_tables": 100,
+  "course_rows": 1951,
+  "course_cells": 19510,
+  "serials_complete": true,
+  "geometry_mismatches": [],
+  "text_differences": [
+    [
+      154,
+      3
+    ],
+    [
+      170,
+      3
+    ],
+    [
+      183,
+      3
+    ],
+    [
+      238,
+      3
+    ],
+    [
+      291,
+      3
+    ],
+    [
+      305,
+      3
+    ],
+    [
+      444,
+      7
+    ],
+    [
+      445,
+      7
+    ],
+    [
+      449,
+      7
+    ],
+    [
+      455,
+      7
+    ],
+    [
+      638,
+      3
+    ],
+    [
+      691,
+      3
+    ],
+    [
+      693,
+      3
+    ],
+    [
+      713,
+      3
+    ],
+    [
+      758,
+      3
+    ],
+    [
+      791,
+      3
+    ],
+    [
+      798,
+      3
+    ],
+    [
+      883,
+      3
+    ],
+    [
+      909,
+      3
+    ],
+    [
+      910,
+      3
+    ],
+    [
+      944,
+      3
+    ],
+    [
+      968,
+      3
+    ],
+    [
+      1052,
+      3
+    ],
+    [
+      1085,
+      3
+    ],
+    [
+      1122,
+      3
+    ],
+    [
+      1258,
+      3
+    ],
+    [
+      1298,
+      3
+    ],
+    [
+      1334,
+      3
+    ],
+    [
+      1408,
+      3
+    ],
+    [
+      1409,
+      3
+    ],
+    [
+      1410,
+      3
+    ],
+    [
+      1411,
+      3
+    ],
+    [
+      1412,
+      3
+    ],
+    [
+      1413,
+      3
+    ],
+    [
+      1414,
+      3
+    ],
+    [
+      1415,
+      3
+    ],
+    [
+      1484,
+      3
+    ],
+    [
+      1503,
+      3
+    ],
+    [
+      1733,
+      6
+    ]
+  ],
+  "border_exception_serials": [
+    120,
+    154,
+    170,
+    183,
+    199,
+    238,
+    245,
+    291,
+    305,
+    333,
+    359,
+    476,
+    538,
+    558,
+    638,
+    691,
+    693,
+    712,
+    740,
+    758,
+    774,
+    791,
+    792,
+    798,
+    883,
+    884,
+    909,
+    910,
+    944,
+    988,
+    1024,
+    1052,
+    1085,
+    1122,
+    1155,
+    1207,
+    1272,
+    1334,
+    1408,
+    1409,
+    1410,
+    1411,
+    1412,
+    1413,
+    1414,
+    1415,
+    1440,
+    1484,
+    1501,
+    1503,
+    1593,
+    1668,
+    1796
+  ],
+  "blank_eligibility_serials": [
+    26
+  ],
+  "findings": {
+    "ICCR_CATALOGUE_ELIGIBILITY_NOT_STATED": 1,
+    "ICCR_CATALOGUE_BORDER_GLYPH_UNVERIFIED": 53,
+    "ICCR_CATALOGUE_CROSS_PAGE_HEADER_LINEAGE_UNVERIFIED": 1,
+    "TABLE_CELL_WITHOUT_HEADER": 19520,
+    "UNRESOLVED_FOOTNOTE_MARKER": 6
+  },
+  "severity_counts": {
+    "INFO": 1,
+    "CRITICAL": 19580
+  },
+  "admitted_source_count": 0,
+  "index_created": false,
+  "public_citation": "NOT_APPROVED",
+  "runtime": {
+    "python": "3.12.14",
+    "pdfplumber": "0.11.10",
+    "pypdfium2": "5.14.0",
+    "pydantic": "2.13.4"
+  },
+  "geometry_tolerance_pt": 0.02,
+  "new_difference_serials_outside_previous_border_set": [
+    444,
+    445,
+    449,
+    455,
+    713,
+    968,
+    1258,
+    1298,
+    1733
+  ],
+  "tests": {
+    "passed": 86,
+    "skipped_private_fixture": 3,
+    "ruff": "PASS",
+    "mypy_changed_source_files": "PASS",
+    "full_suite": "NOT_RUN",
+    "current_GitHub_CI": "NOT_VERIFIED_ON_NEW_CHANGE"
+  }
+}
