@@ -1,0 +1,19 @@
+{
+  "pipeline_id": "gemini-001-768-recursive",
+  "version": "1",
+  "chunking": {"strategy": "recursive", "size_chars": 1200, "overlap_chars": 150},
+  "embedding": {
+    "provider": "gemini",
+    "model_id": "gemini-embedding-001",
+    "revision": "provider-managed",
+    "dimension": 768,
+    "document_task_type": "RETRIEVAL_DOCUMENT",
+    "query_task_type": "RETRIEVAL_QUERY",
+    "batch_size": 50
+  },
+  "retrieval": {"mode": "hybrid_rrf", "bm25_k": 50, "dense_k": 50, "top_k": 10},
+  "rerank": {"provider": "none"},
+  "query": {"rewriter": "none", "classifier": "none"},
+  "context": {"token_budget": 3000, "max_chunks": 8, "dedupe": true},
+  "generation": {"provider": "none", "prompt_version": "grounded-v1"}
+}

@@ -62,7 +62,8 @@ export function createGeminiProvider(env = process.env) {
   if (!apiKey || !modelAllowed(model, env)) return null;
   const timeout = int(env.CHAT_PROVIDER_TIMEOUT_MS, 20_000);
   const maxOutputTokens = int(env.CHAT_MAX_OUTPUT_TOKENS, 800);
-  const testBase = env.SARAG_TEST_MODE === "1" && !env.NETLIFY && env.GEMINI_TEST_BASE_URL ? env.GEMINI_TEST_BASE_URL : undefined;
+  // The fake-provider redirect is for local tests only: never on Netlify or Cloud Run (K_SERVICE).
+  const testBase = env.SARAG_TEST_MODE === "1" && !env.NETLIFY && !env.K_SERVICE && env.GEMINI_TEST_BASE_URL ? env.GEMINI_TEST_BASE_URL : undefined;
   // One HTTP attempt per call: each call is covered by exactly one budget reservation (V12-SEC-02).
   const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout, retryOptions: { attempts: 1 }, ...(testBase ? { baseUrl: testBase } : {}) } });
   return {

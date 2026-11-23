@@ -1,5 +1,7 @@
-# STAGING API image (ADR-002 AD2-04, Render Free 512 MB). Synthetic fixtures and TEST DOUBLE
-# models only: no model weights, no torch, no secrets in the image.
+# API + job image (ADR-002 AD2-04). Render: the STAGING API as before. Cloud Run: the same image is
+# the FastAPI service (sarag-api, honours $PORT, probes on /health and /ready) and the ELT/migration
+# Cloud Run Job (sarag-job ...). The gcp extra adds psycopg and google-cloud-storage for the job.
+# Synthetic fixtures and TEST DOUBLE models only: no model weights, no torch, no secrets in the image.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -15,7 +17,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 COPY fixtures ./fixtures
-RUN uv sync --locked --no-dev \
+RUN uv sync --locked --no-dev --extra gcp \
     && useradd --system --uid 10001 app \
     && chown -R app /app
 

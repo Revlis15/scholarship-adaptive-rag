@@ -1,0 +1,17 @@
+# Build context = repository root, for web/Dockerfile only (BuildKit reads <Dockerfile>.dockerignore).
+# Allow-list: only what the web build and its deploy gate read.
+*
+!web
+!scripts/check_repo_hygiene.py
+!docs/decisions
+# never send secrets, local databases, build output or dependencies
+**/.env*
+!web/.env.example
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+**/*.zip
+**/*.pem
+**/*.key
+web/netlify/database/*.db
+docs/review

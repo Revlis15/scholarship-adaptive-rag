@@ -1,0 +1,11 @@
+{
+  "pipeline_id": "smoke-hashing",
+  "version": "1",
+  "chunking": {"strategy": "recursive", "size_chars": 800, "overlap_chars": 100},
+  "embedding": {"provider": "hashing_test", "model_id": "hashing-test", "revision": "1", "dimension": 64},
+  "retrieval": {"mode": "hybrid_rrf", "bm25_k": 20, "dense_k": 20, "top_k": 5},
+  "rerank": {"provider": "none"},
+  "query": {"rewriter": "none", "classifier": "none"},
+  "context": {"token_budget": 1500, "max_chunks": 5, "dedupe": true},
+  "generation": {"provider": "none"}
+}

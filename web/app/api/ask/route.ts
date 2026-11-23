@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { signAssertion } from "@/lib/assertion.mjs";
 import { checkSameOrigin } from "@/lib/origin.mjs";
 import { invitedEmail } from "@/lib/auth";
+import { backendIamHeaders } from "@/lib/server/gcp-id-token.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,10 +48,20 @@ export async function POST(request: NextRequest) {
   const key = process.env.SARAG_API_ASSERTION_KEY;
   if (!apiUrl || !key) return fail(503, "NOT_CONFIGURED", "backend is not configured");
 
+  // Cloud Run IAM (private backend): an ID token in X-Serverless-Authorization; the BFF
+  // assertion stays in Authorization. Unset SARAG_API_IAM_AUDIENCE (Netlify/Render): no header.
+  let iam: Record<string, string>;
+  try {
+    iam = await backendIamHeaders();
+  } catch {
+    return fail(502, "BACKEND_UNREACHABLE", "the backend could not be reached");
+  }
+
   try {
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/api/v1/ask`, {
       method: "POST",
       headers: {
+        ...iam,
         "Content-Type": "application/json",
         Authorization: `Bearer ${signAssertion(email, key)}`,
       },

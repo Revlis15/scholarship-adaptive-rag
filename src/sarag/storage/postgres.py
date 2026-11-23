@@ -1,0 +1,396 @@
+"""psycopg 3 storage for the RAG pipeline (optional extra ``gcp``).
+
+* ``migrate`` applies ``migrations/*.sql`` in order, once, under an advisory lock, each file
+  in its own transaction, recording name + SHA-256 in ``rag_schema_migrations``. A changed
+  file that was already applied stops the runner (never edit an applied migration).
+* ``RagRepository`` is the job's and the retriever's only door to the tables.
+* Connection strings come from the caller (an environment variable / Secret Manager);
+  they are never logged.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+from typing import Any
+
+from sarag.pipeline.chunkers import PipelineChunk
+from sarag.pipeline.config import EmbeddingConfig
+from sarag.pipeline.experiments import ExperimentRecord
+from sarag.pipeline.retrieval import InMemoryLexicalIndex, Ranked
+
+MIGRATIONS_DIR = Path(__file__).with_name("migrations")
+_LOCK_KEY = 0x5A61_6731  # advisory lock id for the RAG migration runner
+
+
+class MigrationError(Exception):
+    pass
+
+
+def _psycopg() -> Any:
+    import psycopg
+
+    return psycopg
+
+
+def connect(url: str) -> Any:
+    return _psycopg().connect(url, autocommit=True, connect_timeout=10)
+
+
+def migrate(url: str, directory: Path = MIGRATIONS_DIR, *, dry_run: bool = False) -> list[str]:
+    """Apply pending migrations; returns the names applied (or pending, with ``dry_run``)."""
+    files = sorted(p for p in directory.glob("*.sql"))
+    with connect(url) as conn:
+        conn.execute("SELECT pg_advisory_lock(%s)", (_LOCK_KEY,))
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS public.rag_schema_migrations ("
+                " name text PRIMARY KEY, sha256 text NOT NULL,"
+                " applied_at timestamptz NOT NULL DEFAULT now())"
+            )
+            applied = dict(
+                conn.execute("SELECT name, sha256 FROM public.rag_schema_migrations").fetchall()
+            )
+            pending: list[str] = []
+            for path in files:
+                body = path.read_bytes()
+                digest = hashlib.sha256(body).hexdigest()
+                if path.name in applied:
+                    if applied[path.name] != digest:
+                        raise MigrationError(f"{path.name} changed after it was applied")
+                    continue
+                pending.append(path.name)
+                if dry_run:
+                    continue
+                with conn.transaction():
+                    conn.execute(body.decode("utf-8"))
+                    conn.execute(
+                        "INSERT INTO public.rag_schema_migrations (name, sha256) VALUES (%s, %s)",
+                        (path.name, digest),
+                    )
+            return pending
+        finally:
+            conn.execute("SELECT pg_advisory_unlock(%s)", (_LOCK_KEY,))
+
+
+def _vector_literal(vector: Sequence[float]) -> str:
+    return "[" + ",".join(repr(float(v)) for v in vector) + "]"
+
+
+class RagRepository:
+    def __init__(self, conn: Any) -> None:
+        self._c = conn
+
+    # ---- runs and steps -------------------------------------------------------------------
+    def start_run(
+        self, manifest_uri: str, manifest_sha256: str, pipeline_hash: str, index_id: str | None
+    ) -> uuid.UUID:
+        run_id = uuid.uuid4()
+        self._c.execute(
+            "INSERT INTO rag.ingestion_runs (run_id, status, manifest_uri, manifest_sha256,"
+            " pipeline_config_hash, index_id) VALUES (%s, 'RUNNING', %s, %s, %s, %s)",
+            (run_id, manifest_uri, manifest_sha256, pipeline_hash, index_id),
+        )
+        return run_id
+
+    def finish_run(self, run_id: uuid.UUID, status: str, counts: dict[str, int]) -> None:
+        self._c.execute(
+            "UPDATE rag.ingestion_runs SET status = %s, finished_at = now(), counts = %s WHERE run_id = %s",
+            (status, json.dumps(counts), run_id),
+        )
+
+    def step(
+        self,
+        run_id: uuid.UUID,
+        document_id: str,
+        step: str,
+        status: str,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        self._c.execute(
+            "INSERT INTO rag.document_steps (run_id, document_id, step, status, detail)"
+            " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (run_id, document_id, step)"
+            " DO UPDATE SET status = EXCLUDED.status, detail = EXCLUDED.detail, at = now()",
+            (run_id, document_id, step, status, json.dumps(detail or {})),
+        )
+
+    def steps(self, run_id: uuid.UUID) -> list[tuple[str, str, str]]:
+        rows = self._c.execute(
+            "SELECT document_id, step, status FROM rag.document_steps WHERE run_id = %s ORDER BY document_id, at",
+            (run_id,),
+        ).fetchall()
+        return [tuple(r) for r in rows]
+
+    # ---- documents, parses, chunks --------------------------------------------------------
+    def upsert_document(self, doc: dict[str, Any]) -> None:
+        self._c.execute(
+            "INSERT INTO rag.documents (document_id, source_sha256, raw_uri, mime, admission, title,"
+            " source_url, metadata) VALUES (%(document_id)s, %(sha256)s, %(raw_uri)s, %(mime)s,"
+            " %(admission)s, %(title)s, %(url)s, %(metadata)s) ON CONFLICT (document_id) DO UPDATE SET"
+            " source_sha256 = EXCLUDED.source_sha256, raw_uri = EXCLUDED.raw_uri, mime = EXCLUDED.mime,"
+            " admission = EXCLUDED.admission, title = EXCLUDED.title, source_url = EXCLUDED.source_url,"
+            " metadata = EXCLUDED.metadata, updated_at = now()",
+            {**doc, "metadata": json.dumps(doc.get("metadata") or {})},
+        )
+
+    def parsed(self, source_sha256: str, parser_key: str) -> tuple[str, str] | None:
+        row = self._c.execute(
+            "SELECT parsed_uri, qa_status FROM rag.parsed_documents WHERE source_sha256 = %s AND parser_key = %s",
+            (source_sha256, parser_key),
+        ).fetchone()
+        return (row[0], row[1]) if row else None
+
+    def record_parse(
+        self,
+        source_sha256: str,
+        parser_key: str,
+        parser_id: str,
+        parser_version: str,
+        parsed_uri: str,
+        segment_count: int,
+        qa_status: str,
+        findings: list[dict[str, Any]],
+    ) -> None:
+        self._c.execute(
+            "INSERT INTO rag.parsed_documents (source_sha256, parser_key, parser_id, parser_version,"
+            " parsed_uri, segment_count, qa_status, qa_findings) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
+            " ON CONFLICT DO NOTHING",
+            (
+                source_sha256,
+                parser_key,
+                parser_id,
+                parser_version,
+                parsed_uri,
+                segment_count,
+                qa_status,
+                json.dumps(findings),
+            ),
+        )
+
+    def chunk_set(self, source_sha256: str, parser_key: str, chunking_hash: str) -> str | None:
+        row = self._c.execute(
+            "SELECT chunk_set_id FROM rag.chunk_sets WHERE source_sha256 = %s AND parser_key = %s"
+            " AND chunking_hash = %s",
+            (source_sha256, parser_key, chunking_hash),
+        ).fetchone()
+        return row[0] if row else None
+
+    def save_chunks(
+        self,
+        chunk_set_id: str,
+        document_id: str,
+        source_sha256: str,
+        parser_key: str,
+        chunking_hash: str,
+        strategy: str,
+        curated_uri: str,
+        chunks: Sequence[PipelineChunk],
+    ) -> None:
+        with self._c.transaction():
+            self._c.execute(
+                "INSERT INTO rag.chunk_sets (chunk_set_id, document_id, source_sha256, parser_key,"
+                " chunking_hash, strategy, chunk_count, curated_uri) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    chunk_set_id,
+                    document_id,
+                    source_sha256,
+                    parser_key,
+                    chunking_hash,
+                    strategy,
+                    len(chunks),
+                    curated_uri,
+                ),
+            )
+            with self._c.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO rag.chunks (chunk_id, chunk_set_id, document_id, ordinal, text, text_sha256,"
+                    " locators, section_path) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    [
+                        (
+                            c.chunk_id,
+                            chunk_set_id,
+                            c.document_id,
+                            c.ordinal,
+                            c.text,
+                            c.text_sha256,
+                            json.dumps(c.locators),
+                            list(c.section_path),
+                        )
+                        for c in chunks
+                    ],
+                )
+
+    def chunks_of(self, chunk_set_id: str) -> list[PipelineChunk]:
+        rows = self._c.execute(
+            "SELECT c.chunk_id, c.document_id, c.ordinal, c.text, c.locators, c.section_path, s.chunking_hash,"
+            " s.parser_key, c.text_sha256 FROM rag.chunks c JOIN rag.chunk_sets s USING (chunk_set_id)"
+            " WHERE c.chunk_set_id = %s ORDER BY c.ordinal",
+            (chunk_set_id,),
+        ).fetchall()
+        return [_chunk(r) for r in rows]
+
+    def chunk(self, chunk_id: str) -> PipelineChunk | None:
+        row = self._c.execute(
+            "SELECT c.chunk_id, c.document_id, c.ordinal, c.text, c.locators, c.section_path, s.chunking_hash,"
+            " s.parser_key, c.text_sha256 FROM rag.chunks c JOIN rag.chunk_sets s USING (chunk_set_id)"
+            " WHERE c.chunk_id = %s",
+            (chunk_id,),
+        ).fetchone()
+        return _chunk(row) if row else None
+
+    # ---- embeddings and indexes -----------------------------------------------------------
+    def register_model(self, config: EmbeddingConfig) -> str:
+        key = config.model_key
+        self._c.execute(
+            "INSERT INTO rag.embedding_models (model_key, provider, model_id, revision, dimension, config)"
+            " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (model_key) DO NOTHING",
+            (
+                key,
+                config.provider,
+                config.model_id,
+                config.revision,
+                config.dimension,
+                json.dumps(config.model_dump(mode="json")),
+            ),
+        )
+        # One partial ANN index per model on its fixed dimension (pgvector HNSW, cosine).
+        # Identifiers come from a hex hash and an int, never from user input.
+        name = f"chunk_embeddings_hnsw_{key[:16]}"
+        dim = int(config.dimension)
+        if dim <= 2000:  # pgvector HNSW limit for the vector type
+            self._c.execute(
+                f"CREATE INDEX IF NOT EXISTS {name} ON rag.chunk_embeddings USING hnsw"
+                f" ((embedding::vector({dim})) vector_cosine_ops) WHERE model_key = '{key}'"
+            )
+        return key
+
+    def missing_embeddings(self, chunk_set_id: str, model_key: str) -> list[PipelineChunk]:
+        have = {
+            r[0]
+            for r in self._c.execute(
+                "SELECT e.chunk_id FROM rag.chunk_embeddings e JOIN rag.chunks c USING (chunk_id)"
+                " WHERE c.chunk_set_id = %s AND e.model_key = %s",
+                (chunk_set_id, model_key),
+            ).fetchall()
+        }
+        return [c for c in self.chunks_of(chunk_set_id) if c.chunk_id not in have]
+
+    def save_embeddings(self, model_key: str, items: Iterable[tuple[str, Sequence[float]]]) -> int:
+        rows = [(cid, model_key, _vector_literal(v)) for cid, v in items]
+        with self._c.transaction(), self._c.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO rag.chunk_embeddings (chunk_id, model_key, embedding) VALUES (%s, %s, %s::vector)"
+                " ON CONFLICT (chunk_id, model_key) DO NOTHING",
+                rows,
+            )
+        return len(rows)
+
+    def ensure_index(
+        self, index_id: str, chunking_hash: str, model_key: str, corpus_label: str | None
+    ) -> None:
+        row = self._c.execute(
+            "SELECT chunking_hash, model_key FROM rag.indexes WHERE index_id = %s", (index_id,)
+        ).fetchone()
+        if row is None:
+            self._c.execute(
+                "INSERT INTO rag.indexes (index_id, chunking_hash, model_key, corpus_label) VALUES (%s, %s, %s, %s)",
+                (index_id, chunking_hash, model_key, corpus_label),
+            )
+        elif (row[0], row[1]) != (chunking_hash, model_key):
+            raise ValueError(
+                f"index {index_id} was built with another chunking or embedding config"
+            )
+
+    def add_to_index(self, index_id: str, chunk_set_id: str, run_id: uuid.UUID) -> bool:
+        cur = self._c.execute(
+            "INSERT INTO rag.index_members (index_id, chunk_set_id, added_run) VALUES (%s, %s, %s)"
+            " ON CONFLICT DO NOTHING",
+            (index_id, chunk_set_id, run_id),
+        )
+        return bool(cur.rowcount)
+
+    def save_experiment(self, record: ExperimentRecord) -> None:
+        self._c.execute(
+            "INSERT INTO rag.experiments (experiment_id, created_at, pipeline_config, pipeline_config_hash,"
+            " index_id, corpus_label, golden_ref, qrel_ref, status, metrics, artifacts, notes)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                record.experiment_id,
+                record.created_at,
+                json.dumps(record.pipeline.model_dump(mode="json")),
+                record.pipeline.config_hash,
+                record.index_id,
+                record.corpus_label,
+                record.golden_ref,
+                record.qrel_ref,
+                record.status,
+                json.dumps(record.metrics),
+                json.dumps(record.artifacts),
+                record.notes,
+            ),
+        )
+
+
+def _chunk(row: Any) -> PipelineChunk:
+    locators = row[4] if isinstance(row[4], list) else json.loads(row[4])
+    return PipelineChunk(
+        chunk_id=row[0],
+        document_id=row[1],
+        ordinal=row[2],
+        text=row[3],
+        locators=locators,
+        section_path=tuple(row[5] or ()),
+        chunking_hash=row[6],
+        parser_key=row[7],
+        text_sha256=row[8],
+    )
+
+
+class PgIndexSearch:
+    """Search one index: dense over pgvector (ANN index per model), BM25 in memory over the
+    index's chunk texts (loaded once; fine for a thesis-scale corpus). Only chunks of documents
+    that are still ADMITTED are returned."""
+
+    def __init__(self, conn: Any, index_id: str, *, k1: float = 1.2, b: float = 0.75) -> None:
+        row = conn.execute(
+            "SELECT i.model_key, m.dimension FROM rag.indexes i JOIN rag.embedding_models m USING (model_key)"
+            " WHERE i.index_id = %s",
+            (index_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"unknown index {index_id}")
+        self._c, self._index, self._model, self._dim = conn, index_id, row[0], int(row[1])
+        self._k1, self._b = k1, b
+        self._lexical: InMemoryLexicalIndex | None = None
+
+    _MEMBERS = (
+        " FROM rag.index_members m JOIN rag.chunks c ON c.chunk_set_id = m.chunk_set_id"
+        " JOIN rag.documents d ON d.document_id = c.document_id"
+        " WHERE m.index_id = %s AND d.admission = 'ADMITTED'"
+    )
+
+    def search_dense(self, vector: Sequence[float], k: int) -> Ranked:
+        dim = self._dim
+        rows = self._c.execute(
+            f"SELECT c.chunk_id, 1 - (e.embedding::vector({dim}) <=> %s::vector({dim})) AS score"
+            f" FROM rag.chunk_embeddings e JOIN rag.chunks c USING (chunk_id)"
+            f" JOIN rag.index_members m ON m.chunk_set_id = c.chunk_set_id AND m.index_id = %s"
+            f" JOIN rag.documents d ON d.document_id = c.document_id AND d.admission = 'ADMITTED'"
+            f" WHERE e.model_key = %s"
+            f" ORDER BY e.embedding::vector({dim}) <=> %s::vector({dim}), c.chunk_id LIMIT %s",
+            (_vector_literal(vector), self._index, self._model, _vector_literal(vector), k),
+        ).fetchall()
+        return [(r[0], float(r[1])) for r in rows]
+
+    def search_lexical(self, query: str, k: int) -> Ranked:
+        if self._lexical is None:
+            index = InMemoryLexicalIndex(self._k1, self._b)
+            for cid, text in self._c.execute(
+                "SELECT c.chunk_id, c.text" + self._MEMBERS, (self._index,)
+            ).fetchall():
+                index.add(cid, text)
+            self._lexical = index
+        return self._lexical.search_lexical(query, k)

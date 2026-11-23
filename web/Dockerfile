@@ -1,0 +1,47 @@
+# ScholarLens web (Next.js) image for Cloud Run. Build from the REPOSITORY ROOT so the deploy gate
+# can read scripts/check_repo_hygiene.py and docs/decisions/ (web/Dockerfile.dockerignore applies):
+#
+#   docker build -f web/Dockerfile -t scholarlens-web:dev .                     # dev image
+#   docker build -f web/Dockerfile --build-arg SARAG_DEPLOY_CONTEXT=production \
+#                -t scholarlens-web:<sha> .                                     # production image
+#
+# A production image runs the same gates as a Netlify deploy (CONTEXT marks a deploy build): the
+# R3 metadata deploy gate and the publication gate, which refuses a manifest that is not
+# OWNER_APPROVED. A dev image skips the build-time deploy gate, but at run time Cloud Run sets
+# K_SERVICE and the app still serves no public HUST projection until the manifest is approved.
+# No secret is passed at build time; everything sensitive arrives at run time from Secret Manager.
+
+ARG NODE_IMAGE=node:22-bookworm-slim
+
+FROM ${NODE_IMAGE} AS build
+ARG SARAG_DEPLOY_CONTEXT=
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN if [ -n "$SARAG_DEPLOY_CONTEXT" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*; \
+    fi
+WORKDIR /src
+COPY scripts/check_repo_hygiene.py scripts/check_repo_hygiene.py
+COPY docs/decisions docs/decisions
+COPY web/package.json web/package-lock.json web/
+RUN cd web && npm ci --no-audit --no-fund
+COPY web web
+RUN cd web \
+    && if [ -n "$SARAG_DEPLOY_CONTEXT" ]; then CONTEXT="$SARAG_DEPLOY_CONTEXT" npm run build; else npm run build; fi \
+    && npm prune --omit=dev --no-audit --no-fund \
+    && rm -rf .next/cache
+
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=8080
+WORKDIR /app
+COPY --from=build /src/web/package.json /src/web/next.config.mjs ./
+COPY --from=build /src/web/node_modules ./node_modules
+COPY --from=build /src/web/.next ./.next
+COPY --from=build /src/web/public ./public
+# The migration job runs this image with: node scripts/migrate.mjs
+COPY --from=build /src/web/scripts/migrate.mjs ./scripts/migrate.mjs
+COPY --from=build /src/web/netlify/database/migrations ./netlify/database/migrations
+USER node
+EXPOSE 8080
+CMD ["sh", "-c", "exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p \"${PORT:-8080}\""]

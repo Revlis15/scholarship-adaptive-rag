@@ -164,11 +164,15 @@ def create_app(
         )
         return response
 
+    # Cloud Run reserves some URL paths ending in "z" at its front end, so /health and /ready
+    # are the probe/smoke paths there; /healthz and /readyz stay for Render and local runs.
     @app.get("/healthz")
+    @app.get("/health")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.get("/readyz")
+    @app.get("/ready")
     def readyz() -> dict[str, Any]:
         return {"ready": True, "demo_enabled": rag is not None, "env": api.env}
 
