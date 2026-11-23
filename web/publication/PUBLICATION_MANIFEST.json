@@ -1,0 +1,229 @@
+{
+  "format": "scholarlens-public-publication/1",
+  "publicationId": "HUST-R3-PUBLIC-PROPOSAL-1",
+  "status": "PENDING_OWNER_PUBLICATION_APPROVAL",
+  "snapshotVersion": "HUST-R3-META-2.1.4",
+  "snapshotSha256": "ec2f2f99e539e01e17d207a84f8e8d0301f7cc723f10d3fe088f56d66ec962fe",
+  "approvedBy": null,
+  "approvedOn": null,
+  "decisionSource": null,
+  "proposal": {
+    "by": "implementer (Claude Code), V12 security corrective pass",
+    "on": "2026-11-15",
+    "rule": "All programmes and cycles; ADMITTED source records only; fields without content-verification code, file hash or link-audit metadata; source links only when ADMITTED and link audit VERIFIED. PENDING and REJECTED records are not published."
+  },
+  "fields": {
+    "programmes": [
+      "id",
+      "name",
+      "country",
+      "level",
+      "type",
+      "mono",
+      "cycles",
+      "nHust",
+      "nReg",
+      "nPartner"
+    ],
+    "cycles": [
+      "id",
+      "pid",
+      "label",
+      "kind",
+      "pub"
+    ],
+    "docs": [
+      "id",
+      "pid",
+      "title",
+      "issuer",
+      "type",
+      "cycle",
+      "pub",
+      "eff",
+      "fmt",
+      "pages",
+      "adm",
+      "tier",
+      "url"
+    ],
+    "overlay": [
+      "defaultSource",
+      "learnerStripSnapshot",
+      "policyNote",
+      "eligibilityPolicyNote",
+      "conflictResolvedNote",
+      "checklistOverrides"
+    ]
+  },
+  "programmes": [
+    "HUST-001",
+    "HUST-002",
+    "HUST-003",
+    "HUST-005",
+    "HUST-006",
+    "HUST-007",
+    "HUST-008",
+    "HUST-009",
+    "HUST-010",
+    "HUST-012",
+    "HUST-013",
+    "HUST-014",
+    "HUST-015",
+    "HUST-016",
+    "HUST-017",
+    "HUST-018",
+    "HUST-020",
+    "HUST-021",
+    "HUST-024",
+    "HUST-028",
+    "HUST-029",
+    "HUST-038"
+  ],
+  "cycles": [
+    "HUST-001",
+    "HUST-002",
+    "HUST-003",
+    "HUST-004",
+    "HUST-005",
+    "HUST-006",
+    "HUST-007",
+    "HUST-008",
+    "HUST-009",
+    "HUST-010",
+    "HUST-012",
+    "HUST-013",
+    "HUST-014",
+    "HUST-015",
+    "HUST-016",
+    "HUST-017",
+    "HUST-018",
+    "HUST-020",
+    "HUST-021",
+    "HUST-024",
+    "HUST-028",
+    "HUST-029",
+    "HUST-038",
+    "HUST-040"
+  ],
+  "docs": [
+    "HUST-001",
+    "HUST-002",
+    "HUST-003",
+    "HUST-004",
+    "HUST-007",
+    "HUST-008",
+    "HUST-009",
+    "HUST-010",
+    "HUST-012",
+    "HUST-013",
+    "HUST-014",
+    "HUST-015",
+    "HUST-016",
+    "HUST-017",
+    "HUST-018",
+    "HUST-020",
+    "HUST-021",
+    "HUST-024",
+    "HUST-028",
+    "HUST-029",
+    "HUST-038",
+    "HUST-039",
+    "HUST-040",
+    "HUST-042",
+    "DOC-001",
+    "DOC-003",
+    "DOC-005",
+    "DOC-006",
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-011",
+    "DOC-012",
+    "DOC-013",
+    "DOC-014",
+    "DOC-015",
+    "DOC-016",
+    "DOC-018",
+    "DOC-019",
+    "DOC-021",
+    "DOC-022",
+    "DOC-026",
+    "DOC-027",
+    "V21-001",
+    "V21-002",
+    "V21-003",
+    "V21-004",
+    "V21-005",
+    "V21-008",
+    "V21-009",
+    "V21-010",
+    "V21-011",
+    "V21-012",
+    "V21-013",
+    "V21-014",
+    "V21-015",
+    "V21-016",
+    "V21-017",
+    "V21-018",
+    "V21-019"
+  ],
+  "withheld": {
+    "docs": [
+      {
+        "id": "HUST-005",
+        "admission": "PENDING"
+      },
+      {
+        "id": "HUST-006",
+        "admission": "PENDING"
+      },
+      {
+        "id": "HUST-026",
+        "admission": "REJECTED"
+      },
+      {
+        "id": "DOC-002",
+        "admission": "PENDING"
+      },
+      {
+        "id": "DOC-004",
+        "admission": "PENDING"
+      },
+      {
+        "id": "DOC-010",
+        "admission": "PENDING"
+      },
+      {
+        "id": "DOC-017",
+        "admission": "PENDING"
+      },
+      {
+        "id": "DOC-020",
+        "admission": "PENDING"
+      },
+      {
+        "id": "DOC-023",
+        "admission": "PENDING"
+      },
+      {
+        "id": "DOC-024",
+        "admission": "PENDING"
+      },
+      {
+        "id": "DOC-025",
+        "admission": "PENDING"
+      }
+    ],
+    "docFields": [
+      "ver",
+      "sha",
+      "linkAudit"
+    ],
+    "sections": [
+      "issues",
+      "coverage rows of sources/regulations that are not published cycles",
+      "admin overlay"
+    ]
+  }
+}

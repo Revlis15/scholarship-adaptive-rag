@@ -35,7 +35,8 @@ before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "r3-tables-"));
   const client = pathToFileURL(path.join(WEB, "lib/r3/ask-client.mjs")).href;
   emit("lib/r3/model.ts", "model.mjs", []);
-  emit("app/r3/controller.ts", "controller.mjs", [["@/lib/r3/ask-client.mjs", client], ["@/lib/r3/model", "./model.mjs"]]);
+  const chatClient = pathToFileURL(path.join(WEB, "lib/chat/chat-client.mjs")).href; // v1.2 import of the controller
+  emit("app/r3/controller.ts", "controller.mjs", [["@/lib/r3/ask-client.mjs", client], ["@/lib/chat/chat-client.mjs", chatClient], ["@/lib/r3/model", "./model.mjs"]]);
   globalThis.window = { scrollTo() {} };
   globalThis.document = { activeElement: null };
   model = await import(pathToFileURL(path.join(tmp, "model.mjs")).href);

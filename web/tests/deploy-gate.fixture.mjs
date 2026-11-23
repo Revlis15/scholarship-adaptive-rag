@@ -9,6 +9,7 @@ import { DIGEST_FORMAT, MANIFEST_STATUS, SCHEMA_VERSION, SNAPSHOT_COMPONENTS, sn
 
 export const CONTENT = "web/content/hust_r3";
 export const DECISION = "docs/decisions/R3_METADATA_EXCEPTION.md";
+export const PUBLICATION = "web/publication/PUBLICATION_MANIFEST.json";
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 const SCHEMA = {
@@ -76,6 +77,32 @@ export function decisionText(manifest, override = {}) {
   return ["# Synthetic fixture", "<!-- R3-DECISION-BEGIN -->", ...lines, "<!-- R3-DECISION-END -->", ""].join("\n");
 }
 
+/** A synthetic publication manifest (V12-SEC-01) bound to the synthetic snapshot; publishes nothing. */
+export function writePublication(root, manifest, override = {}) {
+  const file = path.join(root, PUBLICATION);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    format: "scholarlens-public-publication/1",
+    publicationId: "SYNTHETIC-PUB",
+    status: "OWNER_APPROVED",
+    snapshotVersion: manifest.snapshotVersion,
+    snapshotSha256: manifest.snapshotSha256,
+    approvedBy: "synthetic fixture",
+    approvedOn: "2000-01-01",
+    decisionSource: "synthetic fixture",
+    fields: {
+      programmes: ["id", "name", "cycles"],
+      cycles: ["id", "pid", "label"],
+      docs: ["id", "pid", "title"],
+      overlay: [],
+    },
+    programmes: [],
+    cycles: [],
+    docs: [],
+    ...override,
+  }));
+}
+
 export function writeDecision(root, manifest, override) {
   const file = path.join(root, DECISION);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -84,5 +111,7 @@ export function writeDecision(root, manifest, override) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.argv[2];
-  writeDecision(root, writeSnapshot(root));
+  const manifest = writeSnapshot(root);
+  writeDecision(root, manifest);
+  writePublication(root, manifest);
 }

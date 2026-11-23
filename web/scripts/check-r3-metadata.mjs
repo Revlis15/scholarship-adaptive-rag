@@ -7,10 +7,13 @@
 //       producer file is not in this repository. Output holds IDs and file names, never values.
 // .next/cache is skipped: it is not deployed, and a clean build starts without it.
 // In a deploy build, every mode also requires the owner decision: see deploy-gate.mjs.
+// V12-SEC-01: every mode also checks publication/PUBLICATION_MANIFEST.json against this snapshot;
+// a deploy build additionally requires that manifest to be OWNER_APPROVED.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { validateSnapshot } from "../lib/r3/metadata.mjs";
+import { APPROVED, validatePublication } from "../lib/r3/publication.mjs";
 import { ACCESS_LINK_MARKERS } from "./access-markers.mjs";
 import { isDeployBuild, runDeployGate } from "./deploy-gate.mjs";
 import { checkManifest } from "./snapshot-digest.mjs";
@@ -37,6 +40,23 @@ problems.push(...validateSnapshot({
   policy: json("url-policy.json"),
   sha256,
 }));
+const PUBLICATION = path.join(WEB, "publication/PUBLICATION_MANIFEST.json");
+if (!fs.existsSync(PUBLICATION)) problems.push("publication/PUBLICATION_MANIFEST.json: missing");
+else {
+  let publication = null;
+  try {
+    publication = JSON.parse(fs.readFileSync(PUBLICATION, "utf8"));
+  } catch {
+    problems.push("publication/PUBLICATION_MANIFEST.json: invalid JSON");
+  }
+  if (publication) {
+    problems.push(...validatePublication(publication, manifest, json("data.json")));
+    if (isDeployBuild() && publication.status !== APPROVED) {
+      problems.push(`publication: status ${publication.status}; a deploy build needs the owner publication approval`);
+    }
+    if (publication.status !== APPROVED) console.log(`publication ${publication.publicationId}: ${publication.status} (not deployable)`);
+  }
+}
 if (isDeployBuild()) problems.push(...runDeployGate(WEB));
 
 if (args.includes("--build")) {

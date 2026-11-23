@@ -1,0 +1,21 @@
+import type { Snapshot } from "./model";
+export const PUBLICATION_FORMAT: string;
+export const PUBLICATION_STATUSES: readonly string[];
+export const APPROVED: "OWNER_APPROVED";
+export const PUBLISHABLE_FIELDS: Readonly<Record<"programmes" | "cycles" | "docs" | "overlay", readonly string[]>>;
+export type PublicationManifest = {
+  format: string;
+  status: string;
+  snapshotVersion: string;
+  snapshotSha256: string;
+  approvedBy: string | null;
+  approvedOn: string | null;
+  decisionSource: string | null;
+  fields: Record<"programmes" | "cycles" | "docs" | "overlay", string[]>;
+  programmes: string[];
+  cycles: string[];
+  docs: string[];
+};
+export function validatePublication(pub: unknown, snapshotManifest: { snapshotVersion: string; snapshotSha256: string }, data: unknown): string[];
+export function publicProjection(snapshot: Snapshot, pub: unknown): Snapshot;
+export function publicationEnforced(env?: Record<string, string | undefined>): boolean;

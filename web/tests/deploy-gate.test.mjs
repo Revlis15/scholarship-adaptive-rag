@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CONTENT, DECISION, seal, writeDecision, writeSnapshot } from "./deploy-gate.fixture.mjs";
+import { CONTENT, DECISION, PUBLICATION, seal, writeDecision, writePublication, writeSnapshot } from "./deploy-gate.fixture.mjs";
 
 const WEB = path.resolve(import.meta.dirname, "..");
 const REPO = path.resolve(WEB, "..");
@@ -18,6 +18,7 @@ const COPIED = [
   "web/scripts/snapshot-digest.mjs",
   "web/scripts/access-markers.mjs",
   "web/lib/r3/metadata.mjs",
+  "web/lib/r3/publication.mjs", // V12-SEC-01: the gate also checks the publication manifest
   "web/lib/r3/safe-url.mjs",
 ];
 const SIGNALS = ["NETLIFY", "CONTEXT", "DEPLOY_ID", "DEPLOY_URL", "SITE_ID"];
@@ -38,6 +39,7 @@ function tree({ decision = true } = {}) {
   }
   const manifest = writeSnapshot(root);
   if (decision) writeDecision(root, manifest);
+  writePublication(root, manifest);
   return { root, manifest };
 }
 
@@ -186,6 +188,9 @@ test("IR-07: a changed overlay with a fully resealed manifest fails on the old d
   const resealed = seal(root);
   assert.equal(resealed.files["data.json"], manifest.files["data.json"]);
   assert.notEqual(resealed.snapshotSha256, manifest.snapshotSha256);
+  // V12-SEC-01: a resealed snapshot also needs its own publication manifest; rebinding it here keeps
+  // this case about the F-01 decision (a stale publication manifest is refused by its own test).
+  writePublication(root, resealed);
   accepted(prebuild(root)); // internally consistent, so only the decision can catch it
   refused(prebuild(root, netlify()), /Snapshot-SHA256 does not match/);
 });
@@ -229,4 +234,34 @@ test("if the gate cannot run, the build fails", () => {
   const noDecisionDir = tree();
   fs.rmSync(path.join(noDecisionDir.root, path.dirname(DECISION)), { recursive: true });
   refused(prebuild(noDecisionDir.root, netlify()), /no owner decision/);
+});
+
+// V12-SEC-01: the publication manifest is checked in every mode; a deploy needs it OWNER_APPROVED.
+test("a pending publication manifest is refused in a deploy build and only reported outside one", () => {
+  const { root, manifest } = tree();
+  writePublication(root, manifest, { status: "PENDING_OWNER_PUBLICATION_APPROVAL", approvedBy: null, approvedOn: null, decisionSource: null });
+  for (const context of CONTEXTS) refused(prebuild(root, netlify(context)), /needs the owner publication approval/);
+  const local = prebuild(root);
+  accepted(local);
+  assert.match(local.output, /PENDING_OWNER_PUBLICATION_APPROVAL \(not deployable\)/);
+});
+
+test("a publication manifest for another snapshot, or a missing one, fails in every mode", () => {
+  const other = tree();
+  writePublication(other.root, other.manifest, { snapshotSha256: "0".repeat(64) });
+  refused(prebuild(other.root), /snapshotSha256 does not match/);
+  refused(prebuild(other.root, netlify()), /snapshotSha256 does not match/);
+  const missing = tree();
+  fs.rmSync(path.join(missing.root, PUBLICATION));
+  refused(prebuild(missing.root), /PUBLICATION_MANIFEST\.json: missing/);
+});
+
+test("a publication manifest cannot claim approval without who, when and where, nor list a non-admitted record", () => {
+  const { root, manifest } = tree();
+  writePublication(root, manifest, { approvedBy: "", decisionSource: null });
+  refused(prebuild(root, netlify()), /OWNER_APPROVED needs approvedBy/);
+  writePublication(root, manifest, { docs: ["SYN-1"] }); // the synthetic record has no admission
+  refused(prebuild(root), /SYN-1 is undefined, not ADMITTED/);
+  writePublication(root, manifest, { fields: { programmes: ["id", "name", "cycles"], cycles: ["id", "pid", "label"], docs: ["id", "pid", "title", "secret"], overlay: [] } });
+  refused(prebuild(root), /fields\.docs\.secret is not publishable/);
 });

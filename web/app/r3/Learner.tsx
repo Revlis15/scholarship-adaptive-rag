@@ -146,13 +146,14 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
   // Cycle and source-tier filters stay in state for old links, but are no longer offered (v1.1).
   const filtered = x.q || x.country || x.level || x.cycle || x.tier || x.tab !== "all";
   const nActive = [x.country, x.level, x.cycle, x.tier].filter(Boolean).length;
+  const signedIn = ctl.opts.signedIn;
   const nothingSaved = savedOnly && !x.saved.length;
   return (
     <>
       <header className="heading explore-head">
         <div>
-          <h1 tabIndex={-1}>{savedOnly ? "Chương trình đã lưu trong phiên" : "Khám phá học bổng và chương trình trao đổi quốc tế"}</h1>
-          <p>{savedOnly ? "Chỉ lưu trong phiên này. Tải lại trang sẽ đặt lại." : `${D.counts.programmes} chương trình · ${D.counts.cycles} bản ghi chu kỳ/call do HUST công bố. Xem kỳ tuyển, điều kiện và nguồn trước khi hỏi AI.`}</p>
+          <h1 tabIndex={-1}>{savedOnly ? "Chương trình đã lưu" : "Khám phá học bổng và chương trình trao đổi quốc tế"}</h1>
+          <p>{savedOnly ? (signedIn ? "Lưu trong tài khoản của bạn, xem lại được trên mọi thiết bị." : "Đăng nhập bằng Google để lưu chương trình và xem lại trên mọi thiết bị.") : `${D.counts.programmes} chương trình · ${D.counts.cycles} bản ghi chu kỳ/call do HUST công bố. Xem kỳ tuyển, điều kiện và nguồn trước khi hỏi AI.`}</p>
         </div>
         <Btn a="nav" arg="chat" cls="btn">Hỏi Chat AI <Ic n="arrow" /></Btn>
       </header>
@@ -174,15 +175,16 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
       <div className="results" aria-live="polite">
         <span>Hiển thị <strong>{list.length} / {D.counts.programmes}</strong> chương trình</span>
         <span className="actions">
-          {!savedOnly && x.saved.length > 0 && <Btn a="nav" arg="saved" cls="link">Đã lưu trong phiên ({x.saved.length})</Btn>}
+          {!savedOnly && x.saved.length > 0 && <Btn a="nav" arg="saved" cls="link">Đã lưu ({x.saved.length})</Btn>}
           {filtered && <Btn a="ex-clear" cls="link">Xóa bộ lọc</Btn>}
         </span>
       </div>
       {list.length === 0 && (
         <section className="card empty">
           <h2>{nothingSaved ? "Chưa lưu chương trình nào" : "Không tìm thấy chương trình phù hợp với bộ lọc hiện tại."}</h2>
-          <p>{nothingSaved ? "Lưu một chương trình để xem lại ở đây." : "Thử đổi điều kiện lọc, hoặc xóa lọc để xem lại toàn bộ chương trình."}</p>
+          <p>{nothingSaved ? (signedIn ? "Lưu một chương trình ở trang Chi tiết để xem lại ở đây." : "Lưu chương trình cần tài khoản. Bạn vẫn khám phá và hỏi Chat AI được mà không cần đăng nhập.") : "Thử đổi điều kiện lọc, hoặc xóa lọc để xem lại toàn bộ chương trình."}</p>
           <div className="actions" style={{ justifyContent: "center", marginTop: 12 }}>
+            {nothingSaved && !signedIn && <Btn a="signin" cls="btn primary">Đăng nhập bằng Google</Btn>}
             <Btn a={nothingSaved ? "nav" : "ex-clear"} arg={nothingSaved ? "explore" : ""}>{nothingSaved ? "Mở danh mục" : "Xóa bộ lọc"}</Btn>
           </div>
         </section>
@@ -238,9 +240,23 @@ export function Detail({ ctl, m }: ViewProps) {
         <p>{issuers.length ? "Theo tài liệu của " + issuers.join("; ") : "Đơn vị cấp: chưa xác minh"} · Mã {p.id}</p>
         <div className="actions detail-actions">
           <Btn a="ask" arg={p.id} cls="btn primary" aria-label={CHAT_CTA + ": " + p.name}>{CHAT_CTA}</Btn>
-          <button type="button" className="btn" data-a="ex-save" data-arg={p.id} aria-pressed={saved}><Ic n="mark" />{saved ? "Đã lưu trong phiên này" : "Lưu trong phiên này"}</button>
+          {ctl.opts.signedIn
+            ? <button type="button" className="btn" data-a="ex-save" data-arg={p.id} aria-pressed={saved}><Ic n="mark" />{saved ? "Đã lưu" : "Lưu chương trình"}</button>
+            : <button type="button" className="btn" data-a="ex-save" data-arg={p.id} aria-expanded={S.saveInvite === p.id} aria-controls="save-invite"><Ic n="mark" />Lưu chương trình</button>}
         </div>
-        <p className="stamp">Chat AI hiện chỉ nhận câu hỏi. Chương trình và kỳ tuyển đã chọn chỉ dùng ở giao diện, chưa được gửi tới AI.</p>
+        {S.saveInvite === p.id && (
+          <div className="notice neutral save-invite" id="save-invite" tabIndex={-1} role="group" aria-label="Lưu chương trình cần đăng nhập">
+            <strong>Đăng nhập để lưu chương trình</strong>
+            <span>Tài khoản Google giúp bạn lưu chương trình và lịch sử Chat AI. Không bắt buộc: bạn vẫn khám phá và hỏi AI bình thường.</span>
+            <div className="actions">
+              <Btn a="signin" cls="btn primary">Đăng nhập bằng Google</Btn>
+              <Btn a="invite-close" cls="btn">Để sau</Btn>
+            </div>
+          </div>
+        )}
+        <p className="stamp">{ctl.opts.mode === "provider"
+          ? "Mở Chat AI sẽ gửi kèm mã chương trình và kỳ tuyển đã chọn để AI biết ngữ cảnh; câu trả lời của AI chưa được đối chiếu với nguồn HUST."
+          : "Chat AI hiện chỉ nhận câu hỏi. Chương trình và kỳ tuyển đã chọn chỉ dùng ở giao diện, chưa được gửi tới AI."}</p>
       </header>
       <div className="detail-grid">
         <div className="stack">

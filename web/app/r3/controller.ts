@@ -1,7 +1,10 @@
 // Session state and interaction rules of R3 (INTERACTION_SPEC_R3.md), ported from the prototype.
 // The URL hash keeps the shared context (p, c, s, e, l, lb), so any state can be linked and
-// reloaded. Nothing is persisted; only `ask` leaves the browser, through the /api/ask BFF.
+// reloaded. A guest's conversations live in this page only. v1.2: in provider mode `ask` goes to
+// /api/chat (Gemini); a signed-in account's history and saved programmes go through the account
+// APIs, which take the account from the server session, never from this code.
 import { askBackend, type AskOutcome } from "@/lib/r3/ask-client.mjs";
+import { account, guestHistory, sendChat, type ChatOutcome } from "@/lib/chat/chat-client.mjs";
 import { DEFAULT_ROUTE, PROMPT_TEXT, ROUTES, SYN, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
 
 export const API_SOURCE = "API";
@@ -15,13 +18,23 @@ export type State = {
   ex: { tab: string; q: string; country: string; level: string; cycle: string; tier: string; saved: string[]; open: boolean };
   /** `past` holds earlier conversations of this page only: nothing is stored, a reload clears it. */
   /** `prompt`: the suggestion that filled the composer, while its text is unedited (F-02, F-06). */
-  chat: { turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; menu: number | null; past: { id: number; turns: Turn[] }[] };
+  chat: {
+    turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; menu: number | null; past: { id: number; turns: Turn[] }[];
+    /** v1.2, signed in: the stored thread of the current conversation, and the stored thread list. */
+    threadId: string | null;
+    server: { loading: boolean; threads: { id: string; title: string; updatedAt: string }[] | null; failed: boolean; confirmClear: boolean };
+  };
+  /** v1.2 account menu; `saveInvite` is the programme whose "Lưu" a guest pressed. */
+  acct: { open: boolean; confirmDelete: boolean; busy: boolean };
+  saveInvite: string | null;
   /** One short status line (copy result), read by a polite live region. */
   note: string;
   checks: Record<string, Record<string, boolean>>;
   reg: { q: string; pid: string; cycle: string; tier: string; type: string; adm: string; page: number };
   ap: { role: string; decision: string; reason: string; confirm: boolean; record: string };
 };
+
+export type ControllerOptions = { mode: "provider" | "r3"; signedIn: boolean; saved: string[] };
 
 export class Controller {
   S: State;
@@ -48,11 +61,13 @@ export class Controller {
   /** Set by the React wrapper; bumps the render counter. */
   render: () => void = () => {};
 
-  constructor(private m: Model, readonly canAdmin: boolean) {
+  constructor(private m: Model, readonly canAdmin: boolean, readonly opts: ControllerOptions = { mode: "r3", signedIn: false, saved: [] }) {
     this.S = {
       r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, hist: false, collapsed: false, access: "available",
-      ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: [], open: false },
-      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, past: [] },
+      ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: opts.signedIn ? opts.saved.filter((id) => m.byProg[id]) : [], open: false },
+      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, past: [], threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false } },
+      acct: { open: false, confirmDelete: false, busy: false },
+      saveInvite: null,
       note: "",
       checks: {},
       reg: { q: "", pid: "", cycle: "", tier: "", type: "", adm: "", page: 1 },
@@ -104,6 +119,7 @@ export class Controller {
     if (r === "detail" && !S.p) r = S.r = "explore"; // a detail link without a known programme
     S.d = q.e && this.knownSource(q.e, q.l || null) ? { src: q.e, loc: q.l || null, lb: q.lb || "" } : null;
     S.nav = false; S.help = false; S.hist = false; S.chat.menu = null;
+    if (prevR !== r) { S.acct.open = false; S.acct.confirmDelete = false; S.saveInvite = null; }
     if (prevR !== r) {
       if (prevR === "explore" || prevR === "saved") this.exY = window.scrollY;
       if (prevR === "detail" && r !== "explore" && r !== "saved") this.detailFrom = null;
@@ -180,8 +196,12 @@ export class Controller {
     this.S.chat.turns.push(t);
     return t;
   }
-  private fromOutcome(ctx: TurnCtx, out: AskOutcome, retryOf: number | null) {
+  private fromOutcome(ctx: TurnCtx, out: AskOutcome | ChatOutcome, retryOf: number | null) {
     if (out.kind === "error") return this.addTurn({ ctx, retryOf, state: "ERROR", err: out } as Omit<Turn, "id">);
+    if ("provider" in out.answer) {
+      if (this.opts.signedIn && out.answer.threadId) this.S.chat.threadId = out.answer.threadId;
+      return this.addTurn({ ctx, retryOf, state: "GEMINI", gen: out.answer } as Omit<Turn, "id">);
+    }
     const state = out.answer.action === "CLARIFY" ? "BACKEND_CLARIFY" : out.answer.action;
     return this.addTurn({ ctx, retryOf, state, api: out.answer } as Omit<Turn, "id">);
   }
@@ -189,7 +209,7 @@ export class Controller {
     const c = this.S.chat;
     const focusAtSend = document.activeElement;
     c.pending = true; this.render();
-    const out = await askBackend(ctx.q);
+    const out = this.opts.mode === "provider" ? await this.askProvider(ctx) : await askBackend(ctx.q);
     const a = document.activeElement as HTMLElement | null;
     const t = this.fromOutcome(ctx, out, retryOf);
     if (retryOf != null) {
@@ -202,11 +222,26 @@ export class Controller {
     if (opener && (a === document.body || a === focusAtSend || a?.dataset?.a === opener)) this.focusTurn = t.id;
     this.render();
   }
+  /** v1.2: the question, the scope IDs (the server builds the context from public metadata) and, for
+   *  a guest only, this page's earlier answers. A signed-in account's history is read on the server. */
+  private askProvider(ctx: TurnCtx) {
+    const c = this.S.chat, signedIn = this.opts.signedIn;
+    const pairs = c.turns.flatMap((t) => (t.state === "GEMINI" ? [{ q: t.ctx.q, a: t.gen.answer }] : []));
+    return sendChat({
+      message: ctx.q,
+      threadId: signedIn ? c.threadId : null,
+      programmeId: ctx.pid,
+      cycleId: ctx.pid ? ctx.cid : null,
+      ...(signedIn ? {} : { history: guestHistory(pairs) }),
+    });
+  }
   ask(q: string, cat?: string) {
     const S = this.S, c = S.chat;
     if (!q.trim() || c.pending) return;
     c.input = "";
     const ctx = this.m.makeCtx(q, S.p, S.c, cat);
+    // The provider chat answers general questions too; R3 needs a programme and a cycle first.
+    if (this.opts.mode === "provider") { void this.send(ctx, null); return; }
     if (!ctx.pid || !ctx.cid) {
       // Never guessed and never sent: R3 asks for the programme or cycle first.
       this.addTurn({ ctx, retryOf: null, state: "CLARIFY", need: ctx.pid ? "cycle" : "programme" } as Omit<Turn, "id">);
@@ -246,12 +281,16 @@ export class Controller {
   /** Copies what the turn shows: the answer and, with `withSources`, its backend citations. */
   private copy(turnId: string, withSources: boolean) {
     const t = this.S.chat.turns.find((u) => String(u.id) === turnId);
+    if (t && "gen" in t) { this.writeClip(t.gen.answer); return; }
     if (!t || !("api" in t)) return;
     const a = t.api;
     let text = a.answer ?? "";
     if (withSources && a.citations.length) {
       text += "\n\nNguồn (dữ liệu tổng hợp của backend STAGING, không phải nguồn HUST):\n" + a.citations.map((c) => c.label + ": " + c.source_label).join("\n");
     }
+    this.writeClip(text);
+  }
+  private writeClip(text: string) {
     const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
     if (!clip?.writeText) { this.setNote("Trình duyệt không cho phép sao chép tự động."); return; }
     clip.writeText(text).then(() => this.setNote("Đã sao chép câu trả lời."), () => this.setNote("Không sao chép được: trình duyệt đã chặn quyền sao chép."));
@@ -260,8 +299,9 @@ export class Controller {
   private newChat() {
     const c = this.S.chat;
     if (c.pending) return;
-    if (c.turns.length) c.past.unshift({ id: this.uid++, turns: c.turns });
-    c.turns = []; c.input = ""; c.prompt = null; c.menu = null;
+    // A signed-in account finds earlier conversations in its stored history instead.
+    if (c.turns.length && !this.storedHistory) c.past.unshift({ id: this.uid++, turns: c.turns });
+    c.turns = []; c.input = ""; c.prompt = null; c.menu = null; c.threadId = null;
     this.ret = "#chat-input";
   }
   private openPast(id: string) {
@@ -274,6 +314,101 @@ export class Controller {
     const last = chosen.turns[chosen.turns.length - 1];
     this.ret = last ? `.turn[data-t="${last.id}"]` : "#chat-input";
   }
+  /* v1.2 account features */
+  private get storedHistory() { return this.opts.mode === "provider" && this.opts.signedIn; }
+  private async loadThreads() {
+    const srv = this.S.chat.server;
+    srv.loading = true; srv.failed = false; this.render();
+    const r = await account("/api/threads");
+    srv.loading = false;
+    if (r.ok && Array.isArray(r.data.threads)) srv.threads = r.data.threads; else srv.failed = true;
+    this.render();
+  }
+  /** Opens a stored conversation: question/answer pairs become turns again, with HUST pointers
+   *  recomputed from the current public metadata for the scope stored with the question. */
+  private async openThread(id: string) {
+    const c = this.S.chat;
+    if (c.pending) return;
+    const r = await account("/api/threads/" + encodeURIComponent(id));
+    if (!r.ok || !r.data.thread) { this.setNote("Không mở được cuộc trò chuyện này."); return; }
+    const msgs: { role: string; content: string; provider: string | null; programmeId: string | null; cycleId: string | null; truncated: boolean }[] = r.data.thread.messages;
+    const turns: Turn[] = [];
+    for (let i = 0; i < msgs.length - 1; i++) {
+      const q = msgs[i], a = msgs[i + 1];
+      if (q.role !== "user" || a.role !== "assistant") continue;
+      const pid = q.programmeId && this.m.byProg[q.programmeId] ? q.programmeId : null;
+      const cid = pid && q.cycleId && this.m.byCycle[q.cycleId]?.pid === pid ? q.cycleId : null;
+      turns.push({
+        id: this.uid++, ctx: this.m.makeCtx(q.content, pid, cid), retryOf: null, state: "GEMINI",
+        gen: { provider: a.provider ?? "gemini", model: null, labels: ["GEMINI_EXPERIMENTAL", "NOT_VERIFIED_AGAINST_HUST_SOURCES"], answer: a.content, truncated: a.truncated, threadId: id, saved: true },
+      } as Turn);
+      i++;
+    }
+    c.turns = turns; c.threadId = id; c.menu = null; c.input = ""; c.prompt = null;
+    this.S.hist = false;
+    const last = turns[turns.length - 1];
+    const target = last ? `.turn[data-t="${last.id}"]` : "#chat-input";
+    if (this.S.r !== "chat") { this.routeRet = target; this.go(this.hashFor("chat")); return; }
+    this.ret = target;
+    this.render();
+  }
+  private async deleteThread(id: string) {
+    const r = await account("/api/threads/" + encodeURIComponent(id), "DELETE");
+    if (!r.ok) { this.setNote("Không xóa được cuộc trò chuyện."); return; }
+    if (this.S.chat.threadId === id) { this.S.chat.turns = []; this.S.chat.threadId = null; }
+    this.ret = "#hist-close";
+    this.setNote("Đã xóa cuộc trò chuyện.");
+    await this.loadThreads();
+  }
+  private async clearHistory() {
+    const c = this.S.chat;
+    const r = await account("/api/threads", "DELETE");
+    c.server.confirmClear = false;
+    if (!r.ok) { this.setNote("Không xóa được lịch sử."); return; }
+    c.turns = []; c.threadId = null; c.past = []; c.server.threads = [];
+    this.ret = "#hist-close";
+    this.setNote("Đã xóa toàn bộ lịch sử trò chuyện.");
+  }
+  /** Saving needs an account; a guest gets a light invitation instead, and keeps exploring. */
+  private async toggleSaved(pid: string) {
+    const S = this.S;
+    if (!this.opts.signedIn) {
+      S.saveInvite = S.saveInvite === pid ? null : pid;
+      if (S.saveInvite) this.ret = "#save-invite";
+      this.render();
+      return;
+    }
+    const was = S.ex.saved.includes(pid);
+    S.ex.saved = was ? S.ex.saved.filter((x) => x !== pid) : [...S.ex.saved, pid];
+    this.render();
+    const cycleId = !was && S.p === pid && S.c && this.m.byCycle[S.c]?.pid === pid ? S.c : null;
+    const r = await account("/api/saved", was ? "DELETE" : "POST", was ? { programmeId: pid } : { programmeId: pid, cycleId });
+    if (r.ok && Array.isArray(r.data.saved)) {
+      S.ex.saved = r.data.saved.map((x: { programmeId: string }) => x.programmeId).filter((id: string) => this.m.byProg[id]);
+      this.setNote(was ? "Đã bỏ lưu chương trình." : "Đã lưu chương trình vào tài khoản.");
+    } else {
+      S.ex.saved = was ? [...S.ex.saved, pid] : S.ex.saved.filter((x) => x !== pid);
+      this.setNote(!r.ok && r.code === "LIMIT_REACHED" ? "Đã đạt số chương trình lưu tối đa." : "Không lưu được, vui lòng thử lại.");
+    }
+  }
+  private async signIn() {
+    const { signIn } = await import("next-auth/react");
+    await signIn("google", { callbackUrl: location.pathname + location.hash });
+  }
+  private async signOut(after = "/") {
+    const { signOut } = await import("next-auth/react");
+    await signOut({ callbackUrl: after });
+  }
+  private async deleteAccount() {
+    const A = this.S.acct;
+    if (A.busy) return;
+    A.busy = true; this.render();
+    const r = await account("/api/account", "DELETE", { confirm: "DELETE" });
+    if (r.ok) { await this.signOut("/?account=deleted"); return; }
+    A.busy = false; A.confirmDelete = false;
+    this.setNote("Không xóa được tài khoản, vui lòng thử lại.");
+  }
+
   private clarify(turnId: string, cycle: string) {
     const S = this.S, turn = S.chat.turns.find((u) => String(u.id) === turnId);
     if (!turn || S.chat.pending) return;
@@ -329,14 +464,29 @@ export class Controller {
     }
     else if (a === "scope-clear") { S.p = null; S.c = null; this.ret = "#scope-p"; this.render(); this.setHash(); return; }
     else if (a === "new-chat") { this.newChat(); }
-    else if (a === "hist-open") { this.histRet = t; S.hist = true; }
+    else if (a === "hist-open") {
+      this.histRet = S.nav ? NAV_OPENER : t; S.hist = true; S.acct.open = false; S.nav = false;
+      if (this.storedHistory) { S.chat.server.confirmClear = false; void this.loadThreads(); }
+    }
+    else if (a === "hist-thread") { void this.openThread(arg); return; }
+    else if (a === "hist-delete") { void this.deleteThread(arg); return; }
+    else if (a === "hist-clear") { S.chat.server.confirmClear = true; this.ret = '[data-a="hist-clear-yes"]'; }
+    else if (a === "hist-clear-no") { S.chat.server.confirmClear = false; this.ret = '[data-a="hist-clear"]'; }
+    else if (a === "hist-clear-yes") { void this.clearHistory(); return; }
+    else if (a === "signin") { void this.signIn(); return; }
+    else if (a === "signout") { void this.signOut(); return; }
+    else if (a === "acct-toggle") { S.acct.open = !S.acct.open; S.acct.confirmDelete = false; if (S.acct.open) this.ret = ".acct-menu button"; }
+    else if (a === "acct-delete") { S.acct.confirmDelete = true; this.ret = '[data-a="acct-delete-no"]'; }
+    else if (a === "acct-delete-no") { S.acct.confirmDelete = false; this.ret = '[data-a="acct-delete"]'; }
+    else if (a === "acct-delete-yes") { void this.deleteAccount(); return; }
+    else if (a === "invite-close") { const pid = S.saveInvite; S.saveInvite = null; this.ret = pid ? `[data-a="ex-save"][data-arg="${pid}"]` : null; }
     else if (a === "hist-close") { S.hist = false; this.ret = this.histRet; }
     else if (a === "hist-past") { this.openPast(arg); }
     else if (a === "hist-turn") { S.hist = false; this.ret = `.turn[data-t="${arg}"]`; }
     else if (a === "copy") { this.copy(arg, false); return; }
     else if (a === "copy-src") { S.chat.menu = null; this.ret = `[data-a="more"][data-arg="${arg}"]`; this.copy(arg, true); return; }
     else if (a === "more") { const n = Number(arg); S.chat.menu = S.chat.menu === n ? null : n; if (S.chat.menu != null) this.ret = `#more-${n} button`; }
-    else if (a === "ex-save") { const i = S.ex.saved.indexOf(arg); if (i < 0) S.ex.saved.push(arg); else S.ex.saved.splice(i, 1); }
+    else if (a === "ex-save") { if (this.m.byProg[arg]) void this.toggleSaved(arg); return; }
     else if (a === "ask") {
       // Keep a cycle the learner already chose for this programme (F-03); never guess one among several.
       const p = this.m.byProg[arg];
@@ -403,6 +553,12 @@ export class Controller {
       ev.preventDefault(); this.sendComposer(); return;
     }
     const dlg = this.topDialog();
+    if (!dlg && ev.key === "Escape" && (this.S.acct.open || this.S.saveInvite)) {
+      if (this.S.acct.open) { this.S.acct.open = false; this.S.acct.confirmDelete = false; this.ret = '[data-a="acct-toggle"]'; }
+      else { const pid = this.S.saveInvite; this.S.saveInvite = null; this.ret = `[data-a="ex-save"][data-arg="${pid}"]`; }
+      this.render();
+      return;
+    }
     if (!dlg && ev.key === "Escape" && this.S.chat.menu != null) {
       const n = this.S.chat.menu;
       this.S.chat.menu = null; this.ret = `[data-a="more"][data-arg="${n}"]`; this.render();
