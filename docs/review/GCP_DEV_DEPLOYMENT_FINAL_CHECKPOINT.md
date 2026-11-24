@@ -43,4 +43,20 @@ Billing Reports 01–23/11 ghi 4.095 VND usage project, -4.095 VND savings, subt
 3. Publication. Kiểm Chat qua fixture riêng khi manifest dev được duyệt. Production readiness cần publication approval HUST và security acceptance. `HUST-R3-META-2.1.4`, publication pending, corpus, Golden, QREL và RAW nằm ngoài thay đổi của checkpoint.
 4. IAM. Gỡ Editor sau khi có inventory hoặc simulation đủ phạm vi. Giữ API private và giữ rollback revision.
 
+## Cập nhật Phase 6B (24/11/2026)
+
+Trạng thái: `GCP_DEV_OAUTH_VERIFIED_LIVE_LLM_BLOCKED`. Chưa đạt `GCP_DEV_LIVE_INTEGRATION_VERIFIED`, vì cả hai LLM provider còn BLOCKED.
+
+| Hạng mục | Kết quả |
+|---|---|
+| Web | Commit `b66e1d0` · image `sha256:998fde20c75e32e9352f1d6344ca879465ca2d86794d7021c2bfff47ebca0f19` · revision `scholarlens-web-b66e1d0`, 100 %, private. Rollback: `scholarlens-web-phase6-f14c961`, `scholarlens-web-00001-8wd`. |
+| API | Không đổi: `scholarlens-api-00001-wdn`, private. |
+| Google OAuth | **PASS**. Đăng nhập thật, đăng xuất, đăng nhập lại: 1 tài khoản, không trùng, không admin. Callback không được lưu trong log. Secret `google-client-secret:3`; v1 và v2 đã disable. |
+| Gemini | **BLOCKED**. Project, Free tier và model đã đối chiếu; còn thiếu RPM/TPM/RPD. 0 API call. |
+| OpenAI | **BLOCKED**. Model đã đối chiếu; còn thiếu Project ID và spend limit. 0 API call. |
+| SEC-02 với provider thật | Chưa kiểm vì chưa có lượt gọi live. Bằng chứng hiện có vẫn là mock harness trên Cloud SQL thật và bộ test local. |
+| Chat API end-to-end / RAG end-to-end | Chưa chạy. Guest Chat bị publication gate chặn và hiện thông báo chưa khả dụng. |
+| Publication | Manifest HUST giữ `PENDING_OWNER_PUBLICATION_APPROVAL`. HTML không chứa ID chương trình, tài liệu hay chu kỳ nào. |
+| Hạ tầng | Không tạo thêm tài nguyên. Chỉ thêm exclusion log, secret version 3 và revision web mới. |
+
 [OAuth và LLM](GCP_DEV_06_OAUTH_LLM_INTEGRATION.md) · [Thiết kế provider](SCHOLARLENS_MULTI_LLM_PROVIDER_DESIGN.md) · [Báo cáo vận hành](GCP_DEV_SYSTEM_OPTIMIZATION_REPORT.md)

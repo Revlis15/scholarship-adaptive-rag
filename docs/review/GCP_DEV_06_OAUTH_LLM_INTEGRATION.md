@@ -4,9 +4,37 @@
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Google OAuth | **BLOCKED** cho browser login/session/logout thật. Owner cung cấp Client ID. Console đã có redirect Cloud Run và callback Netlify, Publishing Status Testing, danh sách test users trống. |
-| Gemini Free Tier | **BLOCKED** cho kết nối thật. Owner xác nhận Free Tier và secret `gemini-api-key:1`. Project sở hữu credential, model availability và quota hiệu lực chưa được đối chiếu. |
-| OpenAI | **BLOCKED** cho kết nối thật. Secret `openai-api-key:1` ENABLED, USD 2 credit theo owner. OpenAI project, quyền dùng model và spend limit chưa được xác minh. |
+| Google OAuth | **PASS** (Phase 6B). Owner đăng nhập thật bằng tài khoản test trên `scholarlens-web-b66e1d0`, `google-client-secret:3`. Đăng xuất rồi đăng nhập lại dùng lại đúng bản ghi. Không có quyền admin. |
+| Gemini Free Tier | **BLOCKED** cho kết nối thật. Đã đối chiếu: project `gen-lang-client-0094852840` (thuộc tài khoản Google khác của owner), Free tier, chưa bật billing; key gọi được metadata `gemini-3.1-flash-lite` (version `3.1-flash-lite-05-2026`). Còn thiếu RPM/TPM/RPD. |
+| OpenAI | **BLOCKED** cho kết nối thật. Key gọi được metadata `gpt-6-luna`; credit khoảng USD 2 và quyền chạy tối đa 2 prompt (≤ USD 0,05) theo owner. Còn thiếu Project ID và spend limit. |
+
+## Phase 6B (24/11/2026)
+
+Evidence: [preflight](gcp_dev_deploy_evidence/p6b_01_preflight.md) · [nguyên nhân và bản sửa](gcp_dev_deploy_evidence/p6b_02_oauth_ui_fix.md) · [nghiệm thu](gcp_dev_deploy_evidence/p6b_03_oauth_acceptance.md).
+
+1. **Bảo vệ callback trong log.** Thêm exclusion `web-oauth-callback-request-query` vào sink `_Default`. Exclusion chỉ khớp request log Cloud Run của `scholarlens-web` có `/api/auth/callback/` trong URL. Kiểm bằng marker vô hại:
+   - callback không được lưu;
+   - request đối chứng `/api/health` vẫn được lưu.
+   
+   Sau các lần đăng nhập thật, có 0 entry callback được lưu và 0 entry khớp mẫu code, token hoặc secret. Request logging và audit logging không bị tắt.
+2. **Nguyên nhân đăng nhập thất bại.**
+   - `google-client-secret:2` chứa Client ID, còn `:1` chứa cả file JSON của client. Google trả `invalid_client` ở bước đổi code, nên log ứng dụng chỉ ghi `OAUTH_CALLBACK_ERROR`.
+   - Version `:3` chỉ chứa trường `client_secret`, lấy từ `:1` qua pipe, không in ra.
+   - CSP, CSRF, cookie, `NEXTAUTH_URL` và redirect URI đều đúng.
+   - Icon Google hỏng là do trang provider mặc định của NextAuth lấy logo từ `authjs.dev` mà CSP không cho phép.
+3. **Giao diện (commit `b66e1d0`).**
+   - Khi publication chưa duyệt, ứng dụng vẫn hiện giao diện chính, dựng từ snapshot rỗng chỉ gồm hằng số.
+   - Khám phá có empty state; Chat báo chưa khả dụng.
+   - Mọi nút đăng nhập gọi thẳng `signIn("google")`. Có thông báo tiếng Việt khi người dùng hủy hoặc Google báo lỗi.
+   - Kiểm local: unit 183/183, e2e 57/57; Puppeteer đạt trên desktop và mobile, 0 ID HUST trên trang.
+4. **Dọn dẹp.**
+   - Disable `google-client-secret` v1 và v2.
+   - Xóa revision `scholarlens-web-oauth-6b`: đây là revision duy nhất trỏ tới v2, và OAuth của nó hỏng.
+   - Web về private lúc 07:37:28Z; trước đó mở cho `allUsers` từ 07:05:27Z.
+5. **Chưa kiểm trên cloud:**
+   - **Saved/history có dữ liệu:** chưa kiểm, vì publication đang chặn.
+   - **Xóa tài khoản qua `/api/account`:** chưa kiểm. Bản ghi tài khoản test vẫn được giữ.
+   - **Cancel OAuth:** chỉ kiểm logic hiển thị bằng code; không có lượt hủy thật trong log.
 
 ## OAuth
 
