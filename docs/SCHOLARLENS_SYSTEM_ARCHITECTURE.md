@@ -1,0 +1,177 @@
+# ScholarLens: kiến trúc hệ thống (tài liệu tham chiếu chính)
+
+Cập nhật 24/11/2026, branch `deploy/gcp-dev-v1.2`, commit `9e3934a`.
+
+Tài liệu này là **nguồn tham chiếu chính** cho kiến trúc, cấu trúc module, biến môi trường, cấu hình provider, schema database và giao diện ingestion. Vận hành GCP dev nằm trong [SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md](SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md). Mục cuối liệt kê các tài liệu khác là tài liệu lịch sử hay tài liệu chuyên đề.
+
+## 1. Thành phần
+
+```
+Trình duyệt ──▶ Next.js (web/, Cloud Run scholarlens-web | Netlify)
+                 ├─ UI R3 (Explore, Detail, Chat, Saved, lịch sử)
+                 ├─ BFF: NextAuth (Google), session, account, CSRF/origin, publication gate (SEC-01)
+                 ├─ /api/chat   ── V12-SEC-02: admit → lease → reserve → dispatch → settle
+                 │                 provider: gemini | rag | synthetic-double (build synthetic)
+                 └─ /api/ask    ── {query} → FastAPI /api/v1/ask (trích xuất, không gọi LLM)
+                          │  Cloud Run IAM (X-Serverless-Authorization) + assertion HS256 của BFF
+                          ▼
+               FastAPI (src/sarag/app, Cloud Run scholarlens-api, private)
+                 ├─ /api/v1/ask     retrieval → context → trích xuất có cổng IDF → citation
+                 └─ /api/v1/answer  retrieval → context → 1 lần gọi LLMPort → kiểm nhãn → citation + usage
+                          ▼
+               PostgreSQL 17 + pgvector (Cloud SQL sl-dev-pg)
+                 ├─ public.*  tài khoản, saved, thread/message, rate limit, reservation, slot (web)
+                 └─ rag.*     documents, chunks, embeddings, index_members, ingestion_runs, experiments
+                          ▲
+               ELT job (sarag-job elt, Cloud Run Job) ◀── GCS artifacts bucket: raw/ → parsed/ → curated/
+```
+
+**Phân vai.**
+- Next.js giữ giao diện, xác thực, session, account và kiểm soát truy cập, quota.
+- FastAPI giữ orchestration RAG (retrieval, context, generation, citation). FastAPI không bao giờ tự quyết quota.
+
+## 2. Đường đi Chat thống nhất (Phase 8, `CHAT_PROVIDER=rag`)
+
+1. **Xác thực và tải lịch sử.** `POST /api/chat` kiểm origin và schema, rồi lấy viewer. Tài khoản dùng lịch sử lưu trên server; guest dùng lịch sử từ trình duyệt, đã cắt gọn.
+2. **Chuỗi SEC-02.** `admit` (giới hạn theo phút/ngày) → `acquireLease` (mỗi chủ thể một câu đang chạy) → `reserveBudget` (giữ token ngân sách ngày và một slot toàn cục). Kích thước reservation lấy từ `provider.reserveTokens`: câu hỏi + lịch sử + `CHAT_RAG_CONTEXT_TOKENS` + phần prompt của API + `CHAT_MAX_OUTPUT_TOKENS`.
+3. **Dispatch.** `runReserved` chuyển reservation sang DISPATCHED rồi gọi `lib/chat/rag-provider.mjs`. Provider gửi `POST /api/v1/answer` với body `{query, history≤6}`. Assertion có `sub = SARAG_RAG_PRINCIPAL` và **`rid` (mã reservation), `tok` (số token đã giữ)**.
+4. **FastAPI.** API chỉ sinh câu trả lời khi có `rid`/`tok`; thiếu thì trả 403 `DISPATCH_REQUIRED`. Thứ tự xử lý:
+   - `PgRag.answer`: retrieval hybrid → `assemble_context` → `GroundedGenerator`;
+   - prompt `baseline-grounded-v1` (evidence được escape, output JSON strict);
+   - đúng một lần gọi LLMPort, không có repair;
+   - output allowance được thu nhỏ để prompt cộng output vừa `tok`; nếu không vừa thì trả 422 `BUDGET_TOO_SMALL` trước khi gọi;
+   - nhãn citation chỉ được lấy từ evidence của chính request này.
+5. **Kết quả và quyết toán.** API trả `{labels, action, answer, citations, usage, diagnostics}`. BFF settle reservation theo `usage`:
+   - usage không rõ: tính đủ phần đã giữ;
+   - ABSTAIN không gọi LLM: tính 1 token;
+   - lỗi hoặc timeout: tính đủ phần đã giữ.
+6. **Hiển thị và lưu.** UI hiển thị như câu trả lời ANSWER/ABSTAIN có trích dẫn. Tài khoản đăng nhập được lưu câu trả lời kèm danh sách nguồn (`label`, `source`, `doc`).
+
+**Bất biến**
+- Quota chỉ được tính ở BFF, nên không bị tính hai lần.
+- LLM chỉ được gọi bên trong một reservation đã DISPATCHED. `/api/v1/ask` không bao giờ gọi LLM.
+- Contract `/api/ask` giữ nguyên `{query}`.
+
+## 3. Cấu trúc repository
+
+| Đường dẫn | Vai trò |
+|---|---|
+| `web/app` | Route Next.js: `page.tsx`, `r3/*` (UI), `api/{chat,ask,saved,threads,account,auth,health}` |
+| `web/lib/chat` | `provider.mjs` (Gemini, OpenAI smoke, chọn provider), `rag-provider.mjs` (Phase 8), `policy.mjs`, `chat-client.mjs`, `synthetic-double.mjs` (chỉ có trong build synthetic) |
+| `web/lib/server` | `ratelimit.mjs` và `dispatch.mjs` (SEC-02), `store.mjs` (account), `db.ts` (pool), `gcp-id-token.mjs`, `client-identity.mjs` |
+| `web/lib/r3` | snapshot và publication gate (`publication.mjs`, `snapshot.ts`, `metadata.mjs`), `ask-client.mjs` |
+| `web/content`, `web/publication` | Snapshot HUST (manifest PENDING) và `dev_synthetic` (manifest OWNER_APPROVED, chỉ dùng cho synthetic) |
+| `web/scripts` | `migrate.mjs`, `select-content-profile.mjs`, `content-profile.mjs`, `make-dev-synthetic.mjs`, `phase7-functional.mjs` (harness), `gcp-llm-smoke.mjs`, `ops-modules.mjs`, công cụ snapshot/publication |
+| `src/sarag/app` | FastAPI `http.py`, `auth.py` (assertion và dispatch claims), `pg_rag.py`, `generation.py`, sandbox `bootstrap.py`/`cli.py` |
+| `src/sarag/pipeline` | Pipeline cấu hình được: chunkers, embedding, retrieval (BM25, dense, RRF, rerank), context, profiles JSON |
+| `src/sarag/domain` | Lõi hợp đồng V3.2 (M2B/M3): source, knowledge, index, retrieval, answer (LLMPort, prompt, ExtractiveTestLLM) |
+| `src/sarag/storage` | `postgres.py` (repository, `PgIndexSearch`, migrate, runtime roles), `migrations/*.sql` |
+| `src/sarag/jobs` | `sarag-job`: `migrate`, `bootstrap-roles`, `elt` |
+| `src/sarag/adapters` | Parser HTML/PDF, blob store (local/GCS), artifact store, LLM OpenAI-compatible, embedding local |
+| `fixtures/` | Fixture synthetic (M1–M3) và `dev_synthetic` (RAW HTML cùng ELT manifest) |
+| `scripts/gcp/scholarlens-synthetic.ps1` | Script tham chiếu để triển khai, kiểm thử và rollback môi trường synthetic trên GCP |
+
+Hai stack retrieval cùng tồn tại; xem đánh giá trong báo cáo consolidation.
+- **`domain/*`:** lõi hợp đồng, phục vụ backend `fixtures` (Render staging, CI, CLI sandbox).
+- **`pipeline/*`:** phục vụ Postgres/GCP và nghiên cứu.
+
+## 4. Biến môi trường
+
+### Web (Next.js)
+
+| Nhóm | Biến |
+|---|---|
+| Site, auth | `NEXTAUTH_URL` (https, dùng cho kiểm origin), `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SARAG_ADMIN_PREVIEW_EMAILS`, `SARAG_ALLOWED_EMAILS` (chỉ giới hạn `/api/ask`) |
+| Database | `SARAG_DATABASE_URL` (ưu tiên; nếu không có thì dùng Netlify Database), `SARAG_DB_STATEMENT_TIMEOUT_MS` |
+| Chat | `CHAT_PROVIDER` (`gemini`, `rag`, `synthetic-double`; để trống hoặc `r3` là chế độ R3 `/api/ask`), `CHAT_MAX_OUTPUT_TOKENS`, `CHAT_PROVIDER_TIMEOUT_MS`, `CHAT_RAG_CONTEXT_TOKENS` |
+| Giới hạn SEC-02 | `CHAT_USER_PER_MINUTE`, `CHAT_USER_PER_DAY`, `CHAT_GUEST_PER_MINUTE`, `CHAT_GUEST_PER_DAY`, `CHAT_GUEST_GLOBAL_PER_DAY`, `CHAT_GLOBAL_INFLIGHT`, `CHAT_DAILY_TOKEN_BUDGET`, `CHAT_LEASE_SECONDS`, `CHAT_RESERVATION_SECONDS` |
+| Backend API | `SARAG_API_URL`, `SARAG_API_ASSERTION_KEY` (≥32 byte), `SARAG_API_IAM_AUDIENCE` (Cloud Run), `SARAG_RAG_PRINCIPAL` (principal của BFF cho `rag`), `SARAG_RAG_GENERATION_LABEL` (chỉ là nhãn hiển thị) |
+| Gemini (web) | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FREE_TIER_VERIFIED`, `GEMINI_ALLOW_PREVIEW`, quota Gemini (`lib/server/ratelimit.mjs` `geminiQuota`) |
+| OpenAI (chỉ smoke) | `OPENAI_ENABLED`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_TIMEOUT_MS` |
+| Khác | `SARAG_CLIENT_IP_MODE`, `SARAG_SHOW_DIAGNOSTICS`, `SARAG_REQUIRE_PUBLICATION_APPROVAL`; biến chỉ dùng trong test: `SARAG_TEST_*`, `GEMINI_TEST_BASE_URL` |
+| Lúc build | `SARAG_CONTENT_PROFILE` (`hust`, `dev-synthetic`), `SARAG_DEPLOY_CONTEXT`, `NEXT_OUTPUT_STANDALONE` (Dockerfile) |
+
+### API (FastAPI) và jobs
+
+| Nhóm | Biến |
+|---|---|
+| Dịch vụ | `SARAG_ENV`, `SARAG_DEMO_ENABLED`, `SARAG_API_ASSERTION_KEY`, `SARAG_TESTERS` (danh sách principal, gồm cả `SARAG_RAG_PRINCIPAL`), `SARAG_RATE_PER_MINUTE`, `SARAG_GIT_COMMIT`, `PORT` |
+| RAG | `SARAG_RAG_BACKEND` (`fixtures`, `postgres`), `SARAG_RAG_DATABASE_URL` (role chỉ đọc), `SARAG_RAG_INDEX_ID`, `SARAG_RAG_PIPELINE` (profile), `SARAG_RAG_PRELOAD` (mặc định 1) |
+| Generation | `SARAG_GENERATION_PROVIDER` (`test-double`, `gemini`, `openai`; để trống thì không có `/api/v1/answer`), `SARAG_GENERATION_MAX_OUTPUT_TOKENS` (64–4000), `SARAG_GENERATION_TIMEOUT_S` (1–25); provider thật cần thêm `GEMINI_*` (có `GEMINI_FREE_TIER_VERIFIED=1`) hoặc `OPENAI_ENABLED=true` cùng `OPENAI_*` |
+| Jobs | `SARAG_ARTIFACT_STORE`, `SARAG_RAW_STORE`, `SARAG_APP_ROLE`, `SARAG_RAG_ROLE`, `SARAG_READER_ROLE`, `APP_PW`, `RAG_PW`, `READER_PW`, `SARAG_RESTRICT_CONNECT` |
+| Sandbox | `SARAG_FIXTURES_DIR`, `SARAG_ARTIFACT_BACKEND`, `SARAG_ARTIFACT_STORE_DIR` |
+
+Mọi giá trị bí mật (DSN, khóa, mật khẩu) trên GCP đến từ Secret Manager vào lúc chạy, không đi vào image.
+
+## 5. Cấu hình LLM, embedding và pipeline
+
+- **Profile pipeline** (`src/sarag/pipeline/profiles/*.json`) gồm các phần: `chunking`, `embedding`, `retrieval` (bm25, dense, hybrid_rrf, top_k), `rerank`, `query`, `context` (`token_budget`, `max_chunks`, `dedupe`), `generation`. `config_hash` gắn vào `build_id` của mọi câu trả lời. Đổi chunking, embedding, retrieval hoặc rerank nghĩa là tạo profile mới và chạy lại ELT với `--pipeline <profile> --index-id <mới>`. Index cũ được giữ nguyên.
+- **Có sẵn:** `smoke-hashing` (embedder test, 64 chiều) và `gemini-001-768-recursive`.
+- **LLM của đường RAG** (`SARAG_GENERATION_PROVIDER`):
+  - `test-double`: `ExtractiveTestLLM`, không gọi mạng, usage là ước lượng;
+  - `gemini` và `openai`: `OpenAICompatibleLLM` (`sarag.adapters.llm`), mỗi provider có opt-in riêng.
+
+  Thay LLM không làm đổi web, vì web chỉ thấy `usage` và `labels`. Label `LIVE_LLM` thay cho `TEST_DOUBLE` khi dùng provider thật.
+- **LLM của chat trực tiếp** (`CHAT_PROVIDER=gemini`): giữ nguyên như v1.2. Gemini và OpenAI vẫn **BLOCKED** cho tới khi owner xác nhận RPM/TPM/RPD, Project ID và spend limit.
+
+## 6. Database và migration
+
+| Phần | Migration | Bảng chính | Role runtime |
+|---|---|---|---|
+| Web (`public`) | `web/netlify/database/migrations/*.sql` (4 file, áp bằng `node scripts/migrate.mjs`, ledger `web_schema_migrations`) | `users`, `saved_programmes`, `chat_threads`, `chat_messages`, `rate_counters`, `chat_leases`, `chat_budget_days`, `chat_reservations`, `chat_global_slots` | `sl_app` / `sl_synth_app` |
+| RAG (`rag`) | `src/sarag/storage/migrations/0001_rag_foundation.sql` (`sarag-job migrate`, ledger `rag_schema_migrations`) | `ingestion_runs`, `documents`, `document_steps`, `parsed_documents`, `chunk_sets`, `chunks`, `embedding_models`, `chunk_embeddings` (pgvector), `indexes`, `index_members`, `experiments` | `sl_rag` (ELT ghi), `sl_synth_reader` (API chỉ đọc) |
+
+- **Database:** `scholarlens` (môi trường chính, manifest HUST PENDING) và `scholarlens_synth` (synthetic, `REVOKE CONNECT FROM PUBLIC`). Cả hai nằm chung instance `sl-dev-pg` (db-f1-micro).
+- **Role:** `sarag-job bootstrap-roles` tạo role và cấp quyền. Lệnh này idempotent.
+
+## 7. Giao diện ingestion corpus
+
+1. **Đặt dữ liệu RAW (write-once)** dưới `raw/<corpus_label>/` của bucket artifacts, kèm manifest `raw/manifests/<corpus_label>.json`:
+   ```json
+   {"manifest_version": 1, "corpus_label": "<label>",
+    "documents": [{"document_id": "...", "raw_key": "raw/<label>/<file>", "sha256": "<hex>",
+                   "mime": "text/html|application/pdf", "admission": "ADMITTED|PENDING|REJECTED",
+                   "title": "...", "url": "...", "metadata": {...}}]}
+   ```
+2. **Chạy ELT:** `sarag-job elt --manifest raw/manifests/<label>.json --pipeline <profile> --index-id <index>`. Các bước: fetch (kiểm sha256) → parse → QA → chunk → embed → index. Tài liệu không ADMITTED bị loại khỏi index (EXCLUDED). Mọi bước được ghi vào `rag.ingestion_runs`.
+3. **Trỏ API sang index:** đặt `SARAG_RAG_INDEX_ID` và `SARAG_RAG_PIPELINE`.
+
+Corpus thật, Golden Dataset và QREL không nằm trong repo này. Việc nạp corpus thật cần owner quyết định (xem checkpoint trước tích hợp corpus).
+
+## 8. Phát triển local
+
+1. **PostgreSQL 17 + pgvector:** chạy `pgvector/pgvector:pg17`, đặt `SARAG_TEST_RAG_ADMIN_URL`. Test Python dùng database tạm và role riêng cho từng lần chạy.
+2. **Python:**
+   ```
+   uv sync --extra gcp
+   uv run pytest
+   uv run ruff check src tests
+   uv run mypy src
+   ```
+3. **Web:**
+   ```
+   cd web
+   npm ci
+   npm test
+   npx tsc --noEmit
+   npm run build
+   npm run test:e2e
+   ```
+   E2E chạy với build HUST.
+4. **Stack synthetic đầu-cuối:**
+   1. Build web synthetic: `node scripts/select-content-profile.mjs dev-synthetic`, sau đó `SARAG_CONTENT_PROFILE=dev-synthetic npm run build` (làm trên một bản copy, vì script sửa thư mục làm việc).
+   2. Chạy `uv run sarag-api` với `SARAG_RAG_BACKEND=postgres` và `SARAG_GENERATION_PROVIDER=test-double`.
+   3. Chạy `next start` với `CHAT_PROVIDER=rag`, `SARAG_RAG_PRINCIPAL` và `NEXTAUTH_URL=https://scholarlens.example`.
+   4. Chạy harness: `PHASE7_BASE=http://127.0.0.1:<port> PHASE7_ORIGIN=https://scholarlens.example PHASE7_ASK=1 PHASE8_RAG=1 node scripts/phase7-functional.mjs`.
+
+## 9. Bản đồ tài liệu
+
+| Tài liệu | Trạng thái |
+|---|---|
+| `docs/SCHOLARLENS_SYSTEM_ARCHITECTURE.md` (tài liệu này) | **Chính**: kiến trúc, module, env, provider, schema, ingestion, local dev |
+| `docs/SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md` | **Chính**: vận hành GCP dev, deploy, rollback |
+| `docs/DEPLOYMENT.md` | Chính cho Netlify và Render (v1.1/v1.2); không áp dụng cho GCP |
+| `docs/CONTRACT_NOTES.md`, `docs/EXTENSION_POINTS.md`, `docs/decisions/*` | Chính cho hợp đồng V3.2 và các quyết định owner |
+| `docs/review/SCHOLARLENS_GCP_ARCHITECTURE_V1.md`, `..._MODULAR_RAG_DESIGN.md`, `..._MULTI_LLM_PROVIDER_DESIGN.md`, `..._GCP_EXECUTION_PLAN.md`, `..._GCP_DEPLOYMENT_READINESS.md`, `..._GCP_IMPLEMENTATION_REPORT.md`, `GCP_DEV_SYSTEM_OPTIMIZATION_REPORT.md` | Thiết kế và kế hoạch trước triển khai (lịch sử). Phần nào mâu thuẫn với tài liệu này thì theo tài liệu này |
+| `docs/review/GCP_DEV_*`, `SCHOLARLENS_PHASE7_*`, `SCHOLARLENS_*_REPORT.md`, `*_CHECKPOINT.md` | Báo cáo theo phase, là bằng chứng lịch sử, không sửa lại |
+| `docs/review/gcp_dev_deploy_evidence/*` | Log và script làm bằng chứng. `phase7_gcp.ps1` là hồ sơ Phase 7; script dùng hiện tại là `scripts/gcp/scholarlens-synthetic.ps1` |

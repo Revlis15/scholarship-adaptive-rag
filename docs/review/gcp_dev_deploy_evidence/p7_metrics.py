@@ -1,5 +1,5 @@
 """Phase 7 metrics (Cloud Monitoring API, read-only). The access token comes from gcloud and is
-passed in a header only; it is never printed. Usage: python p7_metrics.py START END OUT.json"""
+passed in a header only; it is never printed. Usage: python p7_metrics.py START END OUT.json [REVISION_REGEX]"""
 import json
 import shutil
 import subprocess
@@ -10,6 +10,7 @@ import urllib.request
 GCLOUD = shutil.which("gcloud") or "gcloud"
 PROJECT = "scholarlens-dev"
 start, end, out_path = sys.argv[1:4]
+REV = sys.argv[4] if len(sys.argv) > 4 else ".*phase7-synth"
 token = subprocess.run([GCLOUD, "--account=nguyenxnghia151@gmail.com", "auth", "print-access-token"],
                        capture_output=True, text=True, check=True).stdout.strip()
 
@@ -18,12 +19,12 @@ QUERIES = {
     "sql_memory_utilization": ('metric.type="cloudsql.googleapis.com/database/memory/utilization"', "ALIGN_MAX"),
     "sql_memory_usage_bytes": ('metric.type="cloudsql.googleapis.com/database/memory/usage"', "ALIGN_MAX"),
     "sql_backends_by_db": ('metric.type="cloudsql.googleapis.com/database/postgresql/num_backends"', "ALIGN_MAX"),
-    "run_request_latency_ms": ('metric.type="run.googleapis.com/request_latencies" AND resource.labels.revision_name=monitoring.regex.full_match(".*phase7-synth")', "ALIGN_PERCENTILE_95"),
-    "run_request_count": ('metric.type="run.googleapis.com/request_count" AND resource.labels.revision_name=monitoring.regex.full_match(".*phase7-synth")', "ALIGN_DELTA"),
-    "run_instance_count": ('metric.type="run.googleapis.com/container/instance_count" AND resource.labels.revision_name=monitoring.regex.full_match(".*phase7-synth")', "ALIGN_MAX"),
-    "run_startup_latency_ms": ('metric.type="run.googleapis.com/container/startup_latencies" AND resource.labels.revision_name=monitoring.regex.full_match(".*phase7-synth")', "ALIGN_PERCENTILE_99"),
-    "run_memory_utilization": ('metric.type="run.googleapis.com/container/memory/utilizations" AND resource.labels.revision_name=monitoring.regex.full_match(".*phase7-synth")', "ALIGN_PERCENTILE_99"),
-    "run_cpu_utilization": ('metric.type="run.googleapis.com/container/cpu/utilizations" AND resource.labels.revision_name=monitoring.regex.full_match(".*phase7-synth")', "ALIGN_PERCENTILE_99"),
+    "run_request_latency_ms": (f'metric.type="run.googleapis.com/request_latencies" AND resource.labels.revision_name=monitoring.regex.full_match("{REV}")', "ALIGN_PERCENTILE_95"),
+    "run_request_count": (f'metric.type="run.googleapis.com/request_count" AND resource.labels.revision_name=monitoring.regex.full_match("{REV}")', "ALIGN_DELTA"),
+    "run_instance_count": (f'metric.type="run.googleapis.com/container/instance_count" AND resource.labels.revision_name=monitoring.regex.full_match("{REV}")', "ALIGN_MAX"),
+    "run_startup_latency_ms": (f'metric.type="run.googleapis.com/container/startup_latencies" AND resource.labels.revision_name=monitoring.regex.full_match("{REV}")', "ALIGN_PERCENTILE_99"),
+    "run_memory_utilization": (f'metric.type="run.googleapis.com/container/memory/utilizations" AND resource.labels.revision_name=monitoring.regex.full_match("{REV}")', "ALIGN_PERCENTILE_99"),
+    "run_cpu_utilization": (f'metric.type="run.googleapis.com/container/cpu/utilizations" AND resource.labels.revision_name=monitoring.regex.full_match("{REV}")', "ALIGN_PERCENTILE_99"),
 }
 
 

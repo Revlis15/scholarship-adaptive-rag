@@ -76,6 +76,7 @@ function Deploy-SynthApi { param([Parameter(Mandatory)] $ApiImage, [Parameter(Ma
             "SARAG_TESTERS=$script:Testers,$script:RagPrincipal", 'SARAG_ENV=gcp-dev-synthetic')
   Invoke-G run deploy scholarlens-api $script:Region "--image=$ApiImage" '--no-allow-unauthenticated' "--revision-suffix=$Suffix" `
     "--set-cloudsql-instances=$script:Sql" '--memory=512Mi' '--cpu=1' '--concurrency=10' '--max-instances=1' `
+    '--startup-probe=httpGet.path=/health,httpGet.port=8080,periodSeconds=1,timeoutSeconds=1,failureThreshold=60' `
     "--update-env-vars=^;^$($vars -join ';')" `
     '--update-secrets=SARAG_RAG_DATABASE_URL=synth-api-database-url:1,SARAG_API_ASSERTION_KEY=synth-api-assertion-key:1' '--format=none'
   Set-Traffic scholarlens-api "scholarlens-api-$Suffix"
@@ -88,6 +89,7 @@ function Deploy-SynthWeb { param([Parameter(Mandatory)] $WebImage, [Parameter(Ma
             "SARAG_ALLOWED_EMAILS=$script:Testers", "SARAG_RAG_PRINCIPAL=$script:RagPrincipal", 'SARAG_RAG_GENERATION_LABEL=test-double')
   Invoke-G run deploy scholarlens-web $script:Region "--image=$WebImage" '--no-allow-unauthenticated' "--revision-suffix=$Suffix" `
     "--memory=$Memory" '--cpu=1' '--concurrency=20' '--max-instances=2' "--update-env-vars=^;^$($vars -join ';')" `
+    '--startup-probe=httpGet.path=/api/health,httpGet.port=8080,periodSeconds=1,timeoutSeconds=1,failureThreshold=60' `
     '--update-secrets=SARAG_DATABASE_URL=synth-web-database-url:1,NEXTAUTH_SECRET=synth-nextauth-secret:1,SARAG_API_ASSERTION_KEY=synth-api-assertion-key:1,GOOGLE_CLIENT_SECRET=google-client-secret:3' '--format=none'
   Set-Traffic scholarlens-web "scholarlens-web-$Suffix"
 }

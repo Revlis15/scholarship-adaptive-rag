@@ -1,0 +1,318 @@
+{
+ "window": {
+  "start": "2026-11-24T09:25:00Z",
+  "end": "2026-11-24T09:33:35Z"
+ },
+ "sql_cpu_utilization": [
+  {
+   "database_id": "scholarlens-dev:sl-dev-pg",
+   "points": 2,
+   "max": 0.0626408755696957,
+   "sum": 0.1252399150366197
+  }
+ ],
+ "sql_memory_utilization": [
+  {
+   "database_id": "scholarlens-dev:sl-dev-pg",
+   "points": 2,
+   "max": 1.0,
+   "sum": 2.0
+  }
+ ],
+ "sql_memory_usage_bytes": [
+  {
+   "database_id": "scholarlens-dev:sl-dev-pg",
+   "points": 2,
+   "max": 643825664.0,
+   "sum": 1287651328.0
+  }
+ ],
+ "sql_backends_by_db": [
+  {
+   "database": "cloudsqladmin",
+   "database_id": "scholarlens-dev:sl-dev-pg",
+   "points": 2,
+   "max": 2.0,
+   "sum": 4.0
+  },
+  {
+   "database": "postgres",
+   "database_id": "scholarlens-dev:sl-dev-pg",
+   "points": 2,
+   "max": 0.0,
+   "sum": 0.0
+  },
+  {
+   "database": "scholarlens",
+   "database_id": "scholarlens-dev:sl-dev-pg",
+   "points": 2,
+   "max": 0.0,
+   "sum": 0.0
+  },
+  {
+   "database": "scholarlens_synth",
+   "database_id": "scholarlens-dev:sl-dev-pg",
+   "points": 2,
+   "max": 3.0,
+   "sum": 3.0
+  },
+  {
+   "database": "template1",
+   "database_id": "scholarlens-dev:sl-dev-pg",
+   "points": 2,
+   "max": 0.0,
+   "sum": 0.0
+  }
+ ],
+ "run_request_latency_ms": [
+  {
+   "service_name": "scholarlens-api",
+   "revision_name": "scholarlens-api-p9-rag",
+   "response_code_class": "2xx",
+   "points": 1,
+   "max": 51.55559690692804,
+   "sum": 51.55559690692804
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-ab-old",
+   "response_code_class": "2xx",
+   "points": 1,
+   "max": 36.076234190407945,
+   "sum": 36.076234190407945
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "2xx",
+   "points": 1,
+   "max": 169.20632503162616,
+   "sum": 169.20632503162616
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 19.22143685000001,
+   "sum": 19.22143685000001
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 9.5,
+   "sum": 9.5
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 16.031895000000006,
+   "sum": 16.031895000000006
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 28.142105692085025,
+   "sum": 28.142105692085025
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 16.031895000000006,
+   "sum": 16.031895000000006
+  }
+ ],
+ "run_request_count": [
+  {
+   "service_name": "scholarlens-api",
+   "revision_name": "scholarlens-api-p9-rag",
+   "response_code_class": "2xx",
+   "points": 1,
+   "max": 16.0,
+   "sum": 16.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-ab-old",
+   "response_code_class": "2xx",
+   "points": 1,
+   "max": 51.0,
+   "sum": 51.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "2xx",
+   "points": 1,
+   "max": 80.0,
+   "sum": 80.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 12.0,
+   "sum": 12.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 1.0,
+   "sum": 1.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 2.0,
+   "sum": 2.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 3.0,
+   "sum": 3.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "response_code_class": "4xx",
+   "points": 1,
+   "max": 1.0,
+   "sum": 1.0
+  }
+ ],
+ "run_instance_count": [
+  {
+   "service_name": "scholarlens-api",
+   "revision_name": "scholarlens-api-p9-rag",
+   "state": "active",
+   "points": 1,
+   "max": 1.0,
+   "sum": 1.0
+  },
+  {
+   "service_name": "scholarlens-api",
+   "revision_name": "scholarlens-api-p9-rag",
+   "state": "idle",
+   "points": 1,
+   "max": 1.0,
+   "sum": 1.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-ab-old",
+   "state": "active",
+   "points": 1,
+   "max": 1.0,
+   "sum": 1.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-ab-old",
+   "state": "idle",
+   "points": 1,
+   "max": 0.0,
+   "sum": 0.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "state": "active",
+   "points": 1,
+   "max": 1.0,
+   "sum": 1.0
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "state": "idle",
+   "points": 1,
+   "max": 0.0,
+   "sum": 0.0
+  }
+ ],
+ "run_startup_latency_ms": [
+  {
+   "service_name": "scholarlens-api",
+   "revision_name": "scholarlens-api-p9-rag",
+   "points": 1,
+   "max": 6520.900867938306,
+   "sum": 6520.900867938306
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-ab-old",
+   "points": 1,
+   "max": 3346.2532185602013,
+   "sum": 3346.2532185602013
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "points": 1,
+   "max": 3346.2532185602013,
+   "sum": 3346.2532185602013
+  }
+ ],
+ "run_memory_utilization": [
+  {
+   "service_name": "scholarlens-api",
+   "revision_name": "scholarlens-api-p9-rag",
+   "points": 1,
+   "max": 0.1899,
+   "sum": 0.1899
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-ab-old",
+   "points": 1,
+   "max": 0.2399,
+   "sum": 0.2399
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "points": 1,
+   "max": 0.2697,
+   "sum": 0.2697
+  }
+ ],
+ "run_cpu_utilization": [
+  {
+   "service_name": "scholarlens-api",
+   "revision_name": "scholarlens-api-p9-rag",
+   "points": 1,
+   "max": 0.09960000000000001,
+   "sum": 0.09960000000000001
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-ab-old",
+   "points": 1,
+   "max": 0.0899,
+   "sum": 0.0899
+  },
+  {
+   "service_name": "scholarlens-web",
+   "revision_name": "scholarlens-web-p9-rag",
+   "points": 1,
+   "max": 0.049800000000000004,
+   "sum": 0.049800000000000004
+  }
+ ]
+}
