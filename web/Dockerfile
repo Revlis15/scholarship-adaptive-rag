@@ -42,6 +42,9 @@ COPY --from=build /src/web/public ./public
 # The migration job runs this image with: node scripts/migrate.mjs
 COPY --from=build /src/web/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY --from=build /src/web/netlify/database/migrations ./netlify/database/migrations
+COPY --from=build /src/web/scripts/gcp-llm-smoke.mjs ./scripts/gcp-llm-smoke.mjs
+COPY --from=build /src/web/lib/chat/provider.mjs ./lib/chat/provider.mjs
+COPY --from=build /src/web/lib/server/dispatch.mjs /src/web/lib/server/ratelimit.mjs /src/web/lib/server/gcp-id-token.mjs ./lib/server/
 USER node
 EXPOSE 8080
 CMD ["sh", "-c", "exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p \"${PORT:-8080}\""]

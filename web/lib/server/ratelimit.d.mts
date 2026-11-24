@@ -11,6 +11,11 @@ export type Limits = Readonly<{
 }>;
 export const PROVIDER_DEADLINE_MS: number;
 export const MAX_GLOBAL_SLOTS: number;
+export type GeminiQuota = { rpm: number; tpm: number; rpd: number };
+export function geminiQuota(env?: Record<string, string | undefined>): GeminiQuota | null;
+export function geminiInputUpperBound(system: string, messages: { content: string }[]): number;
+export function admitGeminiQuota(db: Queryable, input: { quota: GeminiQuota; tokens: number; now?: number }): Promise<{ ok: true } | { ok: false; retryAfter: number }>;
+export function claimPhase6Attempt(db: Queryable, provider: "gemini" | "openai"): Promise<boolean>;
 export function limitsFromEnv(env?: Record<string, string | undefined>): Limits;
 export function subjectKey(input: { userId: string | null; ip: string | null; secret: string }): string;
 export function dayOf(now?: number): string;

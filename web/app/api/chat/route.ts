@@ -15,7 +15,7 @@ import { fail, jsonBody, ok, originGuard, storeUnavailable, unauthenticated } fr
 import { getDb } from "@/lib/server/db";
 import { clientIdentity } from "@/lib/server/client-identity.mjs";
 import { runReserved } from "@/lib/server/dispatch.mjs";
-import { acquireLease, serverNow, admit, estimateTokens, limitsFromEnv, releaseLease, reserveBudget, subjectKey } from "@/lib/server/ratelimit.mjs";
+import { acquireLease, admit, admitGeminiQuota, estimateTokens, geminiInputUpperBound, geminiQuota, limitsFromEnv, releaseLease, reserveBudget, serverNow, subjectKey } from "@/lib/server/ratelimit.mjs";
 import { appendMessage, createThread, getThread } from "@/lib/server/store.mjs";
 
 export const runtime = "nodejs";
@@ -29,6 +29,7 @@ const PROVIDER_STATUS: Record<string, number> = {
   PROVIDER_ERROR: 502,
   PROVIDER_BAD_RESPONSE: 502,
   PROVIDER_BLOCKED: 422,
+  PROVIDER_INPUT_LIMIT: 422,
 };
 const LIMIT_TEXT: Record<string, string> = {
   RATE_LIMITED: "too many questions in a minute",
@@ -48,6 +49,8 @@ export async function POST(request: NextRequest) {
 
   const provider = chatMode() === "provider" ? getChatProvider() : null;
   if (!provider) return fail(503, "PROVIDER_NOT_CONFIGURED", "the chat provider is not configured");
+  const quota = geminiQuota();
+  if (process.env.K_SERVICE && !quota) return fail(503, "PROVIDER_NOT_CONFIGURED", "the Gemini quota is not configured");
   const db = getDb();
   if (!db) return storeUnavailable(); // no shared rate-limit state: refuse rather than run unprotected
   let snapshot: ReturnType<typeof publicSnapshot>;
@@ -101,6 +104,10 @@ export async function POST(request: NextRequest) {
 
     const system = systemFor(context);
     const messages = [...history, { role: "user" as const, content: req.message }];
+    if (quota) {
+      const admission = await admitGeminiQuota(db, { quota, tokens: geminiInputUpperBound(system, messages) });
+      if (!admission.ok) return fail(429, "PROVIDER_RATE_LIMITED", "the Gemini quota is exhausted", admission.retryAfter);
+    }
 
     // V12-SEC-02: reserve before the provider call. No reservation, no call: a database failure
     // here is a 503 before any cost can arise.
@@ -128,11 +135,13 @@ export async function POST(request: NextRequest) {
     }
     if (run.kind === "provider-error") {
       const code = run.error instanceof ProviderError ? run.error.code : "PROVIDER_ERROR";
-      console.warn(`[chat] provider failure ${code}`); // the code only: no message, key or question
+      const metrics = run.error instanceof ProviderError ? run.error.metrics : undefined;
+      console.warn(JSON.stringify({ severity: "WARNING", event: "chat_provider", code, ...metrics }));
       const retry = run.error instanceof ProviderError ? run.error.retryAfter : null;
       return fail(PROVIDER_STATUS[code] ?? 502, code, "the AI provider could not answer", retry);
     }
     const result = run.result;
+    console.info(JSON.stringify({ severity: "INFO", event: "chat_provider", ...result.metrics }));
 
     let threadId: string | null = null;
     let saved = false;

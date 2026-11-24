@@ -30,6 +30,10 @@ class MigrationError(Exception):
     pass
 
 
+class RoleBootstrapError(Exception):
+    pass
+
+
 def _psycopg() -> Any:
     import psycopg
 
@@ -74,6 +78,93 @@ def migrate(url: str, directory: Path = MIGRATIONS_DIR, *, dry_run: bool = False
             return pending
         finally:
             conn.execute("SELECT pg_advisory_unlock(%s)", (_LOCK_KEY,))
+
+
+def bootstrap_runtime_roles(url: str, *, app_password: str, rag_password: str) -> None:
+    """Provision the dev runtime roles after the web and RAG migrations, as sl_migrator."""
+    if not app_password or not rag_password:
+        raise RoleBootstrapError("APP_PW and RAG_PW are required")
+
+    psycopg = _psycopg()
+    sql = psycopg.sql
+    try:
+        with connect(url) as conn, conn.transaction():
+            conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK_KEY,))
+            migrator, database = conn.execute("SELECT current_user, current_database()").fetchone()
+            if migrator != "sl_migrator":
+                raise RoleBootstrapError("the database connection must use sl_migrator")
+            existing = dict(
+                conn.execute(
+                    """SELECT r.rolname, EXISTS (
+                       SELECT FROM pg_roles p
+                       WHERE (p.rolsuper OR p.rolcreatedb OR p.rolcreaterole OR p.rolreplication
+                              OR p.rolbypassrls OR p.rolname = 'cloudsqlsuperuser')
+                         AND pg_has_role(r.oid, p.oid, 'MEMBER')
+                   ) FROM pg_roles r WHERE r.rolname IN ('sl_app', 'sl_rag')"""
+                ).fetchall()
+            )
+            if any(existing.values()):
+                raise RoleBootstrapError(
+                    "an existing runtime role has privileged attributes or membership"
+                )
+
+            for role, password in (("sl_app", app_password), ("sl_rag", rag_password)):
+                # Store a SCRAM verifier, so the raw password never appears in a DDL statement.
+                verifier = conn.pgconn.encrypt_password(
+                    password.encode(), role.encode(), b"scram-sha-256"
+                ).decode("ascii")
+                # Cloud SQL refuses ALTER ROLE ... NOSUPERUSER, even for a NOSUPERUSER role.
+                command = (
+                    "ALTER ROLE {} LOGIN PASSWORD {}"
+                    if role in existing
+                    else "CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}"
+                )
+                conn.execute(sql.SQL(command).format(sql.Identifier(role), sql.Literal(verifier)))
+                conn.execute(
+                    sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                        sql.Identifier(database), sql.Identifier(role)
+                    )
+                )
+
+            for statement in (
+                "REVOKE CREATE ON SCHEMA public FROM PUBLIC",
+                "GRANT USAGE ON SCHEMA public TO sl_app",
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sl_app",
+                "REVOKE ALL ON public.web_schema_migrations, public.rag_schema_migrations FROM sl_app",
+                "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO sl_app",
+                "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO sl_app",
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public"
+                " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sl_app",
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public"
+                " GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO sl_app",
+                "GRANT USAGE, CREATE ON SCHEMA rag TO sl_rag",
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA rag TO sl_rag",
+                "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA rag TO sl_rag",
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA rag"
+                " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sl_rag",
+                "GRANT sl_rag TO sl_migrator",
+                # The ELT runtime must own the table and be able to CREATE in rag for HNSW.
+                "ALTER TABLE rag.chunk_embeddings OWNER TO sl_rag",
+            ):
+                conn.execute(statement)
+
+            leaks = conn.execute(
+                """SELECT has_schema_privilege('sl_app', 'public', 'CREATE')
+                       OR has_schema_privilege('sl_rag', 'public', 'CREATE')
+                       OR has_schema_privilege('sl_app', 'rag', 'USAGE,CREATE')
+                       OR EXISTS (
+                           SELECT FROM pg_tables WHERE schemaname = 'public'
+                           AND has_table_privilege('sl_rag', format('%I.%I', schemaname, tablename),
+                               'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                       )"""
+            ).fetchone()[0]
+            if leaks:
+                raise RoleBootstrapError(
+                    "runtime roles already have access outside their intended schemas"
+                )
+    except psycopg.Error as error:
+        # Diagnostics can include a connection string or a fragment of the DDL.
+        raise RoleBootstrapError(f"database error ({error.sqlstate or 'connection'})") from None
 
 
 def _vector_literal(vector: Sequence[float]) -> str:

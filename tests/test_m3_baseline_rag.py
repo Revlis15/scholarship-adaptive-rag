@@ -16,7 +16,7 @@ from uuid import UUID
 import pytest
 
 from conftest import _no_sleep
-from sarag.adapters.llm import OpenAICompatibleLLM
+from sarag.adapters.llm import OpenAICompatibleLLM, configured_generation_provider
 from sarag.app.bootstrap import Container, SandboxRAG, build_container, build_sandbox_rag
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.domain.answer import prompt as prompts
@@ -198,6 +198,45 @@ def test_fabricated_or_missing_citations_never_reach_an_answer(
     assert "E99" not in labels and "E99" not in (answer.answer or "")
     if action is AnswerAction.ABSTAIN:
         assert answer.answer is None and answer.citations == ()
+
+
+def test_configured_generation_provider_is_explicit_and_uses_the_existing_port() -> None:
+    seen: list[urllib.request.Request] = []
+
+    def transport(request: urllib.request.Request, timeout: float) -> bytes:
+        seen.append(request)
+        assert timeout == 5.0
+        return b'{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}'
+
+    assert configured_generation_provider({}) is None
+    with pytest.raises(ValueError, match="disabled"):
+        configured_generation_provider({"SARAG_GENERATION_PROVIDER": "openai"})
+    with pytest.raises(ValueError, match="Free Tier"):
+        configured_generation_provider({"SARAG_GENERATION_PROVIDER": "gemini"})
+
+    env = {
+        "OPENAI_ENABLED": "true",
+        "OPENAI_MODEL": "gpt-6-luna",
+        "OPENAI_API_KEY": "fake",
+        "GEMINI_FREE_TIER_VERIFIED": "1",
+        "GEMINI_MODEL": "gemini-3.1-flash-lite",
+        "GEMINI_API_KEY": "fake",
+    }
+    for name in ("gemini", "openai"):
+        adapter = configured_generation_provider(
+            {**env, "SARAG_GENERATION_PROVIDER": name}, transport=transport
+        )
+        assert adapter is not None and adapter.spec.provider == name
+        assert adapter.generate(_request()).text == "{}"
+    assert (
+        seen[0].full_url
+        == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    )
+    assert seen[1].full_url == "https://api.openai.com/v1/chat/completions"
+    assert seen[1].data is not None
+    body = json.loads(seen[1].data)
+    assert body["max_completion_tokens"] == _request().max_output_tokens
+    assert body["store"] is False and "temperature" not in body
 
 
 @pytest.mark.contract("PC19", "ER18", "M3")

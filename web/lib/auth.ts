@@ -27,6 +27,13 @@ function avatarOf(url: unknown): string | null {
 }
 
 export const authOptions: NextAuthOptions = {
+  debug: false,
+  logger: {
+    // Auth.js metadata can include an upstream OAuth response. Only framework error codes leave this callback.
+    error(code) { console.error("[auth]", /^[A-Z_]{1,80}$/.test(code) ? code : "AUTH_ERROR"); },
+    warn(code) { console.warn("[auth]", /^[A-Z_]{1,80}$/.test(code) ? code : "AUTH_WARNING"); },
+    debug() {},
+  },
   providers: [
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID ?? "",

@@ -101,6 +101,51 @@ async function hit(db, bucket, start, by = 1) {
   return rows[0].hits;
 }
 
+export function geminiQuota(env = process.env) {
+  const [rpm, tpm, rpd] = ["GEMINI_MAX_RPM", "GEMINI_MAX_TPM", "GEMINI_MAX_RPD"].map((key) => {
+    const v = env[key];
+    return /^\d+$/.test(v ?? "") && Number(v) <= 10_000_000 ? Number(v) : 0;
+  });
+  return rpm && tpm && rpd ? { rpm, tpm, rpd } : null;
+}
+
+// A single conditional UPSERT prevents concurrent callers from admitting beyond each limit.
+async function within(db, bucket, start, amount, cap) {
+  if (amount > cap) return false;
+  const { rows } = await db.query(
+    `INSERT INTO rate_counters (bucket, window_start, hits) VALUES ($1, $2, $3)
+     ON CONFLICT (bucket, window_start) DO UPDATE SET hits = rate_counters.hits + EXCLUDED.hits
+     WHERE rate_counters.hits + EXCLUDED.hits <= $4
+     RETURNING hits`, [bucket, start, amount, cap],
+  );
+  return rows.length === 1;
+}
+
+export const geminiInputUpperBound = (system, messages) => Buffer.byteLength(system, "utf8")
+  + messages.reduce((n, m) => n + Buffer.byteLength(m.content, "utf8") + 24, 64);
+
+export async function admitGeminiQuota(db, { quota, tokens, now = Date.now() }) {
+  // Sliding 60s protection via 2x admission headroom across adjacent fixed minute buckets.
+  // A rolling 24h safety margin similarly spans two UTC buckets without depending on PT DST.
+  for (const [key, period, amount, cap] of [
+    ["rpd", DAY, 1, Math.floor(quota.rpd / 2)],
+    ["rpm", MINUTE, 1, Math.floor(quota.rpm / 2)],
+    ["tpm", MINUTE, tokens, Math.floor(quota.tpm / 2)],
+  ]) {
+    if (!await within(db, "provider:gemini:" + key, windowOf(now, period), amount, cap)) {
+      return { ok: false, retryAfter: secondsLeft(now, period) };
+    }
+  }
+  return { ok: true };
+}
+
+/** Fixed campaign, atomic across jobs and retries. Its operator-facing lease is never refunded. */
+export function claimPhase6Attempt(db, provider) {
+  if (provider !== "gemini" && provider !== "openai") throw new Error("unsupported smoke provider");
+  // rate_counters has a rolling cleanup, so use a reserved future bucket for this finite campaign.
+  return within(db, "phase6-smoke:" + provider, new Date("9999-12-31T00:00:00Z"), 1, 2);
+}
+
 /**
  * Counts one chat request against the per-subject and guest-wide request limits. Rejected
  * requests count too, so a client that keeps retrying stays limited. The token budget is not

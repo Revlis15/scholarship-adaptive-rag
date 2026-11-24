@@ -10,10 +10,10 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
-from sarag.domain.answer.llm import LLMProviderError, LLMTimeoutError
+from sarag.domain.answer.llm import LLMPort, LLMProviderError, LLMTimeoutError
 from sarag.domain.answer.models import LLMRequest, LLMResponse, LLMSpec
 
 Transport = Callable[[urllib.request.Request, float], bytes]
@@ -23,6 +23,39 @@ def _urlopen(request: urllib.request.Request, timeout: float) -> bytes:
     with urllib.request.urlopen(request, timeout=timeout) as response:
         body: bytes = response.read()
         return body
+
+
+def configured_generation_provider(
+    env: Mapping[str, str], *, transport: Transport = _urlopen
+) -> LLMPort | None:
+    """Explicit future/offline composition. The HTTP application does not call this factory."""
+    provider = env.get("SARAG_GENERATION_PROVIDER")
+    if not provider:
+        return None
+    if provider == "gemini":
+        if env.get("GEMINI_FREE_TIER_VERIFIED") != "1":
+            raise ValueError("Gemini Free Tier verification required")
+        base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+        model = env.get("GEMINI_MODEL", "")
+        key = env.get("GEMINI_API_KEY", "")
+    elif provider == "openai":
+        if env.get("OPENAI_ENABLED") != "true":
+            raise ValueError("OpenAI generation is disabled")
+        base_url = "https://api.openai.com/v1"
+        model = env.get("OPENAI_MODEL", "")
+        key = env.get("OPENAI_API_KEY", "")
+    else:
+        raise ValueError("unknown generation provider")
+    if not model.strip() or not key.strip():
+        raise ValueError("generation model and provider credential are required")
+    return OpenAICompatibleLLM(
+        base_url=base_url,
+        model_id=model,
+        model_version=model,
+        api_key=key,
+        provider=provider,
+        transport=transport,
+    )
 
 
 class OpenAICompatibleLLM:
@@ -66,6 +99,10 @@ class OpenAICompatibleLLM:
                 "json_schema": {"name": "grounded_answer", "schema": request.json_schema},
             },
         }
+        if self._spec.provider == "openai":
+            body["max_completion_tokens"] = body.pop("max_tokens")
+            body.pop("temperature")
+            body["store"] = False
         headers = {"Content-Type": "application/json"}
         if self._key:
             headers["Authorization"] = f"Bearer {self._key}"

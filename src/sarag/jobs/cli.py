@@ -1,10 +1,12 @@
 """``sarag-job``: Cloud Run Job entry point (same image as the API).
 
     sarag-job migrate [--dry-run]
+    sarag-job bootstrap-roles
     sarag-job elt --manifest raw/manifests/<name>.json --pipeline <profile or path> --index-id <id>
 
 Configuration (environment, injected from Secret Manager / job settings):
     SARAG_RAG_DATABASE_URL   PostgreSQL URL of the RAG database (never logged)
+    APP_PW, RAG_PW           runtime role passwords (only for bootstrap-roles)
     SARAG_ARTIFACT_STORE     gs://<bucket> or a local directory: parsed/, curated/ (written once)
     SARAG_RAW_STORE          optional gs://<bucket> or directory holding raw/ (read only);
                              defaults to SARAG_ARTIFACT_STORE
@@ -46,6 +48,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     m = sub.add_parser("migrate", help="apply the RAG schema migrations")
     m.add_argument("--dry-run", action="store_true")
+    sub.add_parser("bootstrap-roles", help="configure dev runtime roles after both migrations")
     e = sub.add_parser("elt", help="RAW -> parsed -> QA -> chunks -> embeddings -> index")
     e.add_argument("--manifest", required=True, help="object key under raw/manifests/")
     e.add_argument("--pipeline", required=True, help="profile name or JSON file")
@@ -53,7 +56,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     e.add_argument("--allow-partial", action="store_true", help="exit 0 even if documents failed")
     args = parser.parse_args(argv)
 
-    from sarag.storage.postgres import RagRepository, connect, migrate
+    from sarag.storage.postgres import (
+        RagRepository,
+        RoleBootstrapError,
+        bootstrap_runtime_roles,
+        connect,
+        migrate,
+    )
 
     if args.command == "migrate":
         names = migrate(_db_url(), dry_run=args.dry_run)
@@ -67,6 +76,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 }
             )
         )
+        return 0
+
+    if args.command == "bootstrap-roles":
+        try:
+            bootstrap_runtime_roles(
+                _db_url(),
+                app_password=os.environ.get("APP_PW", ""),
+                rag_password=os.environ.get("RAG_PW", ""),
+            )
+        except RoleBootstrapError as error:
+            print(json.dumps({"severity": "ERROR", "message": str(error)}))
+            return 2
+        print(json.dumps({"severity": "INFO", "message": "database runtime roles configured"}))
         return 0
 
     from sarag.adapters.blobstore import open_store
