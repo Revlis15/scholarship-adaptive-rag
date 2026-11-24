@@ -148,6 +148,26 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
   const nActive = [x.country, x.level, x.cycle, x.tier].filter(Boolean).length;
   const signedIn = ctl.opts.signedIn;
   const nothingSaved = savedOnly && !x.saved.length;
+  if (D.publicationPending) {
+    return (
+      <>
+        <header className="heading explore-head">
+          <div>
+            <h1 tabIndex={-1}>{savedOnly ? "Chương trình đã lưu" : "Khám phá học bổng và chương trình trao đổi quốc tế"}</h1>
+          </div>
+        </header>
+        <section className="card empty" role="status">
+          <h2>Dữ liệu chương trình đang được cập nhật</h2>
+          <p>Danh mục chương trình sẽ hiển thị khi dữ liệu được công bố. Bạn vẫn có thể đăng nhập để chuẩn bị tài khoản.</p>
+          {!signedIn && (
+            <div className="actions" style={{ justifyContent: "center", marginTop: 12 }}>
+              <Btn a="signin" cls="btn primary">Đăng nhập bằng Google</Btn>
+            </div>
+          )}
+        </section>
+      </>
+    );
+  }
   return (
     <>
       <header className="heading explore-head">

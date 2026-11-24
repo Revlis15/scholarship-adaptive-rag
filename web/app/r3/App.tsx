@@ -13,7 +13,7 @@ export type ViewerInfo = { name: string | null; email: string; avatarUrl: string
 type Props = {
   snapshot: Snapshot; viewer: ViewerInfo | null; isAdmin: boolean; loginAvailable: boolean;
   chat: { mode: "provider" | "r3"; model: string | null }; initialSaved: string[];
-  signinProblem: "unavailable" | "denied" | null; showDiagnostics: boolean;
+  signinProblem: "unavailable" | "denied" | "failed" | null; showDiagnostics: boolean;
 };
 
 function Screen({ ctl, m, showDiagnostics, model }: { ctl: Controller; m: Model; showDiagnostics: boolean; model: string | null }) {
@@ -35,6 +35,7 @@ function Screen({ ctl, m, showDiagnostics, model }: { ctl: Controller; m: Model;
 
 function stripText(route: string, m: Model, mode: "provider" | "r3") {
   if (ROUTES[route].admin) return `${m.D.admin?.adminStripSnapshot}; không có quyền quản trị thực.`;
+  if (m.D.publicationPending) return "Dữ liệu chương trình đang được cập nhật và chưa được công bố.";
   if (route === "chat" && mode === "provider") return "Chat AI dùng Google Gemini ở chế độ THỬ NGHIỆM: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ.";
   if (route === "chat") return "Câu trả lời đến từ backend STAGING: dữ liệu TỔNG HỢP, mô hình TEST_DOUBLE, NON_BENCHMARK. Không phải nội dung HUST, không dùng để nộp hồ sơ.";
   return `${m.D.ui.learnerStripSnapshot}, tĩnh, không qua backend; không dùng để nộp hồ sơ.`;
@@ -43,6 +44,7 @@ function stripText(route: string, m: Model, mode: "provider" | "r3") {
 const SIGNIN_PROBLEM = {
   unavailable: "Chưa đăng nhập được: chức năng tài khoản tạm thời không khả dụng. Bạn vẫn có thể khám phá và dùng Chat AI.",
   denied: "Chưa đăng nhập được. Chỉ tài khoản Google có email đã xác minh mới đăng nhập được. Bạn vẫn có thể khám phá và dùng Chat AI.",
+  failed: "Đăng nhập Google chưa hoàn tất: bạn đã hủy hoặc Google báo lỗi. Vui lòng thử lại.",
 } as const;
 
 export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat, initialSaved, signinProblem, showDiagnostics }: Props) {

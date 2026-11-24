@@ -45,6 +45,8 @@ export type Snapshot = {
     checklistOverrides: Record<string, ChecklistOverride[]>;
   };
   admin: AdminOverlay | null;
+  /** Set only on the empty shell served while the publication is not approved: no programme data at all. */
+  publicationPending?: boolean;
 };
 
 /** A lookup table with no inherited keys, so an ID from a URL or a response cannot match "constructor". */

@@ -36,6 +36,22 @@ export function loadSnapshot(isAdmin: boolean): Snapshot {
   return publicProjection(projectSnapshot({ data, overlay, schema, audience: "learner" }) as Snapshot, checkedPublication());
 }
 
+/** The app shell while the publication may not be served: built from constants only, so no field of
+ *  the HUST snapshot (or of the overlay) can reach the HTML or the client payload. */
+export function pendingSnapshot(): Snapshot {
+  return {
+    programmes: [], cycles: [], docs: [], coverage: {}, subcalls: {}, doc026: {}, issues: [], supersedes: [],
+    counts: { programmes: 0, cycles: 0, rows: 0, docs: 0, admitted: 0, pending: 0, rejected: 0, tHust: 0, tReg: 0, tPartner: 0, tabs: { exchange: 0, degree: 0, research: 0 } },
+    typeLabel: { exchange: "Trao đổi", degree: "Học bổng cấp bằng", research: "Nghiên cứu · thực tập" },
+    ui: {
+      defaultSource: "", learnerStripSnapshot: "Dữ liệu chương trình đang được cập nhật",
+      policyNote: "", eligibilityPolicyNote: "", conflictResolvedNote: "", checklistOverrides: {},
+    },
+    admin: null,
+    publicationPending: true,
+  };
+}
+
 let publicCache: Snapshot | null = null;
 /** The public projection, for server code that needs programme facts (the chat context, saved IDs). */
 export function publicSnapshot(): Snapshot {

@@ -257,8 +257,13 @@ test("SEC-01: a server that enforces approval publishes nothing while the manife
   const r = await fetch(apps.enforced.base);
   const html = await r.text();
   assert.equal(r.status, 200);
-  assert.match(html, /chờ phê duyệt dữ liệu xuất bản/);
+  // The app shell is served (navigation, sign-in, Chat notice), built from constants: no record at all.
+  assert.match(html, /Chat AI chưa khả dụng/);
+  assert.match(html, /publicationPending/);
   for (const s of ["HUST-007", "Erasmus", "DOC-005", "Ulsan"]) assert.ok(!html.includes(s), s);
+  const plain = html.replaceAll('\\"', '"');
+  for (const x of [...data.programmes, ...data.docs, ...data.cycles]) assert.ok(!plain.includes(`"${x.id}"`) && !html.includes(x.id), x.id);
+  assert.ok(!/"programmes":\[\{/.test(plain), "no programme objects in the payload");
   const c = await chat(apps.enforced.base, "x");
   assert.equal(c.status, 503);
   assert.equal(c.json.error.code, "PUBLICATION_UNAVAILABLE");

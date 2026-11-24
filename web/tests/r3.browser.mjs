@@ -1039,7 +1039,7 @@ await iguard("Session expiry", async () => {
   const p = await openHash(SCOPED);
   p.__dropCookieOnAsk = true;
   await askNow(p, "Hồ sơ cần nộp gồm những gì?");
-  const t = await lastTurn(p), link = await p.$eval('.turn a[href="/api/auth/signin/google"]', (x) => x.textContent);
+  const t = await lastTurn(p), link = await p.$eval('.turn [data-a="signin"]', (x) => x.textContent);
   int("Expired session: error turn, question kept, sign-in link", /UNAUTHENTICATED/.test(t) && t.includes("Hồ sơ cần nộp") && /Đăng nhập lại/.test(link), t.slice(0, 160));
   int("Expired session: the turn does not promise to keep the question across sign-in", /xóa hội thoại trong phiên này/.test(t) && !/vẫn được giữ/.test(t), t.slice(0, 260));
   p.__dropCookieOnAsk = false;

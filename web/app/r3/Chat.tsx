@@ -121,7 +121,7 @@ function ErrorBody({ t, err }: { t: Turn; err: ApiFailure }) {
       <div className="a-head"><strong>ScholarLens</strong><Tag>API ERROR · Lỗi hệ thống</Tag></div>
       <p>{ERRORS[err.code] ?? "Dịch vụ tạm thời chưa sẵn sàng."} Đây là lỗi hệ thống, không phải thiếu bằng chứng.{err.code !== "UNAUTHENTICATED" && " Câu hỏi của bạn vẫn được giữ."}</p>
       <span className="mono">{err.code}{err.traceId ? " · trace " + err.traceId : ""}</span>
-      {err.code === "UNAUTHENTICATED" && <a className="btn" href="/api/auth/signin/google">Đăng nhập lại</a>}
+      {err.code === "UNAUTHENTICATED" && <Btn a="signin" cls="btn">Đăng nhập lại</Btn>}
       {t.retried
         ? <p className="stamp">Đã thử lại câu hỏi này ở lượt bên dưới.</p>
         : <div className="actions"><Btn a="retry" arg={t.id} cls="btn primary" aria-label={"Thử lại câu hỏi đã gửi lúc phạm vi là " + t.ctx.pid}>Thử lại</Btn></div>}
@@ -285,6 +285,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
       (ctl.opts.signedIn ? "Hội thoại được lưu vào tài khoản của bạn; xóa được trong Lịch sử." : "Hội thoại chỉ giữ trong trang này, mất khi tải lại trang.")
     : "Enter để gửi, Shift+Enter xuống dòng. AI chạy trên dữ liệu tổng hợp; hội thoại mất khi tải lại trang.";
   const hint = promptHint(c.prompt, !!ctl.S.p, !!ctl.S.c);
+  const unavailable = !!m.D.publicationPending;
   // Fixed slots keep the composer mounted between the landing and the conversation, so focus stays.
   return (
     <div className={"chat" + (started ? " started" : " landing")}>
@@ -312,16 +313,19 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
           <FollowUps ctl={ctl} />
         </section>
       ) : null}
+      {unavailable && (
+        <p className="notice neutral" role="status" id="chat-unavailable">Chat AI chưa khả dụng: dữ liệu chương trình đang được cập nhật và chưa được công bố. Vui lòng quay lại sau.</p>
+      )}
       <form className="composer" data-form="chat" onSubmit={ctl.submit}>
         <label className="sr-only" htmlFor="chat-input">Câu hỏi cho ScholarLens</label>
         <div className="composer-row">
-          <textarea id="chat-input" data-f="chat-input" rows={2} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp về chương trình đang chọn..." : "Hỏi về đối tượng, hồ sơ, mốc nộp hoặc quyền lợi của một chương trình..."} aria-describedby="composer-help" />
-          <button type="submit" className="btn primary send" aria-label="Gửi câu hỏi" disabled={!c.input.trim() || c.pending}><Ic n="arrow" /></button>
+          <textarea id="chat-input" data-f="chat-input" rows={2} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp về chương trình đang chọn..." : "Hỏi về đối tượng, hồ sơ, mốc nộp hoặc quyền lợi của một chương trình..."} aria-describedby="composer-help" disabled={unavailable} />
+          <button type="submit" className="btn primary send" aria-label="Gửi câu hỏi" disabled={unavailable || !c.input.trim() || c.pending}><Ic n="arrow" /></button>
         </div>
         {hint && <p className="composer-hint" role="note" id="composer-hint">{hint}</p>}
         <small id="composer-help">{help}{provider && <> <Btn a="help" arg="privacy" cls="link">Quyền riêng tư</Btn></>}</small>
       </form>
-      {started ? null : (
+      {started || unavailable ? null : (
         <div className="landing-more">
           <div className="prompts" role="group" aria-label="Câu hỏi gợi ý">
             {PROMPTS.map(([a, arg, label]) => <Btn key={label} a={a} arg={arg} cls="chip">{label}</Btn>)}
@@ -330,7 +334,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
         </div>
       )}
       {/* On the landing the picker follows the prompts, so the question and the three prompts come first. */}
-      {started ? null : <ScopePicker ctl={ctl} m={m} />}
+      {started || unavailable ? null : <ScopePicker ctl={ctl} m={m} />}
     </div>
   );
 }

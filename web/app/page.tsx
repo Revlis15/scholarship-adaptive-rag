@@ -1,6 +1,6 @@
 import { currentViewer, isAdminPreview } from "@/lib/auth";
 import { chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
-import { PublicationUnavailable, loadSnapshot } from "@/lib/r3/snapshot";
+import { PublicationUnavailable, loadSnapshot, pendingSnapshot } from "@/lib/r3/snapshot";
 import type { Snapshot } from "@/lib/r3/model";
 import { getDb } from "@/lib/server/db";
 import { listSaved } from "@/lib/server/store.mjs";
@@ -26,7 +26,7 @@ export default async function Home({ searchParams }: { searchParams: Search }) {
     }
   }
   const sp = await searchParams;
-  const signinProblem = sp.signin === "unavailable" ? "unavailable" : typeof sp.error === "string" ? "denied" : null;
+  const signinProblem = sp.signin === "unavailable" ? "unavailable" : sp.error === "AccessDenied" ? "denied" : typeof sp.error === "string" ? "failed" : null;
   const loginAvailable = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && db);
   const mode = chatMode();
   const provider = mode === "provider" ? getChatProvider() : null;
@@ -37,20 +37,8 @@ export default async function Home({ searchParams }: { searchParams: Search }) {
     snapshot = loadSnapshot(isAdmin);
   } catch (error) {
     if (!(error instanceof PublicationUnavailable)) throw error;
-    return (
-      <main className="signin">
-        <section className="card stack">
-          <h1>ScholarLens · HUST</h1>
-          <p>Bản công khai đang chờ phê duyệt dữ liệu xuất bản. Vui lòng quay lại sau.</p>
-          {process.env.K_SERVICE && loginAvailable && (
-            <>
-              {signinProblem && <p role="alert">Đăng nhập chưa hoàn tất. Vui lòng thử lại.</p>}
-              {viewer ? <a href="/api/auth/signout">Đăng xuất</a> : <a href="/api/auth/signin">Đăng nhập Google</a>}
-            </>
-          )}
-        </section>
-      </main>
-    );
+    // The app shell (navigation, account, sign-in) stays usable; it just carries no programme data.
+    snapshot = pendingSnapshot();
   }
   const showDiagnostics =
     process.env.NODE_ENV === "development" || process.env.SARAG_SHOW_DIAGNOSTICS === "1";
