@@ -31,6 +31,7 @@ from starlette.concurrency import run_in_threadpool
 from sarag.app.auth import AssertionVerifier, AuthenticationError, NotInvitedError
 from sarag.app.bootstrap import SandboxRAG, build_container, build_sandbox_rag
 from sarag.app.errors import IncidentLog
+from sarag.app.pg_rag import PgRag
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.domain.answer.llm import ExtractiveTestLLM
 from sarag.domain.answer.models import AskRequest, AuthContext, GroundedAnswer
@@ -74,6 +75,11 @@ class ApiSettings(BaseModel):
     auth_failures_per_minute: int = Field(30, ge=1, le=600)
     max_body_bytes: int = Field(4096, ge=256, le=65536)
     git_commit: str | None = None
+    # Phase 7C: "postgres" answers from an ELT-built index (synthetic dev profile only).
+    rag_backend: str = Field("fixtures", pattern=r"^(fixtures|postgres)$")
+    rag_database_url: SecretStr | None = None
+    rag_index_id: str | None = None
+    rag_pipeline: str = "smoke-hashing"
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> ApiSettings:
@@ -85,6 +91,14 @@ class ApiSettings(BaseModel):
             "testers": testers,
             "git_commit": env.get("RENDER_GIT_COMMIT") or env.get("SARAG_GIT_COMMIT"),
         }
+        if env.get("SARAG_RAG_BACKEND"):
+            values["rag_backend"] = env["SARAG_RAG_BACKEND"]
+        if env.get("SARAG_RAG_DATABASE_URL"):
+            values["rag_database_url"] = env["SARAG_RAG_DATABASE_URL"]
+        if env.get("SARAG_RAG_INDEX_ID"):
+            values["rag_index_id"] = env["SARAG_RAG_INDEX_ID"]
+        if env.get("SARAG_RAG_PIPELINE"):
+            values["rag_pipeline"] = env["SARAG_RAG_PIPELINE"]
         if env.get("SARAG_API_ASSERTION_KEY"):
             values["assertion_key"] = env["SARAG_API_ASSERTION_KEY"]
         for name, key in (("SARAG_RATE_PER_MINUTE", "rate_per_minute"),):
@@ -121,6 +135,7 @@ def create_app(
     api: ApiSettings | None = None,
     *,
     rag: SandboxRAG | None = None,
+    pg: PgRag | None = None,
     clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     api = api or ApiSettings.from_env()
@@ -133,7 +148,19 @@ def create_app(
         verifier = AssertionVerifier(
             api.assertion_key.get_secret_value().encode("utf-8"), api.testers, clock=clock
         )
-        if rag is None:
+        if api.rag_backend == "postgres" and pg is None:
+            if api.rag_database_url is None or not api.rag_index_id:
+                raise RuntimeError(
+                    "the postgres backend needs SARAG_RAG_DATABASE_URL and SARAG_RAG_INDEX_ID"
+                )
+            from sarag.jobs.cli import load_pipeline
+
+            pg = PgRag(
+                api.rag_database_url.get_secret_value(),
+                api.rag_index_id,
+                load_pipeline(api.rag_pipeline),
+            )
+        if rag is None and pg is None:
             principals = [t.strip().lower() for t in api.testers]
             rag = build_sandbox_rag(
                 build_container(), HashingTestEmbedder(), ExtractiveTestLLM(), principals
@@ -174,12 +201,12 @@ def create_app(
     @app.get("/readyz")
     @app.get("/ready")
     def readyz() -> dict[str, Any]:
-        return {"ready": True, "demo_enabled": rag is not None, "env": api.env}
+        return {"ready": True, "demo_enabled": rag is not None or pg is not None, "env": api.env}
 
-    if verifier is None or rag is None:
+    if verifier is None or (rag is None and pg is None):
         return app  # health-only service
 
-    demo, check = rag, verifier
+    demo, check, store = rag, verifier, pg
 
     def authenticate(request: Request) -> AuthContext | JSONResponse:
         trace_id: uuid.UUID = request.state.trace_id
@@ -201,6 +228,14 @@ def create_app(
         auth = authenticate(request)
         if isinstance(auth, JSONResponse):
             return auth
+        if store is not None:
+            return {
+                "labels": list(LABELS),
+                "build_id": store.build_id,
+                **store.meta(),
+                "git_commit": api.git_commit,
+            }
+        assert demo is not None
         llm = demo.service.llm_spec
         retriever = demo.retrieval.retriever.config
         return {
@@ -228,6 +263,16 @@ def create_app(
             ask_request = AskRequest.model_validate(json.loads(body))
         except (ValueError, ValidationError):
             return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid question")
+        if store is not None:
+            try:
+                result = await run_in_threadpool(store.ask, ask_request.query, trace_id)
+            except Exception as exc:  # database faults etc.: private incident, redacted answer
+                incidents.record(trace_id, exc)
+                return _error(
+                    503, ErrorCode.RETRIEVER_UNAVAILABLE, trace_id, "retrieval unavailable"
+                )
+            return {"labels": list(LABELS), **result}
+        assert demo is not None
         try:
             answer = await run_in_threadpool(demo.service.ask, ask_request, auth)
         except ContractError as exc:

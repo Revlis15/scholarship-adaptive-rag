@@ -1,0 +1,413 @@
+{
+  "schemaVersion": "hust-r3-metadata/1",
+  "note": "Only the fields listed here may enter data.json, overlay.json or a page payload. A field marked audience=admin is replaced by learnerValue for everyone else.",
+  "snapshotComponents": [
+    "data.json",
+    "overlay.json",
+    "schema.json",
+    "url-policy.json"
+  ],
+  "droppedFromSource": [
+    "excluded",
+    "cycles[].cycle",
+    "cycles[].level",
+    "cycles[].name",
+    "cycles[].url",
+    "cycles[].rule",
+    "cycles[].type"
+  ],
+  "definitions": {
+    "ref": {
+      "type": "object",
+      "fields": {
+        "src": {
+          "type": "string"
+        },
+        "loc": {
+          "type": "string",
+          "nullable": true
+        },
+        "ok": {
+          "type": "bool"
+        },
+        "name": {
+          "type": "string",
+          "nullable": true,
+          "optional": true
+        }
+      }
+    }
+  },
+  "data": {
+    "type": "object",
+    "fields": {
+      "programmes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "country": {
+              "type": "string"
+            },
+            "level": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "mono": {
+              "type": "string"
+            },
+            "cycles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "nHust": {
+              "type": "int"
+            },
+            "nReg": {
+              "type": "int"
+            },
+            "nPartner": {
+              "type": "int"
+            }
+          }
+        }
+      },
+      "cycles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string"
+            },
+            "pid": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "pub": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "docs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string"
+            },
+            "pid": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "issuer": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "cycle": {
+              "type": "string"
+            },
+            "pub": {
+              "type": "string"
+            },
+            "eff": {
+              "type": "string"
+            },
+            "fmt": {
+              "type": "string"
+            },
+            "pages": {
+              "type": "int",
+              "nullable": true
+            },
+            "ver": {
+              "type": "string"
+            },
+            "adm": {
+              "type": "string"
+            },
+            "sha": {
+              "type": "string"
+            },
+            "url": {
+              "type": "url",
+              "nullable": true
+            },
+            "tier": {
+              "type": "string"
+            },
+            "linkAudit": {
+              "type": "object",
+              "nullable": true,
+              "fields": {
+                "status": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "reasonCode": {
+                  "type": "string",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "coverage": {
+        "type": "map",
+        "values": {
+          "type": "map",
+          "values": {
+            "type": "object",
+            "fields": {
+              "st": {
+                "type": "string"
+              },
+              "refs": {
+                "type": "array",
+                "items": {
+                  "$ref": "ref"
+                }
+              }
+            }
+          }
+        }
+      },
+      "subcalls": {
+        "type": "map",
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": {
+              "row": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "doc026": {
+        "type": "map",
+        "values": {
+          "$ref": "ref"
+        }
+      },
+      "issues": {
+        "type": "array",
+        "audience": "admin",
+        "learnerValue": [],
+        "items": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "supersedes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "fields": {
+            "a": {
+              "type": "string"
+            },
+            "b": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "counts": {
+        "type": "object",
+        "fields": {
+          "programmes": {
+            "type": "int"
+          },
+          "cycles": {
+            "type": "int"
+          },
+          "rows": {
+            "type": "int"
+          },
+          "docs": {
+            "type": "int"
+          },
+          "admitted": {
+            "type": "int"
+          },
+          "pending": {
+            "type": "int"
+          },
+          "rejected": {
+            "type": "int"
+          },
+          "tHust": {
+            "type": "int"
+          },
+          "tReg": {
+            "type": "int"
+          },
+          "tPartner": {
+            "type": "int"
+          },
+          "tabs": {
+            "type": "object",
+            "fields": {
+              "exchange": {
+                "type": "int"
+              },
+              "degree": {
+                "type": "int"
+              },
+              "research": {
+                "type": "int"
+              }
+            }
+          }
+        }
+      },
+      "typeLabel": {
+        "type": "map",
+        "values": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "overlay": {
+    "type": "object",
+    "fields": {
+      "defaultSource": {
+        "type": "string"
+      },
+      "learnerStripSnapshot": {
+        "type": "string"
+      },
+      "policyNote": {
+        "type": "string"
+      },
+      "eligibilityPolicyNote": {
+        "type": "string"
+      },
+      "conflictResolvedNote": {
+        "type": "string"
+      },
+      "checklistOverrides": {
+        "type": "map",
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": {
+              "g": {
+                "type": "string"
+              },
+              "t": {
+                "type": "string"
+              },
+              "src": {
+                "type": "string"
+              },
+              "loc": {
+                "type": "string"
+              },
+              "due": {
+                "type": "bool",
+                "optional": true
+              }
+            }
+          }
+        }
+      },
+      "admin": {
+        "type": "object",
+        "audience": "admin",
+        "learnerValue": null,
+        "fields": {
+          "corpusName": {
+            "type": "string"
+          },
+          "corpusDate": {
+            "type": "string"
+          },
+          "corpusRoot": {
+            "type": "string"
+          },
+          "adminStripSnapshot": {
+            "type": "string"
+          },
+          "anomaly": {
+            "type": "object",
+            "fields": {
+              "id": {
+                "type": "string"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

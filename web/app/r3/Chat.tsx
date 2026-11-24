@@ -281,7 +281,9 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
   const c = ctl.S.chat, started = c.turns.length > 0 || c.pending;
   const provider = ctl.opts.mode === "provider";
   const help = provider
-    ? "Enter để gửi, Shift+Enter xuống dòng. Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời; đừng nhập thông tin cá nhân nhạy cảm. " +
+    ? (model?.startsWith("synthetic-double")
+      ? "Enter để gửi, Shift+Enter xuống dòng. Câu trả lời đến từ synthetic-double (TEST DOUBLE), không gửi tới mô hình AI bên ngoài. "
+      : "Enter để gửi, Shift+Enter xuống dòng. Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời; đừng nhập thông tin cá nhân nhạy cảm. ") +
       (ctl.opts.signedIn ? "Hội thoại được lưu vào tài khoản của bạn; xóa được trong Lịch sử." : "Hội thoại chỉ giữ trong trang này, mất khi tải lại trang.")
     : "Enter để gửi, Shift+Enter xuống dòng. AI chạy trên dữ liệu tổng hợp; hội thoại mất khi tải lại trang.";
   const hint = promptHint(c.prompt, !!ctl.S.p, !!ctl.S.c);

@@ -26,18 +26,19 @@ function canonical(value) {
 /**
  * @param {{ files: Record<string, string>, snapshotVersion: string, schemaVersion: string, sourceSha256: string, controlledDelta: unknown }} input
  *   `files` maps each component name to the SHA-256 of its actual bytes.
+ * @param {string} [contentPath] the repository path of the snapshot (the synthetic dev profile has its own)
  */
-export function snapshotDigest({ files, snapshotVersion, schemaVersion, sourceSha256, controlledDelta }) {
+export function snapshotDigest({ files, snapshotVersion, schemaVersion, sourceSha256, controlledDelta }, contentPath = CONTENT_PATH) {
   const components = {};
   for (const name of SNAPSHOT_COMPONENTS) {
     if (!files[name]) throw new Error(`missing component ${name}`);
-    components[`${CONTENT_PATH}/${name}`] = files[name];
+    components[`${contentPath}/${name}`] = files[name];
   }
   return sha256(canonical({ digestFormat: DIGEST_FORMAT, components, snapshotVersion, schemaVersion, sourceSha256, controlledDelta }));
 }
 
 /** Recomputes everything from `read(name)`, which returns the bytes of a file or null. Returns problems. */
-export function checkManifest(manifest, read) {
+export function checkManifest(manifest, read, contentPath = CONTENT_PATH) {
   const problems = [];
   const keys = Object.keys(manifest).sort().join();
   if (keys !== [...MANIFEST_KEYS].sort().join()) return ["SNAPSHOT_MANIFEST.json: fields differ from the expected set"];
@@ -60,7 +61,7 @@ export function checkManifest(manifest, read) {
   if ([...(schema.snapshotComponents ?? [])].sort().join() !== [...SNAPSHOT_COMPONENTS].sort().join()) {
     problems.push("schema.json: snapshotComponents differ from the snapshot components");
   }
-  const digest = snapshotDigest({ ...manifest, files: actual });
+  const digest = snapshotDigest({ ...manifest, files: actual }, contentPath);
   if (digest !== manifest.snapshotSha256) problems.push("SNAPSHOT_MANIFEST.json: snapshotSha256 differs from the digest of the actual bytes");
   return problems;
 }

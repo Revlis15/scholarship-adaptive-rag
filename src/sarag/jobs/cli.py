@@ -7,6 +7,9 @@
 Configuration (environment, injected from Secret Manager / job settings):
     SARAG_RAG_DATABASE_URL   PostgreSQL URL of the RAG database (never logged)
     APP_PW, RAG_PW           runtime role passwords (only for bootstrap-roles)
+    SARAG_APP_ROLE, SARAG_RAG_ROLE   role names (default sl_app, sl_rag)
+    SARAG_READER_ROLE, READER_PW     optional read-only role on schema rag (the API)
+    SARAG_RESTRICT_CONNECT=1         revoke the PUBLIC connect right on this database
     SARAG_ARTIFACT_STORE     gs://<bucket> or a local directory: parsed/, curated/ (written once)
     SARAG_RAW_STORE          optional gs://<bucket> or directory holding raw/ (read only);
                              defaults to SARAG_ARTIFACT_STORE
@@ -84,6 +87,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _db_url(),
                 app_password=os.environ.get("APP_PW", ""),
                 rag_password=os.environ.get("RAG_PW", ""),
+                app_role=os.environ.get("SARAG_APP_ROLE", "sl_app"),
+                rag_role=os.environ.get("SARAG_RAG_ROLE", "sl_rag"),
+                reader_role=os.environ.get("SARAG_READER_ROLE") or None,
+                reader_password=os.environ.get("READER_PW", ""),
+                restrict_connect=os.environ.get("SARAG_RESTRICT_CONNECT") == "1",
             )
         except RoleBootstrapError as error:
             print(json.dumps({"severity": "ERROR", "message": str(error)}))

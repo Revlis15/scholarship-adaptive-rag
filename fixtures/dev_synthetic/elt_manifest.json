@@ -1,0 +1,104 @@
+{
+  "manifest_version": 1,
+  "corpus_label": "dev-synthetic-phase7",
+  "documents": [
+    {
+      "document_id": "SYN-DOC-AURORA-CALL",
+      "raw_key": "raw/dev-synthetic-phase7/SYN-DOC-AURORA-CALL.html",
+      "sha256": "16edd714e8118677bf09d1bf9eac5c58b770a6eb2597213aff4875cbb3415b59",
+      "mime": "text/html",
+      "admission": "ADMITTED",
+      "title": "[SYNTHETIC] Thông báo tuyển chọn Aurora Exchange Lab 2027",
+      "url": "https://example.org/scholarlens-synthetic/aurora-exchange-lab",
+      "metadata": {
+        "synthetic": true,
+        "programme_id": "SYN-EX-AURORA",
+        "tier": "hust"
+      }
+    },
+    {
+      "document_id": "SYN-DOC-BOREAL-PARTNER",
+      "raw_key": "raw/dev-synthetic-phase7/SYN-DOC-BOREAL-PARTNER.html",
+      "sha256": "2667d0e265cd8dd8bbf1e5da95961f2ed7ff344fc4ebfb1dffd818eaf94b8957",
+      "mime": "text/html",
+      "admission": "ADMITTED",
+      "title": "[SYNTHETIC] Hướng dẫn của Học viện Valdoria cho Boreal Semester Bridge",
+      "url": "https://example.org/scholarlens-synthetic/boreal-semester-bridge",
+      "metadata": {
+        "synthetic": true,
+        "programme_id": "SYN-EX-BOREAL",
+        "tier": "partner"
+      }
+    },
+    {
+      "document_id": "SYN-DOC-MERIDIAN-GUIDE",
+      "raw_key": "raw/dev-synthetic-phase7/SYN-DOC-MERIDIAN-GUIDE.html",
+      "sha256": "6a29d01ae5402b10014b878ceca1beece3ecea27ce6ee2940d2bb6e4219d95bd",
+      "mime": "text/html",
+      "admission": "ADMITTED",
+      "title": "[SYNTHETIC] Hướng dẫn học bổng Meridian Graduate Fellowship",
+      "url": null,
+      "metadata": {
+        "synthetic": true,
+        "programme_id": "SYN-DEG-MERIDIAN",
+        "tier": "partner"
+      }
+    },
+    {
+      "document_id": "SYN-DOC-LANTERN-CALL",
+      "raw_key": "raw/dev-synthetic-phase7/SYN-DOC-LANTERN-CALL.html",
+      "sha256": "4261b9898dd1617a12a96c5c22335c47ef194666b66bf3098acf421115677c77",
+      "mime": "text/html",
+      "admission": "ADMITTED",
+      "title": "[SYNTHETIC] Thông báo Lantern Research Residency 2027",
+      "url": null,
+      "metadata": {
+        "synthetic": true,
+        "programme_id": "SYN-RES-LANTERN",
+        "tier": "hust"
+      }
+    },
+    {
+      "document_id": "SYN-DOC-REGULATION",
+      "raw_key": "raw/dev-synthetic-phase7/SYN-DOC-REGULATION.html",
+      "sha256": "ab4e1b0f452488433bbc0e395157488a13312e31e9c1342db854083b2b782b48",
+      "mime": "text/html",
+      "admission": "ADMITTED",
+      "title": "[SYNTHETIC] Quy chế mẫu về trao đổi sinh viên quốc tế",
+      "url": null,
+      "metadata": {
+        "synthetic": true,
+        "programme_id": "SYN-REG-GENERAL",
+        "tier": "reg"
+      }
+    },
+    {
+      "document_id": "SYN-DOC-MERIDIAN-DRAFT",
+      "raw_key": "raw/dev-synthetic-phase7/SYN-DOC-MERIDIAN-DRAFT.html",
+      "sha256": "e3b36dd7bbd17799262e3ec29b2d337734fae5f30637b93722403503b9e6a730",
+      "mime": "text/html",
+      "admission": "PENDING",
+      "title": "[SYNTHETIC] Bản nháp phụ lục Meridian (chưa duyệt)",
+      "url": null,
+      "metadata": {
+        "synthetic": true,
+        "programme_id": "SYN-DEG-MERIDIAN",
+        "tier": "partner"
+      }
+    },
+    {
+      "document_id": "SYN-DOC-LANTERN-OLD",
+      "raw_key": "raw/dev-synthetic-phase7/SYN-DOC-LANTERN-OLD.html",
+      "sha256": "cfcc18987e390d23bbe8e4e83c61457d1d02e5701719d0bf1fd95cab3d5a122e",
+      "mime": "text/html",
+      "admission": "REJECTED",
+      "title": "[SYNTHETIC] Thông báo Lantern bản cũ (bị loại)",
+      "url": null,
+      "metadata": {
+        "synthetic": true,
+        "programme_id": "SYN-RES-LANTERN",
+        "tier": "hust"
+      }
+    }
+  ]
+}

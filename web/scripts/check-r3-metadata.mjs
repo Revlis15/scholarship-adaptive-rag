@@ -17,9 +17,13 @@ import { APPROVED, validatePublication } from "../lib/r3/publication.mjs";
 import { ACCESS_LINK_MARKERS } from "./access-markers.mjs";
 import { isDeployBuild, runDeployGate } from "./deploy-gate.mjs";
 import { checkManifest } from "./snapshot-digest.mjs";
+import { contentProfile } from "./content-profile.mjs";
 
 const WEB = path.resolve(import.meta.dirname, "..");
-const CONTENT = path.join(WEB, "content/hust_r3");
+// Phase 7: the build-time content profile (SARAG_CONTENT_PROFILE); a synthetic profile is refused
+// in a deploy build by contentProfile().
+const PROFILE = contentProfile();
+const CONTENT = path.join(WEB, PROFILE.content);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const bytes = (name) => fs.readFileSync(path.join(CONTENT, name));
 const json = (name) => JSON.parse(bytes(name).toString("utf8"));
@@ -28,7 +32,7 @@ const args = process.argv.slice(2);
 const problems = [];
 
 const manifest = json("SNAPSHOT_MANIFEST.json");
-problems.push(...checkManifest(manifest, (name) => (fs.existsSync(path.join(CONTENT, name)) ? bytes(name) : null)));
+problems.push(...checkManifest(manifest, (name) => (fs.existsSync(path.join(CONTENT, name)) ? bytes(name) : null), PROFILE.digestPath));
 const allowedFiles = new Set(["SNAPSHOT_MANIFEST.json", ...Object.keys(manifest.files)]);
 for (const name of fs.readdirSync(CONTENT)) {
   if (!allowedFiles.has(name)) problems.push(`${name}: file not listed in SNAPSHOT_MANIFEST.json`);
@@ -40,7 +44,7 @@ problems.push(...validateSnapshot({
   policy: json("url-policy.json"),
   sha256,
 }));
-const PUBLICATION = path.join(WEB, "publication/PUBLICATION_MANIFEST.json");
+const PUBLICATION = path.join(WEB, PROFILE.publication);
 if (!fs.existsSync(PUBLICATION)) problems.push("publication/PUBLICATION_MANIFEST.json: missing");
 else {
   let publication = null;
@@ -61,6 +65,8 @@ if (isDeployBuild()) problems.push(...runDeployGate(WEB));
 
 if (args.includes("--build")) {
   const needles = ACCESS_LINK_MARKERS.map((marker) => ({ label: `marker ${marker}`, text: marker }));
+  // Two-way profile isolation: no record ID of the other profile in this build output.
+  for (const marker of PROFILE.foreignMarkers) needles.push({ label: `foreign profile marker ${marker}`, text: marker });
   const rawIndex = args.indexOf("--raw");
   if (rawIndex >= 0) {
     const policy = json("url-policy.json");
@@ -86,5 +92,5 @@ if (args.includes("--build")) {
 }
 
 for (const problem of problems) console.error(`R3 METADATA FAIL ${problem}`);
-console.log(`R3 metadata ${manifest.snapshotVersion} ${manifest.snapshotSha256}: ${problems.length} problem(s)`);
+console.log(`R3 metadata [${PROFILE.name}] ${manifest.snapshotVersion} ${manifest.snapshotSha256}: ${problems.length} problem(s)`);
 process.exit(problems.length ? 1 : 0);

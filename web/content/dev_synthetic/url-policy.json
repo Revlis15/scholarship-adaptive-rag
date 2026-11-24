@@ -1,0 +1,39 @@
+{
+  "policyVersion": "hust-r3-url-policy/1",
+  "scope": {
+    "corpus": "DEV-SYNTHETIC",
+    "snapshotDate": "2026-11-24",
+    "collection": "docs",
+    "reviewKind": "SYNTHETIC",
+    "reviewedBy": "generator (scripts/make-dev-synthetic.mjs)",
+    "limits": "Synthetic example.org links; no real source."
+  },
+  "mustWithhold": [
+    "SYN-DOC-LANTERN-OLD"
+  ],
+  "entries": {
+    "SYN-DOC-AURORA-CALL": {
+      "decision": "ALLOW",
+      "sha256": "af536cdf66219087e1ad9a51d28eb17a61331228662c6eda69013f1d543cb666",
+      "host": "example.org",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-11-24"
+      }
+    },
+    "SYN-DOC-BOREAL-PARTNER": {
+      "decision": "ALLOW",
+      "sha256": "adc844c39f80357146771cdabb2c0a859e3db6185a4a4cad93c30dee4ee6b726",
+      "host": "example.org",
+      "audit": {
+        "status": "NOT_VERIFIED",
+        "date": "2026-11-24",
+        "reasonCode": "SYNTHETIC_NOT_AUDITED"
+      }
+    },
+    "SYN-DOC-LANTERN-OLD": {
+      "decision": "WITHHOLD",
+      "reason": "Synthetic REJECTED source: the link is withheld."
+    }
+  }
+}

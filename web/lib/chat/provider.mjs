@@ -9,6 +9,7 @@
 //     Throws ProviderError with one of PROVIDER_CODES; never an error carrying a key or a stack.
 // }
 import { GoogleGenAI } from "@google/genai";
+import { profileProvider } from "./profile-provider.mjs";
 
 export const PROVIDER_CODES = Object.freeze([
   "PROVIDER_NOT_CONFIGURED", "PROVIDER_AUTH", "PROVIDER_RATE_LIMITED", "PROVIDER_TIMEOUT",
@@ -215,9 +216,11 @@ export function createOpenAIProvider(env = process.env, { fetchImpl = fetch } = 
   return provider;
 }
 
-/** The application can select only the default Gemini provider. */
+/** The application can select only the default Gemini provider, or the build-time test double of
+ *  the synthetic dev profile (null in every other build). */
 export function getChatProvider(env = process.env) {
   if (env.CHAT_PROVIDER === "gemini") return createGeminiProvider(env);
+  if (env.CHAT_PROVIDER === "synthetic-double") return profileProvider(env);
   return null;
 }
 

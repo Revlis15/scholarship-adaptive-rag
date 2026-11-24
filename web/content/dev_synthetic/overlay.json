@@ -1,0 +1,49 @@
+{
+  "defaultSource": "SYN-DOC-AURORA-CALL",
+  "learnerStripSnapshot": "[SYNTHETIC] Dữ liệu thử nghiệm hư cấu DEV-SYNTHETIC-1, không phải thông tin học bổng thật",
+  "policyNote": "[SYNTHETIC] Quy chế mẫu SYN-DOC-REGULATION áp dụng chung; cần đối chiếu riêng cho từng chương trình.",
+  "eligibilityPolicyNote": "[SYNTHETIC] Điều kiện chung của quy chế mẫu không tự cộng vào điều kiện chương trình.",
+  "conflictResolvedNote": "[SYNTHETIC] Quy chế mẫu thay thế thông báo Lantern bản cũ (bị loại).",
+  "checklistOverrides": {
+    "SYN-CY-AURORA-2027": [
+      {
+        "g": "[SYNTHETIC] Đường nộp mẫu",
+        "t": "Thư giới thiệu của giảng viên",
+        "src": "SYN-DOC-AURORA-CALL",
+        "loc": "§4"
+      },
+      {
+        "g": "[SYNTHETIC] Đường nộp mẫu",
+        "t": "Nộp hồ sơ trực tuyến trước hạn",
+        "src": "SYN-DOC-AURORA-CALL",
+        "loc": "§5",
+        "due": true
+      }
+    ]
+  },
+  "admin": {
+    "corpusName": "DEV-SYNTHETIC",
+    "corpusDate": "2026-11-24",
+    "corpusRoot": "(tổng hợp, không có corpus)",
+    "adminStripSnapshot": "[SYNTHETIC] Snapshot thử nghiệm DEV-SYNTHETIC-1",
+    "anomaly": {
+      "id": "SYN-ISS-001",
+      "tags": [
+        "SYN-ISS-001",
+        "DATE",
+        "CONFLICT_CANDIDATE"
+      ],
+      "rows": [
+        [
+          "Hạn nộp",
+          "Văn phòng mẫu",
+          "15/03/2027",
+          "SYN-DOC-AURORA-CALL · §5"
+        ]
+      ],
+      "notes": [
+        "[SYNTHETIC] Bất thường mẫu để kiểm giao diện quản trị."
+      ]
+    }
+  }
+}

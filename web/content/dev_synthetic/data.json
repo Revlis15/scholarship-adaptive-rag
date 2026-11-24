@@ -1,0 +1,704 @@
+{
+  "programmes": [
+    {
+      "id": "SYN-EX-AURORA",
+      "name": "[SYNTHETIC] Aurora Exchange Lab",
+      "country": "Nordhaven (hư cấu)",
+      "level": "Đại học",
+      "type": "exchange",
+      "mono": "AU",
+      "cycles": [
+        "SYN-CY-AURORA-2027"
+      ],
+      "nHust": 1,
+      "nReg": 0,
+      "nPartner": 0
+    },
+    {
+      "id": "SYN-EX-BOREAL",
+      "name": "[SYNTHETIC] Boreal Semester Bridge",
+      "country": "Valdoria (hư cấu)",
+      "level": "Đại học, thạc sĩ",
+      "type": "exchange",
+      "mono": "BO",
+      "cycles": [
+        "SYN-CY-BOREAL-2027",
+        "SYN-CY-BOREAL-2028"
+      ],
+      "nHust": 0,
+      "nReg": 0,
+      "nPartner": 1
+    },
+    {
+      "id": "SYN-DEG-MERIDIAN",
+      "name": "[SYNTHETIC] Meridian Graduate Fellowship",
+      "country": "Valdoria (hư cấu)",
+      "level": "Thạc sĩ",
+      "type": "degree",
+      "mono": "ME",
+      "cycles": [
+        "SYN-CY-MERIDIAN-2027"
+      ],
+      "nHust": 0,
+      "nReg": 0,
+      "nPartner": 2
+    },
+    {
+      "id": "SYN-RES-LANTERN",
+      "name": "[SYNTHETIC] Lantern Research Residency",
+      "country": "Nordhaven (hư cấu)",
+      "level": "Đại học (năm cuối), thạc sĩ",
+      "type": "research",
+      "mono": "LA",
+      "cycles": [
+        "SYN-CY-LANTERN-2027"
+      ],
+      "nHust": 2,
+      "nReg": 0,
+      "nPartner": 0
+    }
+  ],
+  "cycles": [
+    {
+      "id": "SYN-CY-AURORA-2027",
+      "pid": "SYN-EX-AURORA",
+      "label": "[SYNTHETIC] 2027 · học kỳ mùa thu",
+      "kind": "Trao đổi có học bổng",
+      "pub": "2026-10-01"
+    },
+    {
+      "id": "SYN-CY-BOREAL-2027",
+      "pid": "SYN-EX-BOREAL",
+      "label": "[SYNTHETIC] 2027 · đợt 1",
+      "kind": "Trao đổi tự túc một phần",
+      "pub": "2026-10-05"
+    },
+    {
+      "id": "SYN-CY-BOREAL-2028",
+      "pid": "SYN-EX-BOREAL",
+      "label": "[SYNTHETIC] 2028 · dự kiến",
+      "kind": "Trao đổi tự túc một phần",
+      "pub": "2026-10-05"
+    },
+    {
+      "id": "SYN-CY-MERIDIAN-2027",
+      "pid": "SYN-DEG-MERIDIAN",
+      "label": "[SYNTHETIC] 2027–2029",
+      "kind": "Học bổng toàn phần",
+      "pub": "2026-09-20"
+    },
+    {
+      "id": "SYN-CY-LANTERN-2027",
+      "pid": "SYN-RES-LANTERN",
+      "label": "[SYNTHETIC] Hè 2027",
+      "kind": "Nghiên cứu ngắn hạn",
+      "pub": "2026-10-12"
+    }
+  ],
+  "docs": [
+    {
+      "id": "SYN-DOC-AURORA-CALL",
+      "pid": "SYN-EX-AURORA",
+      "title": "[SYNTHETIC] Thông báo tuyển chọn Aurora Exchange Lab 2027",
+      "issuer": "Văn phòng Hợp tác Quốc tế mẫu (hư cấu)",
+      "type": "SYNTHETIC_ANNOUNCEMENT_HTML",
+      "cycle": "2027",
+      "pub": "2026-10-01",
+      "eff": "2026-10-01",
+      "fmt": "HTML",
+      "pages": null,
+      "ver": "CONTENT_VERIFIED",
+      "adm": "ADMITTED",
+      "sha": "16edd714e811",
+      "url": "https://example.org/scholarlens-synthetic/aurora-exchange-lab",
+      "tier": "hust",
+      "linkAudit": {
+        "status": "VERIFIED",
+        "date": "2026-11-24",
+        "reasonCode": null
+      }
+    },
+    {
+      "id": "SYN-DOC-BOREAL-PARTNER",
+      "pid": "SYN-EX-BOREAL",
+      "title": "[SYNTHETIC] Hướng dẫn của Học viện Valdoria cho Boreal Semester Bridge",
+      "issuer": "Học viện Valdoria (hư cấu)",
+      "type": "SYNTHETIC_PARTNER_GUIDE_HTML",
+      "cycle": "2027",
+      "pub": "2026-10-05",
+      "eff": "UNKNOWN",
+      "fmt": "HTML",
+      "pages": null,
+      "ver": "CONTENT_VERIFIED",
+      "adm": "ADMITTED",
+      "sha": "2667d0e265cd",
+      "url": "https://example.org/scholarlens-synthetic/boreal-semester-bridge",
+      "tier": "partner",
+      "linkAudit": {
+        "status": "NOT_VERIFIED",
+        "date": "2026-11-24",
+        "reasonCode": "SYNTHETIC_NOT_AUDITED"
+      }
+    },
+    {
+      "id": "SYN-DOC-MERIDIAN-GUIDE",
+      "pid": "SYN-DEG-MERIDIAN",
+      "title": "[SYNTHETIC] Hướng dẫn học bổng Meridian Graduate Fellowship",
+      "issuer": "Đại học Meridian (hư cấu)",
+      "type": "SYNTHETIC_PARTNER_GUIDE_HTML",
+      "cycle": "2027–2029",
+      "pub": "2026-09-20",
+      "eff": "2026-09-20",
+      "fmt": "HTML",
+      "pages": null,
+      "ver": "CONTENT_VERIFIED",
+      "adm": "ADMITTED",
+      "sha": "6a29d01ae540",
+      "url": null,
+      "tier": "partner",
+      "linkAudit": null
+    },
+    {
+      "id": "SYN-DOC-LANTERN-CALL",
+      "pid": "SYN-RES-LANTERN",
+      "title": "[SYNTHETIC] Thông báo Lantern Research Residency 2027",
+      "issuer": "Văn phòng Hợp tác Quốc tế mẫu (hư cấu)",
+      "type": "SYNTHETIC_ANNOUNCEMENT_HTML",
+      "cycle": "Hè 2027",
+      "pub": "2026-10-12",
+      "eff": "2026-10-12",
+      "fmt": "HTML",
+      "pages": null,
+      "ver": "CONTENT_VERIFIED",
+      "adm": "ADMITTED",
+      "sha": "4261b9898dd1",
+      "url": null,
+      "tier": "hust",
+      "linkAudit": null
+    },
+    {
+      "id": "SYN-DOC-REGULATION",
+      "pid": "SYN-REG-GENERAL",
+      "title": "[SYNTHETIC] Quy chế mẫu về trao đổi sinh viên quốc tế",
+      "issuer": "Văn phòng Hợp tác Quốc tế mẫu (hư cấu)",
+      "type": "SYNTHETIC_REGULATION_HTML",
+      "cycle": "Hiệu lực 2026-09-01",
+      "pub": "2026-09-01",
+      "eff": "2026-09-01",
+      "fmt": "HTML",
+      "pages": null,
+      "ver": "CONTENT_VERIFIED",
+      "adm": "ADMITTED",
+      "sha": "ab4e1b0f4524",
+      "url": null,
+      "tier": "reg",
+      "linkAudit": null
+    },
+    {
+      "id": "SYN-DOC-MERIDIAN-DRAFT",
+      "pid": "SYN-DEG-MERIDIAN",
+      "title": "[SYNTHETIC] Bản nháp phụ lục Meridian (chưa duyệt)",
+      "issuer": "Đại học Meridian (hư cấu)",
+      "type": "SYNTHETIC_DRAFT_HTML",
+      "cycle": "2027–2029",
+      "pub": "2026-11-01",
+      "eff": "UNKNOWN",
+      "fmt": "HTML",
+      "pages": null,
+      "ver": "NOT_VERIFIED",
+      "adm": "PENDING",
+      "sha": "e3b36dd7bbd1",
+      "url": null,
+      "tier": "partner",
+      "linkAudit": null
+    },
+    {
+      "id": "SYN-DOC-LANTERN-OLD",
+      "pid": "SYN-RES-LANTERN",
+      "title": "[SYNTHETIC] Thông báo Lantern bản cũ (bị loại)",
+      "issuer": "Văn phòng Hợp tác Quốc tế mẫu (hư cấu)",
+      "type": "SYNTHETIC_ANNOUNCEMENT_HTML",
+      "cycle": "Hè 2026",
+      "pub": "2025-10-12",
+      "eff": "UNKNOWN",
+      "fmt": "HTML",
+      "pages": null,
+      "ver": "NOT_VERIFIED",
+      "adm": "REJECTED",
+      "sha": "cfcc18987e39",
+      "url": null,
+      "tier": "hust",
+      "linkAudit": null
+    }
+  ],
+  "coverage": {
+    "SYN-CY-AURORA-2027": {
+      "eligibility": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-AURORA-CALL",
+            "loc": "§2",
+            "ok": true
+          }
+        ]
+      },
+      "benefits": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-AURORA-CALL",
+            "loc": "§3",
+            "ok": true
+          }
+        ]
+      },
+      "deadlines": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-AURORA-CALL",
+            "loc": "§5",
+            "ok": true
+          }
+        ]
+      },
+      "documents": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-AURORA-CALL",
+            "loc": "§4",
+            "ok": true
+          }
+        ]
+      },
+      "process": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-AURORA-CALL",
+            "loc": "§6",
+            "ok": true
+          }
+        ]
+      },
+      "exceptions": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "obligations": {
+        "st": "PARTIAL",
+        "refs": []
+      },
+      "credit": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-REGULATION",
+            "loc": "§5",
+            "ok": true
+          }
+        ]
+      },
+      "other": {
+        "st": "NOT_FOUND",
+        "refs": []
+      }
+    },
+    "SYN-CY-BOREAL-2027": {
+      "eligibility": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-BOREAL-PARTNER",
+            "loc": "§2",
+            "ok": true
+          }
+        ]
+      },
+      "benefits": {
+        "st": "MISSING",
+        "refs": []
+      },
+      "deadlines": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-BOREAL-PARTNER",
+            "loc": "§4",
+            "ok": true
+          }
+        ]
+      },
+      "documents": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-BOREAL-PARTNER",
+            "loc": "§3",
+            "ok": true
+          }
+        ]
+      },
+      "process": {
+        "st": "PARTIAL",
+        "refs": [
+          {
+            "src": "SYN-DOC-REGULATION",
+            "loc": "§5",
+            "ok": true
+          }
+        ]
+      },
+      "exceptions": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "obligations": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-BOREAL-PARTNER",
+            "loc": "§6",
+            "ok": true
+          },
+          {
+            "src": "SYN-DOC-REGULATION",
+            "loc": "§6",
+            "ok": true
+          }
+        ]
+      },
+      "credit": {
+        "st": "UNSPECIFIED",
+        "refs": []
+      },
+      "other": {
+        "st": "NOT_CAPTURED",
+        "refs": []
+      }
+    },
+    "SYN-ROW-BOREAL-2027-C2": {
+      "eligibility": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-BOREAL-PARTNER",
+            "loc": "§2",
+            "ok": true
+          }
+        ]
+      },
+      "benefits": {
+        "st": "MISSING",
+        "refs": []
+      },
+      "deadlines": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-BOREAL-PARTNER",
+            "loc": "§5",
+            "ok": true
+          }
+        ]
+      },
+      "documents": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-BOREAL-PARTNER",
+            "loc": "§3",
+            "ok": true
+          }
+        ]
+      },
+      "process": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "exceptions": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "obligations": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "credit": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "other": {
+        "st": "NOT_FOUND",
+        "refs": []
+      }
+    },
+    "SYN-CY-BOREAL-2028": {
+      "eligibility": {
+        "st": "HISTORICAL",
+        "refs": [
+          {
+            "src": "SYN-DOC-BOREAL-PARTNER",
+            "loc": "§2",
+            "ok": true
+          }
+        ]
+      },
+      "benefits": {
+        "st": "MISSING",
+        "refs": []
+      },
+      "deadlines": {
+        "st": "MISSING",
+        "refs": []
+      },
+      "documents": {
+        "st": "MISSING",
+        "refs": []
+      },
+      "process": {
+        "st": "MISSING",
+        "refs": []
+      },
+      "exceptions": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "obligations": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "credit": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "other": {
+        "st": "NOT_FOUND",
+        "refs": []
+      }
+    },
+    "SYN-CY-MERIDIAN-2027": {
+      "eligibility": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-MERIDIAN-GUIDE",
+            "loc": "§2",
+            "ok": true
+          }
+        ]
+      },
+      "benefits": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-MERIDIAN-GUIDE",
+            "loc": "§3",
+            "ok": true
+          }
+        ]
+      },
+      "deadlines": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-MERIDIAN-GUIDE",
+            "loc": "§5",
+            "ok": true
+          }
+        ]
+      },
+      "documents": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-MERIDIAN-GUIDE",
+            "loc": "§4",
+            "ok": true
+          }
+        ]
+      },
+      "process": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "exceptions": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "obligations": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-MERIDIAN-GUIDE",
+            "loc": "§6",
+            "ok": true
+          }
+        ]
+      },
+      "credit": {
+        "st": "NOT_APPLICABLE",
+        "refs": []
+      },
+      "other": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-MERIDIAN-DRAFT",
+            "loc": "§1",
+            "ok": true
+          }
+        ]
+      }
+    },
+    "SYN-CY-LANTERN-2027": {
+      "eligibility": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-LANTERN-CALL",
+            "loc": "§2",
+            "ok": true
+          }
+        ]
+      },
+      "benefits": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-LANTERN-CALL",
+            "loc": "§5",
+            "ok": true
+          }
+        ]
+      },
+      "deadlines": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-LANTERN-CALL",
+            "loc": "§4",
+            "ok": true
+          }
+        ]
+      },
+      "documents": {
+        "st": "SOURCED",
+        "refs": [
+          {
+            "src": "SYN-DOC-LANTERN-CALL",
+            "loc": "§3",
+            "ok": true
+          }
+        ]
+      },
+      "process": {
+        "st": "PARTIAL",
+        "refs": []
+      },
+      "exceptions": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "obligations": {
+        "st": "NOT_FOUND",
+        "refs": []
+      },
+      "credit": {
+        "st": "NOT_APPLICABLE",
+        "refs": []
+      },
+      "other": {
+        "st": "HISTORICAL",
+        "refs": [
+          {
+            "src": "SYN-DOC-LANTERN-OLD",
+            "loc": "§1",
+            "ok": true
+          }
+        ]
+      }
+    }
+  },
+  "subcalls": {
+    "SYN-CY-BOREAL-2027": [
+      {
+        "row": "SYN-ROW-BOREAL-2027-C2",
+        "label": "[SYNTHETIC] Đợt 2"
+      }
+    ]
+  },
+  "doc026": {
+    "scope": {
+      "src": "SYN-DOC-REGULATION",
+      "loc": "§1",
+      "ok": true,
+      "name": "[SYNTHETIC] Phạm vi áp dụng"
+    },
+    "eligibility": {
+      "src": "SYN-DOC-REGULATION",
+      "loc": "§2",
+      "ok": true,
+      "name": "[SYNTHETIC] Điều kiện chung"
+    },
+    "benefits": {
+      "src": "SYN-DOC-REGULATION",
+      "loc": "§3",
+      "ok": true,
+      "name": "[SYNTHETIC] Quyền lợi chung"
+    },
+    "documents": {
+      "src": "SYN-DOC-REGULATION",
+      "loc": "§4",
+      "ok": true,
+      "name": "[SYNTHETIC] Hồ sơ chung"
+    },
+    "process": {
+      "src": "SYN-DOC-REGULATION",
+      "loc": "§5",
+      "ok": true,
+      "name": "[SYNTHETIC] Quy trình chung"
+    }
+  },
+  "issues": [
+    {
+      "id": "SYN-ISS-001",
+      "sources": [
+        "SYN-DOC-AURORA-CALL",
+        "SYN-DOC-REGULATION"
+      ],
+      "type": "DATE",
+      "status": "CONFLICT_CANDIDATE"
+    }
+  ],
+  "supersedes": [
+    {
+      "a": "SYN-DOC-REGULATION",
+      "b": "SYN-DOC-LANTERN-OLD"
+    }
+  ],
+  "counts": {
+    "programmes": 4,
+    "cycles": 5,
+    "rows": 6,
+    "docs": 7,
+    "admitted": 5,
+    "pending": 1,
+    "rejected": 1,
+    "tHust": 3,
+    "tReg": 1,
+    "tPartner": 3,
+    "tabs": {
+      "exchange": 2,
+      "degree": 1,
+      "research": 1
+    }
+  },
+  "typeLabel": {
+    "exchange": "Trao đổi",
+    "degree": "Học bổng cấp bằng",
+    "research": "Nghiên cứu · thực tập"
+  }
+}

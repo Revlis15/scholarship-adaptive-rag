@@ -17,6 +17,7 @@ const COPIED = [
   "web/scripts/deploy-gate.mjs",
   "web/scripts/snapshot-digest.mjs",
   "web/scripts/access-markers.mjs",
+  "web/scripts/content-profile.mjs",
   "web/lib/r3/metadata.mjs",
   "web/lib/r3/publication.mjs", // V12-SEC-01: the gate also checks the publication manifest
   "web/lib/r3/safe-url.mjs",

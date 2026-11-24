@@ -33,9 +33,12 @@ function Screen({ ctl, m, showDiagnostics, model }: { ctl: Controller; m: Model;
   }
 }
 
-function stripText(route: string, m: Model, mode: "provider" | "r3") {
+const SYNTHETIC_MODEL = /^synthetic-double/;
+
+function stripText(route: string, m: Model, mode: "provider" | "r3", model: string | null) {
   if (ROUTES[route].admin) return `${m.D.admin?.adminStripSnapshot}; không có quyền quản trị thực.`;
   if (m.D.publicationPending) return "Dữ liệu chương trình đang được cập nhật và chưa được công bố.";
+  if (route === "chat" && mode === "provider" && model && SYNTHETIC_MODEL.test(model)) return "Chat AI dùng synthetic-double (TEST DOUBLE) trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ.";
   if (route === "chat" && mode === "provider") return "Chat AI dùng Google Gemini ở chế độ THỬ NGHIỆM: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ.";
   if (route === "chat") return "Câu trả lời đến từ backend STAGING: dữ liệu TỔNG HỢP, mô hình TEST_DOUBLE, NON_BENCHMARK. Không phải nội dung HUST, không dùng để nộp hồ sơ.";
   return `${m.D.ui.learnerStripSnapshot}, tĩnh, không qua backend; không dùng để nộp hồ sơ.`;
@@ -103,7 +106,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
           </header>
           <div className="strip" role="note">
             <Ic n="flask" />
-            <span><strong>PROTOTYPE HỌC THUẬT ĐỘC LẬP</strong> — không phải dịch vụ chính thức của HUST. {stripText(S.r, m, chat.mode)}</span>
+            <span><strong>PROTOTYPE HỌC THUẬT ĐỘC LẬP</strong> — không phải dịch vụ chính thức của HUST. {stripText(S.r, m, chat.mode, chat.model)}</span>
           </div>
           {signinProblem && !viewer && <div className="notice neutral signin-problem" role="status">{SIGNIN_PROBLEM[signinProblem]}</div>}
           <main id="main-content" tabIndex={-1} className={"r-" + S.r}><Screen ctl={ctl} m={m} showDiagnostics={showDiagnostics} model={chat.model} /></main>

@@ -80,13 +80,37 @@ def migrate(url: str, directory: Path = MIGRATIONS_DIR, *, dry_run: bool = False
             conn.execute("SELECT pg_advisory_unlock(%s)", (_LOCK_KEY,))
 
 
-def bootstrap_runtime_roles(url: str, *, app_password: str, rag_password: str) -> None:
-    """Provision the dev runtime roles after the web and RAG migrations, as sl_migrator."""
-    if not app_password or not rag_password:
-        raise RoleBootstrapError("APP_PW and RAG_PW are required")
+def bootstrap_runtime_roles(
+    url: str,
+    *,
+    app_password: str,
+    rag_password: str,
+    app_role: str = "sl_app",
+    rag_role: str = "sl_rag",
+    reader_role: str | None = None,
+    reader_password: str = "",
+    restrict_connect: bool = False,
+) -> None:
+    """Provision the dev runtime roles after the web and RAG migrations, as sl_migrator.
+
+    ``app_role`` gets DML on ``public`` (web data), ``rag_role`` owns the RAG writes, and the
+    optional ``reader_role`` may only read ``rag`` (the API). ``restrict_connect`` removes the
+    default PUBLIC right to connect, so only these roles and sl_migrator reach the database
+    (used for an isolated database such as ``scholarlens_synth``)."""
+    if not app_password or not rag_password or (reader_role and not reader_password):
+        raise RoleBootstrapError(
+            "APP_PW and RAG_PW (and READER_PW with a reader role) are required"
+        )
+    roles = [(app_role, app_password), (rag_role, rag_password)]
+    if reader_role:
+        roles.append((reader_role, reader_password))
+    names = [r for r, _ in roles]
+    if len(set(names)) != len(names) or "sl_migrator" in names:
+        raise RoleBootstrapError("runtime role names must be distinct and not sl_migrator")
 
     psycopg = _psycopg()
     sql = psycopg.sql
+    ident = sql.Identifier
     try:
         with connect(url) as conn, conn.transaction():
             conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK_KEY,))
@@ -100,7 +124,8 @@ def bootstrap_runtime_roles(url: str, *, app_password: str, rag_password: str) -
                        WHERE (p.rolsuper OR p.rolcreatedb OR p.rolcreaterole OR p.rolreplication
                               OR p.rolbypassrls OR p.rolname = 'cloudsqlsuperuser')
                          AND pg_has_role(r.oid, p.oid, 'MEMBER')
-                   ) FROM pg_roles r WHERE r.rolname IN ('sl_app', 'sl_rag')"""
+                   ) FROM pg_roles r WHERE r.rolname = ANY(%s)""",
+                    (names,),
                 ).fetchall()
             )
             if any(existing.values()):
@@ -108,7 +133,16 @@ def bootstrap_runtime_roles(url: str, *, app_password: str, rag_password: str) -
                     "an existing runtime role has privileged attributes or membership"
                 )
 
-            for role, password in (("sl_app", app_password), ("sl_rag", rag_password)):
+            if restrict_connect:
+                conn.execute(
+                    sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(
+                        ident(database)
+                    )
+                )
+                conn.execute(
+                    sql.SQL("GRANT CONNECT ON DATABASE {} TO sl_migrator").format(ident(database))
+                )
+            for role, password in roles:
                 # Store a SCRAM verifier, so the raw password never appears in a DDL statement.
                 verifier = conn.pgconn.encrypt_password(
                     password.encode(), role.encode(), b"scram-sha-256"
@@ -119,44 +153,96 @@ def bootstrap_runtime_roles(url: str, *, app_password: str, rag_password: str) -
                     if role in existing
                     else "CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}"
                 )
-                conn.execute(sql.SQL(command).format(sql.Identifier(role), sql.Literal(verifier)))
+                conn.execute(sql.SQL(command).format(ident(role), sql.Literal(verifier)))
                 conn.execute(
                     sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
-                        sql.Identifier(database), sql.Identifier(role)
+                        ident(database), ident(role)
                     )
                 )
 
-            for statement in (
-                "REVOKE CREATE ON SCHEMA public FROM PUBLIC",
-                "GRANT USAGE ON SCHEMA public TO sl_app",
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sl_app",
-                "REVOKE ALL ON public.web_schema_migrations, public.rag_schema_migrations FROM sl_app",
-                "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO sl_app",
-                "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO sl_app",
-                "ALTER DEFAULT PRIVILEGES IN SCHEMA public"
-                " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sl_app",
-                "ALTER DEFAULT PRIVILEGES IN SCHEMA public"
-                " GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO sl_app",
-                "GRANT USAGE, CREATE ON SCHEMA rag TO sl_rag",
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA rag TO sl_rag",
-                "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA rag TO sl_rag",
-                "ALTER DEFAULT PRIVILEGES IN SCHEMA rag"
-                " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sl_rag",
-                "GRANT sl_rag TO sl_migrator",
+            statements: list[tuple[str, tuple[str, ...]]] = [
+                ("REVOKE CREATE ON SCHEMA public FROM PUBLIC", ()),
+                ("GRANT USAGE ON SCHEMA public TO {}", (app_role,)),
+                (
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}",
+                    (app_role,),
+                ),
+                (
+                    "REVOKE ALL ON public.web_schema_migrations, public.rag_schema_migrations"
+                    " FROM {}",
+                    (app_role,),
+                ),
+                (
+                    "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}",
+                    (app_role,),
+                ),
+                ("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO {}", (app_role,)),
+                (
+                    "ALTER DEFAULT PRIVILEGES IN SCHEMA public"
+                    " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}",
+                    (app_role,),
+                ),
+                (
+                    "ALTER DEFAULT PRIVILEGES IN SCHEMA public"
+                    " GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {}",
+                    (app_role,),
+                ),
+                ("GRANT USAGE, CREATE ON SCHEMA rag TO {}", (rag_role,)),
+                (
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA rag TO {}",
+                    (rag_role,),
+                ),
+                ("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA rag TO {}", (rag_role,)),
+                (
+                    "ALTER DEFAULT PRIVILEGES IN SCHEMA rag"
+                    " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}",
+                    (rag_role,),
+                ),
+                ("GRANT {} TO sl_migrator", (rag_role,)),
                 # The ELT runtime must own the table and be able to CREATE in rag for HNSW.
-                "ALTER TABLE rag.chunk_embeddings OWNER TO sl_rag",
-            ):
-                conn.execute(statement)
+                ("ALTER TABLE rag.chunk_embeddings OWNER TO {}", (rag_role,)),
+            ]
+            if reader_role:
+                statements += [
+                    ("GRANT USAGE ON SCHEMA rag TO {}", (reader_role,)),
+                    ("GRANT SELECT ON ALL TABLES IN SCHEMA rag TO {}", (reader_role,)),
+                    (
+                        "ALTER DEFAULT PRIVILEGES IN SCHEMA rag GRANT SELECT ON TABLES TO {}",
+                        (reader_role,),
+                    ),
+                    (
+                        "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA rag"
+                        " GRANT SELECT ON TABLES TO {}",
+                        (rag_role, reader_role),
+                    ),
+                ]
+            for template, args in statements:
+                conn.execute(sql.SQL(template).format(*(ident(a) for a in args)))
 
             leaks = conn.execute(
-                """SELECT has_schema_privilege('sl_app', 'public', 'CREATE')
-                       OR has_schema_privilege('sl_rag', 'public', 'CREATE')
-                       OR has_schema_privilege('sl_app', 'rag', 'USAGE,CREATE')
+                """SELECT has_schema_privilege(%(app)s, 'public', 'CREATE')
+                       OR has_schema_privilege(%(rag)s, 'public', 'CREATE')
+                       OR has_schema_privilege(%(app)s, 'rag', 'USAGE,CREATE')
                        OR EXISTS (
                            SELECT FROM pg_tables WHERE schemaname = 'public'
-                           AND has_table_privilege('sl_rag', format('%I.%I', schemaname, tablename),
+                           AND has_table_privilege(%(rag)s, format('%%I.%%I', schemaname, tablename),
                                'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                       )"""
+                       )
+                       OR (%(reader)s::text IS NOT NULL AND (
+                           has_schema_privilege(%(reader)s, 'public', 'CREATE')
+                           OR has_schema_privilege(%(reader)s, 'rag', 'CREATE')
+                           OR EXISTS (
+                               SELECT FROM pg_tables WHERE schemaname IN ('public', 'rag')
+                               AND has_table_privilege(%(reader)s,
+                                   format('%%I.%%I', schemaname, tablename),
+                                   'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           )
+                           OR EXISTS (
+                               SELECT FROM pg_tables WHERE schemaname = 'public'
+                               AND has_table_privilege(%(reader)s,
+                                   format('%%I.%%I', schemaname, tablename), 'SELECT')
+                           )))""",
+                {"app": app_role, "rag": rag_role, "reader": reader_role},
             ).fetchone()[0]
             if leaks:
                 raise RoleBootstrapError(

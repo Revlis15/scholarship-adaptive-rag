@@ -7,11 +7,7 @@
 // only from what publication/PUBLICATION_MANIFEST.json lists. The manifest must match this snapshot;
 // on a deployed server it must also be OWNER_APPROVED, otherwise nothing is published at all.
 // Only a server-authorised admin gets the admin projection.
-import data from "@/content/hust_r3/data.json";
-import overlay from "@/content/hust_r3/overlay.json";
-import schema from "@/content/hust_r3/schema.json";
-import snapshotManifest from "@/content/hust_r3/SNAPSHOT_MANIFEST.json";
-import publication from "@/publication/PUBLICATION_MANIFEST.json";
+import { data, overlay, publication, schema, snapshotManifest } from "./content";
 import { projectSnapshot } from "./metadata.mjs";
 import { APPROVED, publicProjection, publicationEnforced, validatePublication } from "./publication.mjs";
 import type { Snapshot } from "./model";

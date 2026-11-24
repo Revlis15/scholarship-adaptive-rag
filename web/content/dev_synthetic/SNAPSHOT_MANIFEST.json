@@ -1,0 +1,18 @@
+{
+  "snapshotVersion": "DEV-SYNTHETIC-1",
+  "schemaVersion": "hust-r3-metadata/1",
+  "digestFormat": "hust-r3-snapshot-digest/1",
+  "status": "CANDIDATE",
+  "sourceSha256": "10cbe712df1951d2d4dac30a2032cb5c98c0b90a4a9c942eb9b6768f770611b9",
+  "files": {
+    "data.json": "ffc15e35a8f21cf3d8d1bf4c5d20b906aa9ca8084cb27c0e5e87d86a8363427f",
+    "overlay.json": "f202ba6eea9e9c066f434a8ff484d2c427844371a2e6dcf3b56226907c0f02fa",
+    "schema.json": "1392584e4eec12826301ad905bbab9a9a9108f1290c7599c23efd6e8f09b48bd",
+    "url-policy.json": "e12b13705641135d378b1f6c7c011c9e1cb7390ef5ae6c84113b0905fc8cb58d"
+  },
+  "controlledDelta": {
+    "urlsWithheld": [],
+    "fieldsDropped": []
+  },
+  "snapshotSha256": "493c9753f012d869f8d2b2180ba37413b2e4c2f34445d8e5d426efe5790f5653"
+}

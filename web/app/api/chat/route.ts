@@ -50,7 +50,9 @@ export async function POST(request: NextRequest) {
   const provider = chatMode() === "provider" ? getChatProvider() : null;
   if (!provider) return fail(503, "PROVIDER_NOT_CONFIGURED", "the chat provider is not configured");
   const quota = geminiQuota();
-  if (process.env.K_SERVICE && !quota) return fail(503, "PROVIDER_NOT_CONFIGURED", "the Gemini quota is not configured");
+  // The Gemini quota applies to Gemini only (the synthetic test double makes no external call).
+  const geminiQuotaNeeded = provider.name === "gemini";
+  if (geminiQuotaNeeded && process.env.K_SERVICE && !quota) return fail(503, "PROVIDER_NOT_CONFIGURED", "the Gemini quota is not configured");
   const db = getDb();
   if (!db) return storeUnavailable(); // no shared rate-limit state: refuse rather than run unprotected
   let snapshot: ReturnType<typeof publicSnapshot>;
@@ -104,7 +106,7 @@ export async function POST(request: NextRequest) {
 
     const system = systemFor(context);
     const messages = [...history, { role: "user" as const, content: req.message }];
-    if (quota) {
+    if (quota && geminiQuotaNeeded) {
       const admission = await admitGeminiQuota(db, { quota, tokens: geminiInputUpperBound(system, messages) });
       if (!admission.ok) return fail(429, "PROVIDER_RATE_LIMITED", "the Gemini quota is exhausted", admission.retryAfter);
     }
@@ -162,7 +164,8 @@ export async function POST(request: NextRequest) {
     return ok({
       provider: provider.name,
       model: provider.model,
-      labels: GEMINI_LABELS,
+      // The synthetic test double keeps the labels the client requires and adds its own.
+      labels: provider.name === "synthetic-double" ? [...GEMINI_LABELS, "SYNTHETIC_ONLY", "TEST_DOUBLE"] : GEMINI_LABELS,
       answer: result.text,
       truncated: result.truncated,
       threadId,

@@ -1,0 +1,100 @@
+{
+  "format": "scholarlens-public-publication/1",
+  "publicationId": "DEV-SYNTHETIC-PUBLICATION-1",
+  "status": "PENDING_OWNER_PUBLICATION_APPROVAL",
+  "snapshotVersion": "DEV-SYNTHETIC-1",
+  "snapshotSha256": "493c9753f012d869f8d2b2180ba37413b2e4c2f34445d8e5d426efe5790f5653",
+  "approvedBy": null,
+  "approvedOn": null,
+  "decisionSource": null,
+  "proposal": {
+    "by": "implementer (Claude Code), Phase 7A",
+    "on": "2026-11-24",
+    "rule": "SYNTHETIC dev profile only: all 4 programmes and 5 cycles; the 5 ADMITTED sources; PENDING and REJECTED sources are not published. Same fields as the HUST proposal."
+  },
+  "fields": {
+    "programmes": [
+      "id",
+      "name",
+      "country",
+      "level",
+      "type",
+      "mono",
+      "cycles",
+      "nHust",
+      "nReg",
+      "nPartner"
+    ],
+    "cycles": [
+      "id",
+      "pid",
+      "label",
+      "kind",
+      "pub"
+    ],
+    "docs": [
+      "id",
+      "pid",
+      "title",
+      "issuer",
+      "type",
+      "cycle",
+      "pub",
+      "eff",
+      "fmt",
+      "pages",
+      "adm",
+      "tier",
+      "url"
+    ],
+    "overlay": [
+      "defaultSource",
+      "learnerStripSnapshot",
+      "policyNote",
+      "eligibilityPolicyNote",
+      "conflictResolvedNote",
+      "checklistOverrides"
+    ]
+  },
+  "programmes": [
+    "SYN-EX-AURORA",
+    "SYN-EX-BOREAL",
+    "SYN-DEG-MERIDIAN",
+    "SYN-RES-LANTERN"
+  ],
+  "cycles": [
+    "SYN-CY-AURORA-2027",
+    "SYN-CY-BOREAL-2027",
+    "SYN-CY-BOREAL-2028",
+    "SYN-CY-MERIDIAN-2027",
+    "SYN-CY-LANTERN-2027"
+  ],
+  "docs": [
+    "SYN-DOC-AURORA-CALL",
+    "SYN-DOC-BOREAL-PARTNER",
+    "SYN-DOC-MERIDIAN-GUIDE",
+    "SYN-DOC-LANTERN-CALL",
+    "SYN-DOC-REGULATION"
+  ],
+  "withheld": {
+    "docs": [
+      {
+        "id": "SYN-DOC-MERIDIAN-DRAFT",
+        "admission": "PENDING"
+      },
+      {
+        "id": "SYN-DOC-LANTERN-OLD",
+        "admission": "REJECTED"
+      }
+    ],
+    "docFields": [
+      "ver",
+      "sha",
+      "linkAudit"
+    ],
+    "sections": [
+      "issues",
+      "admin overlay"
+    ]
+  }
+}
