@@ -30,6 +30,7 @@ export type ApiAnswer = {
   build_id: string;
   diagnostics: Record<string, unknown>;
 };
+export function validApiAnswer(d: unknown, required?: string[]): d is ApiAnswer;
 export type ApiFailure = {
   kind: "error";
   code: string;

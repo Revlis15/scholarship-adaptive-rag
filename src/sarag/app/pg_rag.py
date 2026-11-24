@@ -1,7 +1,8 @@
-"""Phase 7C: answers from an index built by the ELT job (PostgreSQL + pgvector).
+"""Phase 7C/8: answers from an index built by the ELT job (PostgreSQL + pgvector).
 
 retrieval (BM25 + dense, RRF; ``sarag.pipeline``) -> context (``assemble_context``) ->
-extractive TEST_DOUBLE answer -> citations with the source locators. Only ADMITTED documents of
+``ask``: extractive TEST_DOUBLE answer (no model call) | ``answer``: one grounded LLMPort call
+(``sarag.app.generation``) -> citations with the source locators. Only ADMITTED documents of
 the configured index are searchable (``PgIndexSearch``). The response has the shape of the M3
 answer (``http._public``), so the BFF and the web client need no change.
 
@@ -17,10 +18,11 @@ import threading
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from sarag.app.generation import GroundedGenerator, public_usage
 from sarag.pipeline.config import PipelineConfig
 from sarag.pipeline.context import ContextPack, Evidence, assemble_context
 from sarag.pipeline.embedding import make_embedder
@@ -177,6 +179,12 @@ class PgRag:
         assert self._search is not None
         return self._conn, self._search
 
+    def warm(self) -> None:
+        """Opens the connection and loads titles and term statistics ahead of the first question
+        (Phase 9: moves ~1 s of first-request latency to instance start-up)."""
+        with self._lock:
+            self._open()
+
     def meta(self) -> dict[str, Any]:
         return {
             "backend": "postgres",
@@ -186,7 +194,9 @@ class PgRag:
             "llm": {"model_id": "extractive-test-double", "backend": "TEST_DOUBLE"},
         }
 
-    def ask(self, query: str, trace_id: uuid.UUID) -> dict[str, Any]:
+    def _retrieve(
+        self, query: str
+    ) -> tuple[Any, ContextPack, dict[str, str], dict[str, float], dict[str, Any]]:
         with self._lock:
             t0 = self._clock()
             conn, search = self._open()
@@ -199,23 +209,67 @@ class PgRag:
             titles = dict(self._titles)
             weight = weights(set(words(query)), self._df, self._n_chunks)
         t2 = self._clock()
-        answer, cited = _extract(weight, pack)
-        t3 = self._clock()
         diagnostics = {
             "retrieval_ms": round((t1 - t0) * 1000, 1),
             "context_ms": round((t2 - t1) * 1000, 1),
-            "generation_ms": round((t3 - t2) * 1000, 1),
             "hits": len(outcome.hits),
             "context_items": len(pack.evidence),
             "legs": sorted({leg for h in outcome.hits for leg in h.legs}),
             "pipeline_config": self.pipeline.config_hash,
         }
+        return outcome, pack, titles, weight, diagnostics
+
+    def ask(self, query: str, trace_id: uuid.UUID) -> dict[str, Any]:
+        """``/api/v1/ask``: the extractive test double only. No language model is ever called
+        here, so this path needs no budget reservation."""
+        _, pack, titles, weight, diagnostics = self._retrieve(query)
+        t2 = self._clock()
+        answer, cited = _extract(weight, pack)
+        diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)
+        return self._result(trace_id, answer, cited, "NO_EVIDENCE", titles, diagnostics)
+
+    def answer(
+        self,
+        query: str,
+        history: Sequence[Mapping[str, str]],
+        generator: GroundedGenerator,
+        budget_tokens: int,
+        trace_id: uuid.UUID,
+    ) -> dict[str, Any]:
+        """``/api/v1/answer``: retrieval -> context -> one LLMPort call -> checked citations, plus
+        the usage the BFF settles its reservation with. No evidence: ABSTAIN, no model call."""
+        _, full, titles, _, diagnostics = self._retrieve(query)
+        # Only evidence that can be cited (it has a source locator) is shown to the model.
+        pack = ContextPack([e for e in full.evidence if e.locators], full.tokens, full.dropped)
+        diagnostics["generation"] = generator.spec
+        if not pack.evidence:
+            diagnostics["generation_ms"] = 0.0
+            out = self._result(trace_id, None, [], "NO_EVIDENCE", titles, diagnostics)
+            return {**out, "usage": {"input_tokens": 0, "output_tokens": 0, "source": "none"}}
+        t2 = self._clock()
+        g = generator.generate(query, history, pack, budget_tokens)  # GenerationError propagates
+        diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)
+        diagnostics["prompt_sha256"] = g.prompt_sha256
+        out = self._result(
+            trace_id, g.answer, g.cited, g.reason or "NO_EVIDENCE", titles, diagnostics
+        )
+        return {**out, "usage": public_usage(g)}
+
+    def _result(
+        self,
+        trace_id: uuid.UUID,
+        answer: str | None,
+        cited: list[Evidence],
+        reason: str,
+        titles: Mapping[str, str],
+        diagnostics: dict[str, Any],
+    ) -> dict[str, Any]:
         base = {"trace_id": str(trace_id), "build_id": self.build_id, "diagnostics": diagnostics}
         if not cited:
             return {
                 "action": "ABSTAIN",
                 "answer": None,
-                "reason_code": "NO_EVIDENCE",
+                "reason_code": reason,
                 "citations": [],
                 **base,
             }

@@ -10,6 +10,7 @@
 // }
 import { GoogleGenAI } from "@google/genai";
 import { profileProvider } from "./profile-provider.mjs";
+import { createRagProvider } from "./rag-provider.mjs";
 
 export const PROVIDER_CODES = Object.freeze([
   "PROVIDER_NOT_CONFIGURED", "PROVIDER_AUTH", "PROVIDER_RATE_LIMITED", "PROVIDER_TIMEOUT",
@@ -216,10 +217,12 @@ export function createOpenAIProvider(env = process.env, { fetchImpl = fetch } = 
   return provider;
 }
 
-/** The application can select only the default Gemini provider, or the build-time test double of
- *  the synthetic dev profile (null in every other build). */
+/** The application can select the default Gemini provider, the unified RAG path through FastAPI
+ *  (Phase 8: retrieval, context, generation and citations on the API), or the build-time test
+ *  double of the synthetic dev profile (null in every other build). */
 export function getChatProvider(env = process.env) {
   if (env.CHAT_PROVIDER === "gemini") return createGeminiProvider(env);
+  if (env.CHAT_PROVIDER === "rag") return createRagProvider(env);
   if (env.CHAT_PROVIDER === "synthetic-double") return profileProvider(env);
   return null;
 }

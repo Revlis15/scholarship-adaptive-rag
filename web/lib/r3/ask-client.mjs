@@ -45,9 +45,9 @@ function validCitation(c) {
 
 const distinct = (values) => new Set(values).size === values.length;
 
-function validLabels(labels) {
+function validLabels(labels, required) {
   return Array.isArray(labels) && labels.every(text) && distinct(labels) &&
-    REQUIRED_LABELS.every((label) => labels.includes(label));
+    required.every((label) => labels.includes(label));
 }
 
 /** Every recognised inline citation must resolve. A citation need not appear inline. */
@@ -56,8 +56,13 @@ function inlineResolves(answer, citations) {
   return (answer.match(INLINE_CITATION) ?? []).every((part) => known.has(part.slice(1, -1)));
 }
 
-function validAnswer(d) {
-  if (!ACTIONS.has(d.action) || !validLabels(d.labels)) return false;
+/** The answer shape of the API (/api/v1/ask, and /api/v1/answer inside a chat response). */
+export function validApiAnswer(d, required = REQUIRED_LABELS) {
+  return isRecord(d) && validAnswer(d, required);
+}
+
+function validAnswer(d, required = REQUIRED_LABELS) {
+  if (!ACTIONS.has(d.action) || !validLabels(d.labels, required)) return false;
   if (!(d.answer === null || typeof d.answer === "string")) return false;
   if (!(d.reason_code === null || text(d.reason_code))) return false;
   if (!text(d.trace_id) || !text(d.build_id) || !isRecord(d.diagnostics)) return false;

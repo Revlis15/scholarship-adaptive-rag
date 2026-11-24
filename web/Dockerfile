@@ -23,6 +23,7 @@ FROM ${NODE_IMAGE} AS build
 ARG SARAG_DEPLOY_CONTEXT=
 ARG SARAG_CONTENT_PROFILE=hust
 ENV NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_OUTPUT_STANDALONE=1 \
     SARAG_CONTENT_PROFILE=${SARAG_CONTENT_PROFILE}
 RUN if [ -n "$SARAG_DEPLOY_CONTEXT" ]; then \
       apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*; \
@@ -37,6 +38,7 @@ RUN cd web \
     && SARAG_DEPLOY_CONTEXT="$SARAG_DEPLOY_CONTEXT" node scripts/select-content-profile.mjs "$SARAG_CONTENT_PROFILE" \
     && if [ -n "$SARAG_DEPLOY_CONTEXT" ]; then CONTEXT="$SARAG_DEPLOY_CONTEXT" npm run build; else npm run build; fi \
     && npm prune --omit=dev --no-audit --no-fund \
+    && node scripts/ops-modules.mjs /ops \
     && rm -rf .next/cache
 
 FROM ${NODE_IMAGE} AS runtime
@@ -44,19 +46,25 @@ ARG SARAG_CONTENT_PROFILE=hust
 LABEL org.scholarlens.content-profile=${SARAG_CONTENT_PROFILE}
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
     PORT=8080
 WORKDIR /app
-COPY --from=build /src/web/package.json /src/web/next.config.mjs ./
-COPY --from=build /src/web/node_modules ./node_modules
-COPY --from=build /src/web/.next ./.next
+# Phase 9: Next.js standalone output (server.js + the traced node_modules subset; no build-only
+# packages such as the SWC compilers). Static assets are served by the same server.
+COPY --from=build /src/web/.next/standalone ./
+COPY --from=build /src/web/.next/static ./.next/static
 COPY --from=build /src/web/public ./public
 # The migration job runs this image with: node scripts/migrate.mjs
 COPY --from=build /src/web/netlify/database/migrations ./netlify/database/migrations
 # Operator scripts (migrate, gcp-llm-smoke; the Phase 7 functional test in the synthetic profile
-# only) and the chat modules they import, as select-content-profile.mjs left them for this profile.
+# only) and the modules they import, as select-content-profile.mjs left them for this profile.
+# The server bundles their packages (pg, next-auth, @google/genai) into its chunks, so these are
+# added from the lockfile install with their dependency closure (scripts/ops-modules.mjs).
+COPY --from=build /ops/node_modules ./node_modules
 COPY --from=build /src/web/scripts ./scripts
 COPY --from=build /src/web/lib/chat ./lib/chat
+COPY --from=build /src/web/lib/assertion.mjs ./lib/
 COPY --from=build /src/web/lib/server/dispatch.mjs /src/web/lib/server/ratelimit.mjs /src/web/lib/server/gcp-id-token.mjs ./lib/server/
 USER node
 EXPOSE 8080
-CMD ["sh", "-c", "exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p \"${PORT:-8080}\""]
+CMD ["node", "server.js"]

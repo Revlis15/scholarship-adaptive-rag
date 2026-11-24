@@ -16,7 +16,9 @@ export type ChatProvider = {
   name: string;
   model: string;
   maxOutputTokens: number;
-  generate(input: { system: string; messages: HistoryMessage[]; signal?: AbortSignal }): Promise<{ text: string; tokens: number | null; truncated: boolean; metrics: ProviderMetrics }>;
+  /** Phase 8 RAG provider: its own reservation size (the API adds the evidence to the prompt). */
+  reserveTokens?(input: { messages: HistoryMessage[] }): number;
+  generate(input: { system: string; messages: HistoryMessage[]; signal?: AbortSignal; dispatch?: { id: string; tokens: number } }): Promise<{ text: string; tokens: number | null; truncated: boolean; metrics: ProviderMetrics; rag?: import("../r3/ask-client.mjs").ApiAnswer }>;
 };
 export function modelAllowed(model: unknown, env: Env): boolean;
 export function mapGeminiError(error: unknown): ProviderError;

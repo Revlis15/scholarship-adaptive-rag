@@ -26,6 +26,9 @@ const securityHeaders = [
 const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // Container image only (web/Dockerfile sets NEXT_OUTPUT_STANDALONE=1): a self-contained server
+  // with the traced node_modules subset. Netlify builds do not set it and are unchanged.
+  ...(process.env.NEXT_OUTPUT_STANDALONE === "1" ? { output: "standalone" } : {}),
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

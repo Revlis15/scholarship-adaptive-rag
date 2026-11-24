@@ -1,0 +1,173 @@
+"""Grounded generation for the unified chat path (``POST /api/v1/answer``).
+
+retrieved ``ContextPack`` (``sarag.pipeline.context``) -> prompt ``baseline-grounded-v1``
+(``sarag.domain.answer.prompt``: escaped evidence blocks, strict JSON output) -> ``LLMPort``
+(the extractive test double, or an OpenAI-compatible provider from ``sarag.adapters.llm``) ->
+labels checked against this request's evidence only.
+
+Exactly one provider call per request: the BFF holds one budget reservation for it (V12-SEC-02),
+so there is no repair attempt here; an invalid output is an error and is charged in full by the
+BFF. The output allowance is capped so prompt + output fit the reserved tokens.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from sarag.contracts.errors import ContractError
+from sarag.domain.answer import prompt as prompts
+from sarag.domain.answer.llm import ExtractiveTestLLM, LLMPort, LLMProviderError, LLMTimeoutError
+from sarag.domain.answer.models import LLMRequest
+from sarag.pipeline.context import ContextPack, Evidence
+
+MIN_OUTPUT_TOKENS = 64
+PROMPT_OVERHEAD = 64
+
+
+def estimate_tokens(text: str) -> int:
+    """The BFF's conservative estimate (``web/lib/server/ratelimit.mjs`` estimateTokens): half a
+    token per character. Used to fit a call into its reservation and, for a provider that reports
+    no usage (the test double), as the reported usage."""
+    return math.ceil(len(text) / 2)
+
+
+class GenerationError(Exception):
+    """``code`` is the public error code; the cause stays server-side."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Generated:
+    answer: str | None  # None: the model reported insufficient evidence
+    cited: list[Evidence]
+    reason: str | None  # ABSTAIN reason when nothing is cited
+    input_tokens: int | None
+    output_tokens: int | None
+    usage_source: str  # "provider" | "estimate"
+    prompt_sha256: str
+
+
+def render(question: str, history: Sequence[Mapping[str, str]], pack: ContextPack) -> str:
+    """Same block format as ``prompts.render`` (escaped), over pipeline evidence. Earlier turns are
+    data in a ``<history>`` block; retrieval used the question only."""
+    blocks = []
+    if history:
+        turns = "\n".join(
+            f"{'Người hỏi' if h['role'] == 'user' else 'Trợ lý'}: {prompts.escape(h['content'])}"
+            for h in history
+        )
+        blocks.append(f"<history>\n{turns}\n</history>")
+    blocks.append(f"<question>\n{prompts.escape(question)}\n</question>")
+    for rank, e in enumerate(pack.evidence, start=1):
+        blocks.append(
+            f'<evidence id="{e.label}" rank="{rank}">\n{prompts.escape(e.text)}\n</evidence>'
+        )
+    return "\n\n".join(blocks)
+
+
+class GroundedGenerator:
+    def __init__(
+        self, llm: LLMPort, *, max_output_tokens: int = 400, timeout_s: float = 20.0
+    ) -> None:
+        self.llm = llm
+        self.max_output_tokens = max_output_tokens
+        self.timeout_s = timeout_s
+
+    @property
+    def spec(self) -> dict[str, str]:
+        s = self.llm.spec
+        return {"provider": s.provider, "model_id": s.model_id, "backend": s.backend}
+
+    def generate(
+        self,
+        question: str,
+        history: Sequence[Mapping[str, str]],
+        pack: ContextPack,
+        budget_tokens: int,
+    ) -> Generated:
+        rendered = render(question, history, pack)
+        prompt_in = (
+            estimate_tokens(prompts.SYSTEM_PROMPT) + estimate_tokens(rendered) + PROMPT_OVERHEAD
+        )
+        allowance = min(self.max_output_tokens, budget_tokens - prompt_in)
+        if allowance < MIN_OUTPUT_TOKENS:
+            raise GenerationError("BUDGET_TOO_SMALL")  # refused before any provider call
+        request = LLMRequest(
+            system=prompts.SYSTEM_PROMPT,
+            prompt=rendered,
+            max_output_tokens=allowance,
+            temperature=0.2,
+            timeout_s=self.timeout_s,
+            json_schema=prompts.RESPONSE_SCHEMA,
+        )
+        sha = prompts.prompt_sha256(prompts.SYSTEM_PROMPT, rendered)
+        try:
+            response = self.llm.generate(request)
+        except LLMTimeoutError:
+            raise GenerationError("UPSTREAM_TIMEOUT") from None
+        except LLMProviderError:
+            raise GenerationError("MODEL_PROVIDER_ERROR") from None
+        if response.input_tokens is not None and response.output_tokens is not None:
+            used_in, used_out, source = response.input_tokens, response.output_tokens, "provider"
+        elif self.llm.spec.backend == "TEST_DOUBLE":
+            used_in, used_out, source = prompt_in, estimate_tokens(response.text), "estimate"
+        else:
+            used_in, used_out, source = None, None, "unknown"  # the BFF charges in full
+        try:
+            parsed = prompts.parse(response.text)
+        except ContractError:
+            raise GenerationError("OUTPUT_SCHEMA_INVALID") from None
+        by_label = {e.label: e for e in pack.evidence}
+
+        def done(answer: str | None, cited: list[Evidence], reason: str | None) -> Generated:
+            return Generated(answer, cited, reason, used_in, used_out, source, sha)
+
+        if parsed.insufficient:
+            return done(None, [], "MODEL_REPORTED_INSUFFICIENT")
+        used = list(
+            dict.fromkeys([*parsed.citations, *prompts.INLINE_LABEL.findall(parsed.answer or "")])
+        )
+        if not parsed.answer or not used:
+            return done(None, [], "UNCITED_ANSWER")
+        if any(not prompts.LABEL.fullmatch(c) or c not in by_label for c in used):
+            return done(None, [], "INVALID_CITATION")  # fabricated or foreign label
+        cited = sorted((by_label[c] for c in used), key=lambda e: int(e.label[1:]))
+        return done(parsed.answer, cited, None)
+
+
+def configured_generator(env: Mapping[str, str] | None = None) -> GroundedGenerator | None:
+    """``SARAG_GENERATION_PROVIDER``: ``test-double`` (no network), ``gemini`` or ``openai``
+    (``sarag.adapters.llm``, each behind its own opt-in); unset means no generation endpoint."""
+    env = os.environ if env is None else env
+    name = env.get("SARAG_GENERATION_PROVIDER", "")
+    if not name:
+        return None
+    llm: LLMPort
+    if name == "test-double":
+        llm = ExtractiveTestLLM()
+    else:
+        from sarag.adapters.llm import configured_generation_provider
+
+        provider = configured_generation_provider(env)
+        assert provider is not None
+        llm = provider
+    out = int(env.get("SARAG_GENERATION_MAX_OUTPUT_TOKENS", "400"))
+    timeout = float(env.get("SARAG_GENERATION_TIMEOUT_S", "20"))
+    if not 64 <= out <= 4000 or not 1 <= timeout <= 25:
+        raise ValueError("generation limits out of range")
+    return GroundedGenerator(llm, max_output_tokens=out, timeout_s=timeout)
+
+
+def public_usage(g: Generated) -> dict[str, Any]:
+    return {
+        "input_tokens": g.input_tokens,
+        "output_tokens": g.output_tokens,
+        "source": g.usage_source,
+    }

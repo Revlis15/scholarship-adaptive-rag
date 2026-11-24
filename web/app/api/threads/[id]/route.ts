@@ -28,6 +28,13 @@ export async function GET(_request: NextRequest, { params }: Params) {
       programmeId: typeof m.metadata.programmeId === "string" ? m.metadata.programmeId : null,
       cycleId: typeof m.metadata.cycleId === "string" ? m.metadata.cycleId : null,
       truncated: m.metadata.truncated === true,
+      // Phase 8 RAG answers: the cited sources stored with the answer (label and source title).
+      sources: Array.isArray(m.metadata.citations)
+        ? (m.metadata.citations as unknown[]).flatMap((c) => {
+            const r = c as { label?: unknown; source?: unknown };
+            return typeof r?.label === "string" && typeof r.source === "string" ? [{ label: r.label.slice(0, 8), source: r.source.slice(0, 200) }] : [];
+          }).slice(0, 5)
+        : [],
     }));
     return ok({ thread: { ...thread, messages } });
   } catch {

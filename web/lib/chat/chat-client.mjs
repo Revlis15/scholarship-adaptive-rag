@@ -1,7 +1,10 @@
 // Browser side of the v1.2 Chat API and the account APIs. Every outcome is classified, so a
 // provider failure is never shown as an answer and a malformed answer is never rendered.
+import { validApiAnswer } from "../r3/ask-client.mjs";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REQUIRED_LABELS = ["GEMINI_EXPERIMENTAL", "NOT_VERIFIED_AGAINST_HUST_SOURCES"];
+const RAG_LABELS = ["STAGING", "NON_BENCHMARK"];
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Same limits as lib/chat/policy.mjs CHAT_LIMITS (the server enforces them again). */
@@ -20,10 +23,24 @@ export function validGenAnswer(d) {
     (d.threadId === null || (typeof d.threadId === "string" && UUID.test(d.threadId)));
 }
 
+/** Phase 8: a chat answer from the unified RAG path carries the API answer (citations included). */
+export function validRagChat(d) {
+  return isRecord(d) && d.provider === "adaptive-rag" && typeof d.saved === "boolean" &&
+    (d.threadId === null || (typeof d.threadId === "string" && UUID.test(d.threadId))) &&
+    validApiAnswer(d.rag, RAG_LABELS) && (d.rag.labels.includes("TEST_DOUBLE") || d.rag.labels.includes("LIVE_LLM")) &&
+    d.rag.action !== "CLARIFY";
+}
+
 /** @returns {{kind:"answer", answer:any} | {kind:"error", code:string, message:string, traceId:null, status:number, retryAfter:string|null}} */
 export function classifyChatResponse(status, body, retryAfter = null) {
   if (isRecord(body) && isRecord(body.error) && typeof body.error.code === "string") {
     return failure(body.error.code, status, typeof body.error.message === "string" ? body.error.message : "", retryAfter);
+  }
+  // A RAG answer becomes an API answer turn (ANSWER / ABSTAIN with citations), plus the thread.
+  if (status === 200 && isRecord(body) && "rag" in body) {
+    return validRagChat(body)
+      ? { kind: "answer", answer: { ...body.rag, threadId: body.threadId, saved: body.saved } }
+      : failure("BAD_RESPONSE", status, "unexpected response");
   }
   if (status === 200 && validGenAnswer(body)) return { kind: "answer", answer: body };
   return failure("BAD_RESPONSE", status, "unexpected response");

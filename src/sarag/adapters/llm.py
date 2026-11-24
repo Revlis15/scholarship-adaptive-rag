@@ -28,7 +28,9 @@ def _urlopen(request: urllib.request.Request, timeout: float) -> bytes:
 def configured_generation_provider(
     env: Mapping[str, str], *, transport: Transport = _urlopen
 ) -> LLMPort | None:
-    """Explicit future/offline composition. The HTTP application does not call this factory."""
+    """Provider composition for ``SARAG_GENERATION_PROVIDER=gemini|openai``, used by
+    ``sarag.app.generation.configured_generator`` (the ``/api/v1/answer`` path). Each provider
+    keeps its own opt-in; nothing here is enabled by default."""
     provider = env.get("SARAG_GENERATION_PROVIDER")
     if not provider:
         return None

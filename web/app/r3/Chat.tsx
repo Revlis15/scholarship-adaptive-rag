@@ -133,6 +133,25 @@ function ErrorBody({ t, err }: { t: Turn; err: ApiFailure }) {
  *  the HUST pointers below it come from the metadata, separately. */
 function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMINI" }> }) {
   const signedIn = ctl.opts.signedIn;
+  if (t.gen.provider === "adaptive-rag") {
+    // Phase 8: a RAG answer reopened from the stored history (text and cited sources only).
+    const sources = t.gen.sources ?? [];
+    return (
+      <div className="a">
+        <div className="a-head"><strong>ScholarLens</strong><Tag>RAG · Đã lưu</Tag></div>
+        <AnswerText t={t} text={t.gen.answer} labels={new Set()} />
+        {sources.length > 0 && (
+          <div className="sources">
+            <h3 className="sources-title">Nguồn đã trích khi trả lời</h3>
+            <ul>{sources.map((s) => <li className="ref-line" key={s.label}><span className="mono">{s.label} · {s.source}</span></li>)}</ul>
+          </div>
+        )}
+        <div className="provenance"><p className="stamp">Câu trả lời RAG đã lưu trong lịch sử; mở lại không tải lại vị trí trích dẫn chi tiết.</p></div>
+        <HustPointers t={t} m={m} />
+        <Actions t={t} ctl={ctl} m={m} />
+      </div>
+    );
+  }
   return (
     <div className="a">
       <div className="a-head"><strong>ScholarLens</strong><Tag cls="gemini">GEMINI · Thử nghiệm</Tag></div>

@@ -160,6 +160,20 @@ def test_synthetic_roles_elt_and_answers(synth_db: dict[str, str], tmp_path: Pat
         out = rag.ask(question, uuid.uuid4())  # only in the PENDING / REJECTED sources
         assert out["action"] == "ABSTAIN" and out["reason_code"] == "NO_EVIDENCE"
 
+    # Phase 8: the unified chat path over the same index (one LLMPort call, the test double).
+    from sarag.app.generation import GroundedGenerator
+    from sarag.domain.answer.llm import ExtractiveTestLLM
+
+    gen = GroundedGenerator(ExtractiveTestLLM())
+    chat = rag.answer("Hạn nộp hồ sơ Meridian là ngày nào?", [], gen, 8000, uuid.uuid4())
+    assert chat["action"] == "ANSWER" and "20/01/2027" in chat["answer"]
+    assert "SYN-DOC-MERIDIAN-GUIDE" in {c["anchor"]["source_variant_id"] for c in chat["citations"]}
+    assert chat["usage"]["source"] == "estimate" and chat["usage"]["input_tokens"] > 0
+    assert chat["diagnostics"]["generation"]["backend"] == "TEST_DOUBLE"
+    pending = rag.answer("Trợ cấp đặc biệt Zephyr là bao nhiêu?", [], gen, 8000, uuid.uuid4())
+    cited = {c["anchor"]["source_variant_id"] for c in pending["citations"]}
+    assert "9.999" not in (pending["answer"] or "") and "SYN-DOC-MERIDIAN-DRAFT" not in cited
+
     with connect(synth_db["reader"]) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute("DELETE FROM rag.documents")
     with connect(synth_db["app"]) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):

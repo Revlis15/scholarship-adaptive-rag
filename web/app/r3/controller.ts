@@ -202,6 +202,8 @@ export class Controller {
       if (this.opts.signedIn && out.answer.threadId) this.S.chat.threadId = out.answer.threadId;
       return this.addTurn({ ctx, retryOf, state: "GEMINI", gen: out.answer } as Omit<Turn, "id">);
     }
+    // Phase 8: a RAG chat answer is shown like an /api/ask answer and keeps the stored thread.
+    if ("threadId" in out.answer && this.opts.signedIn && out.answer.threadId) this.S.chat.threadId = out.answer.threadId;
     const state = out.answer.action === "CLARIFY" ? "BACKEND_CLARIFY" : out.answer.action;
     return this.addTurn({ ctx, retryOf, state, api: out.answer } as Omit<Turn, "id">);
   }
@@ -226,7 +228,8 @@ export class Controller {
    *  a guest only, this page's earlier answers. A signed-in account's history is read on the server. */
   private askProvider(ctx: TurnCtx) {
     const c = this.S.chat, signedIn = this.opts.signedIn;
-    const pairs = c.turns.flatMap((t) => (t.state === "GEMINI" ? [{ q: t.ctx.q, a: t.gen.answer }] : []));
+    const pairs = c.turns.flatMap((t) => (t.state === "GEMINI" ? [{ q: t.ctx.q, a: t.gen.answer }]
+      : t.state === "ANSWER" && t.api.answer ? [{ q: t.ctx.q, a: t.api.answer }] : []));
     return sendChat({
       message: ctx.q,
       threadId: signedIn ? c.threadId : null,
@@ -331,7 +334,7 @@ export class Controller {
     if (c.pending) return;
     const r = await account("/api/threads/" + encodeURIComponent(id));
     if (!r.ok || !r.data.thread) { this.setNote("Không mở được cuộc trò chuyện này."); return; }
-    const msgs: { role: string; content: string; provider: string | null; programmeId: string | null; cycleId: string | null; truncated: boolean }[] = r.data.thread.messages;
+    const msgs: { role: string; content: string; provider: string | null; programmeId: string | null; cycleId: string | null; truncated: boolean; sources?: { label: string; source: string }[] }[] = r.data.thread.messages;
     const turns: Turn[] = [];
     for (let i = 0; i < msgs.length - 1; i++) {
       const q = msgs[i], a = msgs[i + 1];
@@ -340,7 +343,7 @@ export class Controller {
       const cid = pid && q.cycleId && this.m.byCycle[q.cycleId]?.pid === pid ? q.cycleId : null;
       turns.push({
         id: this.uid++, ctx: this.m.makeCtx(q.content, pid, cid), retryOf: null, state: "GEMINI",
-        gen: { provider: a.provider ?? "gemini", model: null, labels: ["GEMINI_EXPERIMENTAL", "NOT_VERIFIED_AGAINST_HUST_SOURCES"], answer: a.content, truncated: a.truncated, threadId: id, saved: true },
+        gen: { provider: a.provider ?? "gemini", model: null, labels: ["GEMINI_EXPERIMENTAL", "NOT_VERIFIED_AGAINST_HUST_SOURCES"], answer: a.content, truncated: a.truncated, threadId: id, saved: true, sources: a.sources ?? [] },
       } as Turn);
       i++;
     }

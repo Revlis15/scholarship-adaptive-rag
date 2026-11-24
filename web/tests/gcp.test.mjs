@@ -146,7 +146,10 @@ test("GCP: the web Dockerfile builds without secrets and keeps the deploy gate f
   assert.doesNotMatch(code, /SECRET|API_KEY|DATABASE_URL|\.env/i); // comments may mention them
   assert.match(code, /CONTEXT="\$SARAG_DEPLOY_CONTEXT" npm run build/);
   assert.match(code, /USER node/);
-  assert.match(code, /-H 0\.0\.0\.0 -p \\?"?\$\{PORT/);
+  // Phase 9: the standalone server binds HOSTNAME on PORT (Cloud Run sets PORT).
+  assert.match(code, /HOSTNAME=0\.0\.0\.0/);
+  assert.match(code, /CMD \["node", "server\.js"\]/);
+  assert.match(code, /NEXT_OUTPUT_STANDALONE=1/);
   const ignore = fs.readFileSync(path.join(WEB, "Dockerfile.dockerignore"), "utf8");
   for (const p of ["**/.env*", "**/node_modules", "**/.next", "docs/review"]) assert.ok(ignore.includes(p), p);
 });

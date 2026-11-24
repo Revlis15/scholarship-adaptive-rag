@@ -14,9 +14,11 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import threading
 import time
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import Any
 
 from sarag.domain.answer.models import AuthContext
@@ -26,6 +28,17 @@ AUDIENCE = "sarag-api"
 MAX_LIFETIME_S = 120
 CLOCK_SKEW_S = 30
 MIN_KEY_BYTES = 32
+MAX_DISPATCH_TOKENS = 200_000
+_RID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+@dataclass(frozen=True)
+class Dispatch:
+    """A budget reservation the BFF has moved to DISPATCHED (V12-SEC-02). Its holder may spend at
+    most ``tokens`` on one generation call; the BFF settles it from the reported usage."""
+
+    reservation_id: str
+    tokens: int
 
 
 class AuthenticationError(Exception):
@@ -69,6 +82,11 @@ class AssertionVerifier:
         self._lock = threading.Lock()
 
     def verify(self, authorization: str | None) -> AuthContext:
+        return self.verify_claims(authorization)[0]
+
+    def verify_claims(self, authorization: str | None) -> tuple[AuthContext, Dispatch | None]:
+        """The principal and, when the BFF signed one, the budget reservation it dispatched
+        (claims ``rid`` + ``tok``, added only inside the BFF's SEC-02 dispatch)."""
         if not authorization or not authorization.startswith("Bearer "):
             raise AuthenticationError("missing bearer assertion")
         token = authorization.removeprefix("Bearer ").strip()
@@ -107,7 +125,19 @@ class AssertionVerifier:
             if jti in self._seen:
                 raise AuthenticationError("assertion replayed")
             self._seen[jti] = exp
+        rid, tok = claims.get("rid"), claims.get("tok")
+        dispatch: Dispatch | None = None
+        if rid is not None or tok is not None:
+            if (
+                not isinstance(rid, str)
+                or not _RID.fullmatch(rid)
+                or not isinstance(tok, int)
+                or isinstance(tok, bool)
+                or not 1 <= tok <= MAX_DISPATCH_TOKENS
+            ):
+                raise AuthenticationError("bad dispatch claims")
+            dispatch = Dispatch(reservation_id=rid, tokens=tok)
         principal = sub.strip().lower()
         if principal not in self._testers:
             raise NotInvitedError("not an invited tester")
-        return AuthContext(principal_id=principal, auth_method="bff-assertion")
+        return AuthContext(principal_id=principal, auth_method="bff-assertion"), dispatch

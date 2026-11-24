@@ -5,7 +5,8 @@
 //   (PHASE7_ORIGIN=<NEXTAUTH_URL> when it differs from PHASE7_BASE, e.g. a local http run)
 // Optional: PHASE7_IAM=1 (send a Cloud Run ID token for PHASE7_BASE from the metadata server),
 //           PHASE7_ASK=1 (Phase 7C: /api/ask through the BFF to the private API),
-//           PHASE7_BUDGET=1 (last: exhaust the shared daily token budget of this database).
+//           PHASE7_BUDGET=1 (last: exhaust the shared daily token budget of this database),
+//           PHASE8_RAG=1 (the web runs CHAT_PROVIDER=rag: chat checks go through FastAPI).
 // Test accounts are synthetic (sub phase7-synthetic-*, e-mail *@example.invalid), created in the
 // synthetic database only, and deleted at the end. Session cookies are minted in memory with the
 // service's NEXTAUTH_SECRET and never printed. Output: one JSON line per check (codes and counts).
@@ -57,6 +58,8 @@ async function makeUser(n) {
 }
 
 const chat = (message, opts = {}) => http("/api/chat", { method: "POST", body: { message, ...(opts.extra ?? {}) }, cookie: opts.cookie });
+const RAG = env.PHASE8_RAG === "1";
+const cited = (r) => (r.json?.rag?.citations ?? []).map((c) => c.anchor?.source_variant_id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
@@ -97,16 +100,22 @@ async function main() {
   record("saved_unknown_422", unknown.status === 422);
   await http("/api/saved", { method: "POST", body: { programmeId: "SYN-RES-LANTERN" }, cookie: u1.cookie }); // kept for the account deletion check
 
-  // 4. Chat (synthetic-double through the real /api/chat path).
-  const g = await chat("Xin chào, có những chương trình nào?");
-  record("chat_guest", g.status === 200 && g.json?.provider === "synthetic-double" && g.json.labels?.includes("TEST_DOUBLE") && g.json.threadId === null, { status: g.status, ms: g.ms });
-  const scoped = await chat("Hạn nộp hồ sơ là khi nào?", { cookie: u1.cookie, extra: { programmeId: "SYN-EX-AURORA", cycleId: "SYN-CY-AURORA-2027" } });
+  // 4. Chat through the real /api/chat path: synthetic-double, or (PHASE8_RAG=1, CHAT_PROVIDER=rag)
+  //    the unified path BFF -> FastAPI /api/v1/answer -> retrieval -> context -> LLMPort -> citations.
+  const g = await chat(RAG ? "Aurora Exchange Lab là chương trình gì?" : "Xin chào, có những chương trình nào?");
+  record("chat_guest", g.status === 200 && g.json?.provider === (RAG ? "adaptive-rag" : "synthetic-double") && g.json.labels?.includes("TEST_DOUBLE") && g.json.threadId === null, { status: g.status, ms: g.ms });
+  const scoped = await chat(RAG ? "Hạn nộp hồ sơ Meridian là ngày nào?" : "Hạn nộp hồ sơ là khi nào?", { cookie: u1.cookie, extra: { programmeId: "SYN-EX-AURORA", cycleId: "SYN-CY-AURORA-2027" } });
   const tid = scoped.json?.threadId;
-  record("chat_user_saved", scoped.status === 200 && scoped.json?.saved === true && typeof tid === "string" && scoped.json.answer.includes("Aurora Exchange Lab"), { status: scoped.status, ms: scoped.ms });
-  const follow = await chat("Còn hồ sơ cần gì?", { cookie: u1.cookie, extra: { threadId: tid, programmeId: "SYN-EX-AURORA" } });
+  const scopedOk = RAG
+    ? scoped.json?.rag?.action === "ANSWER" && scoped.json.answer.includes("20/01/2027") && cited(scoped).includes("SYN-DOC-MERIDIAN-GUIDE")
+    : scoped.json?.answer?.includes("Aurora Exchange Lab");
+  record("chat_user_saved", scoped.status === 200 && scoped.json?.saved === true && typeof tid === "string" && scopedOk, { status: scoped.status, ms: scoped.ms, ...(RAG ? { cited: cited(scoped), diagnostics: scoped.json?.rag?.diagnostics } : {}) });
+  const follow = await chat(RAG ? "Hạn nộp hồ sơ Aurora là khi nào?" : "Còn hồ sơ cần gì?", { cookie: u1.cookie, extra: { threadId: tid, programmeId: "SYN-EX-AURORA" } });
   const threads = await http("/api/threads", { cookie: u1.cookie });
   const thread = await http(`/api/threads/${tid}`, { cookie: u1.cookie });
-  record("history_list_open", follow.status === 200 && follow.json?.threadId === tid && threads.json?.threads?.some((t) => t.id === tid) && thread.json?.thread?.messages?.length === 4, { messages: thread.json?.thread?.messages?.length });
+  const stored = thread.json?.thread?.messages ?? [];
+  record("history_list_open", follow.status === 200 && follow.json?.threadId === tid && threads.json?.threads?.some((t) => t.id === tid) && stored.length === 4 &&
+    (!RAG || stored[1]?.sources?.some((s) => s.label.startsWith("E"))), { messages: stored.length });
   const other = await http(`/api/threads/${tid}`, { cookie: u2.cookie });
   record("history_isolated", other.status === 404);
   const del = await http(`/api/threads/${tid}`, { method: "DELETE", cookie: u1.cookie });
@@ -123,6 +132,21 @@ async function main() {
   const last = burst.at(-1);
   record("rate_limit_user", burst.slice(0, perMinute).every((r) => r.status === 200) && last.status === 429 && last.json?.error?.code === "RATE_LIMITED" && Number(last.retryAfter) > 0, { codes: burst.map((r) => r.status) });
 
+  if (RAG) {
+    // 6-7 (RAG). The test-double markers are not available through the API; instead: grounding,
+    // unpublished sources, and settlement from the usage the API reported (one reservation per chat).
+    const none = await chat("Xyzzy qwerty plugh?", { cookie: u5.cookie });
+    record("rag_abstain", none.status === 200 && none.json?.rag?.action === "ABSTAIN" && none.json.rag.citations.length === 0, { reason: none.json?.rag?.reason_code ?? none.json?.error?.code });
+    const pend = await chat("Trợ cấp đặc biệt Zephyr là bao nhiêu?", { cookie: u5.cookie });
+    record("rag_pending_not_cited", pend.status === 200 && !(pend.json?.answer ?? "").includes("9.999") && !cited(pend).some((d) => ["SYN-DOC-MERIDIAN-DRAFT", "SYN-DOC-LANTERN-OLD"].includes(d)), { action: pend.json?.rag?.action, cited: cited(pend) });
+    const multi = await chat("Hạn nộp hồ sơ Aurora và hạn nộp hồ sơ Lantern là khi nào?", { cookie: u5.cookie });
+    record("rag_multi_source", multi.status === 200 && multi.json?.rag?.action === "ANSWER" && multi.json.rag.citations.every((c) => c.anchor?.locator?.kind === "html"), { cited: cited(multi) });
+    const { rows: res } = await db.query("SELECT status, outcome, tokens::int, charged_tokens::int AS charged FROM chat_reservations WHERE subject = $1 ORDER BY created_at", ["u:" + u5.uid]);
+    const usage = multi.json?.rag?.usage;
+    const lastRes = res.at(-1);
+    record("rag_settled_from_usage", res.length === 3 && res.every((r) => r.status === "SETTLED" && r.outcome === "SUCCESS") && lastRes.charged === usage?.input_tokens + usage?.output_tokens && lastRes.charged < lastRes.tokens && res[0].charged >= 1,
+      { reservations: res.length, reserved: lastRes?.tokens, charged: lastRes?.charged, usage });
+  } else {
   // 6. Concurrency (CHAT_GLOBAL_INFLIGHT=2): two held slots, a third subject gets CAPACITY, the same subject gets BUSY.
   const holdA = chat("[[hold:8000]] giữ chỗ A", { cookie: u3.cookie });
   const holdB = chat("[[hold:8000]] giữ chỗ B", { cookie: u4.cookie });
@@ -140,6 +164,7 @@ async function main() {
   await sleep(1000);
   const error = await chat("[[error]] mô phỏng lỗi", { cookie: u5.cookie });
   record("provider_error", error.status === 502 && error.json?.error?.code === "PROVIDER_ERROR");
+  }
 
   // 8. Phase 7C: /api/ask through the BFF to the private FastAPI (IAM + BFF assertion), Postgres index.
   if (env.PHASE7_ASK === "1") {

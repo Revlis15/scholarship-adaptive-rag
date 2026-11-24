@@ -14,9 +14,11 @@ function b64url(input) {
  * @param {string} subject verified, allowlisted email of the signed-in tester
  * @param {string} key shared secret (at least 32 bytes)
  * @param {number} [nowSeconds]
+ * @param {{ rid: string, tok: number }} [dispatch] only inside the SEC-02 dispatch of a budget
+ *   reservation (lib/chat/rag-provider.mjs): the API generates an answer only for such a claim.
  * @returns {string}
  */
-export function signAssertion(subject, key, nowSeconds = Math.floor(Date.now() / 1000)) {
+export function signAssertion(subject, key, nowSeconds = Math.floor(Date.now() / 1000), dispatch = undefined) {
   if (!key || Buffer.byteLength(key, "utf8") < 32) {
     throw new Error("SARAG_API_ASSERTION_KEY must be at least 32 bytes");
   }
@@ -28,6 +30,7 @@ export function signAssertion(subject, key, nowSeconds = Math.floor(Date.now() /
     iat: nowSeconds,
     exp: nowSeconds + LIFETIME_S,
     jti: randomUUID().replaceAll("-", ""),
+    ...(dispatch ? { rid: dispatch.rid, tok: dispatch.tok } : {}),
   };
   const body = b64url(JSON.stringify(claims));
   const mac = createHmac("sha256", key).update(`${header}.${body}`).digest("base64url");

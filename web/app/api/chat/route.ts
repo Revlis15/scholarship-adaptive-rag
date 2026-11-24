@@ -1,6 +1,7 @@
 // v1.2 Chat API: public (guests allowed), CSRF-checked, rate-limited and budgeted in Postgres, and
-// served by the configured ChatProvider (GeminiDirect for now). /api/ask and its {query} contract
-// to the R3 backend are unchanged and separate.
+// served by the configured ChatProvider: GeminiDirect, or (Phase 8, CHAT_PROVIDER=rag) the unified
+// RAG path through the private FastAPI (lib/chat/rag-provider.mjs), inside the same V12-SEC-02
+// chain. /api/ask and its {query} contract are unchanged (extractive, no model call).
 //
 // POST /api/chat  { message, threadId?, programmeId?, cycleId?, history? }
 //   200 { provider, model, labels, answer, truncated, threadId, saved }
@@ -113,7 +114,8 @@ export async function POST(request: NextRequest) {
 
     // V12-SEC-02: reserve before the provider call. No reservation, no call: a database failure
     // here is a 503 before any cost can arise.
-    const reserved = estimateTokens({ system, messages, maxOutputTokens: provider.maxOutputTokens });
+    // The RAG provider sizes its own reservation: the API adds the evidence to the prompt.
+    const reserved = provider.reserveTokens?.({ messages }) ?? estimateTokens({ system, messages, maxOutputTokens: provider.maxOutputTokens });
     const inputEstimate = reserved - provider.maxOutputTokens;
     const reservationId = randomUUID();
     let reservation;
@@ -129,7 +131,8 @@ export async function POST(request: NextRequest) {
     // provider deadline, and settles the reservation exactly once (0 if the provider was never called).
     const run = await runReserved(db, {
       id: reservationId, reserved, inputEstimate,
-      call: (signal) => provider.generate({ system, messages, signal }),
+      // `dispatch` reaches only the RAG provider, which signs it into the API assertion.
+      call: (signal) => provider.generate({ system, messages, signal, dispatch: { id: reservationId, tokens: reserved } }),
     });
     if (run.kind === "not-dispatched") {
       console.warn(`[chat] not dispatched ${run.reason}`);
@@ -152,14 +155,22 @@ export async function POST(request: NextRequest) {
         threadId = req.threadId ?? (await createThread(db, viewer.id, req.message));
         const scope = { programmeId: known ? req.programmeId : null, cycleId: cycleOk ? req.cycleId : null };
         const q = await appendMessage(db, viewer.id, threadId, { role: "user", content: req.message, metadata: scope });
+        // RAG: the action and a compact citation list (label, source, document) are kept with the answer.
+        const rag = result.rag
+          ? { action: result.rag.action, citations: result.rag.citations.map((c) => ({ label: c.label, source: c.source_label, doc: c.anchor.source_variant_id })) }
+          : {};
         const a = q && (await appendMessage(db, viewer.id, threadId, {
           role: "assistant", content: result.text, provider: provider.name,
-          metadata: { ...scope, model: provider.model, tokens: result.tokens, truncated: result.truncated },
+          metadata: { ...scope, model: provider.model, tokens: result.tokens, truncated: result.truncated, ...rag },
         }));
         saved = Boolean(q && a);
       } catch {
         saved = false; // the answer is still shown; the UI says it was not saved
       }
+    }
+    if (result.rag) {
+      // Phase 8: the API answer (labels, action, citations, trace) for the cited-answer view.
+      return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: result.rag });
     }
     return ok({
       provider: provider.name,

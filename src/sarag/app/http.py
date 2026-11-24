@@ -1,6 +1,9 @@
 """STAGING HTTP API (ADR-002 AD2-04): FastAPI over the M3 baseline, synthetic data only.
 
 * ``GET /healthz`` and ``GET /readyz`` are public and reveal nothing internal.
+* ``POST /api/v1/answer`` (Phase 8, postgres backend with ``SARAG_GENERATION_PROVIDER``) is the
+  unified chat path: retrieval -> context -> one LLMPort call -> checked citations. It needs the
+  dispatch claims of a BFF budget reservation, so generation never runs outside V12-SEC-02.
 * ``GET /api/v1/meta`` and ``POST /api/v1/ask`` need a BFF assertion (``auth.py``); the
   principal is the verified assertion subject, never a request field. They exist only
   when ``SARAG_DEMO_ENABLED=true``; otherwise the service is health-only (STAGING-02).
@@ -17,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from collections import defaultdict, deque
@@ -28,9 +32,10 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from sarag.app.auth import AssertionVerifier, AuthenticationError, NotInvitedError
+from sarag.app.auth import AssertionVerifier, AuthenticationError, Dispatch, NotInvitedError
 from sarag.app.bootstrap import SandboxRAG, build_container, build_sandbox_rag
 from sarag.app.errors import IncidentLog
+from sarag.app.generation import GenerationError, GroundedGenerator, configured_generator
 from sarag.app.pg_rag import PgRag
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.domain.answer.llm import ExtractiveTestLLM
@@ -38,6 +43,14 @@ from sarag.domain.answer.models import AskRequest, AuthContext, GroundedAnswer
 from sarag.domain.retrieval.dense import HashingTestEmbedder
 
 LABELS = ("STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK")
+# /api/v1/answer with a real provider: the answer is model-generated over the synthetic index.
+LIVE_LABELS = ("STAGING", "SYNTHETIC_ONLY", "LIVE_LLM", "NON_BENCHMARK")
+GENERATION_STATUS = {
+    "BUDGET_TOO_SMALL": 422,
+    "UPSTREAM_TIMEOUT": 504,
+    "MODEL_PROVIDER_ERROR": 503,
+    "OUTPUT_SCHEMA_INVALID": 502,
+}
 log = logging.getLogger("sarag.http")
 
 # Public HTTP status per error code; anything unlisted is a 500 INTERNAL_ERROR.
@@ -136,9 +149,12 @@ def create_app(
     *,
     rag: SandboxRAG | None = None,
     pg: PgRag | None = None,
+    generator: GroundedGenerator | None = None,
     clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     api = api or ApiSettings.from_env()
+    if generator is None and api.demo_enabled and api.rag_backend == "postgres":
+        generator = configured_generator()
     app = FastAPI(title="sarag-api", docs_url=None, redoc_url=None, openapi_url=None)
     incidents = IncidentLog()
     verifier: AssertionVerifier | None = None
@@ -160,6 +176,8 @@ def create_app(
                 api.rag_index_id,
                 load_pipeline(api.rag_pipeline),
             )
+            if os.environ.get("SARAG_RAG_PRELOAD", "1") == "1":
+                _preload(pg)
         if rag is None and pg is None:
             principals = [t.strip().lower() for t in api.testers]
             rag = build_sandbox_rag(
@@ -208,11 +226,13 @@ def create_app(
 
     demo, check, store = rag, verifier, pg
 
-    def authenticate(request: Request) -> AuthContext | JSONResponse:
+    def authenticate_dispatch(
+        request: Request,
+    ) -> tuple[AuthContext, Dispatch | None] | JSONResponse:
         trace_id: uuid.UUID = request.state.trace_id
         client = request.client.host if request.client else "unknown"
         try:
-            auth = check.verify(request.headers.get("authorization"))
+            auth, dispatch = check.verify_claims(request.headers.get("authorization"))
         except AuthenticationError:
             if not auth_failures.allow(client, clock()):
                 return _error(429, "RATE_LIMITED", trace_id, "too many requests")
@@ -221,7 +241,20 @@ def create_app(
             return _error(403, ErrorCode.AUTH_DENIED, trace_id, "not an invited tester")
         if not per_principal.allow(auth.principal_id, clock()):
             return _error(429, "RATE_LIMITED", trace_id, "too many requests")
-        return auth
+        return auth, dispatch
+
+    def authenticate(request: Request) -> AuthContext | JSONResponse:
+        result = authenticate_dispatch(request)
+        return result if isinstance(result, JSONResponse) else result[0]
+
+    async def json_body(request: Request) -> bytes | JSONResponse:
+        trace_id: uuid.UUID = request.state.trace_id
+        body = await request.body()
+        if len(body) > api.max_body_bytes:
+            return _error(413, "PAYLOAD_TOO_LARGE", trace_id, "request too large")
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            return _error(415, "UNSUPPORTED_MEDIA_TYPE", trace_id, "JSON required")
+        return body
 
     @app.get("/api/v1/meta")
     def meta(request: Request) -> Any:
@@ -254,11 +287,9 @@ def create_app(
         auth = authenticate(request)
         if isinstance(auth, JSONResponse):
             return auth
-        body = await request.body()
-        if len(body) > api.max_body_bytes:
-            return _error(413, "PAYLOAD_TOO_LARGE", trace_id, "request too large")
-        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
-            return _error(415, "UNSUPPORTED_MEDIA_TYPE", trace_id, "JSON required")
+        body = await json_body(request)
+        if isinstance(body, JSONResponse):
+            return body
         try:
             ask_request = AskRequest.model_validate(json.loads(body))
         except (ValueError, ValidationError):
@@ -286,7 +317,78 @@ def create_app(
             return _error(500, ErrorCode.INTERNAL_ERROR, trace_id, "internal error")
         return _public(answer, demo)
 
+    if store is None or generator is None:
+        return app  # no generation endpoint
+    pgrag, gen = store, generator
+
+    @app.post("/api/v1/answer")
+    async def answer(request: Request) -> Any:
+        """The unified chat path. Only inside a BFF dispatch: the assertion must carry the budget
+        reservation (``rid``, ``tok``) the BFF moved to DISPATCHED, so no model call happens
+        outside V12-SEC-02. The BFF settles that reservation from ``usage``; nothing is counted
+        here a second time."""
+        trace_id: uuid.UUID = request.state.trace_id
+        authed = authenticate_dispatch(request)
+        if isinstance(authed, JSONResponse):
+            return authed
+        _, dispatch = authed
+        if dispatch is None:
+            return _error(
+                403, "DISPATCH_REQUIRED", trace_id, "generation needs a dispatched reservation"
+            )
+        body = await json_body(request)
+        if isinstance(body, JSONResponse):
+            return body
+        try:
+            req = AnswerRequest.model_validate(json.loads(body))
+        except (ValueError, ValidationError):
+            return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid question")
+        history = [h.model_dump() for h in req.history]
+        log.info(
+            "trace=%s dispatch=%s tokens=%s", trace_id, dispatch.reservation_id, dispatch.tokens
+        )
+        try:
+            result = await run_in_threadpool(
+                pgrag.answer, req.query, history, gen, dispatch.tokens, trace_id
+            )
+        except GenerationError as exc:
+            status = GENERATION_STATUS.get(exc.code, 502)
+            return _error(status, exc.code, trace_id, "generation failed")
+        except Exception as exc:  # database faults etc.: private incident, redacted answer
+            incidents.record(trace_id, exc)
+            return _error(503, ErrorCode.RETRIEVER_UNAVAILABLE, trace_id, "retrieval unavailable")
+        labels = list(LABELS) if gen.llm.spec.backend == "TEST_DOUBLE" else list(LIVE_LABELS)
+        return {"labels": labels, **result}
+
     return app
+
+
+class HistoryTurn(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    role: str = Field(pattern=r"^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=1500)
+
+
+class AnswerRequest(BaseModel):
+    """The BFF's chat call: the question and, at most, the last six turns (prompt only)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    query: str = Field(min_length=1, max_length=1000)
+    history: tuple[HistoryTurn, ...] = Field(default=(), max_length=6)
+
+
+def _preload(pg: PgRag) -> None:
+    """Loads the index in the background at start-up; a failure is retried by the first request."""
+
+    def run() -> None:
+        try:
+            pg.warm()
+        except Exception:  # database not reachable yet: the first question opens it again
+            log.warning("rag preload failed; the first request will load the index")
+
+    threading.Thread(target=run, name="rag-preload", daemon=True).start()
 
 
 def _public(answer: GroundedAnswer, rag: SandboxRAG) -> dict[str, Any]:
