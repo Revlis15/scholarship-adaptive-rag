@@ -1,12 +1,12 @@
 {
   "format": "scholarlens-public-publication/1",
   "publicationId": "DEV-SYNTHETIC-PUBLICATION-1",
-  "status": "PENDING_OWNER_PUBLICATION_APPROVAL",
+  "status": "OWNER_APPROVED",
   "snapshotVersion": "DEV-SYNTHETIC-1",
   "snapshotSha256": "493c9753f012d869f8d2b2180ba37413b2e4c2f34445d8e5d426efe5790f5653",
-  "approvedBy": null,
-  "approvedOn": null,
-  "decisionSource": null,
+  "approvedBy": "Owner (Nguyễn Trần Nghĩa)",
+  "approvedOn": "2026-11-24",
+  "decisionSource": "Owner chat approval 24/11/2026 — ScholarLens Phase 7 synthetic functional testing",
   "proposal": {
     "by": "implementer (Claude Code), Phase 7A",
     "on": "2026-11-24",
