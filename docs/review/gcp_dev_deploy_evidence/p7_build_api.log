@@ -1,0 +1,112 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.11kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.12-slim
+#2 DONE 0.0s
+
+#3 [internal] load metadata for ghcr.io/astral-sh/uv:0.11.21
+#3 DONE 3.1s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 181B 0.0s done
+#4 DONE 0.0s
+
+#5 FROM ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946
+#5 DONE 0.0s
+
+#6 [stage-0 1/7] FROM docker.io/library/python:3.12-slim
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 655.56kB 0.4s done
+#7 DONE 0.4s
+
+#8 [stage-0 2/7] COPY --from=ghcr.io/astral-sh/uv:0.11.21 /uv /usr/local/bin/uv
+#8 CACHED
+
+#9 [stage-0 3/7] WORKDIR /app
+#9 CACHED
+
+#10 [stage-0 4/7] COPY pyproject.toml uv.lock README.md ./
+#10 CACHED
+
+#11 [stage-0 5/7] COPY src ./src
+#11 DONE 0.0s
+
+#12 [stage-0 6/7] COPY fixtures ./fixtures
+#12 DONE 0.0s
+
+#13 [stage-0 7/7] RUN uv sync --locked --no-dev --extra gcp     && useradd --system --uid 10001 app     && chown -R app /app
+#13 0.375 Using CPython 3.12.16 interpreter at: /usr/local/bin/python3
+#13 0.375 Creating virtual environment at: .venv
+#13 0.381 Resolved 57 packages in 0.90ms
+#13 0.389    Building scholarship-adaptive-rag @ file:///app
+#13 0.662 Downloading pdfminer-six (6.3MiB)
+#13 0.663 Downloading cryptography (4.5MiB)
+#13 0.663 Downloading pillow (6.8MiB)
+#13 0.664 Downloading pydantic-core (2.1MiB)
+#13 0.664 Downloading psycopg-binary (3.7MiB)
+#13 0.665 Downloading pypdfium2 (3.6MiB)
+#13 1.931  Downloaded pydantic-core
+#13 2.468       Built scholarship-adaptive-rag @ file:///app
+#13 2.800  Downloaded pypdfium2
+#13 2.874  Downloaded psycopg-binary
+#13 3.086  Downloaded cryptography
+#13 4.089  Downloaded pdfminer-six
+#13 4.397  Downloaded pillow
+#13 4.397 Prepared 39 packages in 4.01s
+#13 4.495 Installed 39 packages in 97ms
+#13 4.857 Bytecode compiled 1391 files in 361ms
+#13 4.857  + annotated-doc==0.0.5
+#13 4.857  + annotated-types==0.8.0
+#13 4.857  + anyio==4.15.1
+#13 4.857  + certifi==2026.11.20
+#13 4.857  + cffi==2.1.1
+#13 4.857  + charset-normalizer==3.5.2
+#13 4.857  + click==8.5.0
+#13 4.857  + cryptography==50.0.2
+#13 4.857  + fastapi==0.162.0
+#13 4.857  + google-api-core==2.44.0
+#13 4.857  + google-auth==2.63.1
+#13 4.857  + google-cloud-core==2.8.0
+#13 4.857  + google-cloud-storage==3.17.1
+#13 4.857  + google-crc32c==1.9.0
+#13 4.857  + google-resumable-media==2.11.0
+#13 4.857  + googleapis-common-protos==1.76.0
+#13 4.857  + h11==0.16.0
+#13 4.857  + idna==3.20
+#13 4.857  + opentelemetry-api==1.45.2
+#13 4.857  + pdfminer-six==20260107
+#13 4.857  + pdfplumber==0.11.10
+#13 4.857  + pillow==13.0.0
+#13 4.857  + proto-plus==1.29.0
+#13 4.857  + protobuf==7.36.2
+#13 4.857  + psycopg==3.3.9
+#13 4.857  + psycopg-binary==3.3.9
+#13 4.857  + pyasn1==0.6.5
+#13 4.857  + pyasn1-modules==0.4.2
+#13 4.857  + pycparser==3.12
+#13 4.857  + pydantic==2.14.1
+#13 4.857  + pydantic-core==2.50.1
+#13 4.857  + pypdfium2==5.14.0
+#13 4.857  + requests==2.34.2
+#13 4.857  + scholarship-adaptive-rag==0.1.0 (from file:///app)
+#13 4.857  + starlette==1.10.0
+#13 4.857  + typing-extensions==4.16.0
+#13 4.857  + typing-inspection==0.4.4
+#13 4.857  + urllib3==2.8.0
+#13 4.857  + uvicorn==0.54.0
+#13 4.902 useradd warning: app's uid 10001 is greater than SYS_UID_MAX 999
+#13 DONE 5.2s
+
+#14 exporting to image
+#14 exporting layers
+#14 exporting layers 0.5s done
+#14 writing image sha256:0451ecefabc1226f87855177ab6dceb0966c7ec62f99eb44ca4b4db90c5cf2e0 done
+#14 naming to asia-southeast1-docker.pkg.dev/scholarlens-dev/scholarlens/api:c5214be done
+#14 DONE 0.5s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/y7s311azbuvn6s7b9lxw63a0i

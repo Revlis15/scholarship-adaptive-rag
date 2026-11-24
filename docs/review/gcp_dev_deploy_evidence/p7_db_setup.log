@@ -1,0 +1,36 @@
+Creating execution...
+Provisioning resources.................................................................................................................done
+Starting execution..........................................................................................done
+Running execution.......................................................done
+Done.
+Execution [scholarlens-synth-web-migrate-j2d4s] has successfully completed.
+
+View details about this execution by running:
+gcloud run jobs executions describe scholarlens-synth-web-migrate-j2d4s
+
+Or visit https://console.cloud.google.com/run/jobs/executions/details/asia-southeast1/scholarlens-synth-web-migrate-j2d4s?project=799956999127
+scholarlens-synth-web-migrate-j2d4s
+Creating execution...
+Provisioning resources............................................................................done
+Starting execution.................................................................done
+Running execution.................................................................................done
+Done.
+Execution [scholarlens-synth-rag-migrate-cbp66] has successfully completed.
+
+View details about this execution by running:
+gcloud run jobs executions describe scholarlens-synth-rag-migrate-cbp66
+
+Or visit https://console.cloud.google.com/run/jobs/executions/details/asia-southeast1/scholarlens-synth-rag-migrate-cbp66?project=799956999127
+scholarlens-synth-rag-migrate-cbp66
+Creating execution...
+Provisioning resources........................done
+Starting execution................................................................................done
+Running execution......................................................................................done
+Done.
+Execution [scholarlens-synth-db-roles-8rtr6] has successfully completed.
+
+View details about this execution by running:
+gcloud run jobs executions describe scholarlens-synth-db-roles-8rtr6
+
+Or visit https://console.cloud.google.com/run/jobs/executions/details/asia-southeast1/scholarlens-synth-db-roles-8rtr6?project=799956999127
+scholarlens-synth-db-roles-8rtr6
