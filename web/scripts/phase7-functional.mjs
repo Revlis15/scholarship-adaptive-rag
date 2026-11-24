@@ -89,7 +89,7 @@ async function main() {
   // 3. Saved programmes.
   const guestSaved = await http("/api/saved");
   const save = await http("/api/saved", { method: "POST", body: { programmeId: "SYN-EX-AURORA", cycleId: "SYN-CY-AURORA-2027" }, cookie: u1.cookie });
-  const unknown = await http("/api/saved", { method: "POST", body: { programmeId: "HUST-001" }, cookie: u1.cookie });
+  const unknown = await http("/api/saved", { method: "POST", body: { programmeId: "SYN-UNKNOWN-001" }, cookie: u1.cookie });
   const list = await http("/api/saved", { cookie: u1.cookie });
   const unsave = await http("/api/saved", { method: "DELETE", body: { programmeId: "SYN-EX-AURORA" }, cookie: u1.cookie });
   record("saved_guest_401", guestSaved.status === 401);
