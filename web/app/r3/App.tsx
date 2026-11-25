@@ -63,6 +63,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
   useLayoutEffect(() => { ctl.afterRender(); });
   useLayoutEffect(() => {
     ctl.mount();
+    document.documentElement.dataset.mounted = "1";
     const onHash = () => ctl.apply(location.hash);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);

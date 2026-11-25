@@ -292,6 +292,8 @@ main.r-chat{max-width:none;padding-top:24px}
 .scope-pick .scope-note{font-size:12px;color:var(--muted)}
 .conversation{display:flex;flex-direction:column;gap:6px}
 .chat.started .composer{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:10px 0 8px;margin-top:0;box-shadow:0 -10px 14px -12px rgba(20,36,59,.18)}
+/* A deep link hides the server-rendered default screen until the client has applied its route (layout.tsx). */
+html[data-route]:not([data-route=chat]):not([data-mounted]) #main-content{visibility:hidden}
 /* WCAG 2.4.11: a control focused or scrolled into view stays clear of the sticky composer. */
 html:has(.chat.started){scroll-padding-bottom:190px}
 .composer-row textarea{min-height:52px;font-size:15px;border-radius:10px;padding:12px 14px}
