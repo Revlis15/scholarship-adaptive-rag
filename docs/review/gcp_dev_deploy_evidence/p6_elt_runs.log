@@ -1,0 +1,13 @@
+Earlier failed executions before the schema CREATE grant: scholarlens-elt-wgbq5, -7ff44, -kqhxk, -2m46z -> InsufficientPrivilege 'permission denied for schema rag' at register_model (CREATE INDEX)
+== scholarlens-elt-f5lxj
+INFO elt run started 
+INFO index EXCLUDED SYN-HTML-PENDING EXCLUDED admission PENDING 
+ERROR parse FAILED SYN-BROKEN FAILED PdfminerException 
+WARNING elt run finished PARTIAL chunk:DONE=3;documents:excluded=1;documents:failed=1;documents:indexed=3;embed:DONE=3;fetch:DONE=5;index:DONE=3;index:EXCLUDED=1;parse:DONE=4;parse:FAILED=1;qa:DONE=4 
+WARNING Container called exit(1).
+== scholarlens-elt-8vhhq
+INFO elt run started 
+INFO index EXCLUDED SYN-HTML-PENDING EXCLUDED admission PENDING 
+ERROR parse FAILED SYN-BROKEN FAILED PdfminerException 
+WARNING elt run finished PARTIAL chunk:REUSED=3;documents:excluded=1;documents:failed=1;documents:indexed=3;embed:REUSED=3;fetch:DONE=1;index:EXCLUDED=1;index:REUSED=3;parse:FAILED=1;parse:REUSED=4 
+WARNING Container called exit(1).

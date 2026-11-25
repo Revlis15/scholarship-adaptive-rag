@@ -1,0 +1,31 @@
+/health    {"status":"ok"} HTTP 200
+/ready     {"ready":true,"demo_enabled":false,"env":"gcp-dev"} HTTP 200
+/healthz   {"status":"ok"} HTTP 200
+/api/v1/ask 404 (health-only service: 404 expected)
+  x-frame-options: DENY
+  cache-control: no-store
+  content-security-policy: default-src 'none'; frame-ancestors 'none'
+API stopped on SIGTERM, exit code 0
+== migrate --dry-run / migrate / migrate
+{"severity": "INFO", "message": "migrations", "dry_run": true, "names": ["0001_rag_foundation.sql"]}
+exit=0
+{"severity": "INFO", "message": "migrations", "dry_run": false, "names": ["0001_rag_foundation.sql"]}
+exit=0
+{"severity": "INFO", "message": "migrations", "dry_run": false, "names": []}
+exit=0
+== elt run 1 (expect PARTIAL: one broken PDF; exit 1)
+{"severity": "INFO", "message": "elt run started", "run_id": "e90f6ed2-4e94-4932-9aaa-9aab8fa05824", "documents": 5, "index_id": "container-smoke"}
+{"severity": "INFO", "message": "index EXCLUDED", "run_id": "e90f6ed2-4e94-4932-9aaa-9aab8fa05824", "document_id": "SYN-HTML-PENDING", "step": "index", "status": "EXCLUDED", "reason": "admission PENDING"}
+{"severity": "ERROR", "message": "parse FAILED", "run_id": "e90f6ed2-4e94-4932-9aaa-9aab8fa05824", "document_id": "SYN-BROKEN", "step": "parse", "status": "FAILED", "error": "PdfminerException"}
+{"severity": "WARNING", "message": "elt run finished", "run_id": "e90f6ed2-4e94-4932-9aaa-9aab8fa05824", "status": "PARTIAL", "counts": {"fetch:DONE": 5, "parse:DONE": 4, "qa:DONE": 4, "chunk:DONE": 3, "embed:DONE": 3, "index:DONE": 3, "documents:indexed": 3, "index:EXCLUDED": 1, "documents:excluded": 1, "parse:FAILED": 1, "documents:failed": 1}}
+exit=1
+== elt run 2 (idempotent: everything REUSED, still PARTIAL because the broken PDF is still broken)
+{"severity": "WARNING", "message": "elt run finished", "run_id": "4c1b4150-42ca-44b0-89bc-b51c00cf8a8e", "status": "PARTIAL", "counts": {"parse:REUSED": 4, "chunk:REUSED": 3, "embed:REUSED": 3, "index:REUSED": 3, "documents:indexed": 3, "index:EXCLUDED": 1, "documents:excluded": 1, "fetch:DONE": 1, "parse:FAILED": 1, "documents:failed": 1}}
+exit=0
+RAW unchanged: PASS
+artifacts:       3 curated       4 parsed 
+== bad config: no manifest prefix, no store
+{"severity": "ERROR", "message": "the manifest must be under raw/manifests/"}
+exit=2
+{"severity": "ERROR", "message": "SARAG_ARTIFACT_STORE is not set"}
+exit=2

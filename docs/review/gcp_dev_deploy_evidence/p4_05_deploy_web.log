@@ -1,0 +1,9 @@
+Deploying container to Cloud Run service [scholarlens-web] in project [scholarlens-dev] region [asia-southeast1]
+Deploying new service...
+Creating Revision................................................................................done
+Routing traffic.....done
+Done.
+Service [scholarlens-web] revision [scholarlens-web-00001-8wd] has been deployed and is serving 100 percent of traffic.
+Service URL: https://scholarlens-web-799956999127.asia-southeast1.run.app
+Proxy locally with: gcloud run services proxy scholarlens-web --region asia-southeast1 --project scholarlens-dev
+deploy seconds: 15

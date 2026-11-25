@@ -1,0 +1,34 @@
+first /api/health answered after 466 ms (container start included)
+GET /api/health                                  200 (want 200) PASS
+{"status":"ok"}
+GET / (guest): publication gate page             200 (want 200) PASS
+<!DOCTYPE html><html lang="vi"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="/_
+  gate text present: PASS
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://lh3.googleusercontent.com; connect-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'self'
+  no x-powered-by: PASS
+GET /api/auth/providers                          200 (want 200) PASS
+{"google":{"id":"google","name":"Google","type":"oauth","signinUrl":"https://scholarlens.example/api/auth/signin/google","callbackUrl":"https://scholarlens.exam
+POST /api/chat guest (gate before provider)      503 (want 503) PASS
+{"error":{"code":"PUBLICATION_UNAVAILABLE","message":"public data is not available"}}
+POST /api/chat cross-origin                      403 (want 403) PASS
+{"error":{"code":"CSRF_REJECTED","message":"cross-site request refused"}}
+POST /api/chat extra field                       422 (want 422) PASS
+{"error":{"code":"INPUT_INVALID","message":"unknown field"}}
+GET /api/threads anonymous                       401 (want 401) PASS
+{"error":{"code":"UNAUTHENTICATED","message":"sign in with Google to use this feature"}}
+GET /api/saved anonymous                         401 (want 401) PASS
+{"error":{"code":"UNAUTHENTICATED","message":"sign in with Google to use this feature"}}
+POST /api/ask anonymous                          401 (want 401) PASS
+{"error":{"code":"UNAUTHENTICATED","message":"sign in with an invited account"}}
+GET /healthz (not a route; reserved on Cloud Run) 404 (want 404) PASS
+<!DOCTYPE html><html lang="vi"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="/_
+stopped on SIGTERM, exit code 143 (143 = terminated by SIGTERM)
+--- container log (connection strings are never printed by the app)
+▲ Next.js 16.4.6
+- Local:         http://localhost:8080
+- Network:       http://0.0.0.0:8080
+✓ Ready in 162ms
+✓ Running next.config.mjs took 11ms

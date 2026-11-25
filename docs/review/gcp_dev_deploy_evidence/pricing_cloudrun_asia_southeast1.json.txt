@@ -1,0 +1,14 @@
+Worker Pools Memory in asia-southeast1 | gibibyte second | [{"from":0,"usd":0.000001482}] | regions 1
+Services CPU Tier 2  (Request-based billing) | second | [{"from":0,"usd":0.0000336}] | regions 22
+Delayed Jobs Memory in asia-southeast1 | gibibyte second | [{"from":0,"usd":0.00000168}] | regions 1
+Instances Memory in asia-southeast1 | gibibyte second | [{"from":0,"usd":0.000002316}] | regions 1
+Services Min Instance CPU Tier 2 (Request-based billing) | second | [{"from":0,"usd":0.0000035}] | regions 22
+Services CPU (Instance-based billing) in asia-southeast1 | second | [{"from":0,"usd":0.0000216}] | regions 1
+Services Min Instance Memory Tier 2 (Request-based billing) | gibibyte second | [{"from":0,"usd":0.0000035}] | regions 22
+Services Memory Tier 2 (Request-based billing) | gibibyte second | [{"from":0,"usd":0.0000035}] | regions 22
+Delayed Jobs CPU in asia-southeast1 | second | [{"from":0,"usd":0.00001512}] | regions 1
+Services Memory (Instance-based billing) in asia-southeast1 | gibibyte second | [{"from":0,"usd":0.0000024}] | regions 1
+Jobs CPU in asia-southeast1 | second | [{"from":0,"usd":0.0000216}] | regions 1
+Jobs Memory in asia-southeast1 | gibibyte second | [{"from":0,"usd":0.0000024}] | regions 1
+Instances CPU in asia-southeast1 | second | [{"from":0,"usd":3.24e-7}] | regions 1
+Worker Pools CPU in asia-southeast1 | second | [{"from":0,"usd":0.000013492}] | regions 1

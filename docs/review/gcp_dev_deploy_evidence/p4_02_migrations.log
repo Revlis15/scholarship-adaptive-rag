@@ -1,0 +1,15 @@
+== scholarlens-web-migrate rc=0 execution=scholarlens-web-migrate-m4t86 seconds=25
+	web migrations		20261106120000_v1_2_user_data.sql;20261115090000_v1_2_budget_reservations.sql;20261116090000_v1_2_global_provider_slots.sql;20261123090000_v1_2_dispatch_state.sql
+Container called exit(0).			
+			
+== scholarlens-rag-migrate rc=1 execution=Or visit https://console.cloud.google.com/run/jobs/executions/details/asia-southeast1/scholarlens-rag-migrate-cwl2m?project=799956999127 seconds=25
+ERROR: (gcloud.logging.read) INVALID_ARGUMENT: Unparseable filter: syntax error at line 1, column 252, token '='
+== scholarlens-rag-migrate rc=0 execution=scholarlens-rag-migrate-btfcj wall_seconds=20
+INFO		dry_run=False;message=migrations;names=['0001_rag_foundation.sql']
+INFO	Container called exit(0).	
+== scholarlens-db-roles rc=0 execution=scholarlens-db-roles-ll7zh wall_seconds=17
+INFO		attributes=[{'cloudsqlsuperuser': False, 'createdb': False, 'createrole': False, 'role': 'sl_app', 'superuser': False}, {'cloudsqlsuperuser': False, 'createdb': False, 'createrole': False, 'role': 'sl_rag', 'superuser': False}];message=db roles bootstrapped;roles=['create sl_app', 'create sl_rag'];table_grants=[{'grantee': 'sl_app', 'privileges': 40, 'schema': 'public'}, {'grantee': 'sl_rag', 'privileges': 47, 'schema': 'rag'}]
+INFO	Container called exit(0).	
+== scholarlens-web-migrate rc=0 execution=scholarlens-web-migrate-2fb4w wall_seconds=21
+INFO		applied=[];dryRun=False;message=web migrations;pending=[]
+INFO	Container called exit(0).	

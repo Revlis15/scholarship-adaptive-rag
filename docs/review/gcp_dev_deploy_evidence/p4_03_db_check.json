@@ -1,0 +1,25 @@
+{
+  "source": "Cloud Logging, job scholarlens-db-check, execution scholarlens-db-check-kclrf, 2026-11-23T14:47:33Z (gcloud crashed while decoding the page token; payload copied verbatim)",
+  "jsonPayload": {
+    "message": "db check",
+    "server_version": "17.11",
+    "vector_extension": [["0.8.7"]],
+    "max_connections": "25",
+    "connections_now": 1,
+    "web_migrations": [
+      "20261106120000_v1_2_user_data.sql",
+      "20261115090000_v1_2_budget_reservations.sql",
+      "20261116090000_v1_2_global_provider_slots.sql",
+      "20261123090000_v1_2_dispatch_state.sql"
+    ],
+    "rag_migrations": ["0001_rag_foundation.sql"],
+    "tables": {"public": 11, "rag": 11},
+    "global_slots": 64,
+    "sl_app_can_create_in_public": false,
+    "sl_app_can_use_rag": false,
+    "sl_rag_can_use_public_users": false,
+    "chunk_embeddings_owner": "sl_rag",
+    "ssl": [[false]],
+    "ssl_note": "false is the in-container Unix socket leg; Cloud Run's Cloud SQL connector carries the connection to the instance over TLS (instance sslMode ENCRYPTED_ONLY)"
+  }
+}

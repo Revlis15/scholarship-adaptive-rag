@@ -1,0 +1,6 @@
+{"manifest_version": 1, "corpus_label": "synthetic-cloud-smoke", "documents": [
+ {"document_id": "SYN-PDF-1", "raw_key": "raw/synthetic-smoke/t06_table_ok.pdf", "sha256": "06ec6b1e31ddeca65bd8cd07258ef4f36287b056056b0ee8fae351baa979bf1f", "mime": "application/pdf", "admission": "ADMITTED", "title": "synthetic"},
+ {"document_id": "SYN-PDF-2", "raw_key": "raw/synthetic-smoke/r3_prose_control.pdf", "sha256": "312dba0e6886c09a36bc10d36f3dff5da6f8cc0fda50cf7f462c30bf143f6a63", "mime": "application/pdf", "admission": "ADMITTED", "title": "synthetic"},
+ {"document_id": "SYN-HTML-1", "raw_key": "raw/synthetic-smoke/t32_lists_complete.html", "sha256": "1c4a76003110d2fed6fa9b66282b0a48aa9c8611fa6d9e231a5b0c6a5d7ca071", "mime": "text/html", "admission": "ADMITTED", "title": "synthetic"},
+ {"document_id": "SYN-HTML-PENDING", "raw_key": "raw/synthetic-smoke/r5_vi_nfc.html", "sha256": "a6436e607d94446dc787bc2537cbb61505f3a31ab9db6e040a295f56d08cb991", "mime": "text/html", "admission": "PENDING", "title": "synthetic"},
+ {"document_id": "SYN-BROKEN", "raw_key": "raw/synthetic-smoke/t05_truncated.pdf", "sha256": "c4178a16b2b7ed6cfdcfbfaa5be9d30d2e880e4adc50a3280f96df907a4dd3bb", "mime": "application/pdf", "admission": "ADMITTED", "title": "synthetic"}]}

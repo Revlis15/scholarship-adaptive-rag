@@ -1,0 +1,3 @@
+gcloud run jobs execute scholarlens-web-migrate
+gcloud run jobs execute scholarlens-rag-migrate
+gcloud run jobs execute scholarlens-db-roles
