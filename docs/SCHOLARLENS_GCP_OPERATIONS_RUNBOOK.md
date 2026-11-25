@@ -13,15 +13,24 @@ Mọi lệnh `gcloud` phải ghi rõ `--account=nguyenxnghia151@gmail.com --proj
 | Cloud SQL | `sl-dev-pg` (PG17, db-f1-micro, 10 GB) | DB `scholarlens` (chính) và `scholarlens_synth` (synthetic) |
 | GCS | `…-artifacts` (raw/, parsed/, curated/), `…-raw` (corpus, **không đụng tới**) | RAW là write-once |
 | Artifact Registry | `asia-southeast1-docker.pkg.dev/scholarlens-dev/scholarlens/{web,api}` | Deploy bằng digest |
-| Jobs | `scholarlens-{web-migrate,rag-migrate,db-roles,elt,db-check,rag-check,s2s-check}`, `scholarlens-synth-{web-migrate,rag-migrate,db-roles,elt,functional}` | Job `db-check` nhận script read-only qua args lúc thực thi |
+| Jobs | `scholarlens-{web-migrate,rag-migrate,db-roles,elt,db-check,s2s-check}`, `scholarlens-synth-{web-migrate,rag-migrate,db-roles,elt,functional}` | Job `db-check` nhận script read-only qua args lúc thực thi. `s2s-check` là job duy nhất được phép chạy live LLM smoke (`gcp-llm-smoke.mjs`), nên phải giữ. `rag-check` đã xóa ngày 25/11; cấu hình lưu tại `pf_deleted_job_rag_check.yaml` |
+| Cleanup policy (Artifact Registry) | `scripts/gcp/artifact-cleanup-policy.json`, **dry-run** | Giữ: `1b62122`, `b66e1d0`, `2b376b08b272`, `9e3934a*`, `02bf7b6-synthetic`, api `c5214be`, 3 bản mới nhất. Xóa phần còn lại khi quá 30 ngày. Chỉ tắt dry-run khi owner đồng ý |
 | Service account | `sl-web-run`, `sl-api-run`, `sl-migrator`, `sl-elt-job` | Xem mục 5 |
 | Secret | `google-client-secret` (v3 đang dùng; v1, v2 đã disable), `sql-*`, `*-database-url`, `api-assertion-key`, `nextauth-secret`, `gemini-api-key`, `openai-api-key`, 9 secret `synth-*` | Chỉ tham chiếu theo tên |
 | Logging | Exclusion `web-oauth-callback-request-query` trên sink `_Default` | Không lưu request log của `/api/auth/callback/` |
 
-## 2. Trạng thái chuẩn (baseline)
+## 2. Trạng thái triển khai (cập nhật 25/11/2026, 07:06Z)
 
-- **Traffic:** web `scholarlens-web-b66e1d0` 100 %, API `scholarlens-api-00001-wdn` 100 %. Traffic được ghim theo tên revision.
+| Service | Revision nhận 100 % traffic | Image | Rollback đã xác minh |
+|---|---|---|---|
+| web | `scholarlens-web-pf-1b62122` (HUST-pending, standalone, 512 MiB, probe 1 s) | `web@sha256:b8ac9c9f80b8cd111566a049e75d1dbf787ef51b8a43ff162ccb569f9bac17dd` (tag `1b62122`) | `scholarlens-web-b66e1d0` |
+| API | `scholarlens-api-pf-1b62122` (chỉ có health) | `api@sha256:f6d746c60280006ad44c4fe9d8c393a1abb87b65b366ccb458384364c5689828` (tag `1b62122`) | `scholarlens-api-00001-wdn` |
+
+- **Cấu hình:** env, secret, service account và Cloud SQL giống hệt baseline. Khác biệt duy nhất là `SARAG_GIT_COMMIT`. Script tái lập: `scripts/gcp/scholarlens-default.ps1` (`Deploy-DefaultApi`, `Deploy-DefaultWeb`).
 - **Truy cập:** cả hai private. Truy cập ẩn danh nhận 403.
+- **Rollback về baseline cũ:** `Restore-Baseline` (trong `scholarlens-synthetic.ps1`) chuyển traffic về `b66e1d0` / `00001-wdn`.
+- **Revision synthetic còn giữ** (0 % traffic): `*-p9-rag`, `*-p9-probe`, web `p9-double`, `p9-ab-old`, `*-phase7-synth`.
+- Traffic được ghim theo tên revision.
 - **Kiểm nhanh:**
   ```
   gcloud run services describe <svc> --region=asia-southeast1 --format="value(status.traffic[].revisionName,status.traffic[].percent)"
@@ -80,24 +89,32 @@ Restore-Baseline                       # web, API về baseline; gỡ allUsers n
 | Principal | Quyền | Vì sao |
 |---|---|---|
 | `sl-web-run` | `run.invoker` trên `scholarlens-api` | BFF gọi API private |
-| `sl-web-run` | `run.invoker` trên `scholarlens-web` (thêm ở Phase 7) | Chỉ job harness cần. Có thể gỡ khi không còn chạy harness; chờ owner quyết |
+| `sl-web-run` | `run.invoker` trên `scholarlens-web` (thêm ở Phase 7) | **Giữ**: job `scholarlens-synth-functional` chạy bằng `sl-web-run` và gọi web private qua IAM. Gỡ thì harness không chạy được |
 | `sl-web-run` | `roles/cloudsql.client` (project); secret accessor trên từng secret runtime, ví dụ `web-database-url`, `google-client-secret`, `gemini-api-key`, `synth-web-database-url` | Runtime web |
-| `sl-api-run` | `roles/cloudsql.client` (project, thêm ở Phase 7); secret accessor `synth-api-database-url`, `synth-api-assertion-key` | API synthetic đọc index. Revision baseline `00001-wdn` không dùng Cloud SQL; chờ owner quyết |
+| `sl-api-run` | `roles/cloudsql.client` (project, thêm ở Phase 7); secret accessor `synth-api-database-url`, `synth-api-assertion-key` | **Giữ**: FastAPI cần Cloud SQL ở cấu hình synthetic và RAG (cũng như khi tích hợp corpus). Revision mặc định `pf-1b62122` (chỉ có health) không gắn Cloud SQL |
 | `sl-migrator` | `roles/cloudsql.client`; secret accessor cho DSN migrator và mật khẩu role | Migration và role |
 | `sl-elt-job` | `roles/cloudsql.client`; `storage.objectViewer` và `storage.objectCreator` trên bucket artifacts (không có quyền xóa hay ghi đè) | ELT |
-| Default compute SA | `roles/editor` (mặc định của project) | Đề xuất gỡ; chờ owner quyết |
+| Default compute SA | `roles/editor` (mặc định của project) | **Giữ nguyên** (chưa đủ bằng chứng để gỡ). Không service hay job nào dùng SA này; mọi service và job đều chạy bằng SA riêng (đã kiểm 25/11). Trước khi gỡ cần kiểm thêm các dịch vụ GCP có thể dùng ngầm SA này (Cloud Build, các API sau này) |
 
 ## 6. Cấu hình Cloud Run (Phase 9)
 
 | | Web | API |
 |---|---|---|
-| CPU / memory | 1 vCPU / **512 MiB** cho revision synthetic (baseline 1 GiB) | 1 vCPU / 512 MiB |
+| CPU / memory | 1 vCPU / **512 MiB** (revision mặc định `pf-1b62122` và synthetic; baseline cũ `b66e1d0` dùng 1 GiB) | 1 vCPU / 512 MiB |
 | Concurrency / max instance / min | 20 / 2 / 0 | 10 / 1 / 0 |
 | Startup probe | `/api/health`, chu kỳ **1 s**, tối đa 60 lần | `/health`, chu kỳ **1 s**, tối đa 60 lần |
 | CPU | Tính theo request, có startup CPU boost | như web |
 | Pool DB | `pg.Pool` tối đa 3 kết nối mỗi instance, tức tối đa 6 | 1 kết nối chỉ đọc, các lời gọi được tuần tự hóa |
 
-`min-instances` giữ 0 để không phát sinh chi phí khi rảnh. Cold start đo được: web khoảng 2,5 s, API khoảng 4,5 s.
+`min-instances` giữ 0 để không phát sinh chi phí khi rảnh. Cold start đo được: web khoảng 2,4–2,5 s, API khoảng 4,2–4,5 s (revision `pf-1b62122`: web 2,35 s, API 4,21 s).
+
+**Nghiệm thu giao diện RAG trên trình duyệt (khi owner cần).**
+1. Chuyển traffic sang revision synthetic: `Set-Traffic scholarlens-api scholarlens-api-p9-probe; Set-Traffic scholarlens-web scholarlens-web-p9-probe`.
+2. Mở `allUsers` trên web.
+3. Thử trên trình duyệt.
+4. Đưa về revision mặc định: chuyển traffic về `scholarlens-{web,api}-pf-1b62122` rồi gỡ `allUsers`.
+
+Đường RAG dùng ngân sách ngày của database synth.
 
 ## 7. Sự cố thường gặp
 

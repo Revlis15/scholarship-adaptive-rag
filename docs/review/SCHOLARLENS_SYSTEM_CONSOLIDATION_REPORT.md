@@ -59,7 +59,7 @@ Phương pháp: đếm tham chiếu (`git grep` theo tên file và module), xem 
 | Dependency Python (`pydantic`, `pdfplumber`, `fastapi`, `uvicorn`; extra `gcp`; dev `httpx2`, `reportlab`) | **KEEP** | Đều có dùng: `httpx2` cho TestClient, `reportlab` cho `scripts/generate_fixtures.py` | — |
 | Dependency web | **KEEP** | 7 runtime và 5 dev, đều có dùng | — |
 | Job `scholarlens-rag-check`, `scholarlens-s2s-check` | **ARCHIVE/REMOVE (đề xuất)** | Chẩn đoán một lần từ Phase 4–6. Không tốn phí khi rảnh | Không xóa. Owner quyết |
-| Tài liệu thiết kế và kế hoạch trong `docs/review` | **ARCHIVE (đánh dấu)** | Đã bị `SCHOLARLENS_SYSTEM_ARCHITECTURE.md` và runbook thay thế. Không di chuyển file để giữ đường dẫn mà các báo cáo đang trỏ tới | Bản đồ tài liệu trong kiến trúc §9 |
+| Tài liệu thiết kế và kế hoạch trong `docs/review` | **ARCHIVE (đánh dấu)** | Đã bị `SCHOLARLENS_SYSTEM_ARCHITECTURE.md` và runbook thay thế. Không di chuyển file để giữ đường dẫn mà các báo cáo đang trỏ tới | Bản đồ tài liệu trong kiến trúc §10 |
 
 **Cấu hình cứng hoặc phân tán đã xác định**
 - **Đã gom vào tài liệu kiến trúc §4:** env web và API, profile pipeline.

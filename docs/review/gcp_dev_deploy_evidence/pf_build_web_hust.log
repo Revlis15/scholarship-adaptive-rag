@@ -1,0 +1,144 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 4.43kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:22-bookworm-slim
+#2 ...
+
+#3 [auth] library/node:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:22-bookworm-slim
+#2 DONE 2.1s
+
+#4 [build 1/9] FROM docker.io/library/node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+#4 resolve docker.io/library/node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb 0.0s done
+#4 sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb 5.22kB / 5.22kB done
+#4 sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851 1.93kB / 1.93kB done
+#4 sha256:98e6ef9c5dee87d59cef96a25b0f01181723ebe990154dec2025f3ddcddb4f5f 6.77kB / 6.77kB done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 159.12kB 0.1s
+#5 ...
+
+#6 [runtime  2/11] WORKDIR /app
+#6 DONE 0.1s
+
+#5 [internal] load build context
+#5 ...
+
+#7 [build 2/9] RUN if [ -n "" ]; then       apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*;     fi
+#7 DONE 0.3s
+
+#8 [build 3/9] WORKDIR /src
+#8 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 1.16MB 0.6s done
+#5 DONE 0.6s
+
+#9 [build 4/9] COPY scripts/check_repo_hygiene.py scripts/check_repo_hygiene.py
+#9 DONE 0.0s
+
+#10 [build 5/9] COPY docs/decisions docs/decisions
+#10 DONE 0.0s
+
+#11 [build 6/9] COPY web/package.json web/package-lock.json web/
+#11 DONE 0.0s
+
+#12 [build 7/9] RUN cd web && npm ci --no-audit --no-fund
+#12 2.457 npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+#12 20.81 
+#12 20.81 added 105 packages in 20s
+#12 20.81 npm notice
+#12 20.81 npm notice New major version of npm available! 10.9.9 -> 12.2.3
+#12 20.81 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#12 20.81 npm notice To update run: npm install -g npm@12.2.3
+#12 20.81 npm notice
+#12 DONE 21.1s
+
+#13 [build 8/9] COPY web web
+#13 DONE 0.0s
+
+#14 [build 9/9] RUN cd web     && SARAG_DEPLOY_CONTEXT="" node scripts/select-content-profile.mjs "hust"     && if [ -n "" ]; then CONTEXT="" npm run build; else npm run build; fi     && npm prune --omit=dev --no-audit --no-fund     && node scripts/ops-modules.mjs /ops     && rm -rf .next/cache
+#14 0.202 content profile: hust
+#14 0.299 
+#14 0.299 > sarag-web@0.1.0 build
+#14 0.299 > node scripts/check-r3-metadata.mjs && next build && node scripts/check-r3-metadata.mjs --build
+#14 0.299 
+#14 0.349 publication HUST-R3-PUBLIC-PROPOSAL-1: PENDING_OWNER_PUBLICATION_APPROVAL (not deployable)
+#14 0.349 R3 metadata [hust] HUST-R3-META-2.1.4 ec2f2f99e539e01e17d207a84f8e8d0301f7cc723f10d3fe088f56d66ec962fe: 0 problem(s)
+#14 0.695 ▲ Next.js 16.4.6 (Turbopack)
+#14 0.711 ✓ Running next.config.mjs took 16ms
+#14 0.740 
+#14 0.768   Creating an optimized production build ...
+#14 6.157 ✓ Compiled successfully in 5.4s
+#14 6.162   Running TypeScript ...
+#14 10.04   Finished TypeScript in 3.9s ...
+#14 10.04   Collecting page data using 12 workers ...
+#14 11.23   Generating static pages using 12 workers (0/2) ...
+#14 11.73 ✓ Generating static pages using 12 workers (2/2) in 496ms
+#14 11.73   Finalizing page optimization ...
+#14 11.96 
+#14 11.97 Route (app)
+#14 11.97 ┌ ƒ /
+#14 11.97 ├ ○ /_not-found
+#14 11.97 ├ ƒ /api/account
+#14 11.97 ├ ƒ /api/ask
+#14 11.97 ├ ƒ /api/auth/[...nextauth]
+#14 11.97 ├ ƒ /api/chat
+#14 11.97 ├ ƒ /api/health
+#14 11.97 ├ ƒ /api/saved
+#14 11.97 ├ ƒ /api/threads
+#14 11.97 └ ƒ /api/threads/[id]
+#14 11.97 
+#14 11.97 
+#14 11.97 ○  (Static)   prerendered as static content
+#14 11.97 ƒ  (Dynamic)  server-rendered on demand
+#14 11.97 
+#14 12.04 publication HUST-R3-PUBLIC-PROPOSAL-1: PENDING_OWNER_PUBLICATION_APPROVAL (not deployable)
+#14 13.30 scanned 1697 build files for 10 needles
+#14 13.30 R3 metadata [hust] HUST-R3-META-2.1.4 ec2f2f99e539e01e17d207a84f8e8d0301f7cc723f10d3fe088f56d66ec962fe: 0 problem(s)
+#14 13.76 
+#14 13.76 up to date in 389ms
+#14 13.95 ops modules: 70 packages
+#14 DONE 14.1s
+
+#15 [runtime  3/11] COPY --from=build /src/web/.next/standalone ./
+#15 DONE 0.2s
+
+#16 [runtime  4/11] COPY --from=build /src/web/.next/static ./.next/static
+#16 DONE 0.0s
+
+#17 [runtime  5/11] COPY --from=build /src/web/public ./public
+#17 DONE 0.0s
+
+#18 [runtime  6/11] COPY --from=build /src/web/netlify/database/migrations ./netlify/database/migrations
+#18 DONE 0.0s
+
+#19 [runtime  7/11] COPY --from=build /ops/node_modules ./node_modules
+#19 DONE 0.2s
+
+#20 [runtime  8/11] COPY --from=build /src/web/scripts ./scripts
+#20 DONE 0.0s
+
+#21 [runtime  9/11] COPY --from=build /src/web/lib/chat ./lib/chat
+#21 DONE 0.0s
+
+#22 [runtime 10/11] COPY --from=build /src/web/lib/assertion.mjs ./lib/
+#22 DONE 0.0s
+
+#23 [runtime 11/11] COPY --from=build /src/web/lib/server/dispatch.mjs /src/web/lib/server/ratelimit.mjs /src/web/lib/server/gcp-id-token.mjs ./lib/server/
+#23 DONE 0.1s
+
+#24 exporting to image
+#24 exporting layers
+#24 exporting layers 0.4s done
+#24 writing image sha256:3face4cef43504d11debd79974d9d871e3afcbf7ab6097e86c8d88e1f9b7733d done
+#24 naming to asia-southeast1-docker.pkg.dev/scholarlens-dev/scholarlens/web:1b62122 done
+#24 DONE 0.4s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/880vtwni62bivg74hpirno7od

@@ -1,6 +1,6 @@
 # ScholarLens: kiến trúc hệ thống (tài liệu tham chiếu chính)
 
-Cập nhật 24/11/2026, branch `deploy/gcp-dev-v1.2`, commit `9e3934a`.
+Cập nhật 25/11/2026, branch `deploy/gcp-dev-v1.2`. Code tại commit `1b62122` (code giống `9e3934a`). **Kiến trúc đã đóng băng**: chỉ thay đổi khi có vấn đề thực tế hoặc khi tích hợp dataset. Trạng thái triển khai đang chạy nằm trong runbook §2.
 
 Tài liệu này là **nguồn tham chiếu chính** cho kiến trúc, cấu trúc module, biến môi trường, cấu hình provider, schema database và giao diện ingestion. Vận hành GCP dev nằm trong [SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md](SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md). Mục cuối liệt kê các tài liệu khác là tài liệu lịch sử hay tài liệu chuyên đề.
 
@@ -164,7 +164,28 @@ Corpus thật, Golden Dataset và QREL không nằm trong repo này. Việc nạ
    3. Chạy `next start` với `CHAT_PROVIDER=rag`, `SARAG_RAG_PRINCIPAL` và `NEXTAUTH_URL=https://scholarlens.example`.
    4. Chạy harness: `PHASE7_BASE=http://127.0.0.1:<port> PHASE7_ORIGIN=https://scholarlens.example PHASE7_ASK=1 PHASE8_RAG=1 node scripts/phase7-functional.mjs`.
 
-## 9. Bản đồ tài liệu
+## 9. Chiến lược embedding (thiết kế, chưa triển khai)
+
+Owner chưa chọn embedding model chính thức. Kiến trúc giữ được cả ba loại embedder và nhiều cấu hình chạy song song.
+
+| Loại | Provider (`pipeline/embedding.py`) | Dùng cho |
+|---|---|---|
+| Hashing | `hashing_test` | Chỉ test và synthetic. Không có nghĩa ngữ nghĩa và không bao giờ dùng cho corpus thật |
+| Local | `sentence_transformers` (`adapters/embeddings.py`, model ghim theo revision 40-hex, không tải từ mạng) | Thực nghiệm. Không tốn chi phí theo request |
+| Cloud | `gemini` (ví dụ profile `gemini-001-768-recursive`) | Thực nghiệm. Tốn chi phí cho cả ingestion lẫn mỗi truy vấn |
+
+**Nhiều cấu hình.** Mỗi cấu hình là một profile, tức một `config_hash`, và được build thành một index riêng (`--index-id`). Các bảng `rag.embedding_models` và `rag.index_members` tách vector theo model và chiều. Để thực nghiệm, chỉ cần đổi `SARAG_RAG_PIPELINE` và `SARAG_RAG_INDEX_ID`; index cũ được giữ nguyên.
+
+**Kiểm soát chi phí khi embedding truy vấn bằng embedder cloud.** Hiện chưa có cơ chế này, nên `PgRag` từ chối mọi embedder không phải local hoặc test. Phải triển khai các bước sau trước khi bỏ chặn:
+1. **Chỉ embedding bên trong một reservation.** BFF cộng hạn mức embedding vào `reserveTokens`. Assertion mang thêm claim `etok`. API chỉ gọi embedder cloud khi có `etok`, và chỉ một lần, không retry. `/api/v1/ask` (không có reservation) chỉ được dùng embedder local hoặc test.
+2. **Quota riêng.** Sổ ngày riêng cho embedding, theo khóa `(day, kind='embedding', config_hash)`, cạnh `chat_budget_days`. Giới hạn bằng `CHAT_EMBED_DAILY_TOKENS`. Embedding hết quota thì trả `BUDGET_EXHAUSTED` trước khi gọi provider. Cần một migration web mới.
+3. **Cache theo model và cấu hình.** Khóa là `sha256(model_id | revision | dimension | task_type | câu hỏi đã chuẩn hóa NFC)`. Có hai tầng: LRU trong process, và tùy chọn bảng `rag.query_embedding_cache` có TTL. Truy vấn trúng cache được báo `embed_usage=0`, nên không bị tính phí.
+4. **Quyết toán.** API trả `usage.embedding_tokens`. BFF settle theo usage đó; nếu usage không rõ thì tính đủ phần đã giữ, như với LLM.
+5. **Ingestion bằng embedder cloud.** Chỉ chạy trong ELT job, có cờ trần (ví dụ `--max-embed-tokens`) ước lượng từ manifest, và cần owner duyệt trước. Không bao giờ chạy trong đường request.
+
+Không chạy benchmark embedding và không lập chỉ mục corpus HUST ở giai đoạn này.
+
+## 10. Bản đồ tài liệu
 
 | Tài liệu | Trạng thái |
 |---|---|
