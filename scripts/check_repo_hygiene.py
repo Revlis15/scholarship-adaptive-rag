@@ -31,6 +31,7 @@ R3_CONTENT = "web/content/hust_r3/"
 R3_COMPONENTS = ("data.json", "overlay.json", "schema.json", "url-policy.json")
 R3_MANIFEST = "SNAPSHOT_MANIFEST.json"
 R3_FILES = {*R3_COMPONENTS, R3_MANIFEST}
+SYNTHETIC_CONTENT = "web/content/dev_synthetic/"
 R3_MANIFEST_KEYS = {
     "snapshotVersion",
     "schemaVersion",
@@ -298,7 +299,14 @@ def _decision_defects(
 
 def check_r3_metadata(files: list[str], read: Callable[[str], bytes | None]) -> list[str]:
     """Rules for real metadata. `read` returns the bytes a commit would store for a path."""
-    content = [rel for rel in files if rel.startswith("web/content/")]
+    # Phase 7: the generated SYNTHETIC dev profile (web/scripts/make-dev-synthetic.mjs) may hold
+    # exactly the same five file names; its own --check keeps it in step with the generator.
+    content = [
+        rel
+        for rel in files
+        if rel.startswith("web/content/")
+        and not (rel.startswith(SYNTHETIC_CONTENT) and rel[len(SYNTHETIC_CONTENT) :] in R3_FILES)
+    ]
     if not content:
         return []
     problems = [

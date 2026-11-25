@@ -1,8 +1,0 @@
-{"label":"p9-standalone-512Mi","first_home":"200 0.630664"}
-{"label":"p9-standalone-512Mi","path":"/","n":20,"p50_ms":370,"p95_ms":578,"max_ms":736}
-{"label":"p9-standalone-512Mi","path":"/api/health","n":20,"p50_ms":309,"p95_ms":720,"max_ms":1984}
-{"label":"p9-standalone-512Mi","concurrent":10,"wall_ms":1829,"codes":"200,200,200,200,200,200,200,200,200,200"}
-{"label":"p9-standalone-512Mi-rerun","first_home":"200 0.684242"}
-{"label":"p9-standalone-512Mi-rerun","path":"/","n":20,"p50_ms":355,"p95_ms":435,"max_ms":447}
-{"label":"p9-standalone-512Mi-rerun","path":"/api/health","n":20,"p50_ms":268,"p95_ms":364,"max_ms":628}
-{"label":"p9-standalone-512Mi-rerun","concurrent":10,"wall_ms":721,"codes":"200,200,200,200,200,200,200,200,200,200"}

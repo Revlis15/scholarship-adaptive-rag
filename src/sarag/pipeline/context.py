@@ -1,12 +1,11 @@
-"""Context assembly (token budget, dedup, provenance) and citation grounding checks.
+"""Context assembly: token budget, deduplication and provenance of the evidence items.
 
-Generation itself goes through the core ``LLMPort`` (``sarag.domain.answer.llm``) so any
-provider adapter (OpenAI-compatible, Gemini later, the extractive test double) plugs in.
+Prompting, generation and citation checks live in ``sarag.app.generation`` (prompt
+``baseline-grounded-v1`` of ``sarag.domain.answer.prompt`` over the ``LLMPort``).
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -15,14 +14,6 @@ from sarag.domain.answer.context import count_tokens, truncate_tokens
 from sarag.pipeline.chunkers import PipelineChunk
 from sarag.pipeline.config import ContextConfig
 from sarag.pipeline.retrieval import Hit
-
-PROMPT_VERSIONS = {
-    "grounded-v1": (
-        "Trả lời chỉ dựa trên các đoạn <evidence>. Mỗi ý phải kèm nhãn nguồn dạng [E1]. "
-        "Nếu bằng chứng không đủ, nói rõ là không tìm thấy trong nguồn."
-    ),
-}
-_LABEL = re.compile(r"\[(E\d+)\]")
 
 
 @dataclass(frozen=True)
@@ -74,21 +65,3 @@ def assemble_context(
             )
         )
     return ContextPack(evidence, used, dropped)
-
-
-def build_prompt(question: str, pack: ContextPack, prompt_version: str) -> tuple[str, str]:
-    """(system, user prompt) in the evidence-tag format the core test LLM also reads."""
-    system = PROMPT_VERSIONS[prompt_version]
-    blocks = "\n".join(f'<evidence id="{e.label}">\n{e.text}\n</evidence>' for e in pack.evidence)
-    return system, f"{blocks}\n<question>\n{question}\n</question>"
-
-
-def grounding_report(answer: str, pack: ContextPack) -> dict[str, Any]:
-    """Which cited labels exist in the context; an answer citing an unknown label is ungrounded."""
-    cited = sorted(set(_LABEL.findall(answer)))
-    known = {e.label for e in pack.evidence}
-    return {
-        "cited": cited,
-        "unknown": [c for c in cited if c not in known],
-        "grounded": bool(cited) and all(c in known for c in cited),
-    }

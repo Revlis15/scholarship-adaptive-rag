@@ -182,6 +182,14 @@ def test_no_metadata_tracked_needs_no_decision() -> None:
     assert hygiene.check_r3_metadata(["README.md"], lambda _: None) == []
 
 
+def test_synthetic_profile_files_are_allowed_and_nothing_else() -> None:
+    syn = [f"web/content/dev_synthetic/{name}" for name in sorted(hygiene.R3_FILES)]
+    assert hygiene.check_r3_metadata(syn, lambda _: None) == []
+    extra = ["web/content/dev_synthetic/notes.md", "web/content/other/data.json"]
+    problems = hygiene.check_r3_metadata([*syn, *extra], lambda _: None)
+    assert all(any(p.startswith(e) for p in problems) for e in extra)
+
+
 # --- IR-07: a decision applies to the whole snapshot, not to data.json ---------------------
 
 

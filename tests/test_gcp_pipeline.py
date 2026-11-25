@@ -25,7 +25,7 @@ from sarag.pipeline.chunkers import (
     make_chunker,
 )
 from sarag.pipeline.config import ChunkingConfig, EmbeddingConfig, PipelineConfig
-from sarag.pipeline.context import assemble_context, build_prompt, grounding_report
+from sarag.pipeline.context import assemble_context
 from sarag.pipeline.embedding import EmbeddingError, GeminiEmbedder, HashingEmbedder, make_embedder
 from sarag.pipeline.retrieval import (
     Hit,
@@ -283,17 +283,6 @@ def test_context_budget_dedupe_and_provenance() -> None:
     )  # type: ignore[arg-type]
     assert pack.tokens <= 30 and "dup" in pack.dropped and "missing" in pack.dropped
     assert pack.evidence[0].label == "E1" and pack.evidence[0].locators == chunks[0].locators
-    system, prompt = build_prompt("Hạn nộp?", pack, "grounded-v1")
-    assert (
-        '<evidence id="E1">' in prompt and "<question>\nHạn nộp?\n</question>" in prompt and system
-    )
-    assert grounding_report("Theo [E1].", pack)["grounded"] is True
-    assert grounding_report("Theo [E9].", pack) == {
-        "cited": ["E9"],
-        "unknown": ["E9"],
-        "grounded": False,
-    }
-    assert grounding_report("Không có trích dẫn.", pack)["grounded"] is False
 
 
 # ---- blob stores -----------------------------------------------------------------------------
