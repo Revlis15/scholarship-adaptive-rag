@@ -292,6 +292,8 @@ main.r-chat{max-width:none;padding-top:24px}
 .scope-pick .scope-note{font-size:12px;color:var(--muted)}
 .conversation{display:flex;flex-direction:column;gap:6px}
 .chat.started .composer{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:10px 0 8px;margin-top:0;box-shadow:0 -10px 14px -12px rgba(20,36,59,.18)}
+/* WCAG 2.4.11: a control focused or scrolled into view stays clear of the sticky composer. */
+html:has(.chat.started){scroll-padding-bottom:190px}
 .composer-row textarea{min-height:52px;font-size:15px;border-radius:10px;padding:12px 14px}
 .chat.landing .composer-row textarea{min-height:68px}
 .composer .send{min-width:48px;min-height:48px;border-radius:10px}
@@ -390,6 +392,9 @@ main.r-chat{max-width:none;padding-top:24px}
   .bottom-nav button .icon{width:20px;height:20px}
   .bottom-nav button[aria-current=page]{background:var(--tint);color:var(--primary)}
   .chat.started .composer{bottom:calc(66px + env(safe-area-inset-bottom))}
+  /* WCAG 2.4.11: focus and scroll targets clear the sticky top bar and the fixed bottom navigation. */
+  html:has(.shell.learner){scroll-padding-top:64px;scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  html:has(.chat.started){scroll-padding-bottom:calc(270px + env(safe-area-inset-bottom))}
   .chat.landing{min-height:0;padding-bottom:0}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
   .drawer{width:100vw;padding-top:0}

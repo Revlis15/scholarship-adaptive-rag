@@ -61,13 +61,13 @@ export const SYN = table<Doc>({
 export const TIER = table<string>({ hust: "Thông báo HUST", reg: "Quy định HUST", partner: "Tài liệu đối tác", synthetic: "SYNTHETIC" });
 export const ST = table<{ t: string; b: string }>({
   SOURCED: { t: "Có trong nguồn", b: "Nguồn có nêu nhóm thông tin này." },
-  PARTIAL: { t: "PARTIAL", b: "Nguồn chỉ bao phủ một phần." },
-  MISSING: { t: "MISSING", b: "Thiếu tài liệu cho nhóm thông tin này. Không có nghĩa là không có quy định." },
-  NOT_FOUND: { t: "NOT_FOUND", b: "Chưa tìm thấy trong nguồn của phạm vi này. Không có nghĩa là không có quy định." },
-  NOT_APPLICABLE: { t: "NOT_APPLICABLE", b: "Coverage matrix ghi không áp dụng cho loại chương trình này." },
-  NOT_CAPTURED: { t: "NOT_CAPTURED", b: "Nguồn chưa thu thập được cho nhóm thông tin này." },
+  PARTIAL: { t: "Một phần", b: "Nguồn chỉ bao phủ một phần." },
+  MISSING: { t: "Thiếu tài liệu", b: "Thiếu tài liệu cho nhóm thông tin này. Không có nghĩa là không có quy định." },
+  NOT_FOUND: { t: "Chưa thấy trong nguồn", b: "Chưa tìm thấy trong nguồn của phạm vi này. Không có nghĩa là không có quy định." },
+  NOT_APPLICABLE: { t: "Không áp dụng", b: "Bảng bao phủ ghi không áp dụng cho loại chương trình này." },
+  NOT_CAPTURED: { t: "Chưa thu thập", b: "Nguồn chưa thu thập được cho nhóm thông tin này." },
   UNSPECIFIED: { t: "Chưa xác định", b: "Chưa có vị trí nguồn cụ thể." },
-  HISTORICAL: { t: "HISTORICAL", b: "Chỉ để tham khảo lịch sử." },
+  HISTORICAL: { t: "Tham khảo lịch sử", b: "Chỉ để tham khảo lịch sử." },
 });
 export const CAT = table<string>({ eligibility: "Đối tượng và điều kiện", benefits: "Học bổng và quyền lợi", deadlines: "Mốc thời gian", documents: "Hồ sơ", process: "Quy trình nộp", exceptions: "Ngoại lệ", obligations: "Nghĩa vụ, phí và bảo hiểm", credit: "Công nhận tín chỉ", other: "Quy định khác" });
 // v1.1: learners see two destinations (Explore, Chat). Every other learner route stays reachable by
@@ -86,6 +86,15 @@ export const ROUTES = table<{ t: string; s: string; admin: boolean }>({
   approval: { t: "Phê duyệt phạm vi", s: "S-A04", admin: true },
   builds: { t: "Bản dựng chỉ mục", s: "S-A05", admin: true },
 });
+/** Which backend answers Chat AI, from the server's chat mode and provider model: the unified RAG
+ *  path through FastAPI, the synthetic test double, Gemini directly, or the R3 backend (/api/ask). */
+export type ChatBackend = "rag" | "synthetic" | "gemini" | "r3";
+export function chatBackend(mode: "provider" | "r3", model: string | null): ChatBackend {
+  if (mode === "r3") return "r3";
+  if (model?.startsWith("adaptive-rag/")) return "rag";
+  if (model?.startsWith("synthetic-double")) return "synthetic";
+  return "gemini";
+}
 /** The primary destination a learner route belongs to: Chat, or Explore for everything read from it. */
 export const primaryOf = (r: string) => (r === "chat" ? "chat" : "explore");
 export const REASONS = table<string>({

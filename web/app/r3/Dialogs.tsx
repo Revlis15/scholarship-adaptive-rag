@@ -1,5 +1,5 @@
 import { locatorsText } from "@/lib/r3/ask-client.mjs";
-import { SYN, TIER, dateText, docKindText, primaryOf, textOrUnverified, type Doc } from "@/lib/r3/model";
+import { SYN, TIER, dateText, docKindText, primaryOf, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, LinkState, Tag, TierTag } from "./ui";
@@ -143,7 +143,15 @@ export function Drawer({ ctl, m }: ViewProps) {
   );
 }
 
-export function Help({ mode }: { mode: "provider" | "r3" }) {
+/** What happens to a question, per Chat backend (V1.2 privacy statement; Phase 8 RAG path). */
+const SENT_TO: Record<Exclude<ChatBackend, "r3">, string> = {
+  rag: "Câu hỏi của bạn, cùng tối đa sáu lượt trước trong cuộc trò chuyện, được gửi tới máy chủ ScholarLens (dịch vụ riêng, không công khai) để tìm trong các nguồn đã lập chỉ mục và tạo câu trả lời kèm trích dẫn. Mã chương trình đang chọn không được gửi kèm. Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).",
+  synthetic: "Câu trả lời do synthetic-double (TEST DOUBLE) tạo ngay trên máy chủ ScholarLens; câu hỏi không được gửi tới mô hình AI bên ngoài. Đừng nhập thông tin cá nhân nhạy cảm.",
+  gemini: "Câu hỏi của bạn, cùng mã chương trình và kỳ tuyển đang chọn, được gửi tới Google Gemini API để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).",
+};
+
+export function Help({ backend }: { backend: ChatBackend }) {
+  const mode = backend === "r3" ? "r3" : "provider";
   return (
     <>
       <div className="overlay" data-a="help-close" data-arg="" />
@@ -154,7 +162,7 @@ export function Help({ mode }: { mode: "provider" | "r3" }) {
         </div>
         <h3>Trạng thái câu trả lời trong Chat AI</h3>
         <dl className="meta">
-          {mode === "provider" && <><dt>GEMINI · Thử nghiệm</dt><dd>Câu trả lời do Google Gemini tạo. Chưa được đối chiếu với nguồn HUST và không có trích dẫn; hãy kiểm tra lại trong nguồn chính thức.</dd></>}
+          {backend === "gemini" && <><dt>GEMINI · Thử nghiệm</dt><dd>Câu trả lời do Google Gemini tạo. Chưa được đối chiếu với nguồn HUST và không có trích dẫn; hãy kiểm tra lại trong nguồn chính thức.</dd></>}
           <dt>ANSWER</dt><dd>Có dẫn chứng từ dữ liệu tổng hợp của backend.</dd>
           <dt>CLARIFY</dt><dd>Thiếu chương trình hoặc chu kỳ, hoặc backend cần câu hỏi rõ hơn.</dd>
           <dt>ABSTAIN</dt><dd>Dữ liệu tổng hợp chưa đủ để trả lời. Không nói gì về quy định HUST.</dd>
@@ -165,9 +173,9 @@ export function Help({ mode }: { mode: "provider" | "r3" }) {
         <h3>Trạng thái dữ liệu nguồn</h3>
         <dl className="meta">
           <dt>UNKNOWN</dt><dd>Chưa có tiêu chí đã trích và duyệt. Không có nghĩa là không đạt.</dd>
-          <dt>PARTIAL</dt><dd>Nguồn chỉ bao phủ một phần.</dd>
-          <dt>NOT_FOUND</dt><dd>Chưa tìm thấy trong nguồn của phạm vi. Không có nghĩa là không có quy định.</dd>
-          <dt>MISSING</dt><dd>Thiếu tài liệu cho nhóm thông tin này.</dd>
+          <dt>Một phần (PARTIAL)</dt><dd>Nguồn chỉ bao phủ một phần.</dd>
+          <dt>Chưa thấy trong nguồn (NOT_FOUND)</dt><dd>Chưa tìm thấy trong nguồn của phạm vi. Không có nghĩa là không có quy định.</dd>
+          <dt>Thiếu tài liệu (MISSING)</dt><dd>Thiếu tài liệu cho nhóm thông tin này.</dd>
           <dt>NOT_VERIFIED</dt><dd>Chưa có provenance bất biến để hiển thị như số liệu đã xác minh.</dd>
           <dt>SYNTHETIC</dt><dd>Ví dụ mẫu hoặc dữ liệu tổng hợp, không phải dữ liệu HUST.</dd>
           <dt>TEST_DOUBLE</dt><dd>Mô hình thử nghiệm của backend, không phải mô hình ngôn ngữ thật.</dd>
@@ -176,7 +184,7 @@ export function Help({ mode }: { mode: "provider" | "r3" }) {
           <>
             <h3 id="hp-privacy">Quyền riêng tư</h3>
             <ul className="privacy-list">
-              <li>Câu hỏi của bạn, cùng mã chương trình và kỳ tuyển đang chọn, được gửi tới Google Gemini API để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).</li>
+              <li>{SENT_TO[backend as Exclude<ChatBackend, "r3">]}</li>
               <li>Không đăng nhập: hội thoại chỉ nằm trong trang đang mở và mất khi tải lại trang. ScholarLens chỉ lưu bộ đếm lượt hỏi gắn với mã băm của địa chỉ mạng để chống lạm dụng.</li>
               <li>Đăng nhập bằng Google (không bắt buộc): ScholarLens lưu tên, email, ảnh đại diện, chương trình đã lưu và lịch sử Chat AI vào tài khoản. Không yêu cầu quyền Gmail, danh bạ hay Google Drive.</li>
               <li>Bạn có thể xóa từng cuộc trò chuyện, toàn bộ lịch sử, hoặc xóa tài khoản cùng mọi dữ liệu trong menu tài khoản.</li>

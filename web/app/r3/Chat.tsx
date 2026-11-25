@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { INLINE_CITATION, locatorsText, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
-import { CAT, ERRORS, REASONS, citeArg, promptHint, refText, type Turn } from "@/lib/r3/model";
+import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
+import { CAT, ERRORS, REASONS, chatBackend, citeArg, promptHint, refText, type Turn } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, Tag, TierTag } from "./ui";
@@ -77,7 +77,7 @@ function HustPointers({ t, m }: { t: Turn; m: ViewProps["m"] }) {
               {d && <TierTag t={d.tier} />}
               <span className="mono">{refText(r)}</span>
               {r.sub && <Tag cls="neutral">{r.sub}</Tag>}
-              {cite.partial && <Tag cls="neutral">PARTIAL</Tag>}
+              {cite.partial && <Tag cls="neutral">Một phần</Tag>}
             </li>
           );
         })}
@@ -207,7 +207,7 @@ function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDia
               <li className="ref-line" key={c.anchor.citation_id}>
                 <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn tổng hợp " + c.label}>{c.label}</Btn>
                 <Tag cls="synthetic">SYNTHETIC</Tag>
-                <span className="mono">{c.source_label} · {locatorsText(c.span_refs)}</span>
+                <span>{c.source_label} · {c.span_refs.length > 1 ? c.span_refs.length + " vị trí trong tài liệu" : "1 vị trí trong tài liệu"}</span>
               </li>
             ))}
           </ul>
@@ -299,12 +299,17 @@ const PROMPTS: [string, string, string][] = [
 export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagnostics: boolean; model: string | null }) {
   const c = ctl.S.chat, started = c.turns.length > 0 || c.pending;
   const provider = ctl.opts.mode === "provider";
-  const help = provider
-    ? (model?.startsWith("synthetic-double")
-      ? "Enter để gửi, Shift+Enter xuống dòng. Câu trả lời đến từ synthetic-double (TEST DOUBLE), không gửi tới mô hình AI bên ngoài. "
-      : "Enter để gửi, Shift+Enter xuống dòng. Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời; đừng nhập thông tin cá nhân nhạy cảm. ") +
-      (ctl.opts.signedIn ? "Hội thoại được lưu vào tài khoản của bạn; xóa được trong Lịch sử." : "Hội thoại chỉ giữ trong trang này, mất khi tải lại trang.")
-    : "Enter để gửi, Shift+Enter xuống dòng. AI chạy trên dữ liệu tổng hợp; hội thoại mất khi tải lại trang.";
+  const backend = chatBackend(ctl.opts.mode, model);
+  const sentTo = {
+    rag: "Câu hỏi được gửi tới máy chủ ScholarLens để tìm trong các nguồn đã lập chỉ mục và tạo câu trả lời kèm trích dẫn; đừng nhập thông tin cá nhân nhạy cảm. ",
+    synthetic: "Câu trả lời đến từ synthetic-double (TEST DOUBLE), không gửi tới mô hình AI bên ngoài. ",
+    gemini: "Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời; đừng nhập thông tin cá nhân nhạy cảm. ",
+    r3: "",
+  }[backend];
+  const help = backend === "r3"
+    ? "Enter để gửi, Shift+Enter xuống dòng. AI chạy trên dữ liệu tổng hợp; hội thoại mất khi tải lại trang."
+    : "Enter để gửi, Shift+Enter xuống dòng. " + sentTo +
+      (ctl.opts.signedIn ? "Hội thoại được lưu vào tài khoản của bạn; xóa được trong Lịch sử." : "Hội thoại chỉ giữ trong trang này, mất khi tải lại trang.");
   const hint = promptHint(c.prompt, !!ctl.S.p, !!ctl.S.c);
   const unavailable = !!m.D.publicationPending;
   // Fixed slots keep the composer mounted between the landing and the conversation, so focus stays.

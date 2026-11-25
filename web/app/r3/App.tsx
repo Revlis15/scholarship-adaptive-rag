@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
-import { ROUTES, createModel, primaryOf, type Model, type Snapshot } from "@/lib/r3/model";
+import { ROUTES, chatBackend, createModel, primaryOf, type Model, type Snapshot } from "@/lib/r3/model";
 import { Controller } from "./controller";
 import { Approval, Builds, SourceDetail, Sources } from "./Admin";
 import { Chat, History } from "./Chat";
@@ -33,14 +33,12 @@ function Screen({ ctl, m, showDiagnostics, model }: { ctl: Controller; m: Model;
   }
 }
 
-const SYNTHETIC_MODEL = /^synthetic-double/;
-const RAG_MODEL = /^adaptive-rag\//;
 
 function stripText(route: string, m: Model, mode: "provider" | "r3", model: string | null) {
   if (ROUTES[route].admin) return `${m.D.admin?.adminStripSnapshot}; không có quyền quản trị thực.`;
   if (m.D.publicationPending) return "Dữ liệu chương trình đang được cập nhật và chưa được công bố.";
-  if (route === "chat" && mode === "provider" && model && RAG_MODEL.test(model)) return "Chat AI dùng AdaptiveRAG: câu trả lời được tạo từ các nguồn đã lập chỉ mục và kèm trích dẫn; vẫn là bản thử nghiệm, hãy đối chiếu nguồn chính thức.";
-  if (route === "chat" && mode === "provider" && model && SYNTHETIC_MODEL.test(model)) return "Chat AI dùng synthetic-double (TEST DOUBLE) trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ.";
+  if (route === "chat" && chatBackend(mode, model) === "rag") return "Chat AI dùng AdaptiveRAG: câu trả lời được tạo từ các nguồn đã lập chỉ mục và kèm trích dẫn; vẫn là bản thử nghiệm, hãy đối chiếu nguồn chính thức.";
+  if (route === "chat" && chatBackend(mode, model) === "synthetic") return "Chat AI dùng synthetic-double (TEST DOUBLE) trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ.";
   if (route === "chat" && mode === "provider") return "Chat AI dùng Google Gemini ở chế độ THỬ NGHIỆM: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ.";
   if (route === "chat") return "Câu trả lời đến từ backend STAGING: dữ liệu TỔNG HỢP, mô hình TEST_DOUBLE, NON_BENCHMARK. Không phải nội dung HUST, không dùng để nộp hồ sơ.";
   return `${m.D.ui.learnerStripSnapshot}, tĩnh, không qua backend; không dùng để nộp hồ sơ.`;
@@ -131,7 +129,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
       )}
       <Drawer ctl={ctl} m={m} />
       {S.hist && <History ctl={ctl} m={m} />}
-      {S.help && <Help mode={chat.mode} />}
+      {S.help && <Help backend={chatBackend(chat.mode, chat.model)} />}
       {/* v1.2: one status line for the whole app (copy, save, history), outside the inert shell. */}
       {S.note && <p className="toast" role="status">{S.note}</p>}
     </div>

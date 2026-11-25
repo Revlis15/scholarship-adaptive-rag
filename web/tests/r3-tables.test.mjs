@@ -304,3 +304,16 @@ test("source descriptions share one form, and a failed download has no format", 
   assert.equal(docKindText({ type: "EXPECTED_PDF", fmt: "HTML", ver: "DOWNLOAD_FAILED", pages: null }), "Tài liệu PDF dự kiến, chưa tải được");
   assert.equal(formatText({ fmt: "SOMETHING", ver: "CONTENT_VERIFIED" }), "");
 });
+
+test("chatBackend: one source for the chat backend shown in the strip, composer and help", () => {
+  assert.equal(model.chatBackend("r3", null), "r3");
+  assert.equal(model.chatBackend("r3", "adaptive-rag/test-double"), "r3");
+  assert.equal(model.chatBackend("provider", "adaptive-rag/test-double"), "rag");
+  assert.equal(model.chatBackend("provider", "synthetic-double-1"), "synthetic");
+  assert.equal(model.chatBackend("provider", "gemini-3.5-flash-lite"), "gemini");
+  assert.equal(model.chatBackend("provider", null), "gemini");
+});
+
+test("source-coverage labels shown to learners are words, not status codes", () => {
+  for (const [code, v] of Object.entries(model.ST)) assert.notEqual(v.t, code, code);
+});
