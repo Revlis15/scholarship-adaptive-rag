@@ -1,102 +1,124 @@
-# scholarship-adaptive-rag
+# ScholarLens (scholarship-adaptive-rag)
 
-DATN 2026 — Adaptive RAG (scholarship pilot). Python modular monolith, hexagonal ports,
-CLI-first, implementing the frozen **V3.1 P0 contracts** (Decision Log tabs 61, 67–71,
-freeze tag `V3.1-P0-GATE-A-20261022`) as amended by the approved **V3.2 r3.1** contract
-(`docs/review/V3_2_AMENDED_CONTRACT.md`, SHA-256 `1547e5b1…e19a`, Decision Log D556)
-under infrastructure decision **ADR-002** ($0/month).
+Đồ án tốt nghiệp ĐHBK Hà Nội 2026: trợ lý tra cứu học bổng và chương trình trao đổi quốc tế cho sinh
+viên HUST, dựa trên Adaptive RAG. Gồm web Next.js (giao diện, đăng nhập Google, BFF) và dịch vụ
+FastAPI (retrieval, context, generation, citation) trên PostgreSQL + pgvector, triển khai thử trên
+Google Cloud (GCP dev).
 
-> **Scope of this repository state: SIG-12 M0–M1 + M1-fix (V3.2) + M2A sandbox index build +
-> M2B baseline retrieval (BM25 + dense + RRF), SYNTHETIC data only.** No real corpus, no
-> Gold/qrels, no source admission, no index publication, no LLM, no HTTP API, no deployment,
-> no benchmark numbers (retrieval smoke output is E00 NON_BENCHMARK).
+> **Trạng thái:** release candidate của nền tảng, đã kiểm thử bằng dữ liệu tổng hợp (synthetic) và
+> mô hình thử nghiệm (test double). **Chưa** production-ready, **chưa** tích hợp corpus HUST thật,
+> **chưa** gọi LLM thật (Gemini/OpenAI đang chờ điều kiện), và manifest công bố dữ liệu HUST vẫn
+> `PENDING_OWNER_PUBLICATION_APPROVAL`. Chi tiết:
+> `docs/review/SCHOLARLENS_RELEASE_READINESS_CHECKPOINT.md` (chỉ có trong repository, không có trong bản Submission).
 
-## Milestones
+## Tài liệu tham chiếu chính
 
-| Milestone | Content | Contracts |
-|---|---|---|
-| M0 | Typed contracts, canonical IDs/hashing, error envelope, ports, CLI, CI | SC28, SC29, ER01–ER24, DF12, DF13 |
-| M1 | Synthetic source registry, raw-artifact intake, PDF/HTML parser, QA, structure-aware chunking, provenance | PC03, PC05, PC06, PC07, SC01–SC09, SC31, ST01 |
-| M1-fix | V3.2 r3.1: deterministic extraction IDs, NFC, SC33 attempts/requeue, SC34 QA assessments, PC07 admission/mode guard, unruled-table fail-closed, T06/T36 evidence, cross-OS CI | V32-01..V32-12, SC33, SC34, ER25, ER26 |
-| M2A | SANDBOX_DEV index build: sandbox manifest, deterministic build ID, ST02 STAGING→BUILDING→VALIDATED/FAILED, atomic staging, immutable (build_id, chunk_id) membership, postbuild checks, PC09 publish guard (fail-closed) | PC08, SC10–SC12, ST02 |
-| M2B | Fixed baseline retrieval over a VALIDATED sandbox build: versioned VI/EN analyzer, explicit Okapi BM25, pinned embedding port + exact cosine index, RRF (k=60), one shared RetrievalPlan, server-side scope ceiling, per-read freshness re-check, fail-closed legs | PC11–PC14, SC15, SC16, ER08, ER10, ER13–ER15 |
-| M3 | Baseline RAG: question → M2B retriever → deterministic context (budget, dedup, escaped evidence) → `LLMPort` → answer only with citations that resolve to supplied evidence; typed ABSTAIN vs system errors; TEST DOUBLE LLM in CI | PC01 (subset), PC15 (subset), PC18, SC17, SC30, ER17–ER19 |
+| Tài liệu | Nội dung |
+|---|---|
+| [`docs/SCHOLARLENS_SYSTEM_ARCHITECTURE.md`](docs/SCHOLARLENS_SYSTEM_ARCHITECTURE.md) | Kiến trúc, cấu trúc module, đường đi Chat → RAG, biến môi trường, cấu hình LLM/embedding/pipeline, schema và migration, giao diện ingestion corpus, chiến lược embedding |
+| [`docs/SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md`](docs/SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md) | Vận hành GCP dev: tài nguyên, triển khai, kiểm thử, rollback, IAM |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Triển khai Netlify (web) và Render (API staging) |
+| [`docs/CONTRACT_NOTES.md`](docs/CONTRACT_NOTES.md), [`docs/EXTENSION_POINTS.md`](docs/EXTENSION_POINTS.md), [`docs/decisions/`](docs/decisions/) | Hợp đồng V3.2, điểm mở rộng, quyết định của owner |
 
-## Layout
+## Cấu trúc repository
 
 ```
+web/                 Next.js 16: app/ (giao diện R3, route API/BFF), lib/ (chat, server, r3), scripts/,
+                     tests/, content/ (snapshot metadata), publication/ (manifest công bố), Dockerfile
 src/sarag/
-  contracts/        SC28 ids & hashing, SC29 envelope, ER codes, SC07 TypedLocator
-  domain/source/    M06 registry (PC03), SC01-SC04 models, raw artifact intake
-  domain/knowledge/ M08 parser service (PC05, SC33 attempts), M09 quality (PC06), SC34 QA
-                    assessments, NFC normalization, ingestion pipeline, ST01 (V3.2)
-  domain/index/     M10 chunker (PC07) with V3.2 admission/mode/QA gates, SC08/SC09 models;
-                    M11 index builder (PC08, M2A) with SC10-SC12 models and ST02
-  domain/retrieval/ M2B baseline: tokenizer, BM25 + dense stages, RRF, access port, retriever
-  domain/admission/ SC05 AdmissionDecision + server-side lookup port (deny-all in M1)
-  adapters/         pdfplumber PDF parser, stdlib HTML parser, local artifact store,
-                    opt-in sentence-transformers embedder (not a dependency, never in CI)
-  app/              settings (env), composition root, CLI
-fixtures/synthetic/ generated synthetic PDFs/HTML + registry.json + MANIFEST.json
-scripts/            fixture generator, repo hygiene guard, cross-OS manifest comparison
-tests/              pytest, each test linked to V3.1 test IDs via @pytest.mark.contract
+  app/               FastAPI (http.py), xác thực BFF (auth.py), RAG Postgres (pg_rag.py),
+                     generation (generation.py), CLI sandbox
+  pipeline/          pipeline cấu hình được: chunking, embedding, retrieval (BM25/dense/RRF/rerank),
+                     context; profiles/*.json
+  domain/            lõi hợp đồng V3.2 (M0–M3): source, knowledge, index, retrieval, answer
+  storage/           PostgreSQL/pgvector, migrations/*.sql, runtime roles
+  jobs/              sarag-job: migrate, bootstrap-roles, elt
+  adapters/          parser HTML/PDF, blob store (local/GCS), LLM OpenAI-compatible, embedder local
+tests/               pytest (Python); web/tests: node --test (unit, e2e)
+fixtures/            fixture synthetic (M1–M3) và dev_synthetic (RAW HTML + ELT manifest)
+scripts/             hygiene gate, sinh fixture, gcp/ (triển khai), release/ (Submission Candidate)
+Dockerfile           image API + job;  web/Dockerfile: image web (standalone)
 ```
 
-The domain package never imports adapters or the app layer (checked by a test).
+## Chạy local
 
-## Usage
-
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.12.
+Yêu cầu: Python 3.12 + [uv](https://docs.astral.sh/uv/), Node.js 22, Docker (cho PostgreSQL test).
 
 ```bash
-uv sync
-uv run sarag verify-fixtures     # synthetic fixture SHA-256 vs MANIFEST.json
-uv run sarag registry            # synthetic registry summary (approved_sources is always 0)
+# Python (API, jobs, pipeline)
+uv sync --extra gcp
+uv run pytest                      # test cần DB sẽ skip nếu thiếu SARAG_TEST_RAG_ADMIN_URL
+uv run ruff check src tests scripts && uv run ruff format --check src tests scripts && uv run mypy src
+uv run python scripts/check_repo_hygiene.py
+
+# PostgreSQL 17 + pgvector cho test tích hợp
+docker run -d --name sl-pgvector-test -e POSTGRES_USER=sltest -e POSTGRES_PASSWORD=<local> \
+  -e POSTGRES_DB=scholarlens_test -p 127.0.0.1:55433:5432 pgvector/pgvector:pg17
+export SARAG_TEST_RAG_ADMIN_URL=postgresql://sltest:<local>@127.0.0.1:55433/scholarlens_test
+
+# Web
+cd web && npm ci
+npm test && npx tsc --noEmit -p .
+npm run build && npm run test:e2e   # e2e chạy trên build HUST (manifest PENDING: trang rỗng có chủ đích)
+```
+
+Biến môi trường: `.env.example` (API, jobs) và `web/.env.example` (web). Không commit giá trị thật.
+
+**Stack synthetic đầu-cuối** (web → BFF → FastAPI → RAG trên PostgreSQL, dữ liệu hư cấu): làm theo
+`docs/SCHOLARLENS_SYSTEM_ARCHITECTURE.md` §8. Có ba công cụ kiểm thử thủ công:
+- `web/scripts/phase7-functional.mjs`: harness chức năng;
+- `web/tests/ui-survey.mjs`: ảnh chụp và kiểm accessibility ở 6 viewport;
+- `web/tests/perf-probe.mjs`: đo hiệu năng frontend.
+
+## Workflow nghiên cứu (Adaptive RAG)
+
+1. Mỗi cấu hình là một profile trong `src/sarag/pipeline/profiles/`, quy định chunking, embedding,
+   retrieval, rerank, query, context và generation. `config_hash` của profile gắn vào `build_id` của
+   mọi câu trả lời.
+2. Lập chỉ mục: `sarag-job elt --manifest raw/manifests/<label>.json --pipeline <profile>
+   --index-id <index>`. Mỗi profile build ra một index riêng, index cũ được giữ nguyên.
+3. Trỏ API sang index bằng `SARAG_RAG_PIPELINE` và `SARAG_RAG_INDEX_ID`. Chọn LLM bằng
+   `SARAG_GENERATION_PROVIDER` (`test-double` | `gemini` | `openai`, mỗi provider có opt-in riêng).
+4. Thông tin thực nghiệm được ghi vào `rag.experiments` (`src/sarag/pipeline/experiments.py`).
+   Đánh giá (E0/E1/E2) là việc của giai đoạn sau.
+
+Lõi hợp đồng M0–M3 vẫn chạy được qua CLI sandbox (chỉ dữ liệu synthetic, NON_BENCHMARK):
+
+```bash
+uv run sarag verify-fixtures
 uv run sarag ingest t06_table_ok --chunk
-uv run sarag smoke               # E00 SANDBOX_DEV smoke, NON_BENCHMARK
-uv run sarag manifest            # deterministic derived-ID manifest (cross-OS check)
-uv run sarag index-sandbox       # M2A SANDBOX_DEV index build + postbuild checks, NON_BENCHMARK
-uv run sarag search-sandbox --embedder test-hashing   # M2B retrieval smoke, NON_BENCHMARK
+uv run sarag index-sandbox
+uv run sarag search-sandbox --embedder test-hashing
 uv run sarag ask-sandbox "Hồ sơ cần nộp gồm những gì?" --embedder test-hashing --llm test-extractive
-uv run pytest                    # writes reports/contract_results.{json,md}
-uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
-`reports/contract_results.md` lists every T01–T36 ID as PASS, FAIL or NOT_RUN, with the
-evidence level (FULL only when a test meeting the tab-70 evidence requirement passed);
-`reports/r3_table_detection.json` holds the R3 false-positive/negative measurement.
+**Embedder local (tùy chọn, không chạy trong CI):**
+- Môi trường ghim trong `env/local-model-requirements-{windows,linux}.txt`.
+- Revision của model phải là commit 40 ký tự hex, và nạp offline.
+- Embedder hashing chỉ là test double, không mang nghĩa ngữ nghĩa.
+- Model embedding chính thức chưa được chọn. Chiến lược nằm ở kiến trúc §9.
 
-### M2B dense backends
+## Tích hợp corpus
 
-`--embedder test-hashing` is a deterministic **test double** (signed feature hashing of the
-BM25 terms): CI uses it to exercise the dense leg, pins and failure paths. Its vectors carry
-no semantic similarity; the smoke reports `dense_backend.kind = TEST_DOUBLE` and
-`semantic_claim = false`. A real local model is opt-in and never runs in CI:
+Giao diện ingestion (manifest RAW, admission, ELT, index) nằm ở kiến trúc §7. Corpus thật, Golden
+Dataset và QREL được quản lý **ngoài** repository này. Việc tích hợp cần owner phê duyệt manifest
+công bố HUST và chọn embedding model.
 
-```bash
-# 1. Fetch the pinned model once (about 0.5 GB), separately from any run:
-uv run --with-requirements env/local-model-requirements-windows.txt python -c \
-  "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', revision='614241f622f53c4eeff9890bdc4f31cfecc418b3')"
-# 2. Run offline, CPU, batch size 1 (check that at least ~2 GB of RAM is free first):
-HF_HUB_OFFLINE=1 uv run --with-requirements env/local-model-requirements-windows.txt \
-  sarag search-sandbox --embedder local-model --model-id intfloat/multilingual-e5-small \
-  --revision 614241f622f53c4eeff9890bdc4f31cfecc418b3 --dimension 384 \
-  --query-prefix "query: " --passage-prefix "passage: " --max-seq-length 512 --batch-size 1
-```
+## Triển khai
 
-The revision must be an immutable 40-hex commit; the loaded model's dimension and
-`--max-seq-length` must equal the pin, and each pin is part of the build config hash.
-Longer inputs are truncated and reported as `dense_backend.truncated_inputs`. Use
-`env/local-model-requirements-linux.txt` on Linux. Status: adapter implemented, real-model
-run NOT TESTED (a bge-m3 run was stopped for low memory; the e5-small run was not started
-with only 0.3 GB of RAM free). The model choice is an owner decision
-(`docs/CONTRACT_NOTES.md` §(e)).
+- **GCP dev:** `scripts/gcp/scholarlens-default.ps1` (bản mặc định, HUST-pending) và
+  `scripts/gcp/scholarlens-synthetic.ps1` (môi trường synthetic). Xem runbook.
+- **Netlify/Render:** `docs/DEPLOYMENT.md`.
 
-## Data rules
+## Submission Candidate
 
-- Only synthetic fixtures generated by `scripts/generate_fixtures.py` are committed.
-- Never commit API keys, `.env`, personal data, Gold answers/qrels or raw corpus files;
-  `scripts/check_repo_hygiene.py` and a gitleaks job enforce this in CI.
+`scripts/release/make-submission.ps1 -Commit <sha> -Out <thư mục>` sinh một bản mã nguồn sạch từ một
+commit đã nghiệm thu, kèm `RELEASE.json` và `SHA256SUMS.txt`. Bản này không có lịch sử Git, không
+có `docs/review` (báo cáo nội bộ và evidence), dependency, cache hay secret.
 
-See `docs/CONTRACT_NOTES.md` for contract interpretations and `docs/DEPLOYMENT.md` for the
-ADR-002 deployment mapping.
+## Quy tắc dữ liệu
+
+- Chỉ commit fixture synthetic do script sinh ra.
+- Không commit API key, `.env`, dữ liệu cá nhân, Golden/QREL hay file corpus RAW.
+- `scripts/check_repo_hygiene.py` (CI và deploy gate) và gitleaks thực thi các quy tắc này.
+- Dữ liệu synthetic (`[SYNTHETIC]`, `SYN-*`) chỉ dùng để kiểm thử, không phải thông tin học bổng thật.
