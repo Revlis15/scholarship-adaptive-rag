@@ -1,4 +1,4 @@
-# Builds a ScholarLens Submission Candidate: a clean source tree from ONE accepted Git commit.
+﻿# Builds a ScholarLens Submission Candidate: a clean source tree from ONE accepted Git commit.
 #   .\scripts\release\make-submission.ps1 -Commit <sha> -Out 'D:\VSC\Đồ án 2026\ScholarLens-Submission'
 # - Source comes from `git archive <commit>`: only tracked files of that commit, so no untracked
 #   files, local secrets (.env, client JSON), dependencies, build output or caches can enter.
@@ -21,7 +21,9 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("sl-submission-" + $sha.Substring(0, 12) + ".tar")
 git -C $Repo archive --format=tar -o $tmp $sha
 if ($LASTEXITCODE -ne 0) { throw "git archive failed" }
-tar -x -f $tmp -C $Out
+# Extract from inside -Out: Windows tar cannot take a non-ASCII path in -C.
+Push-Location -LiteralPath $Out
+try { tar -x -f $tmp; if ($LASTEXITCODE -ne 0) { throw "tar failed ($LASTEXITCODE)" } } finally { Pop-Location }
 Remove-Item -LiteralPath $tmp -Force
 
 # Internal reports and acceptance evidence are not part of the submitted source tree.
@@ -38,6 +40,7 @@ $leaks = Get-ChildItem -LiteralPath $Out -Recurse -Force -File | Where-Object { 
 if ($leaks) { throw "credential patterns found: $($leaks.Path -join ', ')" }
 
 $files = Get-ChildItem -LiteralPath $Out -Recurse -Force -File | Sort-Object FullName
+if ($files.Count -lt 50) { throw "the candidate has only $($files.Count) files" }
 $sums = foreach ($f in $files) {
   $rel = $f.FullName.Substring((Resolve-Path -LiteralPath $Out).Path.Length + 1).Replace('\', '/')
   "$((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower())  $rel"
