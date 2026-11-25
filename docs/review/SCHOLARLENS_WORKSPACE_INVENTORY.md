@@ -63,7 +63,7 @@ Xem `RESTORE.md` trong thư mục backup.
 D:\VSC\Đồ án 2026\
 ├── ScholarLens-Dev\          ← đã có (worktree deploy/gcp-dev-v1.2)
 ├── ScholarLens-Research\     ← sau này: thư mục repo chính (hiện là scholarship-adaptive-rag), khi workstream dataset sẵn sàng
-└── ScholarLens-Submission\   ← sinh tự động bằng scripts/release/make-submission.ps1 từ commit đã nghiệm thu
+└── ScholarLens-Submission\   ← đã sinh tự động (25/11, commit ed3f4fb) bằng scripts/release/make-submission.ps1
 (dataset: datn-corpus-qa, SCHOLARLENS_CODEX_HANDOFF_20261123 — quản lý riêng, không nhân bản)
 ```
 
