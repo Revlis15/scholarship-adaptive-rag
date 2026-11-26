@@ -59,13 +59,17 @@ if (-not $IncludeHustSnapshot) {
 
 # Personal and machine-specific data in text files.
 $text = '\.(md|txt|ps1|psm1|sh|py|mjs|js|ts|tsx|json|toml|ya?ml|sql|css|example|cfg|ini)$|^(Dockerfile|\.gitignore|\.dockerignore|\.env\.example)$'
+# No literal identifier is written here: the project number is the 12-digit run inside the Cloud
+# Run host names, the bucket name and the OAuth client ID; the workspace is any folder under VSC.
 $rules = @(
   @('[A-Za-z0-9._%+-]+@gmail\.com', 'owner@example.com'),
-  @('799956999127', '000000000000'),
-  @('[A-Za-z]:[\\/]+VSC[\\/]+Đồ án 2026', '<workspace>'),
-  @('/[a-z]/VSC/Đồ án 2026', '<workspace>'),
+  @('(?<=scholarlens-(web|api)-)\d{12}(?=\.)', '000000000000'),
+  @('(?<=-)\d{12}(?=-artifacts)', '000000000000'),
+  @('\b\d{12}(?=-[0-9a-z]{20,}\.apps\.googleusercontent\.com)', '000000000000'),
+  @('[A-Za-z]:[\\/]+VSC[\\/]+[^\\/\r\n"''`|<>]+', '<workspace>'),
+  @('/[a-z]/VSC/[^/\r\n"''`|<>]+', '<workspace>'),
   @('[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'']+', '<home>'),
-  @('/c/Users/[^/\s"'']+', '<home>')
+  @('/[c]/Users/[^/\s"'']+', '<home>')
 )
 $utf8 = [Text.UTF8Encoding]::new($false)
 $changed = 0
@@ -84,6 +88,16 @@ $transforms.Add("personal/machine data replaced in $changed text file(s): Gmail 
 $residue = Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object { $_.Length -lt 5MB } |
   Select-String -Pattern ($rules | ForEach-Object { $_[0] }) -List
 if ($residue) { throw "personal or machine data left in: $($residue.Path -join ', ')" }
+# The operator's own values, if this machine has them, must not appear anywhere either.
+$cfg = Join-Path $Repo 'scripts\gcp\config.local.ps1'
+if (Test-Path -LiteralPath $cfg) {
+  . $cfg
+  $known = @($env:SL_GCP_ACCOUNT, $env:SL_GCP_PROJECT_NUMBER, $env:SL_OAUTH_CLIENT_ID) | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) }
+  if ($known) {
+    $hit = Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object { $_.Length -lt 5MB } | Select-String -Pattern $known -List
+    if ($hit) { throw "operator account, project number or client ID left in: $($hit.Path -join ', ')" }
+  }
+}
 
 # Fail closed on anything that looks like a secret.
 $secret = Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object {

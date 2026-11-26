@@ -638,15 +638,24 @@ def test_worktree_check_sees_files_git_does_not_track(tmp_path: Path) -> None:
 # --- The real candidate and its owner decision ---------------------------------------------
 
 
+# A Submission Candidate built without the (still pending) HUST snapshot has no real candidate.
+needs_hust = pytest.mark.skipif(
+    not (REPO / PREFIX / "data.json").exists(),
+    reason="the HUST snapshot is not in this tree (Submission Candidate without it)",
+)
+
+
 def _real_candidate() -> dict[str, bytes]:
     return {f"{PREFIX}{p.name}": p.read_bytes() for p in (REPO / PREFIX).iterdir()}
 
 
+@needs_hust
 def test_real_candidate_breaks_no_rule_except_the_missing_decision() -> None:
     """The candidate without a decision file: the owner decision is the only remaining rule."""
     assert _blocked_only_by_decision(_real_candidate())
 
 
+@needs_hust
 def test_the_committed_decision_approves_exactly_the_real_candidate() -> None:
     """F-01, owner decision of 2026-11-05: this snapshot, this scope, and nothing wider."""
     text = (REPO / DECISION).read_text("utf-8")
@@ -665,6 +674,7 @@ def test_the_committed_decision_approves_exactly_the_real_candidate() -> None:
     assert _check(repo) == []
 
 
+@needs_hust
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -689,6 +699,7 @@ def test_the_committed_decision_stops_holding_when_a_field_is_changed(
     assert len(problems) == 1 and "no owner decision" in problems[0]
 
 
+@needs_hust
 def test_the_decision_names_the_real_candidate_exactly() -> None:
     """In memory only: other owner fields still satisfy the gate, and nothing else is off."""
     text = (REPO / DECISION).read_text("utf-8")
