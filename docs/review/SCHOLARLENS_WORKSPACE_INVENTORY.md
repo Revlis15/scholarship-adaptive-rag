@@ -114,3 +114,17 @@ Workspace hiện tại: `ScholarLens-Dev`, `scholarship-adaptive-rag` (repo gố
 | D4 | Xóa `%TEMP%\sl-p7`, `sl-p7-syn`, `sl-6b-ui`, `sl-p8-syn` | Bản sao working tree tạm do Claude tạo; nội dung đã có trong commit |
 | D5 | Chuyển `scholarlens-stitch`, `v32_review_exports` vào `D:\VSC\ScholarLens-Archive\` | Chỉ di chuyển, không xóa |
 | D6 | Secret ở gốc workspace và repo chính: owner tự chuyển vào nơi lưu trữ an toàn | Claude không đọc và không di chuyển file secret |
+
+## 8. Backup bổ sung (26/11/2026)
+
+Không tạo lại backup cũ; chỉ bổ sung phần mới vào `D:\VSC\ScholarLens-Backup-20261125\`.
+
+| Thành phần | Nội dung |
+|---|---|
+| `git/phase9b-incremental-20261126.bundle` | Bundle tăng dần `b5107bf..deploy/gcp-dev-v1.2`: mọi commit Phase 9B tới commit báo cáo vòng 2. Cần bundle đầy đủ ở trên làm nền (`b5107bf` có trong đó). Đã thử: clone bundle đầy đủ, fetch bundle tăng dần, `git fsck` sạch, HEAD khớp |
+| `SHA256SUMS-20261126.txt` | Checksum của phần bổ sung |
+| Evidence UI vòng 2 | Ảnh và JSON khảo sát (`r1-baseline`, `r2-pass1..3`, `r2-final`) trong `D:\VSC\ScholarLens-Archive\phase9b-ui-survey-r2\`; bộ gọn trong Git (`docs/review/phase9b_ui_evidence/round2/`) |
+
+**Không sao lưu:** `scripts/gcp/config.local.ps1`. File này không chứa secret (tài khoản, project, số project, OAuth client ID công khai) và tạo lại được từ `config.example.ps1`.
+
+**D1 vẫn chờ owner:** worktree `scholarship-adaptive-rag-r3` (`59cc2af`, `feat/staging-app`) còn nguyên. Không đọc, sao chép hay xóa `web/.env.local`.
