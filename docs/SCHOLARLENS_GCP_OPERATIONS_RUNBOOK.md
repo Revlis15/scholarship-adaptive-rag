@@ -2,7 +2,7 @@
 
 Cập nhật 24/11/2026. Project `scholarlens-dev`, region `asia-southeast1`.
 
-Mọi lệnh `gcloud` phải ghi rõ `--account=nguyenxnghia151@gmail.com --project=scholarlens-dev`. Trên Windows, dùng PowerShell cho các lệnh có đối số `/app/...`, vì Git Bash tự đổi các đường dẫn này thành đường dẫn Windows.
+Mọi lệnh `gcloud` phải ghi rõ `--account=nguyenxnghia151@gmail.com --project=scholarlens-dev`. Script trong `scripts/gcp/` lấy hai giá trị này (cùng số project và OAuth client ID) từ `scripts/gcp/config.local.ps1` (git-ignored; mẫu `config.example.ps1`). Trên Windows, dùng PowerShell cho các lệnh có đối số `/app/...`, vì Git Bash tự đổi các đường dẫn này thành đường dẫn Windows.
 
 ## 1. Tài nguyên
 

@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
+import { HUST_SKIP } from "./hust-snapshot.mjs";
 
 const WEB = path.resolve(import.meta.dirname, "..");
 const INHERITED = ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"];
@@ -287,7 +288,7 @@ test("placeholder issuers and cycles read as words; real values are untouched", 
   assert.equal(model.textOrUnverified("General; effective date UNKNOWN"), "General; ngày hiệu lực chưa xác minh");
 });
 
-test("every document type in the snapshot has a label, and no label is a code", () => {
+test("every document type in the snapshot has a label, and no label is a code", { skip: HUST_SKIP }, () => {
   const data = JSON.parse(fs.readFileSync(path.join(WEB, "content/hust_r3/data.json"), "utf8"));
   const types = [...new Set(data.docs.map((d) => d.type))];
   assert.deepEqual(types.filter((t) => !model.hasDocType(t)), []);

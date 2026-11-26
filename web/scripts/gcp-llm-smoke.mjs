@@ -30,7 +30,7 @@ async function reservation(provider, input, limits, call) {
 async function mock() {
   const audience = env.SARAG_API_IAM_AUDIENCE;
   if (env.CLOUD_RUN_JOB) {
-    if (audience !== "https://scholarlens-api-799956999127.asia-southeast1.run.app") throw new Error("API_AUDIENCE");
+    if (!/^https:\/\/scholarlens-api-\d+\.[a-z0-9-]+\.run\.app$/.test(audience ?? "")) throw new Error("API_AUDIENCE");
     const url = audience + "/ready";
     const options = { redirect: "error", signal: AbortSignal.timeout(10_000) };
     const anonymous = await fetch(url, options);

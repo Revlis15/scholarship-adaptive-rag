@@ -116,6 +116,15 @@ công bố HUST và chọn embedding model.
 commit đã nghiệm thu, kèm `RELEASE.json` và `SHA256SUMS.txt`. Bản này không có lịch sử Git, không
 có `docs/review` (báo cáo nội bộ và evidence), dependency, cache hay secret.
 
+- **Snapshot HUST:** mặc định không đưa vào gói, vì manifest công bố vẫn PENDING. Gói chuyển sang hồ sơ
+  fixture `dev-synthetic` bằng chính `web/scripts/select-content-profile.mjs`; hồ sơ này bị từ chối trong
+  mọi bản build triển khai, nên publication gate không bị vượt qua. `-IncludeHustSnapshot` giữ snapshot
+  (quyết định của owner). Trong gói, `npm run test:fixture` chạy các test không cần snapshot HUST.
+- **Dữ liệu cá nhân và máy local:** địa chỉ Gmail, số project GCP và đường dẫn máy local được thay bằng
+  placeholder; còn sót thì script dừng. `SUBMISSION_NOTES.md` ghi lại mọi biến đổi.
+- **Script GCP** (`scripts/gcp/*.ps1`) đọc tài khoản, project, số project và OAuth client ID từ
+  `scripts/gcp/config.local.ps1` (git-ignored, mẫu ở `config.example.ps1`) hoặc biến môi trường.
+
 ## Quy tắc dữ liệu
 
 - Chỉ commit fixture synthetic do script sinh ra.

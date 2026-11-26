@@ -9,6 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/assertion.test.mjs tests/origin.test.mjs tests/ask-client.test.mjs tests/safe-url.test.mjs tests/metadata.test.mjs tests/r3-tables.test.mjs tests/snapshot-digest.test.mjs tests/deploy-gate.test.mjs tests/v12-unit.test.mjs tests/v12-store.test.mjs tests/v12-security.test.mjs tests/v12-publication.test.mjs tests/v12-slots.test.mjs tests/v12-dispatch.test.mjs tests/gcp.test.mjs tests/multi-llm.test.mjs tests/phase7.test.mjs tests/phase8.test.mjs",
+    "test:fixture": "node --test tests/assertion.test.mjs tests/origin.test.mjs tests/ask-client.test.mjs tests/safe-url.test.mjs tests/r3-tables.test.mjs tests/snapshot-digest.test.mjs tests/deploy-gate.test.mjs tests/v12-store.test.mjs tests/v12-security.test.mjs tests/v12-slots.test.mjs tests/v12-dispatch.test.mjs tests/gcp.test.mjs tests/multi-llm.test.mjs tests/phase7.test.mjs tests/phase8.test.mjs",
     "test:e2e": "node --test --test-concurrency=1 tests/route.e2e.test.mjs tests/r3.e2e.test.mjs tests/v12.e2e.test.mjs tests/v12-security.e2e.test.mjs"
   },
   "engines": {

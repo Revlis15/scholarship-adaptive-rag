@@ -15,16 +15,12 @@
 # created them); no value appears here. Every gcloud call names the account and the project.
 
 $ErrorActionPreference = 'Stop'
-$script:G = @('--account=nguyenxnghia151@gmail.com', '--project=scholarlens-dev')
-$script:Region = '--region=asia-southeast1'
-$script:Sql = 'scholarlens-dev:asia-southeast1:sl-dev-pg'
-$script:WebUrl = 'https://scholarlens-web-799956999127.asia-southeast1.run.app'
-$script:Bucket = 'gs://scholarlens-dev-799956999127-artifacts'
+# Account, project, region, URLs, bucket and SA(): scripts/gcp/config.ps1 (config.local.ps1).
+. (Join-Path $PSScriptRoot 'config.ps1')
 $script:Testers = 'syn-tester-1@example.invalid'
 # The BFF's own principal for the unified chat path (CHAT_PROVIDER=rag); on the API's SARAG_TESTERS.
 $script:RagPrincipal = 'chat@bff.internal'
 $script:Baseline = @{ web = 'scholarlens-web-b66e1d0'; api = 'scholarlens-api-00001-wdn' }
-function SA($name) { "$name@scholarlens-dev.iam.gserviceaccount.com" }
 
 function Invoke-G { param([Parameter(ValueFromRemainingArguments)] $Rest)
   & gcloud @script:G @Rest

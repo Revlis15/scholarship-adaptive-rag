@@ -36,3 +36,6 @@ corpus/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local GCP operator settings (account, project); see scripts/gcp/config.example.ps1
+scripts/gcp/config.local.ps1

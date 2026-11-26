@@ -12,6 +12,7 @@ import { getChatProvider } from "../lib/chat/provider.mjs";
 import { createSyntheticDouble } from "../lib/chat/synthetic-double.mjs";
 import { contentProfile } from "../scripts/content-profile.mjs";
 import { checkManifest } from "../scripts/snapshot-digest.mjs";
+import { HUST_SKIP } from "./hust-snapshot.mjs";
 
 const WEB = path.resolve(import.meta.dirname, "..");
 const SYN = path.join(WEB, "content/dev_synthetic");
@@ -77,7 +78,7 @@ function copyTree() {
 const select = (dir, name, env = {}) =>
   spawnSync(process.execPath, [path.join(dir, "scripts/select-content-profile.mjs"), name], { encoding: "utf8", env: { ...process.env, ...env, CONTEXT: undefined, NETLIFY: undefined } });
 
-test("select-content-profile: each image keeps only its own content and test code", () => {
+test("select-content-profile: each image keeps only its own content and test code", { skip: HUST_SKIP }, () => {
   const hust = copyTree();
   const synth = copyTree();
   try {
@@ -100,7 +101,7 @@ test("select-content-profile: each image keeps only its own content and test cod
   }
 });
 
-test("chat test double: absent from the default build; deterministic answers and scripted failures", async () => {
+test("chat test double: absent from the default build; deterministic answers and scripted failures", { skip: HUST_SKIP }, async () => {
   assert.equal(getChatProvider({ CHAT_PROVIDER: "synthetic-double" }), null); // committed profile-provider.mjs
   const p = createSyntheticDouble({});
   const ok = await p.generate({ system: "Phạm vi: [SYNTHETIC] Aurora Exchange Lab", messages: [{ role: "user", content: "Hạn nộp?" }] });
