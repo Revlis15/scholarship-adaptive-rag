@@ -1,4 +1,4 @@
-import { CAT, ST, citeArg, dateText, refText, type Model, type Programme, type Ref } from "@/lib/r3/model";
+import { CAT, ST, citeArg, dateText, refText, scopeReachesBackend, type Model, type Programme, type Ref } from "@/lib/r3/model";
 import type { Controller } from "./controller";
 import { Btn, Ic, Tag, TierTag } from "./ui";
 
@@ -274,9 +274,9 @@ export function Detail({ ctl, m }: ViewProps) {
             </div>
           </div>
         )}
-        <p className="stamp">{ctl.opts.mode === "provider"
+        <p className="stamp">{scopeReachesBackend(ctl.opts.backend ?? (ctl.opts.mode === "provider" ? "gemini" : "r3"))
           ? "Mở Chat AI sẽ gửi kèm mã chương trình và kỳ tuyển đã chọn để AI biết ngữ cảnh; câu trả lời của AI chưa được đối chiếu với nguồn HUST."
-          : "Chat AI hiện chỉ nhận câu hỏi. Chương trình và kỳ tuyển đã chọn chỉ dùng ở giao diện, chưa được gửi tới AI."}</p>
+          : "Mở Chat AI sẽ chọn sẵn chương trình này làm phạm vi để chỉ nơi đọc trong nguồn HUST. Câu hỏi không tự gửi; máy chủ tìm trong toàn bộ nguồn đã lập chỉ mục, chưa lọc theo chương trình."}</p>
       </header>
       <div className="detail-grid">
         <div className="stack">

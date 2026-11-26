@@ -291,11 +291,8 @@ main.r-chat{max-width:none;padding-top:24px}
 .scope-clear{min-width:40px;min-height:40px;border:1px solid var(--border);background:#fff}
 .scope-pick .scope-note{font-size:12px;color:var(--muted)}
 .conversation{display:flex;flex-direction:column;gap:6px}
-.chat.started .composer{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:10px 0 8px;margin-top:0;box-shadow:0 -10px 14px -12px rgba(20,36,59,.18)}
 /* A deep link hides the server-rendered default screen until the client has applied its route (layout.tsx). */
 html[data-route]:not([data-route=chat]):not([data-mounted]) #main-content{visibility:hidden}
-/* WCAG 2.4.11: a control focused or scrolled into view stays clear of the sticky composer. */
-html:has(.chat.started){scroll-padding-bottom:190px}
 .composer-row textarea{min-height:52px;font-size:15px;border-radius:10px;padding:12px 14px}
 .chat.landing .composer-row textarea{min-height:68px}
 .composer .send{min-width:48px;min-height:48px;border-radius:10px}
@@ -393,10 +390,8 @@ html:has(.chat.started){scroll-padding-bottom:190px}
   .bottom-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;border:0;border-radius:9px;background:none;color:var(--muted);font-size:12px;font-weight:500;cursor:pointer}
   .bottom-nav button .icon{width:20px;height:20px}
   .bottom-nav button[aria-current=page]{background:var(--tint);color:var(--primary)}
-  .chat.started .composer{bottom:calc(66px + env(safe-area-inset-bottom))}
   /* WCAG 2.4.11: focus and scroll targets clear the sticky top bar and the fixed bottom navigation. */
   html:has(.shell.learner){scroll-padding-top:64px;scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-  html:has(.chat.started){scroll-padding-bottom:calc(270px + env(safe-area-inset-bottom))}
   .chat.landing{min-height:0;padding-bottom:0}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
   .drawer{width:100vw;padding-top:0}
@@ -447,3 +442,90 @@ img.avatar{object-fit:cover;background:#e8edf5}
 @media (min-width:900px){.signin-top{display:none}}
 .profile .link{color:#fff;text-decoration:underline;min-height:24px;padding:0;font-size:inherit}
 .avatar[data-initials]::before{content:attr(data-initials)}
+
+/* Phase 9B round 2 */
+/* A4: a started chat is one pane: header, scope line, a conversation that scrolls on its own and the
+   composer at the bottom of the content area. Nothing is positioned over the conversation, so no
+   control can sit under the composer at any scroll position or viewport height. */
+.shell.learner:has(.chat.started) .main-col{height:100vh;height:100dvh}
+.shell.learner:has(.chat.started) main.r-chat{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-top:16px;padding-bottom:12px}
+.chat.started{flex:1;min-height:0;width:100%;max-width:none;gap:10px}
+.chat.started>*{width:100%;max-width:780px;margin-inline:auto}
+.chat.started .conversation{flex:1;min-height:0;max-width:none;overflow-y:auto;overscroll-behavior:contain;padding-inline:max(2px,calc((100% - 780px)/2));scroll-padding-block:16px;border-top:1px solid var(--border)}
+.chat.started .composer{margin-top:0;padding-top:2px}
+.chat.started .composer-row textarea{min-height:48px;max-height:30vh}
+@media (max-width:899.98px){
+  .shell.learner:has(.chat.started) main.r-chat{padding:10px 12px calc(74px + env(safe-area-inset-bottom))}
+  .chat.started .chat-bar h1{font-size:18px}
+}
+/* With a touch keyboard open, the bottom navigation steps aside so the composer keeps its room. */
+@media (max-width:899.98px) and (pointer:coarse){
+  body:has(#chat-input:focus) .bottom-nav{display:none}
+  .shell.learner:has(.chat.started #chat-input:focus) main.r-chat{padding-bottom:8px}
+}
+/* A1: one "Chế độ thử nghiệm" badge; its explanation opens by mouse, keyboard or touch. */
+.a-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;min-width:0}
+.trial{position:relative;font-size:11px}
+.trial>summary{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:2px 8px;border-radius:var(--r-tag);background:#fff5d6;color:#5c4300;border:1px solid #d8b75c;font-weight:600;cursor:pointer;list-style:none;user-select:none}
+.trial>summary::-webkit-details-marker{display:none}
+.trial>summary .icon{width:13px;height:13px}
+.trial>summary .icon:last-child{transform:rotate(90deg);transition:transform .15s}
+.trial[open]>summary .icon:last-child{transform:rotate(-90deg)}
+.trial-body{position:absolute;right:0;top:calc(100% + 6px);z-index:15;width:min(340px,calc(100vw - 32px));background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 24px rgba(20,36,59,.14);padding:11px 13px;font-size:12.5px;font-weight:400;line-height:1.5;color:var(--fg)}
+.trial-body p{margin-bottom:6px}
+.trial-body ul{display:flex;flex-direction:column;gap:5px}
+.trial-body code{font:600 11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--muted-bg);padding:1px 5px;border-radius:4px;margin-right:4px}
+/* A2: the scope as one line that opens into the pickers. */
+.scope-pick{gap:8px}
+.scope-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:44px;padding:4px 6px 4px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px}
+.scope-label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.scope-value{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.scope-value strong{font-weight:600}
+.scope-value small{color:var(--muted);font-size:11.5px}
+.scope-acts{display:flex;gap:2px;margin-left:auto}
+.scope-acts .btn{min-height:36px;color:var(--primary);font-weight:600}
+.scope-acts .btn:hover:not(:disabled){background:var(--tint);box-shadow:none}
+.scope-pick .scope-clear{min-width:0;min-height:36px;border:0;background:transparent;color:var(--muted)}
+.scope-panel{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--border);border-radius:10px;background:#fff}
+.chat.landing .scope-pick{border-top:0;padding-top:0}
+/* A3: one short disclosure line; the details are in Help. */
+.strip-tag{display:inline-block;padding:0 6px;border-radius:4px;background:#fff5d6;color:#5c4300;border:1px solid #d8b75c;font-weight:600;font-size:11px}
+.strip-more{background:none;border:0;padding:0 2px;color:inherit;font-size:inherit;text-decoration:underline;cursor:pointer;min-height:24px}
+.about p{margin-top:4px}
+/* A5: the loading state and smaller polish. */
+.pending-turn{border-top:1px solid var(--border)}
+.pending{display:flex;align-items:center;gap:8px;padding:4px 0 8px;font-size:12.5px}
+.dots{display:inline-flex;gap:3px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--primary);opacity:.35}
+@media (prefers-reduced-motion:no-preference){.dots i{animation:dot 1.2s infinite ease-in-out}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}}
+@keyframes dot{0%,80%,100%{opacity:.35}40%{opacity:1}}
+/* A1: the badge's explanation opens in the flow of the answer, so it never covers a citation. */
+.trial[open]{flex-basis:100%;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.trial[open] .trial-body{position:static;width:100%;text-align:left;box-shadow:none;background:#fffdf6;border-color:#ecd9a0}
+.a-tags:has(.trial[open]){flex-basis:100%}
+/* A4: a very short pane (a touch keyboard open, a small landscape window) keeps a usable
+   conversation; the content area scrolls as a whole rather than squeezing the conversation away. */
+@media (max-height:620px){
+  .shell.learner:has(.chat.started) main.r-chat{overflow-y:auto}
+  .chat.started .conversation{min-height:min(180px,45vh)}
+  .chat.started .composer small{display:none}
+  .chat.started .chat-bar h1{font-size:17px}
+  .chat.started .chat-bar .btn{min-height:36px}
+}
+/* A4 on touch widths: the pane ends above the bottom navigation instead of running under it. */
+@media (max-width:899.98px){
+  .shell.learner:has(.chat.started) .main-col{height:calc(100vh - 67px - env(safe-area-inset-bottom));height:calc(100dvh - 67px - env(safe-area-inset-bottom))}
+  .shell.learner:has(.chat.started) main.r-chat{padding-bottom:8px}
+}
+@media (max-width:899.98px) and (pointer:coarse){
+  .shell.learner:has(.chat.started #chat-input:focus) .main-col{height:100vh;height:100dvh}
+}
+@media (max-height:620px){.chat.started .conversation{min-height:88px}}
+@media (max-height:520px){.chat.started .chat-bar{display:none}}
+/* A5: on touch widths the keyboard hint is noise and the scope line stays on one row. */
+@media (max-width:699.98px){
+  .kbd-hint{display:none}
+  .scope-value{flex-basis:90px}
+  .scope-line{flex-wrap:nowrap}
+  .scope-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

@@ -1,5 +1,5 @@
 import { locatorsText } from "@/lib/r3/ask-client.mjs";
-import { SYN, TIER, dateText, docKindText, primaryOf, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
+import { SYN, TIER, dateText, docKindText, primaryOf, privacyText, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, LinkState, Tag, TierTag } from "./ui";
@@ -143,25 +143,26 @@ export function Drawer({ ctl, m }: ViewProps) {
   );
 }
 
-/** What happens to a question, per Chat backend (V1.2 privacy statement; Phase 8 RAG path). */
-const SENT_TO: Record<Exclude<ChatBackend, "r3">, string> = {
-  rag: "Câu hỏi của bạn, cùng tối đa sáu lượt trước trong cuộc trò chuyện, được gửi tới máy chủ ScholarLens (dịch vụ riêng, không công khai) để tìm trong các nguồn đã lập chỉ mục và tạo câu trả lời kèm trích dẫn. Mã chương trình đang chọn không được gửi kèm. Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).",
-  synthetic: "Câu trả lời do synthetic-double (TEST DOUBLE) tạo ngay trên máy chủ ScholarLens; câu hỏi không được gửi tới mô hình AI bên ngoài. Đừng nhập thông tin cá nhân nhạy cảm.",
-  gemini: "Câu hỏi của bạn, cùng mã chương trình và kỳ tuyển đang chọn, được gửi tới Google Gemini API để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).",
-};
-
-export function Help({ backend }: { backend: ChatBackend }) {
+/** Help: about the project (A3), how to read answers and sources, and the privacy statement, which
+ *  follows the real data path of the configured backend (model.ts privacyText). */
+export function Help({ backend, model, about }: { backend: ChatBackend; model: string | null; about: string[] }) {
   const mode = backend === "r3" ? "r3" : "provider";
   return (
     <>
       <div className="overlay" data-a="help-close" data-arg="" />
       <div className="drawer" role="dialog" aria-modal="true" aria-labelledby="hp-title" tabIndex={-1}>
         <div className="drawer-head">
-          <h2 id="hp-title">Cách xác minh trong ScholarLens</h2>
+          <h2 id="hp-title">Giới thiệu và cách xác minh</h2>
           <button type="button" className="icon-btn" data-a="help-close" data-arg="" aria-label="Đóng trợ giúp" id="hp-close"><Ic n="x" /></button>
         </div>
+        <section className="notice neutral about" id="hp-about" aria-labelledby="hp-about-title">
+          <strong id="hp-about-title">ScholarLens — Đồ án nghiên cứu độc lập</strong>
+          <p>Không phải kênh thông tin chính thức hay dịch vụ của HUST. Mọi thông tin cần được đối chiếu với nguồn chính thức trước khi nộp hồ sơ.</p>
+          {about.map((line) => <p key={line}>{line}</p>)}
+        </section>
         <h3>Trạng thái câu trả lời trong Chat AI</h3>
         <dl className="meta">
+          {backend !== "gemini" && <><dt>Chế độ thử nghiệm</dt><dd>Câu trả lời từ dữ liệu tổng hợp hoặc mô hình giả lập. Bấm vào nhãn để xem từng nhãn kỹ thuật (SYNTHETIC_ONLY, TEST_DOUBLE, NON_BENCHMARK…).</dd></>}
           {backend === "gemini" && <><dt>GEMINI · Thử nghiệm</dt><dd>Câu trả lời do Google Gemini tạo. Chưa được đối chiếu với nguồn HUST và không có trích dẫn; hãy kiểm tra lại trong nguồn chính thức.</dd></>}
           <dt>ANSWER</dt><dd>Có dẫn chứng từ dữ liệu tổng hợp của backend.</dd>
           <dt>CLARIFY</dt><dd>Thiếu chương trình hoặc chu kỳ, hoặc backend cần câu hỏi rõ hơn.</dd>
@@ -184,14 +185,19 @@ export function Help({ backend }: { backend: ChatBackend }) {
           <>
             <h3 id="hp-privacy">Quyền riêng tư</h3>
             <ul className="privacy-list">
-              <li>{SENT_TO[backend as Exclude<ChatBackend, "r3">]}</li>
+              <li>{privacyText(backend, model)}</li>
               <li>Không đăng nhập: hội thoại chỉ nằm trong trang đang mở và mất khi tải lại trang. ScholarLens chỉ lưu bộ đếm lượt hỏi gắn với mã băm của địa chỉ mạng để chống lạm dụng.</li>
               <li>Đăng nhập bằng Google (không bắt buộc): ScholarLens lưu tên, email, ảnh đại diện, chương trình đã lưu và lịch sử Chat AI vào tài khoản. Không yêu cầu quyền Gmail, danh bạ hay Google Drive.</li>
               <li>Bạn có thể xóa từng cuộc trò chuyện, toàn bộ lịch sử, hoặc xóa tài khoản cùng mọi dữ liệu trong menu tài khoản.</li>
             </ul>
-            <div className="notice neutral"><strong>Prototype học thuật độc lập</strong>Không phải dịch vụ chính thức của HUST. Khám phá và Chi tiết đọc snapshot metadata công khai đã được lọc; nguồn chưa được phép công khai không hiển thị liên kết.</div>
+            <p className="stamp">Khám phá và Chi tiết đọc snapshot metadata công khai đã được lọc; nguồn chưa được phép công khai không hiển thị liên kết.</p>
           </>
-        ) : <div className="notice neutral"><strong>Prototype học thuật độc lập</strong>Không phải dịch vụ chính thức của HUST. Chỉ Chat AI gọi backend, và backend đó chạy trên dữ liệu tổng hợp. Các màn khác đọc snapshot metadata tĩnh. Không có gì được lưu lại.</div>}
+        ) : (
+          <>
+            <h3 id="hp-privacy">Quyền riêng tư</h3>
+            <p className="stamp">{privacyText(backend, model)} Các màn khác đọc snapshot metadata tĩnh.</p>
+          </>
+        )}
       </div>
     </>
   );

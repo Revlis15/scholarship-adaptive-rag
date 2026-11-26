@@ -7,6 +7,9 @@
 // Per state and viewport: a screenshot, horizontal overflow, interactive targets under 24 px
 // (WCAG 2.5.8) and under 44 px on touch widths, axe-core violations (WCAG 2.0/2.1/2.2 A/AA) and
 // page errors. axe is a subset of WCAG, not a certification.
+// Round 2 adds: controls covered by another element (centre hit-test) at the top, middle and end of
+// every scroll container, also after focusing each control; extra states (trial badge open, scope
+// open, Detail → Chat handoff) and short viewports that stand in for an open touch keyboard.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -72,6 +75,7 @@ async function ask(p, q) {
 }
 
 const STATES = [
+  // [name, signedIn, fault, go, viewports?]
   ["explore-guest", false, false, async (p) => open(p, "#/explore")],
   ["explore-empty", false, false, async (p) => { await open(p, "#/explore"); await p.type("#ex-q", "không có chương trình này xyz"); await sleep(400); }],
   ["detail-guest", false, false, async (p) => open(p, "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027")],
@@ -81,15 +85,34 @@ const STATES = [
   ["chat-error-guest", false, true, async (p) => { await open(p, "#/chat"); await ask(p, "Hạn nộp hồ sơ Aurora?"); }],
   ["explore-signed-in", true, false, async (p) => open(p, "#/explore")],
   ["chat-signed-in", true, false, async (p) => open(p, "#/chat")],
+  ["chat-trial-open", false, false, async (p) => { await open(p, "#/chat"); await ask(p, "Hạn nộp hồ sơ Meridian là ngày nào?"); await p.click(".trial > summary"); await sleep(200); }],
+  ["chat-scope-open", false, false, async (p) => { await open(p, "#/chat"); await ask(p, "Hạn nộp hồ sơ Meridian là ngày nào?"); await p.click("#scope-toggle"); await sleep(200); }],
+  ["detail-to-chat", false, false, async (p) => { await open(p, "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"); await p.click('main [data-a="ask"]'); await sleep(500); }],
+  // An open touch keyboard leaves roughly this much of the viewport (resizes-content).
+  // The question is asked at full height, then the viewport shrinks.
+  ["chat-answer-short", false, false, async (p) => {
+    const vp = p.viewport(); await p.setViewport({ ...vp, height: 900 });
+    await open(p, "#/chat"); await ask(p, "Hạn nộp hồ sơ Meridian là ngày nào?");
+    await p.setViewport(vp); await p.focus("#chat-input"); await sleep(300);
+  }, [[360, 420], [390, 460], [768, 600], [1024, 560]]],
 ];
+// What the round-2 states must show (A2): the handoff fills the scope line and sends nothing.
+async function stateFacts(p) {
+  return p.evaluate(() => ({
+    scope: document.querySelector(".scope-value")?.textContent?.trim() ?? null,
+    turns: document.querySelectorAll(".turn[data-t]").length,
+    trialOpen: !!document.querySelector(".trial[open]"),
+    hash: location.hash,
+  }));
+}
 
 const report = { label: LABEL, base: BASE, generated: new Date().toISOString(), viewports: VIEWPORTS, results: [] };
-for (const [name, signedIn, fault, go] of STATES) {
-  for (const [w, h] of VIEWPORTS) {
+for (const [name, signedIn, fault, go, vps] of STATES) {
+  for (const [w, h] of vps ?? VIEWPORTS) {
     const p = await page(w, h, signedIn, fault);
     let error = null;
     try { await go(p); } catch (e) { error = String(e?.message ?? e).slice(0, 200); }
-    const shot = path.join(OUT, LABEL, `${name}-${w}.png`);
+    const shot = path.join(OUT, LABEL, `${name}-${w}${vps ? "x" + h : ""}.png`);
     await p.screenshot({ path: shot, fullPage: true }).catch(() => {});
     // Full-page captures paint fixed elements (composer, bottom navigation) where the first viewport
     // ended; on touch widths the real viewport at the end of the page is captured as well.
@@ -129,6 +152,57 @@ for (const [name, signedIn, fault, go] of STATES) {
       window.scrollTo(0, 0);
       return out;
     });
+    // Covered controls: a control whose centre is inside the visible part of the page and of its
+    // scroll containers, but whose centre hit-test lands on another element (e.g. the composer).
+    // Checked at the top, middle and end of every scroll container, then after focusing each control.
+    m.covered = await p.evaluate(async () => {
+      const wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const scrollers = [document.scrollingElement, ...[...document.querySelectorAll("main *:not(textarea)")].filter((el) => { const s = getComputedStyle(el); return /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1; })];
+      const clipOf = (el) => {
+        let r = { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
+        for (let a = el.parentElement; a; a = a.parentElement) {
+          const s = getComputedStyle(a);
+          if (/(auto|scroll|hidden|clip)/.test(s.overflowY) && a !== document.body && a !== document.documentElement) {
+            const k = a.getBoundingClientRect();
+            r = { top: Math.max(r.top, k.top), left: Math.max(r.left, k.left), bottom: Math.min(r.bottom, k.bottom), right: Math.min(r.right, k.right) };
+          }
+        }
+        return r;
+      };
+      const name = (el) => (el.getAttribute("aria-label") || el.textContent || el.id || el.tagName).trim().slice(0, 30);
+      // While the page itself scrolls, the fixed navigation bars pass over content by design; that
+      // case is covered by the focus check (2.4.11) below. Everything else counts.
+      const NAV = ".bottom-nav, .shell.learner .topbar";
+      const check = (where, out, page) => {
+        for (const el of document.querySelectorAll("main button, main a[href], main select, main input, main textarea, main summary")) {
+          if (el.getClientRects().length === 0 || el.closest("[inert]")) continue;
+          const r = el.getBoundingClientRect(), c = clipOf(el);
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          if (x < c.left || x > c.right || y < c.top || y > c.bottom) continue;
+          const hit = document.elementFromPoint(x, y);
+          if (hit && hit !== el && !el.contains(hit) && !hit.contains(el) && !(page && hit.closest(NAV))) out.add(where + ": " + name(el) + " under " + (hit.className && typeof hit.className === "string" ? hit.className.split(" ")[0] : hit.tagName.toLowerCase()));
+        }
+      };
+      const out = new Set();
+      for (const sc of scrollers) {
+        for (const f of [0, 0.5, 1]) { sc.scrollTop = (sc.scrollHeight - sc.clientHeight) * f; await wait(); check((sc === document.scrollingElement ? "page " : "pane ") + f, out, sc === document.scrollingElement); }
+        sc.scrollTop = 0;
+      }
+      for (const el of document.querySelectorAll("main button, main a[href], main select, main input, main summary")) {
+        if (el.getClientRects().length === 0 || el.closest("[inert]") || el.matches(":disabled")) continue;
+        el.focus(); await wait();
+        const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) out.add("focus: " + name(el));
+        } else out.add("focus off-screen: " + name(el));
+      }
+      document.activeElement?.blur();
+      for (const sc of scrollers) sc.scrollTop = 0;
+      return [...out];
+    });
+    m.composerInView = await p.evaluate(() => { const c = document.querySelector(".chat.started .composer"); if (!c) return null; const r = c.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight + 1; });
+    m.facts = await stateFacts(p);
     await p.evaluate(axeSrc);
     const axe = await p.evaluate(async () => {
       const r = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
@@ -137,7 +211,7 @@ for (const [name, signedIn, fault, go] of STATES) {
         incomplete: r.incomplete.map((v) => ({ id: v.id, nodes: v.nodes.length })),
       };
     });
-    report.results.push({ state: name, width: w, error, ...m, axe, pageErrors: p.__errs.slice(0, 5) });
+    report.results.push({ state: name, width: w, height: h, error, ...m, axe, pageErrors: p.__errs.slice(0, 5) });
     await p.close();
   }
   console.log(JSON.stringify({ state: name, done: true }));
@@ -149,5 +223,6 @@ fs.writeFileSync(path.join(OUT, `${LABEL}.json`), JSON.stringify(report, null, 1
 const sum = (f) => report.results.reduce((n, r) => n + f(r), 0);
 console.log(JSON.stringify({
   label: LABEL, captures: report.results.length, errors: sum((r) => (r.error ? 1 : 0)), overflowStates: sum((r) => (r.overflowX > 0 ? 1 : 0)),
-  targetsUnder24: sum((r) => r.targetsUnder24.length), focusObscured: sum((r) => r.focusObscured.length), axeViolations: sum((r) => r.axe.violations.reduce((n, v) => n + v.nodes, 0)), pageErrors: sum((r) => r.pageErrors.length),
+  targetsUnder24: sum((r) => r.targetsUnder24.length), focusObscured: sum((r) => r.focusObscured.length), covered: sum((r) => r.covered.length),
+  composerOutOfView: sum((r) => (r.composerInView === false ? 1 : 0)), axeViolations: sum((r) => r.axe.violations.reduce((n, v) => n + v.nodes, 0)), pageErrors: sum((r) => r.pageErrors.length),
 }));

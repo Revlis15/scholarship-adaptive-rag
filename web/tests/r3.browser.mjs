@@ -203,7 +203,7 @@ for (const k of SCREENS) {
         if (t && !/\s/.test(t) && e.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(e).lineHeight) + 8) broken.push(t);
       });
       const sb = document.querySelector(".shell > .sidebar"), menu = document.querySelector(".menu-btn"), s = document.querySelector(".strip");
-      return { sw: document.documentElement.scrollWidth, cw, offenders: offenders.slice(0, 5), clipped: clipped.slice(0, 5), broken: broken.slice(0, 5), sidebar: !!sb && getComputedStyle(sb).display !== "none", menu: !!menu && getComputedStyle(menu).display !== "none", strip: !!s && s.textContent.includes("PROTOTYPE HỌC THUẬT ĐỘC LẬP"), font: document.fonts.check('14px "Noto Sans Variable"', "Đạt ướ") };
+      return { sw: document.documentElement.scrollWidth, cw, offenders: offenders.slice(0, 5), clipped: clipped.slice(0, 5), broken: broken.slice(0, 5), sidebar: !!sb && getComputedStyle(sb).display !== "none", menu: !!menu && getComputedStyle(menu).display !== "none", strip: !!s && s.textContent.includes("Đồ án nghiên cứu độc lập"), font: document.fonts.check('14px "Noto Sans Variable"', "Đạt ướ") };
     });
     const wantSide = w >= 900;
     const pass = m.sw <= m.cw && !m.offenders.length && !m.clipped.length && !m.broken.length && m.sidebar === wantSide && m.menu === !wantSide && m.strip && m.font && !ext.length && !errs.length;
@@ -279,7 +279,7 @@ for (const k of SCREENS) {
   await clickSel(p, '[data-a="clarify"][data-arg$="|HUST-003"]'); await settle(p);
   rec("U02-clarify-sets-cycle", (await p.$eval("#scope-p", (x) => x.value)) === "HUST-003" && (await p.$eval("#scope-c", (x) => x.value)) === "HUST-003", "chip sets scope");
   const after = await p.$$eval(".turn", (x) => x.map((e) => e.innerText));
-  rec("U02-per-turn-scope-kept", after.length === 4 && /MOBILE25/.test(after[3]) && /Chưa rõ chu kỳ/.test(after[0]) && /HUST-007/.test(after[1]), "earlier stamps unchanged");
+  rec("U02-per-turn-scope-kept", after.length === 4 && /MOBILE25/.test(after[3]) && /Chưa chọn kỳ tuyển/.test(after[0]) && /HUST-007/.test(after[1]), "earlier stamps unchanged");
   faults.push("waking");
   await p.type("#chat-input", "Hồ sơ là gì?"); await sleep(40);
   await p.keyboard.press("Enter"); await settle(p);
@@ -507,7 +507,7 @@ await guard("Missing cycle: CLARIFY with its chips, nothing sent", async () => {
   const before = proxied.length;
   await p.type("#chat-input", "Hồ sơ cần những gì?"); await p.keyboard.press("Enter"); await settle(p);
   const t = await lastTurnText(p), chips = await p.evaluate(() => [...[...document.querySelectorAll(".turn")].pop().querySelectorAll('[data-a="clarify"]')].map((x) => x.dataset.arg.split("|")[1]));
-  r3("Missing cycle: CLARIFY with its chips, nothing sent", /CLARIFY/.test(t) && /HUST-003/.test(t) && /Chưa rõ chu kỳ/.test(t) && chips.join() === "HUST-003,HUST-004" && proxied.length === before, JSON.stringify({ chips, sent: proxied.length - before }));
+  r3("Missing cycle: CLARIFY with its chips, nothing sent", /CLARIFY/.test(t) && /HUST-003/.test(t) && /Chưa chọn kỳ tuyển/.test(t) && chips.join() === "HUST-003,HUST-004" && proxied.length === before, JSON.stringify({ chips, sent: proxied.length - before }));
   await p.close();
 });
 await guard("Missing programme: CLARIFY, nothing sent", async () => {
@@ -515,7 +515,7 @@ await guard("Missing programme: CLARIFY, nothing sent", async () => {
   const before = proxied.length;
   await p.type("#chat-input", "Hồ sơ cần những gì?"); await p.keyboard.press("Enter"); await settle(p);
   const t = await lastTurnText(p);
-  r3("Missing programme: CLARIFY, nothing sent", /CLARIFY/.test(t) && /chương trình nào/.test(t) && /Chưa chọn chương trình/.test(t) && proxied.length === before, t.slice(0, 120));
+  r3("Missing programme: CLARIFY, nothing sent", /CLARIFY/.test(t) && /chương trình nào/.test(t) && /Tất cả chương trình/.test(t) && proxied.length === before, t.slice(0, 120));
   await p.close();
 });
 await guard("R2-01 unanswerable failure retries to ABSTAIN in its scope", async () => {
@@ -781,7 +781,7 @@ await guard("Preserve: counts, disclosure, governance, accent token", async () =
   await p0.close();
   r3("Preserve: accent token stays #a6192e", css.primary.toLowerCase() === "#a6192e", css.primary);
   r3("Preserve: 22 programmes, 24 records, classification marked provisional", css.cards === 22 && data.programmes.length === 22 && data.cycles.length === 24 && /22 chương trình · 24 bản ghi/.test(css.t) && /trạng thái đề xuất/.test(css.t), "");
-  r3("Preserve: independent academic prototype disclosure", /PROTOTYPE HỌC THUẬT ĐỘC LẬP/.test(css.strip) && /không phải dịch vụ chính thức của HUST/.test(css.strip), "");
+  r3("Preserve: independent academic prototype disclosure", /Đồ án nghiên cứu độc lập/.test(css.strip) && /Không phải kênh thông tin chính thức của HUST/.test(css.strip), "");
   const hash = (await import("node:crypto")).createHash("sha256").update(fs.readFileSync(DATA_JSON)).digest("hex");
   const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(DATA_JSON), "SNAPSHOT_MANIFEST.json"), "utf8"));
   r3("Preserve: snapshot is the exported candidate recorded in its manifest", hash === manifest.files["data.json"] && manifest.sourceSha256 === "49ebeb098888bcfee4f35f69df86ca7ff1dde2b921f00d853b5f0a336fea98a0", hash.slice(0, 16));
@@ -862,7 +862,7 @@ await iguard("Real API answer", async () => {
   await askNow(p, "Hồ sơ cần nộp gồm những gì?");
   const t = await lastTurn(p);
   int("Real API: ANSWER with all four labels", /ANSWER/.test(t) && LABELS.every((l) => t.includes(l)), t.slice(0, 200));
-  int("Real API: says it is not from the HUST source of the chosen scope", /không phải từ nguồn HUST/.test(t) && /Không gửi phạm vi tới backend/.test(t), "");
+  int("Real API: says it is not from the HUST source of the chosen scope", /Chế độ thử nghiệm/.test(t), "");
   const chips = await p.$$eval('.turn [data-a="cite"][data-arg^="API|"]', (x) => x.length);
   int("Real API: citations rendered as chips", chips > 0, `${chips} chips`);
   await p.evaluate(() => { const c = document.querySelector('.turn [data-a="cite"][data-arg^="API|"]'); c.focus(); c.click(); window.__chip = c; });

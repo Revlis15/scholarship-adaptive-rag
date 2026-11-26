@@ -317,3 +317,31 @@ test("chatBackend: one source for the chat backend shown in the strip, composer 
 test("source-coverage labels shown to learners are words, not status codes", () => {
   for (const [code, v] of Object.entries(model.ST)) assert.notEqual(v.t, code, code);
 });
+
+test("privacy text follows the configured RAG generation provider and never overclaims", () => {
+  const { ragLlm, privacyText, composerSentTo } = model;
+  assert.equal(ragLlm("adaptive-rag/test-double"), "test-double");
+  assert.equal(ragLlm("adaptive-rag/gemini-2.5-flash"), "gemini");
+  assert.equal(ragLlm("adaptive-rag/openai"), "openai");
+  assert.equal(ragLlm("adaptive-rag/api"), "unknown");
+  const td = privacyText("rag", "adaptive-rag/test-double");
+  assert.match(td, /không có dữ liệu nào được gửi tới nhà cung cấp AI bên ngoài/);
+  assert.match(td, /không được chuyển tới bước tìm kiếm hay mô hình/);
+  // A real LLM behind the API: question, history and evidence reach the provider, and the text says so.
+  assert.match(privacyText("rag", "adaptive-rag/gemini-2.5-flash"), /câu hỏi, các lượt trước đó và các đoạn trích tìm được tới Google Gemini API/);
+  assert.match(privacyText("rag", "adaptive-rag/openai"), /OpenAI API/);
+  assert.match(privacyText("rag", "adaptive-rag/api"), /có thể gửi/);
+  assert.doesNotMatch(privacyText("rag", "adaptive-rag/api"), /không có dữ liệu nào được gửi/);
+  assert.match(composerSentTo("rag", "adaptive-rag/gemini-x"), /Google Gemini/);
+  assert.doesNotMatch(composerSentTo("rag", "adaptive-rag/test-double"), /Gemini|OpenAI/);
+  assert.match(privacyText("gemini", "gemini-3.5-flash-lite"), /Google Gemini API/);
+});
+
+test("the scope is described as sent only where the backend uses it", () => {
+  assert.equal(model.scopeReachesBackend("rag"), false);
+  assert.equal(model.scopeReachesBackend("r3"), false);
+  assert.equal(model.scopeReachesBackend("gemini"), true);
+  assert.equal(model.scopeReachesBackend("synthetic"), true);
+  assert.match(model.scopeNote("rag"), /chưa lọc theo chương trình/);
+  for (const l of ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK", "LIVE_LLM"]) assert.ok(model.ANSWER_LABEL_TEXT[l], l);
+});

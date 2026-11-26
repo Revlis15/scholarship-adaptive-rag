@@ -95,6 +95,62 @@ export function chatBackend(mode: "provider" | "r3", model: string | null): Chat
   if (model?.startsWith("synthetic-double")) return "synthetic";
   return "gemini";
 }
+/** The model behind the RAG path, from SARAG_RAG_GENERATION_LABEL (the web's display label of the
+ *  API's SARAG_GENERATION_PROVIDER). An unset or unknown label is "unknown", so the privacy text never
+ *  claims more than the configuration says. */
+export type RagLlm = "test-double" | "gemini" | "openai" | "unknown";
+export function ragLlm(model: string | null): RagLlm {
+  const label = model?.startsWith("adaptive-rag/") ? model.slice("adaptive-rag/".length).toLowerCase() : "";
+  if (label === "test-double") return "test-double";
+  if (label.startsWith("gemini")) return "gemini";
+  if (label.startsWith("openai") || label.startsWith("gpt")) return "openai";
+  return "unknown";
+}
+const RAG_LLM_SENT: Record<RagLlm, string> = {
+  "test-double": "Câu trả lời do mô hình thử nghiệm (test double) chạy trên máy chủ tạo; không có dữ liệu nào được gửi tới nhà cung cấp AI bên ngoài.",
+  gemini: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, các lượt trước đó và các đoạn trích tìm được tới Google Gemini API.",
+  openai: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, các lượt trước đó và các đoạn trích tìm được tới OpenAI API.",
+  unknown: "Tùy cấu hình, máy chủ ScholarLens có thể gửi câu hỏi, các lượt trước đó và các đoạn trích tìm được tới một nhà cung cấp mô hình ngôn ngữ bên ngoài để tạo câu trả lời.",
+};
+const SENSITIVE = "Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).";
+/** Where a question goes, per backend: the Help privacy section (full) and the composer help (short).
+ *  Must follow the real data path: /api/chat → rag-provider.mjs sends {query, history ≤ 6} to the
+ *  API, which puts question, history and evidence into one LLMPort call; the programme is not sent. */
+export function privacyText(backend: ChatBackend, model: string | null): string {
+  if (backend === "rag") {
+    return "Câu hỏi của bạn, cùng tối đa sáu lượt trước trong cuộc trò chuyện, được gửi tới máy chủ ScholarLens (dịch vụ riêng, không công khai) để tìm trong các nguồn đã lập chỉ mục. " +
+      RAG_LLM_SENT[ragLlm(model)] + " Chương trình đang chọn không được chuyển tới bước tìm kiếm hay mô hình. " + SENSITIVE;
+  }
+  if (backend === "synthetic") return "Câu trả lời do synthetic-double (TEST DOUBLE) tạo ngay trên máy chủ ScholarLens; câu hỏi không được gửi tới mô hình AI bên ngoài. " + SENSITIVE;
+  if (backend === "gemini") return "Câu hỏi của bạn, các lượt trước và thông tin công khai của chương trình, kỳ tuyển đang chọn được máy chủ ScholarLens gửi tới Google Gemini API để tạo câu trả lời. " + SENSITIVE;
+  return "Chỉ câu hỏi được gửi tới backend thử nghiệm, chạy trên dữ liệu tổng hợp. Không có gì được lưu lại.";
+}
+export function composerSentTo(backend: ChatBackend, model: string | null): string {
+  if (backend === "rag") {
+    const llm = ragLlm(model);
+    const ext = llm === "gemini" ? "; câu hỏi và đoạn trích được gửi tiếp tới Google Gemini" : llm === "openai" ? "; câu hỏi và đoạn trích được gửi tiếp tới OpenAI" : llm === "unknown" ? "; có thể được gửi tiếp tới nhà cung cấp mô hình ngôn ngữ" : "";
+    return "Câu hỏi được gửi tới máy chủ ScholarLens để tìm trong các nguồn đã lập chỉ mục" + ext + ". Đừng nhập thông tin cá nhân nhạy cảm.";
+  }
+  if (backend === "synthetic") return "Câu trả lời đến từ synthetic-double (TEST DOUBLE), không gửi tới mô hình AI bên ngoài.";
+  if (backend === "gemini") return "Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm.";
+  return "AI chạy trên dữ liệu tổng hợp.";
+}
+/** Whether the backend uses the programme scope. Only the Gemini and synthetic providers receive the
+ *  programme context (policy.mjs systemFor); the RAG path and /api/ask search every indexed source. */
+export const scopeReachesBackend = (backend: ChatBackend) => backend === "gemini" || backend === "synthetic";
+export function scopeNote(backend: ChatBackend): string {
+  if (scopeReachesBackend(backend)) return "Mã chương trình và kỳ tuyển được gửi kèm câu hỏi; máy chủ thêm thông tin công khai của chương trình để AI biết bạn hỏi về chương trình nào. Nơi đọc trong nguồn HUST do ScholarLens tra, không do AI tạo.";
+  if (backend === "rag") return "Phạm vi chỉ dùng để chỉ nơi đọc trong nguồn HUST bên dưới câu trả lời. Máy chủ tìm trong toàn bộ nguồn đã lập chỉ mục, chưa lọc theo chương trình.";
+  return "Phạm vi chỉ dùng ở giao diện để chỉ nơi đọc trong nguồn HUST; không được gửi tới backend.";
+}
+/** One plain-language line per technical answer label (A1); unknown labels are shown as they are. */
+export const ANSWER_LABEL_TEXT = table<string>({
+  STAGING: "Môi trường thử nghiệm, chưa phải bản phát hành chính thức.",
+  SYNTHETIC_ONLY: "Câu trả lời chỉ dựa trên dữ liệu tổng hợp (giả lập), không phải nguồn HUST.",
+  TEST_DOUBLE: "Câu trả lời do mô hình giả lập (test double) tạo, không phải mô hình ngôn ngữ thật.",
+  LIVE_LLM: "Câu trả lời do một mô hình ngôn ngữ thật tạo và có thể sai.",
+  NON_BENCHMARK: "Không phải kết quả đánh giá chất lượng (benchmark).",
+});
 /** The primary destination a learner route belongs to: Chat, or Explore for everything read from it. */
 export const primaryOf = (r: string) => (r === "chat" ? "chat" : "explore");
 export const REASONS = table<string>({
@@ -316,8 +372,8 @@ export function createModel(D: Snapshot) {
   }
   function scopeLabel(pid: string | null, cid: string | null) {
     const p = pid ? byProg[pid] : null;
-    if (!p) return "Chưa chọn chương trình";
-    return p.name + " · " + p.id + " · " + (cid ? byCycle[cid].label : "Chưa rõ chu kỳ");
+    if (!p) return "Tất cả chương trình";
+    return p.name + " · " + p.id + " · " + (cid ? byCycle[cid].label : "Chưa chọn kỳ tuyển");
   }
   function scopeRefs(cid: string, cat: string) {
     const rows = rowsFor(cid, cat);

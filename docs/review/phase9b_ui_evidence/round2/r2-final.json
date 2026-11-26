@@ -1,0 +1,1978 @@
+{
+ "label": "r2-final",
+ "base": "http://127.0.0.1:3399",
+ "generated": "2026-11-26T08:14:30.052Z",
+ "viewports": [
+  [
+   360,
+   780
+  ],
+  [
+   390,
+   844
+  ],
+  [
+   768,
+   1024
+  ],
+  [
+   1024,
+   768
+  ],
+  [
+   1440,
+   900
+  ],
+  [
+   1920,
+   1080
+  ]
+ ],
+ "results": [
+  {
+   "state": "explore-guest",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [
+    "button.tab",
+    "span",
+    "button.tab",
+    "span"
+   ],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 2557,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-guest",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [
+    "button.tab",
+    "span"
+   ],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 2278,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-guest",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 13,
+   "scrollHeight": 1491,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-guest",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1363,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-guest",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1246,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-guest",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1201,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-empty",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [
+    "button.tab",
+    "span",
+    "button.tab",
+    "span"
+   ],
+   "targetsUnder24": [],
+   "targetsUnder44": 12,
+   "scrollHeight": 993,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-empty",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [
+    "button.tab",
+    "span"
+   ],
+   "targetsUnder24": [],
+   "targetsUnder44": 12,
+   "scrollHeight": 935,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-empty",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 15,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-empty",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-empty",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-empty",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-guest",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 17,
+   "scrollHeight": 2781,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-guest",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 17,
+   "scrollHeight": 2608,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-guest",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 17,
+   "scrollHeight": 2183,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-guest",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 2075,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-guest",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1658,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-guest",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1616,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-empty-guest",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 7,
+   "scrollHeight": 876,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-empty-guest",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 7,
+   "scrollHeight": 844,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-empty-guest",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 7,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-empty-guest",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-empty-guest",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-empty-guest",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-guest",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 15,
+   "scrollHeight": 780,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-guest",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 15,
+   "scrollHeight": 844,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-guest",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 15,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-guest",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-guest",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-guest",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-abstain-guest",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 780,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-abstain-guest",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 844,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-abstain-guest",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-abstain-guest",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-abstain-guest",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-abstain-guest",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-error-guest",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 780,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-error-guest",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 844,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-error-guest",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-error-guest",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-error-guest",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-error-guest",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-signed-in",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [
+    "button.tab",
+    "span",
+    "button.tab",
+    "span"
+   ],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 2557,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-signed-in",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [
+    "button.tab",
+    "span"
+   ],
+   "targetsUnder24": [],
+   "targetsUnder44": 10,
+   "scrollHeight": 2278,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-signed-in",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 13,
+   "scrollHeight": 1491,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-signed-in",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1363,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-signed-in",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1246,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "explore-signed-in",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1201,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": null,
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/explore"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-signed-in",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 7,
+   "scrollHeight": 876,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-signed-in",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 7,
+   "scrollHeight": 859,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-signed-in",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 7,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-signed-in",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-signed-in",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-signed-in",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-trial-open",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 15,
+   "scrollHeight": 780,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": true,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-trial-open",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 15,
+   "scrollHeight": 844,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": true,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-trial-open",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 15,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": true,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-trial-open",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": true,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-trial-open",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": true,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-trial-open",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": true,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-scope-open",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 17,
+   "scrollHeight": 780,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-scope-open",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 17,
+   "scrollHeight": 844,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-scope-open",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 17,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-scope-open",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-scope-open",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-scope-open",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-to-chat",
+   "width": 360,
+   "height": 780,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [
+    "span",
+    "small"
+   ],
+   "targetsUnder24": [],
+   "targetsUnder44": 8,
+   "scrollHeight": 876,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "[SYNTHETIC] Aurora Exchange Lab · [SYNTHETIC] 2027 · học kỳ mùa thu · chỉ để chỉ nơi đọc",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": [
+     {
+      "id": "color-contrast",
+      "nodes": 1
+     }
+    ]
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-to-chat",
+   "width": 390,
+   "height": 844,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [
+    "span",
+    "small"
+   ],
+   "targetsUnder24": [],
+   "targetsUnder44": 8,
+   "scrollHeight": 844,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "[SYNTHETIC] Aurora Exchange Lab · [SYNTHETIC] 2027 · học kỳ mùa thu · chỉ để chỉ nơi đọc",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-to-chat",
+   "width": 768,
+   "height": 1024,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 8,
+   "scrollHeight": 1024,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "[SYNTHETIC] Aurora Exchange Lab · [SYNTHETIC] 2027 · học kỳ mùa thu · chỉ để chỉ nơi đọc",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-to-chat",
+   "width": 1024,
+   "height": 768,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 768,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "[SYNTHETIC] Aurora Exchange Lab · [SYNTHETIC] 2027 · học kỳ mùa thu · chỉ để chỉ nơi đọc",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-to-chat",
+   "width": 1440,
+   "height": 900,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 900,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "[SYNTHETIC] Aurora Exchange Lab · [SYNTHETIC] 2027 · học kỳ mùa thu · chỉ để chỉ nơi đọc",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "detail-to-chat",
+   "width": 1920,
+   "height": 1080,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 1080,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": null,
+   "facts": {
+    "scope": "[SYNTHETIC] Aurora Exchange Lab · [SYNTHETIC] 2027 · học kỳ mùa thu · chỉ để chỉ nơi đọc",
+    "turns": 0,
+    "trialOpen": false,
+    "hash": "#/chat?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-short",
+   "width": 360,
+   "height": 420,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 12,
+   "scrollHeight": 420,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": [
+     {
+      "id": "color-contrast",
+      "nodes": 4
+     }
+    ]
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-short",
+   "width": 390,
+   "height": 460,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 12,
+   "scrollHeight": 460,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": [
+     {
+      "id": "color-contrast",
+      "nodes": 4
+     }
+    ]
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-short",
+   "width": 768,
+   "height": 600,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": 14,
+   "scrollHeight": 600,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  },
+  {
+   "state": "chat-answer-short",
+   "width": 1024,
+   "height": 560,
+   "error": null,
+   "overflowX": 0,
+   "wideElements": [],
+   "targetsUnder24": [],
+   "targetsUnder44": null,
+   "scrollHeight": 560,
+   "focusObscured": [],
+   "covered": [],
+   "composerInView": true,
+   "facts": {
+    "scope": "Tất cả chương trình",
+    "turns": 1,
+    "trialOpen": false,
+    "hash": "#/chat"
+   },
+   "axe": {
+    "violations": [],
+    "incomplete": []
+   },
+   "pageErrors": []
+  }
+ ]
+}

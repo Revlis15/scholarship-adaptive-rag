@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
-import { CAT, ERRORS, REASONS, chatBackend, citeArg, promptHint, refText, type Turn } from "@/lib/r3/model";
+import { ANSWER_LABEL_TEXT, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, promptHint, refText, scopeNote, scopeReachesBackend, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, Tag, TierTag } from "./ui";
@@ -51,12 +51,23 @@ function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<st
   );
 }
 
-function Provenance({ api }: { api: ApiAnswer }) {
+/** Test-mode labels that mark an answer as not a real one (A1): synthetic data or a test double. */
+const TRIAL = ["SYNTHETIC_ONLY", "TEST_DOUBLE"];
+const isTrial = (api: ApiAnswer) => api.labels.some((l) => TRIAL.includes(l));
+
+/** A1: the API's technical labels as one badge, "Chế độ thử nghiệm", whose explanation opens with a
+ *  click, a tap or Enter/Space (native <details>). Every label stays listed with its code, so a
+ *  synthetic or test-double answer is always recognisable; answers without such labels get no badge. */
+function TrialBadge({ api }: { api: ApiAnswer }) {
+  if (!isTrial(api)) return null;
   return (
-    <div className="provenance">
-      <div className="tags">{api.labels.map((l) => <Tag key={l} cls="synthetic">{l}</Tag>)}</div>
-      <p className="stamp">Từ backend STAGING trên dữ liệu tổng hợp, không phải từ nguồn HUST của phạm vi đã chọn.</p>
-    </div>
+    <details className="trial">
+      <summary><Ic n="flask" /><span>Chế độ thử nghiệm</span><Ic n="chev" /></summary>
+      <div className="trial-body">
+        <p>{api.labels.includes("SYNTHETIC_ONLY") ? "Câu trả lời này đến từ dữ liệu tổng hợp, không phải từ nguồn HUST của phạm vi đã chọn." : "Câu trả lời này đến từ môi trường thử nghiệm."}</p>
+        <ul>{api.labels.map((l) => <li key={l}><code>{l}</code> {ANSWER_LABEL_TEXT[l] ?? ""}</li>)}</ul>
+      </div>
+    </details>
   );
 }
 
@@ -168,10 +179,9 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
   );
 }
 
-function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDiagnostics: boolean }) {
+function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn; showDiagnostics: boolean; backend: ChatBackend }) {
   const scope = m.scopeLabel(t.ctx.pid, t.ctx.cid);
   const sent = t.state !== "CLARIFY";
-  const provider = ctl.opts.mode === "provider";
   let body: ReactNode;
   if (t.state === "GEMINI") {
     body = <GeminiBody t={t} ctl={ctl} m={m} />;
@@ -198,7 +208,7 @@ function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDia
   } else if (t.state === "ANSWER") {
     body = (
       <div className="a">
-        <div className="a-head"><strong>ScholarLens</strong><Tag>ANSWER · Có dẫn chứng</Tag></div>
+        <div className="a-head"><strong>ScholarLens</strong><span className="a-tags"><Tag>ANSWER · Có dẫn chứng</Tag><TrialBadge api={t.api} /></span></div>
         <AnswerText t={t} text={t.api.answer ?? ""} labels={new Set(t.api.citations.map((c) => c.label))} />
         <div className="sources">
           <h3 className="sources-title">Nguồn của câu trả lời</h3>
@@ -206,13 +216,11 @@ function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDia
             {t.api.citations.map((c) => (
               <li className="ref-line" key={c.anchor.citation_id}>
                 <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn tổng hợp " + c.label}>{c.label}</Btn>
-                <Tag cls="synthetic">SYNTHETIC</Tag>
                 <span>{c.source_label} · {c.span_refs.length > 1 ? c.span_refs.length + " vị trí trong tài liệu" : "1 vị trí trong tài liệu"}</span>
               </li>
             ))}
           </ul>
         </div>
-        <Provenance api={t.api} />
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
         <Actions t={t} ctl={ctl} m={m} />
@@ -224,12 +232,11 @@ function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDia
       <div className="a">
         <div className="a-head">
           <strong>ScholarLens</strong>
-          {t.state === "ABSTAIN" ? <Tag cls="neutral">ABSTAIN · Chưa đủ bằng chứng</Tag> : <Tag>CLARIFY · Cần làm rõ</Tag>}
+          <span className="a-tags">{t.state === "ABSTAIN" ? <Tag cls="neutral">ABSTAIN · Chưa đủ bằng chứng</Tag> : <Tag>CLARIFY · Cần làm rõ</Tag>}<TrialBadge api={t.api} /></span>
         </div>
-        <h3>Backend chưa trả lời từ dữ liệu tổng hợp</h3>
+        <h3>{t.api.labels.includes("SYNTHETIC_ONLY") ? "Backend chưa trả lời từ dữ liệu tổng hợp" : "Chưa trả lời từ các nguồn đã lập chỉ mục"}</h3>
         <p>{(code && REASONS[code]) || "Hệ thống không đưa ra câu trả lời."} Điều này không nói lên gì về quy định của HUST; hãy kiểm tra với đơn vị ban hành.</p>
         {code && <span className="mono">{code}</span>}
-        <Provenance api={t.api} />
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
         <Actions t={t} ctl={ctl} m={m} />
@@ -241,7 +248,7 @@ function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDia
       <p className="q">{t.ctx.q}</p>
       <p className="stamp turn-scope">
         Phạm vi lượt này: {scope}
-        {sent && (provider ? (t.ctx.pid ? " · Gửi kèm mã chương trình để AI biết ngữ cảnh" : "") : " · Không gửi phạm vi tới backend")}
+        {sent && t.ctx.pid && (scopeReachesBackend(backend) ? " · Gửi kèm mã chương trình để AI biết ngữ cảnh" : " · Chỉ dùng để chỉ nơi đọc, chưa dùng để lọc nguồn")}
         {t.retryOf != null && " · Thử lại lượt bị lỗi, giữ nguyên câu hỏi và phạm vi gốc"}
       </p>
       {body}
@@ -263,29 +270,41 @@ function FollowUps({ ctl }: Pick<ViewProps, "ctl">) {
   );
 }
 
-/** The programme and cycle the UI uses for its HUST pointers. Never sent to the backend. */
-function ScopePicker({ ctl, m }: Pick<ViewProps, "ctl" | "m">) {
-  const S = ctl.S, p = S.p ? m.byProg[S.p] : null, cycles = p ? p.cycles : [];
+/** A2: the question scope as one line that opens into the two pickers. Default: every programme.
+ *  The note says what the backend really does with it (only Gemini and the synthetic double get it). */
+function ScopePicker({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backend: ChatBackend }) {
+  const S = ctl.S, p = S.p ? m.byProg[S.p] : null, cycles = p ? p.cycles : [], open = S.chat.scopeOpen;
+  const cycle = p && S.c ? m.byCycle[S.c]?.label : null;
   return (
-    <section className="scope-pick" aria-label="Phạm vi">
-      <div className="scope-row">
-        <label className="field">Chương trình đang hỏi
-          <select data-f="scope-p" id="scope-p" value={S.p ?? ""} onChange={ctl.field}>
-            <option value="">Chưa chọn chương trình</option>
-            {m.D.programmes.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}
-          </select>
-        </label>
-        <label className="field cycle-field">Kỳ tuyển
-          <select data-f="scope-c" id="scope-c" value={S.c ?? ""} onChange={ctl.field} disabled={!p}>
-            <option value="">Chưa rõ chu kỳ</option>
-            {cycles.map((id) => <option key={id} value={id}>{m.byCycle[id].label}</option>)}
-          </select>
-        </label>
-        {p && <Btn a="scope-clear" cls="icon-btn scope-clear" aria-label="Bỏ chương trình đang chọn"><Ic n="x" /></Btn>}
+    <section className={"scope-pick" + (open ? " open" : "")} aria-label="Phạm vi câu hỏi">
+      <div className="scope-line">
+        <span className="scope-label">Phạm vi</span>
+        <span className="scope-value">{p ? <><strong>{p.name}</strong>{cycle ? <span> · {cycle}</span> : null}</> : <strong>Tất cả chương trình</strong>}
+          {p && !scopeReachesBackend(backend) && <small> · chỉ để chỉ nơi đọc</small>}</span>
+        <span className="scope-acts">
+          <Btn a="scope-toggle" cls="btn small ghost" id="scope-toggle" aria-expanded={open} aria-controls="scope-panel">{open ? "Xong" : p ? "Đổi" : "Chọn chương trình"}</Btn>
+          {p && <Btn a="scope-clear" cls="btn small ghost scope-clear" aria-label="Bỏ phạm vi, hỏi về tất cả chương trình">Bỏ</Btn>}
+        </span>
       </div>
-      <p className="scope-note">{ctl.opts.mode === "provider"
-        ? "Chỉ mã chương trình và kỳ tuyển được gửi kèm câu hỏi, để AI biết bạn hỏi về chương trình nào. Nơi đọc trong nguồn HUST do ScholarLens tra, không do AI tạo."
-        : "Phạm vi chỉ dùng ở giao diện để chỉ nơi đọc trong nguồn HUST; chưa được gửi tới AI."}</p>
+      {open && (
+        <div id="scope-panel" className="scope-panel">
+          <div className="scope-row">
+            <label className="field">Chương trình đang hỏi
+              <select data-f="scope-p" id="scope-p" value={S.p ?? ""} onChange={ctl.field}>
+                <option value="">Tất cả chương trình</option>
+                {m.D.programmes.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}
+              </select>
+            </label>
+            <label className="field cycle-field">Kỳ tuyển
+              <select data-f="scope-c" id="scope-c" value={S.c ?? ""} onChange={ctl.field} disabled={!p}>
+                <option value="">Chưa chọn kỳ tuyển</option>
+                {cycles.map((id) => <option key={id} value={id}>{m.byCycle[id].label}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="scope-note">{scopeNote(backend)}</p>
+        </div>
+      )}
     </section>
   );
 }
@@ -300,16 +319,8 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
   const c = ctl.S.chat, started = c.turns.length > 0 || c.pending;
   const provider = ctl.opts.mode === "provider";
   const backend = chatBackend(ctl.opts.mode, model);
-  const sentTo = {
-    rag: "Câu hỏi được gửi tới máy chủ ScholarLens để tìm trong các nguồn đã lập chỉ mục và tạo câu trả lời kèm trích dẫn; đừng nhập thông tin cá nhân nhạy cảm. ",
-    synthetic: "Câu trả lời đến từ synthetic-double (TEST DOUBLE), không gửi tới mô hình AI bên ngoài. ",
-    gemini: "Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời; đừng nhập thông tin cá nhân nhạy cảm. ",
-    r3: "",
-  }[backend];
-  const help = backend === "r3"
-    ? "Enter để gửi, Shift+Enter xuống dòng. AI chạy trên dữ liệu tổng hợp; hội thoại mất khi tải lại trang."
-    : "Enter để gửi, Shift+Enter xuống dòng. " + sentTo +
-      (ctl.opts.signedIn ? "Hội thoại được lưu vào tài khoản của bạn; xóa được trong Lịch sử." : "Hội thoại chỉ giữ trong trang này, mất khi tải lại trang.");
+  const help = composerSentTo(backend, model) + " " +
+    (provider && ctl.opts.signedIn ? "Hội thoại được lưu vào tài khoản của bạn; xóa được trong Lịch sử." : "Hội thoại chỉ giữ trong trang này, mất khi tải lại trang.");
   const hint = promptHint(c.prompt, !!ctl.S.p, !!ctl.S.c);
   const unavailable = !!m.D.publicationPending;
   // Fixed slots keep the composer mounted between the landing and the conversation, so focus stays.
@@ -329,12 +340,17 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
           <p>Dành cho sinh viên Bách khoa Hà Nội: khám phá các chương trình do HUST công bố và hỏi AI, kèm nguồn để tự kiểm tra.</p>
         </header>
       )}
-      {started ? <ScopePicker ctl={ctl} m={m} /> : null}
+      {started ? <ScopePicker ctl={ctl} m={m} backend={backend} /> : null}
       {started ? (
         <section className="conversation" aria-label="Hội thoại">
           <div aria-live="polite">
-            {c.turns.map((t) => <TurnView key={t.id} t={t} ctl={ctl} m={m} showDiagnostics={showDiagnostics} />)}
-            {c.pending && <p role="status" className="stamp pending">{provider ? "Đang tạo câu trả lời bằng Gemini…" : "Đang truy xuất và tạo câu trả lời… Máy chủ miễn phí có thể mất khoảng một phút để khởi động."}</p>}
+            {c.turns.map((t) => <TurnView key={t.id} t={t} ctl={ctl} m={m} showDiagnostics={showDiagnostics} backend={backend} />)}
+            {c.pending && (
+              <div className="turn pending-turn">
+                <p className="q">{c.pendingQ}</p>
+                <p role="status" className="stamp pending"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{backend === "gemini" ? "Đang tạo câu trả lời bằng Gemini…" : "Đang tìm trong nguồn và tạo câu trả lời…"}</p>
+              </div>
+            )}
           </div>
           <FollowUps ctl={ctl} />
         </section>
@@ -345,11 +361,11 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
       <form className="composer" data-form="chat" onSubmit={ctl.submit}>
         <label className="sr-only" htmlFor="chat-input">Câu hỏi cho ScholarLens</label>
         <div className="composer-row">
-          <textarea id="chat-input" data-f="chat-input" rows={2} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp về chương trình đang chọn..." : "Hỏi về đối tượng, hồ sơ, mốc nộp hoặc quyền lợi của một chương trình..."} aria-describedby="composer-help" disabled={unavailable} />
+          <textarea id="chat-input" data-f="chat-input" rows={2} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp…" : "Hỏi về đối tượng, hồ sơ, hạn nộp hoặc quyền lợi…"} aria-describedby="composer-help" disabled={unavailable} />
           <button type="submit" className="btn primary send" aria-label="Gửi câu hỏi" disabled={unavailable || !c.input.trim() || c.pending}><Ic n="arrow" /></button>
         </div>
         {hint && <p className="composer-hint" role="note" id="composer-hint">{hint}</p>}
-        <small id="composer-help">{help}{provider && <> <Btn a="help" arg="privacy" cls="link">Quyền riêng tư</Btn></>}</small>
+        <small id="composer-help"><span className="kbd-hint">Enter để gửi, Shift+Enter xuống dòng. </span>{help} <Btn a="help" arg="privacy" cls="link">Quyền riêng tư</Btn></small>
       </form>
       {started || unavailable ? null : (
         <div className="landing-more">
@@ -360,7 +376,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
         </div>
       )}
       {/* On the landing the picker follows the prompts, so the question and the three prompts come first. */}
-      {started || unavailable ? null : <ScopePicker ctl={ctl} m={m} />}
+      {started || unavailable ? null : <ScopePicker ctl={ctl} m={m} backend={backend} />}
     </div>
   );
 }

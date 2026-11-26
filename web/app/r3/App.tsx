@@ -12,7 +12,7 @@ import { Ic } from "./ui";
 export type ViewerInfo = { name: string | null; email: string; avatarUrl: string | null };
 type Props = {
   snapshot: Snapshot; viewer: ViewerInfo | null; isAdmin: boolean; loginAvailable: boolean;
-  chat: { mode: "provider" | "r3"; model: string | null }; initialSaved: string[];
+  chat: { mode: "provider" | "r3"; model: string | null }; initialSaved: string[]; syntheticData: boolean;
   signinProblem: "unavailable" | "denied" | "failed" | null; showDiagnostics: boolean;
 };
 
@@ -34,14 +34,17 @@ function Screen({ ctl, m, showDiagnostics, model }: { ctl: Controller; m: Model;
 }
 
 
-function stripText(route: string, m: Model, mode: "provider" | "r3", model: string | null) {
-  if (ROUTES[route].admin) return `${m.D.admin?.adminStripSnapshot}; không có quyền quản trị thực.`;
-  if (m.D.publicationPending) return "Dữ liệu chương trình đang được cập nhật và chưa được công bố.";
-  if (route === "chat" && chatBackend(mode, model) === "rag") return "Chat AI dùng AdaptiveRAG: câu trả lời được tạo từ các nguồn đã lập chỉ mục và kèm trích dẫn; vẫn là bản thử nghiệm, hãy đối chiếu nguồn chính thức.";
-  if (route === "chat" && chatBackend(mode, model) === "synthetic") return "Chat AI dùng synthetic-double (TEST DOUBLE) trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ.";
-  if (route === "chat" && mode === "provider") return "Chat AI dùng Google Gemini ở chế độ THỬ NGHIỆM: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ.";
-  if (route === "chat") return "Câu trả lời đến từ backend STAGING: dữ liệu TỔNG HỢP, mô hình TEST_DOUBLE, NON_BENCHMARK. Không phải nội dung HUST, không dùng để nộp hồ sơ.";
-  return `${m.D.ui.learnerStripSnapshot}, tĩnh, không qua backend; không dùng để nộp hồ sơ.`;
+/** A3: the details that used to fill the disclosure strip, now in Help (Giới thiệu). */
+function aboutLines(m: Model, mode: "provider" | "r3", model: string | null) {
+  const backend = chatBackend(mode, model);
+  const data = m.D.publicationPending
+    ? "Dữ liệu chương trình đang được cập nhật và chưa được công bố."
+    : `Khám phá và Chi tiết: ${m.D.ui.learnerStripSnapshot}, tĩnh, không qua backend; không dùng để nộp hồ sơ.`;
+  const chat = backend === "rag" ? "Chat AI dùng AdaptiveRAG: câu trả lời được tạo từ các nguồn đã lập chỉ mục và kèm trích dẫn; vẫn là bản thử nghiệm, hãy đối chiếu nguồn chính thức."
+    : backend === "synthetic" ? "Chat AI dùng synthetic-double (TEST DOUBLE) trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ."
+    : backend === "gemini" ? "Chat AI dùng Google Gemini ở chế độ thử nghiệm: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ."
+    : "Chat AI dùng backend STAGING trên dữ liệu tổng hợp, mô hình thử nghiệm (TEST_DOUBLE, NON_BENCHMARK). Không phải nội dung HUST, không dùng để nộp hồ sơ.";
+  return [data, chat];
 }
 
 const SIGNIN_PROBLEM = {
@@ -50,11 +53,11 @@ const SIGNIN_PROBLEM = {
   failed: "Đăng nhập Google chưa hoàn tất: bạn đã hủy hoặc Google báo lỗi. Vui lòng thử lại.",
 } as const;
 
-export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat, initialSaved, signinProblem, showDiagnostics }: Props) {
+export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat, initialSaved, syntheticData, signinProblem, showDiagnostics }: Props) {
   const holder = useRef<{ ctl: Controller; m: Model } | null>(null);
   if (!holder.current) {
     const m = createModel(snapshot);
-    holder.current = { m, ctl: new Controller(m, isAdmin, { mode: chat.mode, signedIn: viewer !== null, saved: initialSaved }) };
+    holder.current = { m, ctl: new Controller(m, isAdmin, { mode: chat.mode, signedIn: viewer !== null, saved: initialSaved, backend: chatBackend(chat.mode, chat.model) }) };
   }
   const { ctl, m } = holder.current;
   const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -107,7 +110,11 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
           </header>
           <div className="strip" role="note">
             <Ic n="flask" />
-            <span><strong>PROTOTYPE HỌC THUẬT ĐỘC LẬP</strong> — không phải dịch vụ chính thức của HUST. {stripText(S.r, m, chat.mode, chat.model)}</span>
+            {/* A3: one short line; the details are in Help → Giới thiệu. Admin screens keep their snapshot line. */}
+            <span><strong>ScholarLens</strong> — Đồ án nghiên cứu độc lập. Không phải kênh thông tin chính thức của HUST.
+              {admin ? ` ${m.D.admin?.adminStripSnapshot}; không có quyền quản trị thực.` : null}
+              {!admin && syntheticData && <> <span className="strip-tag">Dữ liệu thử nghiệm</span></>}
+              {" "}<button type="button" className="strip-more" data-a="help" data-arg="about">Giới thiệu</button></span>
           </div>
           {signinProblem && !viewer && <div className="notice neutral signin-problem" role="status">{SIGNIN_PROBLEM[signinProblem]}</div>}
           <main id="main-content" tabIndex={-1} className={"r-" + S.r}><Screen ctl={ctl} m={m} showDiagnostics={showDiagnostics} model={chat.model} /></main>
@@ -130,7 +137,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
       )}
       <Drawer ctl={ctl} m={m} />
       {S.hist && <History ctl={ctl} m={m} />}
-      {S.help && <Help backend={chatBackend(chat.mode, chat.model)} />}
+      {S.help && <Help backend={chatBackend(chat.mode, chat.model)} model={chat.model} about={aboutLines(m, chat.mode, chat.model)} />}
       {/* v1.2: one status line for the whole app (copy, save, history), outside the inert shell. */}
       {S.note && <p className="toast" role="status">{S.note}</p>}
     </div>

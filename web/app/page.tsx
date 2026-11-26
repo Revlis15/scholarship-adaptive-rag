@@ -1,5 +1,6 @@
 import { currentViewer, isAdminPreview } from "@/lib/auth";
 import { chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
+import { CONTENT_PROFILE } from "@/lib/r3/content";
 import { PublicationUnavailable, loadSnapshot, pendingSnapshot } from "@/lib/r3/snapshot";
 import type { Snapshot } from "@/lib/r3/model";
 import { getDb } from "@/lib/server/db";
@@ -50,6 +51,7 @@ export default async function Home({ searchParams }: { searchParams: Search }) {
       loginAvailable={loginAvailable}
       chat={{ mode, model: provider?.model ?? null }}
       initialSaved={saved}
+      syntheticData={(CONTENT_PROFILE as string) !== "hust"}
       signinProblem={signinProblem}
       showDiagnostics={showDiagnostics}
     />

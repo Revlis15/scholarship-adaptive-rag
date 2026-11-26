@@ -5,7 +5,7 @@
 // APIs, which take the account from the server session, never from this code.
 import { askBackend, type AskOutcome } from "@/lib/r3/ask-client.mjs";
 import { account, guestHistory, sendChat, type ChatOutcome } from "@/lib/chat/chat-client.mjs";
-import { DEFAULT_ROUTE, PROMPT_TEXT, ROUTES, SYN, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
+import { DEFAULT_ROUTE, PROMPT_TEXT, ROUTES, SYN, type ChatBackend, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
 
 export const API_SOURCE = "API";
 const NAV_OPENER = '[data-a="nav-open"]';
@@ -19,7 +19,7 @@ export type State = {
   /** `past` holds earlier conversations of this page only: nothing is stored, a reload clears it. */
   /** `prompt`: the suggestion that filled the composer, while its text is unedited (F-02, F-06). */
   chat: {
-    turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; menu: number | null; past: { id: number; turns: Turn[] }[];
+    turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; menu: number | null; scopeOpen: boolean; pendingQ: string; past: { id: number; turns: Turn[] }[];
     /** v1.2, signed in: the stored thread of the current conversation, and the stored thread list. */
     threadId: string | null;
     server: { loading: boolean; threads: { id: string; title: string; updatedAt: string }[] | null; failed: boolean; confirmClear: boolean };
@@ -34,7 +34,8 @@ export type State = {
   ap: { role: string; decision: string; reason: string; confirm: boolean; record: string };
 };
 
-export type ControllerOptions = { mode: "provider" | "r3"; signedIn: boolean; saved: string[] };
+/** `backend`: which Chat backend answers (model.ts chatBackend), for texts that depend on it. */
+export type ControllerOptions = { mode: "provider" | "r3"; signedIn: boolean; saved: string[]; backend?: ChatBackend };
 
 export class Controller {
   S: State;
@@ -65,7 +66,7 @@ export class Controller {
     this.S = {
       r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, hist: false, collapsed: false, access: "available",
       ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: opts.signedIn ? opts.saved.filter((id) => m.byProg[id]) : [], open: false },
-      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, past: [], threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false } },
+      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, scopeOpen: false, pendingQ: "", past: [], threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false } },
       acct: { open: false, confirmDelete: false, busy: false },
       saveInvite: null,
       note: "",
@@ -152,6 +153,7 @@ export class Controller {
   }
 
   /* Focus, in order: a newly opened dialog; a route's heading; an explicit return target; an in-page result. */
+  private helpAt = "";
   afterRender() {
     const S = this.S, R = ROUTES[S.r];
     document.title = R.t + " · ScholarLens HUST";
@@ -161,6 +163,8 @@ export class Controller {
     if (opening) {
       this.ret = null; this.focusMain = false;
       document.getElementById(opening)?.focus();
+      // The composer's "Quyền riêng tư" link opens Help at its privacy section.
+      if (opening === "hp-close" && this.helpAt === "privacy") document.getElementById("hp-privacy")?.scrollIntoView({ block: "start" });
       return;
     }
     const top = this.topDialog();
@@ -210,7 +214,9 @@ export class Controller {
   private async send(ctx: TurnCtx, retryOf: number | null, opener?: string) {
     const c = this.S.chat;
     const focusAtSend = document.activeElement;
-    c.pending = true; this.render();
+    c.pending = true; c.pendingQ = ctx.q; this.render();
+    // A4: the conversation scrolls on its own; show the question being answered at its end.
+    requestAnimationFrame(() => { const el = document.querySelector(".conversation"); if (el) el.scrollTop = el.scrollHeight; });
     const out = this.opts.mode === "provider" ? await this.askProvider(ctx) : await askBackend(ctx.q);
     const a = document.activeElement as HTMLElement | null;
     const t = this.fromOutcome(ctx, out, retryOf);
@@ -246,7 +252,8 @@ export class Controller {
     // The provider chat answers general questions too; R3 needs a programme and a cycle first.
     if (this.opts.mode === "provider") { void this.send(ctx, null); return; }
     if (!ctx.pid || !ctx.cid) {
-      // Never guessed and never sent: R3 asks for the programme or cycle first.
+      // Never guessed and never sent: R3 asks for the programme or cycle first, with the picker open.
+      c.scopeOpen = true;
       this.addTurn({ ctx, retryOf: null, state: "CLARIFY", need: ctx.pid ? "cycle" : "programme" } as Omit<Turn, "id">);
       this.render();
       return;
@@ -264,6 +271,7 @@ export class Controller {
     S.chat.input = PROMPT_TEXT[kind].q; S.chat.prompt = kind;
     // R3 cannot send without a programme and a cycle (it asks CLARIFY), so the missing picker comes first.
     const target = !S.p ? "#scope-p" : !S.c ? "#scope-c" : "#chat-input";
+    if (target !== "#chat-input") S.chat.scopeOpen = true;
     if (S.r !== "chat") { this.routeRet = target; this.go(this.hashFor("chat")); return; }
     this.ret = target;
   }
@@ -431,7 +439,7 @@ export class Controller {
     else if (a === "nav-open") { S.nav = true; }
     else if (a === "nav-close") { S.nav = false; this.ret = NAV_OPENER; }
     else if (a === "collapse") { S.collapsed = !S.collapsed; this.ret = S.collapsed ? ".expand-btn" : '.sidebar [data-a="collapse"]'; }
-    else if (a === "help") { this.helpRet = t; S.help = true; }
+    else if (a === "help") { this.helpRet = t; this.helpAt = arg; S.help = true; }
     else if (a === "help-close") { S.help = false; this.ret = this.helpRet; }
     else if (a === "cite") {
       const pr = arg.split("|");
@@ -465,7 +473,8 @@ export class Controller {
       if (arg === "eligibility" || arg === "compare") this.prefill(arg);
       else return;
     }
-    else if (a === "scope-clear") { S.p = null; S.c = null; this.ret = "#scope-p"; this.render(); this.setHash(); return; }
+    else if (a === "scope-clear") { S.p = null; S.c = null; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; this.render(); this.setHash(); return; }
+    else if (a === "scope-toggle") { S.chat.scopeOpen = !S.chat.scopeOpen; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; }
     else if (a === "new-chat") { this.newChat(); }
     else if (a === "hist-open") {
       this.histRet = S.nav ? NAV_OPENER : t; S.hist = true; S.acct.open = false; S.nav = false;
