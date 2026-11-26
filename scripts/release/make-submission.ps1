@@ -63,9 +63,9 @@ $text = '\.(md|txt|ps1|psm1|sh|py|mjs|js|ts|tsx|json|toml|ya?ml|sql|css|example|
 # Run host names, the bucket name and the OAuth client ID; the workspace is any folder under VSC.
 $rules = @(
   @('[A-Za-z0-9._%+-]+@gmail\.com', 'owner@example.com'),
-  @('(?<=scholarlens-(web|api)-)\d{12}(?=\.)', '000000000000'),
-  @('(?<=-)\d{12}(?=-artifacts)', '000000000000'),
-  @('\b\d{12}(?=-[0-9a-z]{20,}\.apps\.googleusercontent\.com)', '000000000000'),
+  @('(?<=scholarlens-(web|api)-)(?!0{12})\d{12}(?=\.)', '000000000000'),
+  @('(?<=-)(?!0{12})\d{12}(?=-artifacts)', '000000000000'),
+  @('\b(?!0{12})\d{12}(?=-[0-9a-z]{20,}\.apps\.googleusercontent\.com)', '000000000000'),
   @('[A-Za-z]:[\\/]+VSC[\\/]+[^\\/\r\n"''`|<>]+', '<workspace>'),
   @('/[a-z]/VSC/[^/\r\n"''`|<>]+', '<workspace>'),
   @('[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'']+', '<home>'),
