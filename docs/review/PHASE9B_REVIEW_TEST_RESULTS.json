@@ -1,0 +1,56 @@
+{
+  "review": "ScholarLens Phase 9B release review",
+  "date": "2026-11-28",
+  "reviewer_independence": "NOT_INDEPENDENT: performed by the implementing agent; independent review gate not satisfied",
+  "range": { "base": "b5107bf", "target": "0ba3d593dede2873659e0d036606ce2b764fad4c", "branch": "deploy/gcp-dev-v1.2", "commits": 12, "working_tree_clean": true },
+  "verdict": "PASS_WITH_LIMITATIONS",
+  "blockers": 0,
+  "findings": [
+    { "id": "F-01", "severity": "medium", "title": "Scope wording: use 'Chương trình tham chiếu' and say the AI still searches all data (owner proposal)", "files": ["web/app/r3/Chat.tsx:192,251,281,283,292", "web/lib/r3/model.ts:143,328", "web/app/r3/Learner.tsx:279"], "status": "open" },
+    { "id": "F-02", "severity": "medium", "title": "Privacy text bound to SARAG_RAG_GENERATION_LABEL, not to the API's real provider; no runtime cross-check with TEST_DOUBLE/LIVE_LLM", "files": ["web/lib/r3/model.ts:98-137", "web/lib/chat/rag-provider.mjs:48", "web/.env.example:15-21"], "status": "open (latent; current configs consistent)" },
+    { "id": "F-03", "severity": "low", "title": "'tối đa sáu lượt trước' vs 6 messages (about 3 exchanges), 1500 chars each", "files": ["web/lib/r3/model.ts:121", "web/lib/chat/rag-provider.mjs:62"], "status": "open" },
+    { "id": "F-04", "severity": "low", "title": "Deep link leaves main hidden if the client bundle fails to load", "files": ["web/app/globals.css:295", "web/app/layout.tsx"], "status": "open" },
+    { "id": "F-05", "severity": "low", "title": "Disclosure strip wraps: 56 px at 390, 72 px at 320", "files": ["web/app/r3/App.tsx"], "status": "owner decision" },
+    { "id": "F-06", "severity": "low", "title": "Operator email, project number, OAuth client ID, Cloud SQL public IP in Dev git history/evidence (excluded from candidate)", "files": ["docs/review/gcp_dev_deploy_evidence/p3_04_cloudsql_create.log:9", "docs/SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md"], "status": "accept while repository is private" }
+  ],
+  "dev": {
+    "python": { "pytest": { "passed": 434, "skipped": 9, "failed": 0, "skip_reason": "SARAG_TEST_RAG_ADMIN_URL not set" }, "ruff_check": "pass", "ruff_format": "pass (102 files)", "mypy": "pass (71 files)", "hygiene": { "files": 454, "problems": 0 }, "hust_snapshot_tests_run_in_dev": { "selected": 10, "passed": 10 } },
+    "web": { "unit": { "passed": 200, "failed": 0, "skipped": 3 }, "tsc": "pass", "build_hust": "pass", "e2e": { "tests": 58, "passed": 57, "failed": 0, "skipped": 1, "skipped_test": "SEC-02-R2 statement_timeout (needs SARAG_TEST_PG_ADMIN_URL)" } },
+    "rag_functional_harness_local": { "checks": 31, "failed": 0 }
+  },
+  "hygiene_bypass_probe": { "variants": ["//", "DATA.json", "sub/data.json", "./", "../hust_r3", "Dev_Synthetic", ".bak", "data.json/x"], "flagged": 8, "not_flagged": 0 },
+  "secret_scan": { "tool": "regex over added lines of b5107bf..0ba3d59 (gitleaks not installed)", "credential_hits": 0, "pattern_self_match": 1, "personal_data": { "operator_email_lines": 6, "oauth_client_id": 1, "public_ip": 1, "location": "Dev docs/review and runbook; not in candidate" } },
+  "candidate": {
+    "commit": "0ba3d593dede2873659e0d036606ce2b764fad4c",
+    "files": 287,
+    "content_profile": "dev-synthetic",
+    "sha256_of_SHA256SUMS": "06ca5f37c76086092b03470226a4d7c83f1bd0ccb1ea35df52ceeb7a0e2fd585",
+    "reproducible_two_runs": true,
+    "checksum_mismatches": 0,
+    "absent": { "web/content/hust_r3": true, "web/publication/PUBLICATION_MANIFEST.json": true, "docs/review": true, "env_files_except_example": true, "config.local.ps1": true, "client_secret_json": true },
+    "residue": { "gmail": 0, "project_number": 0, "local_paths": 0, "operator_values": 0, "non_fixture_emails": 0 },
+    "python": { "pytest": { "passed": 424, "skipped": 19, "failed": 0 }, "ruff": "pass", "mypy": "pass" },
+    "web": { "npm_ci": "pass", "test_fixture": { "passed": 152, "failed": 0, "skipped": 7 }, "tsc": "pass", "build_dev_synthetic": "pass", "build_default_hust": "fails closed (snapshot absent, ENOENT)" },
+    "synthetic_refused_with_deploy_signal": { "NETLIFY": true, "CONTEXT": true, "DEPLOY_ID": true, "DEPLOY_URL": true, "SITE_ID": true, "SARAG_DEPLOY_CONTEXT": true },
+    "dockerfile_default_hust_path": "fails closed (tsc error after select hust)",
+    "gcp_scripts_without_config": "refused: SL_GCP_ACCOUNT is not set"
+  },
+  "superseded_submission": { "path": "D:/VSC/Đồ án 2026/ScholarLens-Submission", "commit": "ed3f4fbb3f650fcbdfd540f3e59793d491987440", "contains_hust_snapshot": true, "gcp_scripts_with_operator_email": 2, "status": "SUPERSEDED - DO NOT DISTRIBUTE", "modified_by_review": false },
+  "ui": {
+    "survey": { "label": "review-0ba3d59", "captures": 76, "covered": 0, "focusObscured": 0, "axeViolations": 0, "overflowStates": 0, "targetsUnder24": 0, "composerOutOfView": 0, "pageErrors": 0, "errors": 0 },
+    "probe": {
+      "deep_links": { "#/explore": "hidden before mount, visible after", "#/detail": "hidden before mount, visible after", "#/sources (guest)": "falls back to chat, visible", "#/unknownroute": "falls back to chat, visible", "#/chat": "visible" },
+      "no_js": "main visible (no route hint)",
+      "bundle_blocked_deep_link": "main stays hidden (F-04)",
+      "detail_to_chat": { "chat_requests": 0, "turns": 0, "hash_keeps_p_c": true },
+      "keyboard": { "badge_tab_reachable": true, "badge_enter_opens": true, "badge_space_closes": true, "focus_outline": "solid 2px", "scope_toggle_enter_opens_and_focuses_select": true, "help_privacy_section_in_view": true, "escape_returns_focus": true },
+      "reduced_motion_dots": "animation none",
+      "reflow_320": { "overflowX": 0, "strip_height_px": 72 },
+      "strip_height_390_px": 56,
+      "privacy_text_matches_config": "test-double label and test-double API"
+    }
+  },
+  "not_verified": ["independent reviewer (gate not satisfied)", "iOS Safari / real touch keyboard / Android device: NOT_VERIFIED_ON_DEVICE", "screen readers", "real Google sign-in", "DB-admin tests (9 pytest, 1 e2e)", "gitleaks", "web/tests/r3.browser.mjs"],
+  "constraints_respected": ["no code changes", "no LLM", "no HUST corpus for RAG", "no embeddings/indexing/evaluation", "no GCP/IAM changes", "no push/CI", "no deploy", "D1 untouched; web/.env.local not read", "no official Submission generated"],
+  "evidence": "D:/VSC/ScholarLens-Archive/phase9b-review-0ba3d59/"
+}
