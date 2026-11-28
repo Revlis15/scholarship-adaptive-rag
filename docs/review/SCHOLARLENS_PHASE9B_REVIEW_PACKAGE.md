@@ -2,90 +2,102 @@
 
 **Repository:** `D:\VSC\Đồ án 2026\ScholarLens-Dev`, branch `deploy/gcp-dev-v1.2` (local, chưa push).
 
-**Phạm vi:** toàn bộ thay đổi từ `b5107bf` (checkpoint pre-corpus đã đóng băng) tới **HEAD của branch tại thời điểm review**:
+**Phạm vi:** `b5107bf..b33e422`. `b33e422` là commit candidate (code). Các commit sau đó chỉ là tài liệu bàn giao.
 
 ```bash
-git log --oneline b5107bf..HEAD
-git diff b5107bf..HEAD -- . ':!docs/review/phase9b_ui_evidence' ':!docs/review/gcp_dev_deploy_evidence'
+git log --oneline b5107bf..b33e422
+git diff b5107bf..b33e422 -- . ':!docs/review/phase9b_ui_evidence' ':!docs/review/gcp_dev_deploy_evidence'
 ```
 
-Đây không phải audit toàn hệ thống. Không review lại các phase trước, không chạy LLM thật, không dùng corpus thật, không chạy RAG evaluation, không triển khai GCP.
+Không review lại các phase trước. Không chạy LLM thật, không dùng corpus HUST cho RAG, không chạy embedding hay RAG evaluation, không động tới GCP.
 
 ## Các commit
 
 | Commit | Nội dung | Rủi ro cần soi |
 |---|---|---|
-| `dea77e8` | Inventory workspace; đưa báo cáo và evidence GCP vào Git | Có secret hay dữ liệu cá nhân trong `docs/review/gcp_dev_deploy_evidence/` không |
-| `7f15657` | Xóa `build_prompt`/`grounding_report`/`isLocalPreview`; hygiene cho phép `web/content/dev_synthetic`; `.env.example` | Ngoại lệ hygiene có quá rộng không (đúng 5 tên file?). Gate production còn chặn dữ liệu ngoài danh sách không |
-| `3eee18b` | `chatBackend()`; câu chữ luồng dữ liệu; nguồn trích dẫn gọn; nhãn tiếng Việt; `scroll-padding` | Câu chữ quyền riêng tư có khớp luồng thật không |
-| `0a12ec1` | Script inline gợi ý route; `<main>` ẩn tới khi mount | CSP; route không hợp lệ hoặc admin; không có JavaScript; `data-mounted` khi HMR hoặc điều hướng |
-| `4b66cbb`, `ed3f4fb` | README; `make-submission.ps1` bản đầu | (đã được thay ở `6dc5cd1`..`0f8156a`) |
-| `66406d1` | Báo cáo Phase 9B vòng 1 | Chỉ tài liệu |
-| `1af7469` | **UI vòng 2:** badge "Chế độ thử nghiệm"; dòng phạm vi thu gọn; dải thông báo một dòng, mục Giới thiệu; khung Chat (hội thoại cuộn riêng, ô nhập không đè); câu chữ quyền riêng tư theo nhãn LLM của RAG; `ui-survey.mjs` mở rộng | Xem các mục kiểm tra 3–6 dưới đây |
-| `6dc5cd1`, `574e6d2`, `0f8156a` | **Đóng gói Submission:** loại snapshot HUST (hồ sơ fixture `dev-synthetic`); thay email, số project, đường dẫn local; `scripts/gcp/config.ps1` + `config.local.ps1` (git-ignored); `test:fixture`; test cần snapshot HUST tự skip khi vắng snapshot | Xem mục 1–2 |
-| (commit báo cáo cuối) | Báo cáo vòng 2, gói review này, checkpoint | Chỉ tài liệu |
+| `dea77e8` | Inventory; báo cáo và evidence GCP vào Git | Dữ liệu cá nhân và định danh vận hành trong `docs/review` (F-06: chấp nhận khi repo nội bộ) |
+| `7f15657` | Xóa dead code; ngoại lệ hygiene cho `web/content/dev_synthetic`; `.env.example` | Ngoại lệ có đúng 5 tên file không; có đường dẫn nào lách được không |
+| `3eee18b`, `0a12ec1` | UI vòng 1; script gợi ý route cho link sâu | Hydration; CSP |
+| `4b66cbb`, `ed3f4fb`, `66406d1` | README, script Submission bản đầu, báo cáo | Đã được thay ở các commit sau |
+| `1af7469` | UI vòng 2: badge thử nghiệm, dòng phạm vi, dải thông báo, khung Chat, câu chữ quyền riêng tư | Accessibility; bố cục mobile và viewport thấp |
+| `6dc5cd1`, `574e6d2`, `0f8156a` | Submission không có snapshot HUST; thay thế dữ liệu cá nhân; script GCP tham số hóa | Packaging; dư lượng dữ liệu |
+| `0ba3d59`, `e3a70a0` | Báo cáo vòng 2; bản ghi self-review | Chỉ tài liệu |
+| **`96e340d`** | **Đóng finding:** F-01, F-02, F-03, F-04, G-01, G-02, G-06 | **Trọng tâm review, xem mục dưới** |
+| `eab86fa`, `09bdd42` | Bộ quét dư lượng bỏ qua file nhị phân; khai báo fixture test | Allowlist có quá rộng không |
+| `b33e422` | Dòng "Chương trình tham chiếu" trên mobile; hội thoại giữ chiều cao khi panel phạm vi mở | Bố cục |
 
-## Các điểm kiểm tra bắt buộc
+## Điểm kiểm tra bắt buộc
 
-1. **Hygiene allowlist** (`scripts/check_repo_hygiene.py`, `tests/test_repo_hygiene_r3.py`).
-   - Ngoại lệ `web/content/dev_synthetic/` chỉ nhận đúng các tên trong `R3_FILES`?
-   - Một file khác cùng thư mục, tên gần giống, hay đường dẫn chuẩn hóa lệch (`..`, chữ hoa, Unicode) có bị chặn không?
-   - Các test `@needs_hust` mới chỉ skip khi thiếu snapshot? Trong Dev chúng vẫn chạy không?
+1. **Hygiene allowlist** (`scripts/check_repo_hygiene.py:300–317`, `tests/test_repo_hygiene_r3.py`).
+   - Thử đường dẫn lách: chữ hoa, `..`, `./`, `//`, thư mục con, hậu tố.
+   - Kiểm các test `@needs_hust` chỉ skip khi vắng snapshot.
 2. **Release packaging** (`scripts/release/make-submission.ps1`).
-   - Gói có thể chứa file chưa track, `docs/review`, `config.local.ps1`, `.env`, client JSON không?
-   - Mặc định có loại `web/content/hust_r3` và `web/publication/PUBLICATION_MANIFEST.json` không?
-   - Hồ sơ `dev-synthetic` có bị từ chối trong deploy build không (`content-profile.mjs`; thử `SARAG_DEPLOY_CONTEXT=production`)?
-   - Các luật thay thế (Gmail, số project 12 chữ số, đường dẫn `VSC`/`Users`) có bỏ sót hoặc làm hỏng mã không? Kiểm tra dư lượng có bắt được giá trị thật của `config.local.ps1` không?
-   - Gói có tái lập được từ commit không (`SHA256SUMS.txt`, `RELEASE.json`)?
-3. **Secret và dữ liệu cá nhân** trong lịch sử Git mới (`b5107bf..HEAD`), evidence và gói ứng viên.
-   - Chạy gitleaks hoặc grep: khóa API, token, DSN có mật khẩu, email thật, OAuth client secret.
-   - Lưu ý: email tài khoản vận hành và OAuth client ID (không phải secret) vẫn có trong lịch sử cũ và trong runbook ở Dev. Gói ứng viên thay chúng bằng placeholder.
-4. **Khởi tạo deep link và hydration** (`web/app/layout.tsx`, `globals.css`, `App.tsx`).
-   - Không nháy màn Chat; `suppressHydrationWarning` chỉ trên `<html>`; route lạ hoặc route admin không làm trang trống vĩnh viễn.
-5. **Câu chữ quyền riêng tư** (`web/lib/r3/model.ts`: `privacyText`, `composerSentTo`, `scopeNote`, `scopeReachesBackend`) so với luồng thật:
-   - `web/lib/chat/rag-provider.mjs` gửi `{query, history ≤ 6}`, không gửi chương trình;
-   - `src/sarag/app/generation.py` đưa câu hỏi, lịch sử và evidence vào một lời gọi LLM;
-   - `web/app/api/chat/route.ts`: Gemini và synthetic-double nhận ngữ cảnh chương trình qua `systemFor`.
+   - Loại snapshot HUST và manifest PENDING bằng `select-content-profile.mjs`.
+   - Các luật thay thế dữ liệu (Gmail, project ID, số project, đường dẫn local).
+   - Kiểm dư lượng: mọi email phải thuộc miền ví dụ hoặc fixture khai báo; mọi IPv4 công khai phải là fixture; giá trị thật của `config.local.ps1`.
+   - Bỏ qua file nhị phân (NUL hoặc UTF-8 không hợp lệ): có thể thành lỗ hổng không?
+   - Tái lập từ commit (`SHA256SUMS.txt`).
+   - Hồ sơ synthetic bị từ chối với mọi tín hiệu deploy.
+3. **Secret và dữ liệu cá nhân.**
+   - gitleaks (hoặc công cụ tương đương) trên `b5107bf..b33e422` và trên gói thử.
+   - Hai phát hiện đã được người thực hiện xếp loại false positive (`PHASE9B_REVIEW_TEST_RESULTS.json`).
+   - Không in giá trị secret.
+4. **Link sâu, hydration, CSP, không JS** (`web/app/layout.tsx`, `web/app/globals.css` gate `sl-reveal` và `#boot-note`). Thử các kịch bản:
+   - bundle bị chặn hoặc chậm;
+   - không JavaScript;
+   - route lạ, route admin với khách;
+   - `prefers-reduced-motion`.
 
-   Nhãn `SARAG_RAG_GENERATION_LABEL` quyết định câu chữ. Nhãn không rõ thì không được tuyên bố "không gửi ra ngoài".
-6. **Bố cục ô nhập và accessibility** (`web/app/globals.css` khối "Phase 9B round 2", `Chat.tsx`).
-   - Không control nào bị ô nhập hay thanh điều hướng che ở mọi vị trí cuộn.
-   - Focus nhìn thấy được; badge `<details>` dùng được bằng bàn phím và cảm ứng.
-   - Chiều cao thấp và bàn phím ảo.
+   CLS của link sâu không được tăng (mốc 0,0007).
+5. **Câu chữ quyền riêng tư và F-02 (trọng tâm).**
+   - `web/lib/chat/rag-provider.mjs`: `GENERATION_MODES`, claim `gen`, kiểm nhãn `TEST_DOUBLE`/`LIVE_LLM`, map 409.
+   - `web/lib/assertion.mjs`.
+   - `src/sarag/app/auth.py`: claim `gen`.
+   - `src/sarag/app/generation.py`: `mode` phải khớp backend.
+   - `src/sarag/app/http.py`: 409 `GENERATION_MODE_MISMATCH`, trước retrieval.
+   - `web/lib/r3/model.ts`: `ragLlm`, `privacyText`, `HISTORY_TEXT`.
+
+   Câu hỏi cần trả lời:
+   - Có đường nào khiến câu "không có dữ liệu nào được gửi tới nhà cung cấp AI bên ngoài" hiển thị trong khi API gọi provider remote không?
+   - Có làm hỏng reservation, dispatch hay settlement không?
+   - `/api/ask` có còn chỉ nhận `{query}` không?
+6. **F-01.**
+   - `scopeWords`, `scopeNote`, `promptHint` (`web/lib/r3/model.ts`); `Chat.tsx` (ScopePicker, dòng phạm vi của lượt, CLARIFY); `Learner.tsx` (Chi tiết).
+   - Với RAG và r3: "Chương trình tham chiếu" và "AI vẫn tra cứu toàn bộ dữ liệu đã lập chỉ mục."; không lọc theo chương trình.
+   - Chi tiết → Chat không tự gửi câu hỏi.
+7. **Bố cục ô nhập và accessibility.**
+   - Không control nào bị che ở mọi vị trí cuộn, kể cả khi mở panel phạm vi.
+   - Focus nhìn thấy được.
+   - Badge `<details>` dùng được bằng bàn phím.
+   - Viewport thấp.
    - Công cụ: `node web/tests/ui-survey.mjs <cap> <base> <out> <label>` trên build synthetic.
-7. **Publication isolation.** Không có dữ liệu PENDING/REJECTED tới người dùng. Manifest HUST giữ `PENDING_OWNER_PUBLICATION_APPROVAL`. Các e2e SEC-01 vẫn đạt.
-8. **Bất biến SEC-01/02/03.**
-   - `/api/ask` chỉ nhận `{query}`.
-   - Chat đi theo đường RAG thống nhất.
-   - Không có lời gọi generation nào ngoài reservation (`rid`/`tok`).
+8. **Publication isolation và SEC-01/02/03.**
+   - e2e SEC (cần `SARAG_TEST_PG_ADMIN_URL` cho SEC-02-R2).
+   - Harness synthetic.
+   - Manifest HUST giữ PENDING.
    - Quota không bị tính hai lần.
    - API luôn private.
-
-   Vòng 2 không sửa `route.ts`, `rag-provider.mjs`, `dispatch.mjs`, `store.mjs` hay mã Python của API (kiểm bằng `git diff --stat b5107bf..HEAD`).
 
 ## Cách kiểm chứng
 
 ```bash
+# PostgreSQL tạm (loopback) cho các test DB:
+#   docker run -d --name <tên> -e POSTGRES_PASSWORD=<ngẫu nhiên> -p 127.0.0.1:<port>:5432 pgvector/pgvector:pg17
+export SARAG_TEST_RAG_ADMIN_URL=postgresql://postgres:<pw>@127.0.0.1:<port>/postgres
+export SARAG_TEST_PG_ADMIN_URL=$SARAG_TEST_RAG_ADMIN_URL
 uv sync --extra gcp && uv run pytest && uv run ruff check src tests scripts && uv run mypy src
 uv run python scripts/check_repo_hygiene.py
 cd web && npm ci && npm test && npx tsc --noEmit -p . && npm run build && npm run test:e2e
-# Gói ứng viên thử (KHÔNG phải bản Submission chính thức):
-pwsh -NoProfile -File scripts/release/make-submission.ps1 -Commit HEAD -Out <thư mục trống ngoài workspace>
-#   trong gói: uv sync --extra gcp; uv run pytest; cd web; npm ci; npm run test:fixture;
-#   SARAG_CONTENT_PROFILE=dev-synthetic npm run build
+# Gói thử (KHÔNG phải bản Submission chính thức), ngoài workspace:
+pwsh -NoProfile -File scripts/release/make-submission.ps1 -Commit b33e422 -Out <thư mục trống>
 ```
 
-**Kết quả của người thực hiện (26/11/2026):**
-
-| Kiểm tra | Kết quả |
-|---|---|
-| Dev | pytest 434 pass, 9 skip; ruff, mypy sạch; hygiene 0; web unit 200 pass; `tsc` sạch; build HUST đạt; e2e 57 pass, 1 skip |
-| Harness chức năng RAG local | 31/31 |
-| Gói thử từ `0f8156a` (287 file) | checksum 0 lệch; không còn email, số project, đường dẫn local; pytest 424 pass, 19 skip; ruff, mypy sạch; `npm ci`; `test:fixture` 152 pass, 7 skip; `tsc` sạch; build synthetic đạt; build mặc định (HUST) dừng vì thiếu snapshot, như thiết kế; synthetic + `SARAG_DEPLOY_CONTEXT=production` bị từ chối; smoke `/`, `/api/health`, `sarag-api /health` đạt |
-| Khảo sát UI | 76 lần chụp: 0 control bị che, 0 vi phạm axe, 0 focus bị che, 0 tràn ngang, 0 lỗi trang |
+**Kết quả của người thực hiện** (không thay thế review độc lập): xem `SCHOLARLENS_PHASE9B_CLOSURE.md`, `PHASE9B_REVIEW_TEST_RESULTS.json`, `SUBMISSION_SECURITY_CHECKLIST.md`.
 
 ## Yêu cầu với reviewer
 
-- Chỉ báo vấn đề có ảnh hưởng thật (bug, hồi quy, rò rỉ, sai bất biến), mỗi vấn đề kèm file:dòng và kịch bản tái hiện.
+- Chỉ báo vấn đề có ảnh hưởng thật (bug, hồi quy, rò rỉ, sai bất biến).
+- Mỗi vấn đề cần: file và dòng, kịch bản tái hiện, điều kiện đóng.
 - Phân loại: **blocker**, **nên sửa**, **ghi nhận**.
 - Không đề xuất refactor theo sở thích.
+- Kết luận: `PASS`, `PASS_WITH_LIMITATIONS` hoặc `CHANGES_REQUIRED`.

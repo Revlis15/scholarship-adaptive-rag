@@ -128,3 +128,13 @@ Không tạo lại backup cũ; chỉ bổ sung phần mới vào `D:\VSC\Scholar
 **Không sao lưu:** `scripts/gcp/config.local.ps1`. File này không chứa secret (tài khoản, project, số project, OAuth client ID công khai) và tạo lại được từ `config.example.ps1`.
 
 **D1 vẫn chờ owner:** worktree `scholarship-adaptive-rag-r3` (`59cc2af`, `feat/staging-app`) còn nguyên. Không đọc, sao chép hay xóa `web/.env.local`.
+
+## 9. Backup bổ sung khi đóng Phase 9B (28/11/2026)
+
+| Thành phần | Nội dung |
+|---|---|
+| `git/phase9b-closure-20261128.bundle` | Bundle tăng dần `0ba3d59..deploy/gcp-dev-v1.2`: các commit đóng finding, commit candidate `b33e422` và tài liệu bàn giao. Nền là bundle đầy đủ cộng `phase9b-incremental-20261126.bundle`. Đã thử khôi phục cả chuỗi và `git fsck` sạch |
+| `SHA256SUMS-20261128.txt` | Checksum của phần bổ sung |
+| Evidence | `D:\VSC\ScholarLens-Archive\phase9b-review-0ba3d59\` (self-review) và `D:\VSC\ScholarLens-Archive\phase9b-closure-b33e422\` (probe, log, kết quả khảo sát, báo cáo gitleaks đã che giá trị, file kiểm của gói thử) |
+
+D1 vẫn chờ owner: worktree `scholarship-adaptive-rag-r3` còn nguyên; `web/.env.local` không bị đọc hay sao chép. Worktree dataset không bị đụng tới.

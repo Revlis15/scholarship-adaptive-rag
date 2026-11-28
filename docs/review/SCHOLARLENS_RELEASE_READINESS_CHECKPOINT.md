@@ -1,17 +1,40 @@
 # ScholarLens · Phase 9B: checkpoint sẵn sàng phát hành
 
-26/11/2026 · Repository chính `D:\VSC\Đồ án 2026\ScholarLens-Dev`, branch `deploy/gcp-dev-v1.2` (local, chưa push).
+28/11/2026 · Repository chính `D:\VSC\Đồ án 2026\ScholarLens-Dev`, branch `deploy/gcp-dev-v1.2` (local, chưa push).
 
-**Trạng thái:** `RELEASE_CANDIDATE_PREPARED — UI_ROUND2_DONE — PENDING_OWNER_UI_ACCEPTANCE_AND_INDEPENDENT_REVIEW`
+**Trạng thái:** `PHASE9B_CLOSED — CANDIDATE b33e422 — PENDING_OWNER_UI_ACCEPTANCE_AND_INDEPENDENT_REVIEW`
 
-**Chưa** chốt `SCHOLARLENS_CLEAN_CODEBASE_UI_POLISHED_RELEASE_CANDIDATE`, vì còn ba tiêu chí chưa đạt:
-1. workspace còn 4 folder code, do worktree r3 chờ D1;
-2. owner chưa nghiệm thu UI vòng 2;
-3. review độc lập chưa chạy.
+- **Đã làm:** các finding F-01…F-04 đã sửa; F-05 được chấp nhận; F-06 được chấp nhận có điều kiện; G-01, G-02, G-06 đã xử lý (`SCHOLARLENS_PHASE9B_CLOSURE.md`). Phase 9B dừng phát triển.
+- **Chưa chốt `SCHOLARLENS_CLEAN_CODEBASE_UI_POLISHED_RELEASE_CANDIDATE`**, vì còn:
+  1. owner nghiệm thu UI;
+  2. review độc lập (Codex, `CODEX_PHASE9B_INDEPENDENT_REVIEW_HANDOFF.md`);
+  3. D1 (worktree r3 chờ owner xử lý `web/.env.local`).
+- **Submission:** bản chính thức chưa sinh lại. `ScholarLens-Submission` (`ed3f4fb`) là **SUPERSEDED — DO NOT DISTRIBUTE**.
+- Checkpoint này không có nghĩa là production-ready, sẵn sàng cho corpus, hay đã hoàn thành nghiên cứu Adaptive RAG.
 
-Bản Submission chính thức **chưa** được sinh lại; chỉ sinh lại sau khi UI và review hoàn tất. Checkpoint này không có nghĩa là production-ready, sẵn sàng cho corpus, hay đã hoàn thành nghiên cứu Adaptive RAG.
+## Đóng Phase 9B (28/11/2026)
 
-## Lịch sử commit Phase 9B (`b5107bf..HEAD`)
+| Commit | Nội dung |
+|---|---|
+| `e3a70a0` | Bản ghi self-review của `0ba3d59` |
+| `96e340d` | F-01 "Chương trình tham chiếu"; F-02 xác minh chế độ generation giữa BFF và FastAPI; F-03; F-04; G-01; G-02; G-06 |
+| `eab86fa`, `09bdd42` | Bộ quét dư lượng của gói: bỏ qua file nhị phân, khai báo fixture |
+| `b33e422` | **Commit candidate:** bố cục dòng phạm vi trên mobile và khi mở panel phạm vi |
+| (commit tài liệu sau đó) | Đóng finding, kết quả kiểm thử, checklist, gói review, bàn giao Codex |
+
+**Kiểm thử cuối:**
+- **Dev:**
+  - Python 450 pass, 0 skip (có PostgreSQL tạm);
+  - web unit 208; e2e 58/58, 0 skip;
+  - harness RAG 31/31;
+  - khảo sát UI 76 lần chụp, mọi chỉ số bằng 0.
+- **Gói thử từ `b33e422`:**
+  - tái lập được; môi trường sạch đạt;
+  - gitleaks: chỉ có false positive.
+
+Chi tiết: `PHASE9B_REVIEW_TEST_RESULTS.json`, `SUBMISSION_SECURITY_CHECKLIST.md`.
+
+## Lịch sử trước khi đóng (đến `0ba3d59`)
 
 | Commit | Nội dung |
 |---|---|

@@ -1,5 +1,7 @@
 # ScholarLens · Phase 9B: release review
 
+> **Bản ghi lịch sử (self-review của `0ba3d59`).** Các finding đã được xử lý ở `96e340d..b33e422`, xem `SCHOLARLENS_PHASE9B_CLOSURE.md`. Review độc lập chưa chạy: xem `CODEX_PHASE9B_INDEPENDENT_REVIEW_HANDOFF.md`.
+
 28/11/2026 · Phạm vi `b5107bf..0ba3d59` · branch `deploy/gcp-dev-v1.2`
 
 **Kết luận: `PASS_WITH_LIMITATIONS`**
