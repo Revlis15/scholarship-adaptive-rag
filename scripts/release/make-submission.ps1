@@ -98,7 +98,7 @@ $emailDomainsOk = '(?i)@(([a-z0-9-]+\.)*(example\.(com|org|net|edu)|example|inva
 $emailFixtures = @('someone@hust.edu.vn', 'pw@scholarlens.netlify.app', 'tester@example.com.evil')  # test inputs (web/tests)
 $ipRe = '(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.])'
 $ipOk = '^(127\.|10\.|0\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|255\.)'
-$ipFixtures = @('1.2.3.4', '5.6.7.8', '6.6.6.6', '35.191.0.1')  # client-IP parsing tests (web/tests)
+$ipFixtures = @('1.2.3.4', '5.6.7.8', '6.6.6.6', '7.7.7.7', '35.191.0.1')  # client-IP parsing tests (web/tests)
 $versionFiles = '(^|[\\/])(.*requirements.*\.txt|.*\.lock|package-lock\.json)$'
 $badEmail = @{}; $badIp = @{}
 foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object { $_.Length -lt 5MB }) {
