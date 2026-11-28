@@ -74,11 +74,22 @@ def render(question: str, history: Sequence[Mapping[str, str]], pack: ContextPac
 
 class GroundedGenerator:
     def __init__(
-        self, llm: LLMPort, *, max_output_tokens: int = 400, timeout_s: float = 20.0
+        self,
+        llm: LLMPort,
+        *,
+        max_output_tokens: int = 400,
+        timeout_s: float = 20.0,
+        mode: str | None = None,
     ) -> None:
         self.llm = llm
         self.max_output_tokens = max_output_tokens
         self.timeout_s = timeout_s
+        # F-02: the configured generation mode (SARAG_GENERATION_PROVIDER). A test double is
+        # always "test-double"; a remote model never is, so the mode cannot hide a network call.
+        test_double = llm.spec.backend == "TEST_DOUBLE"
+        self.mode = mode or ("test-double" if test_double else llm.spec.provider)
+        if (self.mode == "test-double") != test_double:
+            raise ValueError("generation mode does not match the model backend")
 
     @property
     def spec(self) -> dict[str, str]:
@@ -162,7 +173,7 @@ def configured_generator(env: Mapping[str, str] | None = None) -> GroundedGenera
     timeout = float(env.get("SARAG_GENERATION_TIMEOUT_S", "20"))
     if not 64 <= out <= 4000 or not 1 <= timeout <= 25:
         raise ValueError("generation limits out of range")
-    return GroundedGenerator(llm, max_output_tokens=out, timeout_s=timeout)
+    return GroundedGenerator(llm, max_output_tokens=out, timeout_s=timeout, mode=name)
 
 
 def public_usage(g: Generated) -> dict[str, Any]:

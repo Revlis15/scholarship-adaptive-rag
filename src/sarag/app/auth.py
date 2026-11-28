@@ -29,6 +29,9 @@ MAX_LIFETIME_S = 120
 CLOCK_SKEW_S = 30
 MIN_KEY_BYTES = 32
 MAX_DISPATCH_TOKENS = 200_000
+# F-02: the generation modes a BFF dispatch may authorise (claim ``gen``); the API generates only
+# when the claim equals its own configured mode (SARAG_GENERATION_PROVIDER).
+GENERATION_MODES = frozenset({"test-double", "gemini", "openai"})
 _RID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -39,6 +42,7 @@ class Dispatch:
 
     reservation_id: str
     tokens: int
+    generation: str | None = None  # claim ``gen``: the mode the BFF's privacy text promises
 
 
 class AuthenticationError(Exception):
@@ -125,18 +129,19 @@ class AssertionVerifier:
             if jti in self._seen:
                 raise AuthenticationError("assertion replayed")
             self._seen[jti] = exp
-        rid, tok = claims.get("rid"), claims.get("tok")
+        rid, tok, gen = claims.get("rid"), claims.get("tok"), claims.get("gen")
         dispatch: Dispatch | None = None
-        if rid is not None or tok is not None:
+        if rid is not None or tok is not None or gen is not None:
             if (
                 not isinstance(rid, str)
                 or not _RID.fullmatch(rid)
                 or not isinstance(tok, int)
                 or isinstance(tok, bool)
                 or not 1 <= tok <= MAX_DISPATCH_TOKENS
+                or (gen is not None and gen not in GENERATION_MODES)
             ):
                 raise AuthenticationError("bad dispatch claims")
-            dispatch = Dispatch(reservation_id=rid, tokens=tok)
+            dispatch = Dispatch(reservation_id=rid, tokens=tok, generation=gen)
         principal = sub.strip().lower()
         if principal not in self._testers:
             raise NotInvitedError("not an invited tester")

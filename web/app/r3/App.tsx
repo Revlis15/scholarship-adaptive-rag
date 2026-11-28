@@ -137,7 +137,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
       )}
       <Drawer ctl={ctl} m={m} />
       {S.hist && <History ctl={ctl} m={m} />}
-      {S.help && <Help backend={chatBackend(chat.mode, chat.model)} model={chat.model} about={aboutLines(m, chat.mode, chat.model)} />}
+      {S.help && <Help backend={chatBackend(chat.mode, chat.model)} model={chat.model} about={aboutLines(m, chat.mode, chat.model)} synthetic={syntheticData} />}
       {/* v1.2: one status line for the whole app (copy, save, history), outside the inert shell. */}
       {S.note && <p className="toast" role="status">{S.note}</p>}
     </div>

@@ -292,7 +292,14 @@ main.r-chat{max-width:none;padding-top:24px}
 .scope-pick .scope-note{font-size:12px;color:var(--muted)}
 .conversation{display:flex;flex-direction:column;gap:6px}
 /* A deep link hides the server-rendered default screen until the client has applied its route (layout.tsx). */
-html[data-route]:not([data-route=chat]):not([data-mounted]) #main-content{visibility:hidden}
+html[data-route]:not([data-route=chat]):not([data-mounted]) #main-content{visibility:hidden;animation:sl-reveal 0s linear 3s forwards}
+/* F-04: the gate is bounded. If the app has not mounted after 3 s (slow or blocked bundle), the
+   server-rendered screen is shown again instead of an empty page; a load notice follows. A
+   zero-length step, not motion, so it also runs with prefers-reduced-motion. */
+@keyframes sl-reveal{to{visibility:visible}}
+#boot-note{display:none}
+html:not([data-mounted]) #boot-note{display:block;visibility:hidden;animation:sl-reveal 0s linear 6s forwards;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:95;max-width:min(520px,92vw);padding:10px 14px;border-radius:8px;background:var(--fg);color:#fff;font-size:13px;line-height:1.45;text-align:center;box-shadow:0 10px 24px rgba(20,36,59,.25)}
+#boot-note a{color:#fff;font-weight:600}
 .composer-row textarea{min-height:52px;font-size:15px;border-radius:10px;padding:12px 14px}
 .chat.landing .composer-row textarea{min-height:68px}
 .composer .send{min-width:48px;min-height:48px;border-radius:10px}
@@ -529,3 +536,5 @@ img.avatar{object-fit:cover;background:#e8edf5}
   .scope-line{flex-wrap:nowrap}
   .scope-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+/* F-01: the reference programme does not filter; say so under the line. */
+.scope-hint{font-size:12px;color:var(--muted);margin:0 2px}

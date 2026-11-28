@@ -31,6 +31,19 @@ const json = (name) => JSON.parse(bytes(name).toString("utf8"));
 const args = process.argv.slice(2);
 const problems = [];
 
+// G-02: a tree without this profile's snapshot (a Submission Candidate ships without the HUST
+// snapshot while its publication is pending) stops here with a plain reason; still fail-closed.
+if (!fs.existsSync(path.join(CONTENT, "SNAPSHOT_MANIFEST.json"))) {
+  console.error(
+    `R3 metadata [${PROFILE.name}]: ${PROFILE.content}/ is not in this tree, so this build cannot run.\n` +
+      (PROFILE.name === "hust"
+        ? "  The HUST snapshot is distributed only after its publication is approved. For a local build of the\n" +
+          "  synthetic fixture, set SARAG_CONTENT_PROFILE=dev-synthetic (refused in any deploy build).\n"
+        : ""),
+  );
+  process.exit(1);
+}
+
 const manifest = json("SNAPSHOT_MANIFEST.json");
 problems.push(...checkManifest(manifest, (name) => (fs.existsSync(path.join(CONTENT, name)) ? bytes(name) : null), PROFILE.digestPath));
 const allowedFiles = new Set(["SNAPSHOT_MANIFEST.json", ...Object.keys(manifest.files)]);

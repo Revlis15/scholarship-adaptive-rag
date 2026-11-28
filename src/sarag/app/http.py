@@ -336,6 +336,18 @@ def create_app(
             return _error(
                 403, "DISPATCH_REQUIRED", trace_id, "generation needs a dispatched reservation"
             )
+        # F-02: the BFF authorises one generation mode (the one its privacy text describes). A
+        # different or missing mode is refused here, before retrieval and before any model call.
+        if dispatch.generation != gen.mode:
+            log.warning(
+                "trace=%s generation mode mismatch: authorised=%s configured=%s",
+                trace_id,
+                dispatch.generation,
+                gen.mode,
+            )
+            return _error(
+                409, "GENERATION_MODE_MISMATCH", trace_id, "generation mode not authorised"
+            )
         body = await json_body(request)
         if isinstance(body, JSONResponse):
             return body

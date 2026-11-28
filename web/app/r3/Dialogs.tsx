@@ -145,7 +145,9 @@ export function Drawer({ ctl, m }: ViewProps) {
 
 /** Help: about the project (A3), how to read answers and sources, and the privacy statement, which
  *  follows the real data path of the configured backend (model.ts privacyText). */
-export function Help({ backend, model, about }: { backend: ChatBackend; model: string | null; about: string[] }) {
+export function Help({ backend, model, about, synthetic }: { backend: ChatBackend; model: string | null; about: string[]; synthetic: boolean }) {
+  // G-06: the glossary follows the data this build shows; each answer's own labels say the rest.
+  const src = synthetic ? "dữ liệu tổng hợp" : "các nguồn đã lập chỉ mục";
   const mode = backend === "r3" ? "r3" : "provider";
   return (
     <>
@@ -164,11 +166,11 @@ export function Help({ backend, model, about }: { backend: ChatBackend; model: s
         <dl className="meta">
           {backend !== "gemini" && <><dt>Chế độ thử nghiệm</dt><dd>Câu trả lời từ dữ liệu tổng hợp hoặc mô hình giả lập. Bấm vào nhãn để xem từng nhãn kỹ thuật (SYNTHETIC_ONLY, TEST_DOUBLE, NON_BENCHMARK…).</dd></>}
           {backend === "gemini" && <><dt>GEMINI · Thử nghiệm</dt><dd>Câu trả lời do Google Gemini tạo. Chưa được đối chiếu với nguồn HUST và không có trích dẫn; hãy kiểm tra lại trong nguồn chính thức.</dd></>}
-          <dt>ANSWER</dt><dd>Có dẫn chứng từ dữ liệu tổng hợp của backend.</dd>
+          <dt>ANSWER</dt><dd>Có dẫn chứng từ {src} của backend.{synthetic ? "" : " Nhãn trên từng câu trả lời cho biết dữ liệu là thật hay tổng hợp."}</dd>
           <dt>CLARIFY</dt><dd>Thiếu chương trình hoặc chu kỳ, hoặc backend cần câu hỏi rõ hơn.</dd>
-          <dt>ABSTAIN</dt><dd>Dữ liệu tổng hợp chưa đủ để trả lời. Không nói gì về quy định HUST.</dd>
+          <dt>ABSTAIN</dt><dd>{synthetic ? "Dữ liệu tổng hợp" : "Các nguồn đã lập chỉ mục"} chưa đủ để trả lời. Không nói gì về quy định HUST.</dd>
           <dt>API ERROR</dt><dd>Lỗi hệ thống, không liên quan đến bằng chứng. Có thể thử lại.</dd>
-          <dt>E1, E2</dt><dd>Trích dẫn do backend trả về, trên dữ liệu tổng hợp.</dd>
+          <dt>E1, E2</dt><dd>Trích dẫn do backend trả về, trên {src}.</dd>
           <dt>N1, N2</dt><dd>Nơi đọc trong nguồn HUST, tra từ metadata, không do backend hay AI tạo.</dd>
         </dl>
         <h3>Trạng thái dữ liệu nguồn</h3>

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
-import { ANSWER_LABEL_TEXT, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, promptHint, refText, scopeNote, scopeReachesBackend, type ChatBackend, type Turn } from "@/lib/r3/model";
+import { ANSWER_LABEL_TEXT, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, promptHint, refText, scopeNote, scopeReachesBackend, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, Tag, TierTag } from "./ui";
@@ -189,7 +189,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
     body = (
       <div className="a">
         <div className="a-head"><strong>ScholarLens</strong><Tag>CLARIFY · Cần làm rõ</Tag></div>
-        <p>Bạn muốn hỏi chương trình nào? Chọn ở ô “Chương trình đang hỏi”, hoặc tìm trong Khám phá. Không có quy tắc chung cho mọi chương trình.</p>
+        <p>Bạn muốn hỏi chương trình nào? Chọn ở ô “{scopeWords(backend).label}”, hoặc tìm trong Khám phá. Không có quy tắc chung cho mọi chương trình.</p>
         <div className="actions"><Btn a="nav" arg="explore">Mở Khám phá</Btn></div>
       </div>
     );
@@ -247,8 +247,8 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
     <div className="turn" tabIndex={-1} data-t={t.id}>
       <p className="q">{t.ctx.q}</p>
       <p className="stamp turn-scope">
-        Phạm vi lượt này: {scope}
-        {sent && t.ctx.pid && (scopeReachesBackend(backend) ? " · Gửi kèm mã chương trình để AI biết ngữ cảnh" : " · Chỉ dùng để chỉ nơi đọc, chưa dùng để lọc nguồn")}
+        {scopeWords(backend).turn}: {t.ctx.pid ? scope : scopeWords(backend).none}
+        {sent && t.ctx.pid && scopeReachesBackend(backend) && " · Gửi kèm mã chương trình để AI biết ngữ cảnh"}
         {t.retryOf != null && " · Thử lại lượt bị lỗi, giữ nguyên câu hỏi và phạm vi gốc"}
       </p>
       {body}
@@ -275,23 +275,24 @@ function FollowUps({ ctl }: Pick<ViewProps, "ctl">) {
 function ScopePicker({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backend: ChatBackend }) {
   const S = ctl.S, p = S.p ? m.byProg[S.p] : null, cycles = p ? p.cycles : [], open = S.chat.scopeOpen;
   const cycle = p && S.c ? m.byCycle[S.c]?.label : null;
+  const w = scopeWords(backend);
   return (
-    <section className={"scope-pick" + (open ? " open" : "")} aria-label="Phạm vi câu hỏi">
+    <section className={"scope-pick" + (open ? " open" : "")} aria-label={w.label}>
       <div className="scope-line">
-        <span className="scope-label">Phạm vi</span>
-        <span className="scope-value">{p ? <><strong>{p.name}</strong>{cycle ? <span> · {cycle}</span> : null}</> : <strong>Tất cả chương trình</strong>}
-          {p && !scopeReachesBackend(backend) && <small> · chỉ để chỉ nơi đọc</small>}</span>
+        <span className="scope-label">{w.label}</span>
+        <span className="scope-value">{p ? <><strong>{p.name}</strong>{cycle ? <span> · {cycle}</span> : null}</> : <strong>{w.none}</strong>}</span>
         <span className="scope-acts">
           <Btn a="scope-toggle" cls="btn small ghost" id="scope-toggle" aria-expanded={open} aria-controls="scope-panel">{open ? "Xong" : p ? "Đổi" : "Chọn chương trình"}</Btn>
-          {p && <Btn a="scope-clear" cls="btn small ghost scope-clear" aria-label="Bỏ phạm vi, hỏi về tất cả chương trình">Bỏ</Btn>}
+          {p && <Btn a="scope-clear" cls="btn small ghost scope-clear" aria-label={w.clear}>Bỏ</Btn>}
         </span>
       </div>
+      {w.hint && <p className="scope-hint">{w.hint}</p>}
       {open && (
         <div id="scope-panel" className="scope-panel">
           <div className="scope-row">
-            <label className="field">Chương trình đang hỏi
+            <label className="field">{w.hint ? w.label : "Chương trình đang hỏi"}
               <select data-f="scope-p" id="scope-p" value={S.p ?? ""} onChange={ctl.field}>
-                <option value="">Tất cả chương trình</option>
+                <option value="">{w.none}</option>
                 {m.D.programmes.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}
               </select>
             </label>
@@ -321,7 +322,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
   const backend = chatBackend(ctl.opts.mode, model);
   const help = composerSentTo(backend, model) + " " +
     (provider && ctl.opts.signedIn ? "Hội thoại được lưu vào tài khoản của bạn; xóa được trong Lịch sử." : "Hội thoại chỉ giữ trong trang này, mất khi tải lại trang.");
-  const hint = promptHint(c.prompt, !!ctl.S.p, !!ctl.S.c);
+  const hint = promptHint(c.prompt, !!ctl.S.p, !!ctl.S.c, scopeReachesBackend(backend) ? "Chương trình đang hỏi" : scopeWords(backend).label);
   const unavailable = !!m.D.publicationPending;
   // Fixed slots keep the composer mounted between the landing and the conversation, so focus stays.
   return (

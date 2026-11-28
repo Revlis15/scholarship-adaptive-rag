@@ -63,6 +63,8 @@ $text = '\.(md|txt|ps1|psm1|sh|py|mjs|js|ts|tsx|json|toml|ya?ml|sql|css|example|
 # Run host names, the bucket name and the OAuth client ID; the workspace is any folder under VSC.
 $rules = @(
   @('[A-Za-z0-9._%+-]+@gmail\.com', 'owner@example.com'),
+  # F-06: the real GCP project ID is not needed to rebuild (config.local.ps1 supplies it to deploy).
+  @('\bscholarlens-d[e]v\b', 'your-gcp-project'),
   @('(?<=scholarlens-(web|api)-)(?!0{12})\d{12}(?=\.)', '000000000000'),
   @('(?<=-)(?!0{12})\d{12}(?=-artifacts)', '000000000000'),
   @('\b(?!0{12})\d{12}(?=-[0-9a-z]{20,}\.apps\.googleusercontent\.com)', '000000000000'),
@@ -84,10 +86,36 @@ foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Ob
     $changed++
   }
 }
-$transforms.Add("personal/machine data replaced in $changed text file(s): Gmail addresses, GCP project number, local paths")
+$transforms.Add("personal/machine data replaced in $changed text file(s): Gmail addresses, GCP project ID and number, local paths")
 $residue = Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object { $_.Length -lt 5MB } |
   Select-String -Pattern ($rules | ForEach-Object { $_[0] }) -List
 if ($residue) { throw "personal or machine data left in: $($residue.Path -join ', ')" }
+
+# G-01: every e-mail address, any domain, must be a declared fixture. F-06: so must every public
+# IPv4 address (Cloud SQL and other real hosts). Only file names and counts are reported.
+$emailRe = '(?<![\w.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
+$emailDomainsOk = '(?i)@(([a-z0-9-]+\.)*(example\.(com|org|net|edu)|example|invalid|test|localhost)|bff\.internal)$'
+$emailFixtures = @('someone@hust.edu.vn', 'pw@scholarlens.netlify.app')  # test inputs (web/tests)
+$ipRe = '(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.])'
+$ipOk = '^(127\.|10\.|0\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|255\.)'
+$ipFixtures = @('1.2.3.4', '5.6.7.8', '6.6.6.6', '35.191.0.1')  # client-IP parsing tests (web/tests)
+$versionFiles = '(^|[\\/])(.*requirements.*\.txt|.*\.lock|package-lock\.json)$'
+$badEmail = @{}; $badIp = @{}
+foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object { $_.Length -lt 5MB }) {
+  $s = [IO.File]::ReadAllText($f.FullName, $utf8)
+  if ($s.Contains([char]0)) { continue }  # binary (fonts, images): no text to read
+  foreach ($m in [regex]::Matches($s, $emailRe)) {
+    if ($m.Value -notmatch $emailDomainsOk -and $emailFixtures -notcontains $m.Value.ToLowerInvariant()) { $badEmail[$f.FullName] = 1 + [int]$badEmail[$f.FullName] }
+  }
+  if ($f.FullName -notmatch $versionFiles) {
+    foreach ($m in [regex]::Matches($s, $ipRe)) {
+      if ($m.Value -notmatch $ipOk -and $ipFixtures -notcontains $m.Value) { $badIp[$f.FullName] = 1 + [int]$badIp[$f.FullName] }
+    }
+  }
+}
+if ($badEmail.Count) { throw "undeclared e-mail addresses in: $(($badEmail.GetEnumerator() | ForEach-Object { "$($_.Key) ($($_.Value))" }) -join ', ')" }
+if ($badIp.Count) { throw "public IPv4 addresses in: $(($badIp.GetEnumerator() | ForEach-Object { "$($_.Key) ($($_.Value))" }) -join ', ')" }
+$transforms.Add('every e-mail address and public IPv4 address checked against the declared fixtures')
 # The operator's own values, if this machine has them, must not appear anywhere either.
 $cfg = Join-Path $Repo 'scripts\gcp\config.local.ps1'
 if (Test-Path -LiteralPath $cfg) {

@@ -19,8 +19,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="vi" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: ROUTE_HINT }} />
+        {/* F-04: without JavaScript the load notice shows at once (it explains why nothing works). */}
+        <noscript><style>{"#boot-note{animation:none!important;visibility:visible!important}"}</style></noscript>
       </head>
-      <body>{children}</body>
+      <body>
+        {/* F-04: shown only if the app has not started after a few seconds (bundle blocked, offline,
+            JavaScript off); hidden as soon as App.tsx marks the page mounted. Fixed, so no layout shift. */}
+        <div id="boot-note" role="status">
+          Trang chưa tải xong. Kiểm tra kết nối mạng rồi <a href="">tải lại trang</a>. ScholarLens cần JavaScript để hoạt động.
+        </div>
+        {children}
+      </body>
     </html>
   );
 }

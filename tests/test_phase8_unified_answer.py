@@ -145,7 +145,11 @@ def test_answer_endpoint_needs_a_dispatch() -> None:
     assert r.status_code == 403 and r.json()["error"]["code"] == "DISPATCH_REQUIRED"
     assert not rag.answer_calls
     rid = str(uuid.uuid4())
-    r = c.post("/api/v1/answer", json=body, headers={"Authorization": _token(rid=rid, tok=3000)})
+    r = c.post(
+        "/api/v1/answer",
+        json=body,
+        headers={"Authorization": _token(rid=rid, tok=3000, gen="test-double")},
+    )
     assert r.status_code == 200 and "TEST_DOUBLE" in r.json()["labels"]
     assert rag.answer_calls == [("Hạn nộp Aurora?", [{"role": "user", "content": "chào"}], 3000)]
     # /api/v1/ask: extractive only, no dispatch needed, never the generator
@@ -167,7 +171,7 @@ def test_answer_endpoint_validates(body: dict[str, Any], status: int) -> None:
     r = c.post(
         "/api/v1/answer",
         json=body,
-        headers={"Authorization": _token(rid=str(uuid.uuid4()), tok=3000)},
+        headers={"Authorization": _token(rid=str(uuid.uuid4()), tok=3000, gen="test-double")},
     )
     assert r.status_code == status
 
@@ -187,7 +191,83 @@ def test_answer_endpoint_maps_failures(error: Exception, status: int, code: str)
     r = _client(rag).post(
         "/api/v1/answer",
         json={"query": "x"},
-        headers={"Authorization": _token(rid=str(uuid.uuid4()), tok=3000)},
+        headers={"Authorization": _token(rid=str(uuid.uuid4()), tok=3000, gen="test-double")},
     )
     assert r.status_code == status and r.json()["error"]["code"] == code
     assert "db down" not in r.text
+
+
+# --- F-02: the generation mode is authorised by the BFF and enforced before any model call ---
+
+
+class RemoteStub:
+    """A remote-provider model that must never be reached when the mode is not authorised."""
+
+    def __init__(self) -> None:
+        from sarag.domain.answer.models import LLMSpec
+
+        self.calls = 0
+        self.spec = LLMSpec(
+            provider="gemini", model_id="stub", model_version="0", backend="REMOTE_PROVIDER"
+        )
+
+    def generate(self, request: Any) -> Any:
+        self.calls += 1
+        raise AssertionError("a remote model was called")
+
+
+def _answer(c: TestClient, **claims: Any) -> Any:
+    token = _token(rid=str(uuid.uuid4()), tok=3000, **claims)
+    body = {"query": "Hạn nộp Aurora?"}
+    return c.post("/api/v1/answer", json=body, headers={"Authorization": token})
+
+
+def test_dispatch_generation_claim_is_validated() -> None:
+    v = AssertionVerifier(KEY, [TESTER])
+    rid = str(uuid.uuid4())
+    ok = v.verify_claims(_token(rid=rid, tok=10, gen="test-double"))[1]
+    assert ok is not None and ok.generation == "test-double"
+    legacy = v.verify_claims(_token(rid=rid, tok=10))[1]
+    assert legacy is not None and legacy.generation is None
+    bad_claims: list[dict[str, Any]] = [
+        {"rid": rid, "tok": 10, "gen": "claude"},
+        {"rid": rid, "tok": 10, "gen": 1},
+        {"gen": "test-double"},
+    ]
+    for bad in bad_claims:
+        with pytest.raises(AuthenticationError):
+            v.verify_claims(_token(**bad))
+
+
+def test_matching_mode_generates() -> None:
+    rag = FakeRag()
+    r = _answer(_client(rag), gen="test-double")
+    assert r.status_code == 200 and "TEST_DOUBLE" in r.json()["labels"]
+    assert len(rag.answer_calls) == 1
+
+
+@pytest.mark.parametrize("claims", [{}, {"gen": "gemini"}, {"gen": "openai"}])
+def test_mismatched_or_missing_mode_is_refused_before_retrieval(claims: dict[str, Any]) -> None:
+    rag = FakeRag()
+    r = _answer(_client(rag), **claims)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "GENERATION_MODE_MISMATCH"
+    assert rag.answer_calls == []
+
+
+def test_a_real_provider_is_never_called_under_a_test_double_authorisation() -> None:
+    rag, llm = FakeRag(), RemoteStub()
+    api = ApiSettings(
+        demo_enabled=True, assertion_key=KEY.decode(), testers=(TESTER,), rag_backend="postgres"
+    )
+    gen = GroundedGenerator(llm, mode="gemini")  # type: ignore[arg-type]
+    c = TestClient(create_app(api, pg=rag, generator=gen))  # type: ignore[arg-type]
+    r = _answer(c, gen="test-double")
+    assert r.status_code == 409 and rag.answer_calls == [] and llm.calls == 0
+
+
+def test_mode_must_match_the_model_backend() -> None:
+    with pytest.raises(ValueError):
+        GroundedGenerator(RemoteStub(), mode="test-double")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        GroundedGenerator(ExtractiveTestLLM(), mode="gemini")
+    assert GroundedGenerator(ExtractiveTestLLM()).mode == "test-double"

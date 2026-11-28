@@ -16,8 +16,17 @@ const int = (v, d) => {
 };
 const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
 
+/** F-02: the generation modes the BFF may authorise. The API generates only when its own
+ *  SARAG_GENERATION_PROVIDER equals the mode signed into the dispatch (claim `gen`), and refuses
+ *  before retrieval and before any model call otherwise. The privacy text is built from this mode. */
+export const GENERATION_MODES = Object.freeze(["test-double", "gemini", "openai"]);
+/** The answer label each mode must carry; the other one means the API ran something else. */
+const MODE_LABEL = Object.freeze({ "test-double": "TEST_DOUBLE", gemini: "LIVE_LLM", openai: "LIVE_LLM" });
+
 /** API failures as chat provider codes (route.ts maps them to HTTP and to the charge). */
 export function mapAnswerFailure(status, code) {
+  // Refused before generation: charged like any other pre-generation refusal (ratelimit.mjs).
+  if (code === "GENERATION_MODE_MISMATCH") return new ProviderError("PROVIDER_NOT_CONFIGURED");
   if (code === "UPSTREAM_TIMEOUT" || status === 504) return new ProviderError("PROVIDER_TIMEOUT");
   if (code === "BUDGET_TOO_SMALL") return new ProviderError("PROVIDER_INPUT_LIMIT");
   if (status === 401 || status === 403) return new ProviderError("PROVIDER_AUTH");
@@ -39,13 +48,18 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
   // API directly; their access, limits and budget are enforced here first.
   const principal = env.SARAG_RAG_PRINCIPAL;
   if (!apiUrl || !key || Buffer.byteLength(key, "utf8") < 32 || !principal || !/^[^\s@,]+@[^\s@,]+$/.test(principal)) return null;
+  // F-02: an explicit, known generation mode is required; without one nothing is promised and
+  // nothing is dispatched (the chat reports PROVIDER_NOT_CONFIGURED).
+  const mode = (env.SARAG_RAG_GENERATION_LABEL ?? "").trim();
+  if (!GENERATION_MODES.includes(mode)) return null;
   const maxOutputTokens = int(env.CHAT_MAX_OUTPUT_TOKENS, 400);
   // Upper bound of the evidence the API puts into the prompt (pipeline context budget, words,
   // counted conservatively as tokens), plus the API's system prompt.
   const contextTokens = int(env.CHAT_RAG_CONTEXT_TOKENS, 4000);
   const provider = {
     name: "adaptive-rag",
-    model: `adaptive-rag/${env.SARAG_RAG_GENERATION_LABEL || "api"}`,
+    model: `adaptive-rag/${mode}`,
+    generationMode: mode,
     verifiedFree: false,
     maxOutputTokens,
     /** The reservation for one call: question + history at half a token per character, the
@@ -74,7 +88,7 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
           headers: {
             ...(await iamHeaders()),
             "Content-Type": "application/json",
-            Authorization: `Bearer ${signAssertion(principal, key, undefined, { rid: dispatch.id, tok: dispatch.tokens })}`,
+            Authorization: `Bearer ${signAssertion(principal, key, undefined, { rid: dispatch.id, tok: dispatch.tokens, gen: mode })}`,
           },
           body: JSON.stringify({ query, history }),
         });
@@ -92,6 +106,15 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
       if (!res.ok) {
         const failure = mapAnswerFailure(res.status, data?.error?.code);
         failure.metrics = metrics(res.status, null);
+        throw failure;
+      }
+      // F-02: the answer must carry the label of the authorised mode and not the other one.
+      const labels = Array.isArray(data?.labels) ? data.labels : [];
+      const other = MODE_LABEL[mode] === "TEST_DOUBLE" ? "LIVE_LLM" : "TEST_DOUBLE";
+      if (!labels.includes(MODE_LABEL[mode]) || labels.includes(other)) {
+        const failure = new ProviderError("PROVIDER_BAD_RESPONSE");
+        failure.metrics = metrics(res.status, null);
+        console.warn(JSON.stringify({ severity: "WARNING", event: "rag_generation_label_mismatch", mode }));
         throw failure;
       }
       if (!data || (data.action !== "ANSWER" && data.action !== "ABSTAIN") || !Array.isArray(data.citations)) {

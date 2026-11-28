@@ -30,7 +30,7 @@ export function signAssertion(subject, key, nowSeconds = Math.floor(Date.now() /
     iat: nowSeconds,
     exp: nowSeconds + LIFETIME_S,
     jti: randomUUID().replaceAll("-", ""),
-    ...(dispatch ? { rid: dispatch.rid, tok: dispatch.tok } : {}),
+    ...(dispatch ? { rid: dispatch.rid, tok: dispatch.tok, ...(dispatch.gen ? { gen: dispatch.gen } : {}) } : {}),
   };
   const body = b64url(JSON.stringify(claims));
   const mac = createHmac("sha256", key).update(`${header}.${body}`).digest("base64url");

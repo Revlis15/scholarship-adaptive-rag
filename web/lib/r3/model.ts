@@ -95,34 +95,35 @@ export function chatBackend(mode: "provider" | "r3", model: string | null): Chat
   if (model?.startsWith("synthetic-double")) return "synthetic";
   return "gemini";
 }
-/** The model behind the RAG path, from SARAG_RAG_GENERATION_LABEL (the web's display label of the
- *  API's SARAG_GENERATION_PROVIDER). An unset or unknown label is "unknown", so the privacy text never
- *  claims more than the configuration says. */
+/** The generation mode of the RAG path (SARAG_RAG_GENERATION_LABEL). It is not only a label: the BFF
+ *  signs it into every dispatch and the API refuses, before retrieval and any model call, when its
+ *  own SARAG_GENERATION_PROVIDER differs; answers must carry the matching TEST_DOUBLE/LIVE_LLM label.
+ *  Anything else is "unknown", and the privacy text then promises nothing. */
 export type RagLlm = "test-double" | "gemini" | "openai" | "unknown";
 export function ragLlm(model: string | null): RagLlm {
   const label = model?.startsWith("adaptive-rag/") ? model.slice("adaptive-rag/".length).toLowerCase() : "";
-  if (label === "test-double") return "test-double";
-  if (label.startsWith("gemini")) return "gemini";
-  if (label.startsWith("openai") || label.startsWith("gpt")) return "openai";
-  return "unknown";
+  // Exactly the modes rag-provider.mjs signs into the dispatch and the API enforces (F-02).
+  return label === "test-double" || label === "gemini" || label === "openai" ? label : "unknown";
 }
 const RAG_LLM_SENT: Record<RagLlm, string> = {
-  "test-double": "Câu trả lời do mô hình thử nghiệm (test double) chạy trên máy chủ tạo; không có dữ liệu nào được gửi tới nhà cung cấp AI bên ngoài.",
-  gemini: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, các lượt trước đó và các đoạn trích tìm được tới Google Gemini API.",
-  openai: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, các lượt trước đó và các đoạn trích tìm được tới OpenAI API.",
-  unknown: "Tùy cấu hình, máy chủ ScholarLens có thể gửi câu hỏi, các lượt trước đó và các đoạn trích tìm được tới một nhà cung cấp mô hình ngôn ngữ bên ngoài để tạo câu trả lời.",
+  "test-double": "Câu trả lời do mô hình thử nghiệm (test double) chạy trên máy chủ tạo; máy chủ ScholarLens chỉ được phép tạo câu trả lời ở chế độ này, nên không có dữ liệu nào được gửi tới nhà cung cấp AI bên ngoài.",
+  gemini: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới Google Gemini API.",
+  openai: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới OpenAI API.",
+  unknown: "Chưa xác minh được mô hình tạo câu trả lời: máy chủ ScholarLens có thể gửi câu hỏi, lịch sử hội thoại và các đoạn trích tìm được tới một nhà cung cấp mô hình ngôn ngữ bên ngoài.",
 };
+/** F-03: the history actually sent (rag-provider.mjs, chat-client.mjs HISTORY, policy.mjs). */
+export const HISTORY_TEXT = "Tối đa sáu tin nhắn gần nhất, mỗi tin nhắn tối đa 1.500 ký tự.";
 const SENSITIVE = "Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).";
 /** Where a question goes, per backend: the Help privacy section (full) and the composer help (short).
  *  Must follow the real data path: /api/chat → rag-provider.mjs sends {query, history ≤ 6} to the
  *  API, which puts question, history and evidence into one LLMPort call; the programme is not sent. */
 export function privacyText(backend: ChatBackend, model: string | null): string {
   if (backend === "rag") {
-    return "Câu hỏi của bạn, cùng tối đa sáu lượt trước trong cuộc trò chuyện, được gửi tới máy chủ ScholarLens (dịch vụ riêng, không công khai) để tìm trong các nguồn đã lập chỉ mục. " +
+    return "Câu hỏi của bạn và lịch sử hội thoại (" + HISTORY_TEXT.toLowerCase().replace(/\.$/, "") + ") được gửi tới máy chủ ScholarLens (dịch vụ riêng, không công khai) để tìm trong các nguồn đã lập chỉ mục. " +
       RAG_LLM_SENT[ragLlm(model)] + " Chương trình đang chọn không được chuyển tới bước tìm kiếm hay mô hình. " + SENSITIVE;
   }
   if (backend === "synthetic") return "Câu trả lời do synthetic-double (TEST DOUBLE) tạo ngay trên máy chủ ScholarLens; câu hỏi không được gửi tới mô hình AI bên ngoài. " + SENSITIVE;
-  if (backend === "gemini") return "Câu hỏi của bạn, các lượt trước và thông tin công khai của chương trình, kỳ tuyển đang chọn được máy chủ ScholarLens gửi tới Google Gemini API để tạo câu trả lời. " + SENSITIVE;
+  if (backend === "gemini") return "Câu hỏi của bạn, lịch sử hội thoại (" + HISTORY_TEXT.toLowerCase().replace(/\.$/, "") + ") và thông tin công khai của chương trình, kỳ tuyển đang chọn được máy chủ ScholarLens gửi tới Google Gemini API để tạo câu trả lời. " + SENSITIVE;
   return "Chỉ câu hỏi được gửi tới backend thử nghiệm, chạy trên dữ liệu tổng hợp. Không có gì được lưu lại.";
 }
 export function composerSentTo(backend: ChatBackend, model: string | null): string {
@@ -138,10 +139,19 @@ export function composerSentTo(backend: ChatBackend, model: string | null): stri
 /** Whether the backend uses the programme scope. Only the Gemini and synthetic providers receive the
  *  programme context (policy.mjs systemFor); the RAG path and /api/ask search every indexed source. */
 export const scopeReachesBackend = (backend: ChatBackend) => backend === "gemini" || backend === "synthetic";
+/** F-01: what the programme picker is called and says. Where the backend does not use it (RAG,
+ *  /api/ask) it is only a reference for the HUST pointers, and the UI says so; no programme
+ *  filtering exists on those paths. */
+export const ALL_DATA_HINT = "AI vẫn tra cứu toàn bộ dữ liệu đã lập chỉ mục.";
+export function scopeWords(backend: ChatBackend): { label: string; none: string; turn: string; hint: string | null; clear: string } {
+  return scopeReachesBackend(backend)
+    ? { label: "Phạm vi", none: "Tất cả chương trình", turn: "Phạm vi lượt này", hint: null, clear: "Bỏ phạm vi, hỏi về tất cả chương trình" }
+    : { label: "Chương trình tham chiếu", none: "Chưa chọn", turn: "Chương trình tham chiếu", hint: ALL_DATA_HINT, clear: "Bỏ chương trình tham chiếu" };
+}
 export function scopeNote(backend: ChatBackend): string {
   if (scopeReachesBackend(backend)) return "Mã chương trình và kỳ tuyển được gửi kèm câu hỏi; máy chủ thêm thông tin công khai của chương trình để AI biết bạn hỏi về chương trình nào. Nơi đọc trong nguồn HUST do ScholarLens tra, không do AI tạo.";
-  if (backend === "rag") return "Phạm vi chỉ dùng để chỉ nơi đọc trong nguồn HUST bên dưới câu trả lời. Máy chủ tìm trong toàn bộ nguồn đã lập chỉ mục, chưa lọc theo chương trình.";
-  return "Phạm vi chỉ dùng ở giao diện để chỉ nơi đọc trong nguồn HUST; không được gửi tới backend.";
+  if (backend === "rag") return "Chương trình tham chiếu chỉ dùng để chỉ nơi đọc trong nguồn HUST bên dưới câu trả lời. " + ALL_DATA_HINT + " Chương trình không được gửi tới bước tìm kiếm hay mô hình.";
+  return "Chương trình tham chiếu chỉ dùng ở giao diện để chỉ nơi đọc trong nguồn HUST. " + ALL_DATA_HINT + " Chương trình không được gửi tới backend.";
 }
 /** One plain-language line per technical answer label (A1); unknown labels are shown as they are. */
 export const ANSWER_LABEL_TEXT = table<string>({
@@ -323,9 +333,9 @@ export const PROMPT_TEXT: Readonly<Record<PromptKind, { q: string; cat: string |
   compare: { q: "So sánh hai chương trình: ", cat: null },
 });
 const NO_PROFILE = "ScholarLens không suy ra hồ sơ cá nhân của bạn và không kết luận đạt hay không đạt khi thiếu dữ liệu.";
-export function promptHint(kind: PromptKind | null, hasProgramme: boolean, hasCycle: boolean): string {
+export function promptHint(kind: PromptKind | null, hasProgramme: boolean, hasCycle: boolean, field = "Chương trình đang hỏi"): string {
   if (!kind) return "";
-  const step = !hasProgramme ? "Chọn chương trình ở ô “Chương trình đang hỏi”. " : !hasCycle ? "Chọn kỳ tuyển của chương trình này. " : "";
+  const step = !hasProgramme ? `Chọn chương trình ở ô “${field}”. ` : !hasCycle ? "Chọn kỳ tuyển của chương trình này. " : "";
   if (kind === "compare") return step + "ScholarLens chưa so sánh hai chương trình trong một lượt: câu hỏi được gửi như câu hỏi thường, trong phạm vi một chương trình đang chọn.";
   return step + NO_PROFILE;
 }

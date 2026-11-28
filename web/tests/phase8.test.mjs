@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { getChatProvider } from "../lib/chat/provider.mjs";
-import { ABSTAIN_TEXT, createRagProvider, mapAnswerFailure } from "../lib/chat/rag-provider.mjs";
+import { ABSTAIN_TEXT, GENERATION_MODES, createRagProvider, mapAnswerFailure } from "../lib/chat/rag-provider.mjs";
 import { classifyChatResponse } from "../lib/chat/chat-client.mjs";
 import { signAssertion } from "../lib/assertion.mjs";
 
@@ -105,4 +105,45 @@ test("chat client: a RAG chat answer becomes a cited answer turn; malformed ones
   // The v1.2 provider answers are unchanged.
   const gen = { provider: "gemini", model: "m", labels: ["GEMINI_EXPERIMENTAL", "NOT_VERIFIED_AGAINST_HUST_SOURCES"], answer: "a", truncated: false, threadId: null, saved: false };
   assert.equal(classifyChatResponse(200, gen).kind, "answer");
+});
+
+// F-02: the generation mode is part of the dispatch, enforced by the API before any model call,
+// and every answer must carry the label of that mode.
+test("F-02: only an explicit known generation mode configures the rag provider", () => {
+  for (const mode of ["test-double", "gemini", "openai"]) assert.equal(createRagProvider({ ...ENV, SARAG_RAG_GENERATION_LABEL: mode }).model, "adaptive-rag/" + mode);
+  for (const bad of [undefined, "", "api", "Gemini", "gemini-2.5-flash", "test double"]) {
+    assert.equal(createRagProvider({ ...ENV, SARAG_RAG_GENERATION_LABEL: bad }), null, String(bad));
+  }
+  assert.deepEqual([...GENERATION_MODES], ["test-double", "gemini", "openai"]);
+});
+
+test("F-02: the dispatch carries the authorised mode (claim gen)", async () => {
+  for (const mode of ["test-double", "gemini"]) {
+    const seen = [];
+    const labels = mode === "test-double" ? API_ANSWER.labels : ["STAGING", "SYNTHETIC_ONLY", "LIVE_LLM", "NON_BENCHMARK"];
+    const p = createRagProvider({ ...ENV, SARAG_RAG_GENERATION_LABEL: mode }, { fetchImpl: fakeFetch(200, { ...API_ANSWER, labels }, seen), iamHeaders: async () => ({}) });
+    await p.generate({ messages: [{ role: "user", content: "q" }], dispatch: { id: RID, tokens: 5000 } });
+    assert.equal(claims(seen[0].init.headers.Authorization).gen, mode);
+  }
+  assert.equal(claims(signAssertion("a@b.c", KEY, 1000, { rid: RID, tok: 10 })).gen, undefined);
+});
+
+test("F-02: an API that refuses the mode is a pre-generation refusal, charged as such", () => {
+  assert.equal(mapAnswerFailure(409, "GENERATION_MODE_MISMATCH").code, "PROVIDER_NOT_CONFIGURED");
+});
+
+test("F-02: an answer whose labels do not match the authorised mode is never shown", async () => {
+  const msgs = [{ role: "user", content: "q" }];
+  const live = ["STAGING", "SYNTHETIC_ONLY", "LIVE_LLM", "NON_BENCHMARK"];
+  const cases = [
+    ["test-double", live],
+    ["test-double", [...API_ANSWER.labels, "LIVE_LLM"]],
+    ["test-double", ["STAGING"]],
+    ["gemini", API_ANSWER.labels],
+    ["openai", [...live, "TEST_DOUBLE"]],
+  ];
+  for (const [mode, labels] of cases) {
+    const p = createRagProvider({ ...ENV, SARAG_RAG_GENERATION_LABEL: mode }, { fetchImpl: fakeFetch(200, { ...API_ANSWER, labels }), iamHeaders: async () => ({}) });
+    await assert.rejects(p.generate({ messages: msgs, dispatch: { id: RID, tokens: 5000 } }), { code: "PROVIDER_BAD_RESPONSE" }, mode + " " + labels.join(","));
+  }
 });
