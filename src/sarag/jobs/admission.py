@@ -36,9 +36,7 @@ from sarag.contracts.ids import canonical_json
 
 SCHEMA = "sarag-elt-allowlist-v1"
 # Synthetic fixtures may sit under raw/<…synthetic…>/; a real corpus only under a sanitized store.
-NAMESPACE = re.compile(
-    r"^(?:sanitized-(?:strict|extended)|raw/[a-z0-9-]*synthetic[a-z0-9-]*)/$"
-)
+NAMESPACE = re.compile(r"^(?:sanitized-(?:strict|extended)|raw/[a-z0-9-]*synthetic[a-z0-9-]*)/$")
 SYNTHETIC_LABEL = re.compile(r"(?:^|-)synthetic(?:-|$)")
 OBJECT_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$")
 _HEX64 = r"^[0-9a-f]{64}$"
