@@ -1,9 +1,9 @@
 // Browser side of the v1.2 Chat API and the account APIs. Every outcome is classified, so a
 // provider failure is never shown as an answer and a malformed answer is never rendered.
 import { validApiAnswer } from "../r3/ask-client.mjs";
+import { provenanceMatches } from "./provenance.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const REQUIRED_LABELS = ["GEMINI_EXPERIMENTAL", "NOT_VERIFIED_AGAINST_HUST_SOURCES"];
 const RAG_LABELS = ["STAGING", "NON_BENCHMARK"];
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -14,10 +14,10 @@ function failure(code, status, message = "", retryAfter = null) {
   return { kind: "error", code, message, traceId: null, status, retryAfter };
 }
 
+/** C7: a direct answer is accepted only with a known provider and exactly that provider's labels. */
 export function validGenAnswer(d) {
-  return isRecord(d) && typeof d.provider === "string" && d.provider.length > 0 &&
+  return isRecord(d) && typeof d.provider === "string" && provenanceMatches(d.provider, d.labels) &&
     (d.model === null || typeof d.model === "string") &&
-    Array.isArray(d.labels) && REQUIRED_LABELS.every((l) => d.labels.includes(l)) &&
     typeof d.answer === "string" && d.answer.trim().length > 0 &&
     typeof d.truncated === "boolean" && typeof d.saved === "boolean" &&
     (d.threadId === null || (typeof d.threadId === "string" && UUID.test(d.threadId)));

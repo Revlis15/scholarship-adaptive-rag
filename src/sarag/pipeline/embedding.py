@@ -103,7 +103,13 @@ def _urlopen(request: urllib.request.Request, timeout: float) -> bytes:
 
 
 class GeminiEmbedder(_Batched):
-    """Gemini API ``models/{model}:batchEmbedContents`` (one embedding per input text)."""
+    """Gemini API ``models/{model}:batchEmbedContents`` (one embedding per input text).
+
+    ``remote``/``destination`` let the ELT job require a signed per-run approval with a text
+    budget for exactly this destination before any text is sent (C5)."""
+
+    remote = True
+    destination = "generativelanguage.googleapis.com"
 
     def __init__(
         self,

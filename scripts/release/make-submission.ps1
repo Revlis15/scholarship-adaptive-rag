@@ -9,7 +9,10 @@
 #   with the project's own scripts/select-content-profile.mjs (dev-synthetic): it removes
 #   web/content/hust_r3 and the HUST publication manifest and points lib/r3/content.ts at
 #   content/dev_synthetic. That profile is refused in a deploy build (content-profile.mjs), so the
-#   publication gate is not bypassed. -IncludeHustSnapshot keeps the snapshot (owner decision).
+#   publication gate is not bypassed. -IncludeHustSnapshot keeps the snapshot only when the
+#   project's own owner gate (scripts/check_repo_hygiene.py --r3-worktree, run on the candidate's
+#   bytes) finds an OWNER_APPROVED publication decision for exactly that snapshot digest; otherwise
+#   the build stops (RLS-01). The switch alone never decides.
 # - Personal and machine data are replaced in text files: Gmail addresses -> owner@example.com,
 #   the GCP project number -> 000000000000, local workspace and home paths -> <workspace>/<home>.
 #   Any residue fails the build. The GCP scripts read account and project from
@@ -18,6 +21,10 @@
 #   SHA256SUMS.txt over every file.
 # - Refuses a non-empty -Out, an unknown commit, secret-like files or credential patterns, and a
 #   candidate with fewer than 50 files.
+# - RLS-01: scripts/release/check_package.py then checks every file against a positive inventory
+#   (expected binaries only, no evaluation/corpus/RAW/review paths, no internal paths, PII or
+#   credentials, lockfiles resolved from the public registries only) and writes INVENTORY.json
+#   (path, size, SHA-256, kind; no timestamp), which SHA256SUMS.txt covers.
 # Not the final thesis submission: dataset, corpus integration and research are not finished.
 param(
   [Parameter(Mandatory)] [string]$Commit,
@@ -47,6 +54,14 @@ if (Test-Path -LiteralPath $review) { Remove-Item -LiteralPath $review -Recurse 
 
 # The HUST snapshot stays out unless the owner decides otherwise (publication still pending).
 $contentProfile = 'hust'
+$py = Join-Path $Repo '.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $py)) { $py = (Get-Command python -ErrorAction Stop).Source }
+if ($IncludeHustSnapshot) {
+  # RLS-01: only with the owner's publication decision for exactly these snapshot bytes.
+  & $py (Join-Path $root 'scripts\check_repo_hygiene.py') --r3-worktree | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "the HUST snapshot has no OWNER_APPROVED publication for its digest; -IncludeHustSnapshot refused" }
+  $transforms.Add('HUST snapshot kept: owner publication gate passed for its digest')
+}
 if (-not $IncludeHustSnapshot) {
   Push-Location -LiteralPath (Join-Path $root 'web')
   try { node scripts/select-content-profile.mjs dev-synthetic | Out-Null; if ($LASTEXITCODE -ne 0) { throw "select-content-profile failed" } } finally { Pop-Location }
@@ -155,6 +170,12 @@ $notes = @(
 ) | ForEach-Object { $_ }
 Set-Content -LiteralPath (Join-Path $root 'SUBMISSION_NOTES.md') -Value $notes -Encoding utf8
 
+# RLS-01: positive inventory and content gate over the final tree (INVENTORY.json is deterministic).
+$gateArgs = @((Join-Path $Repo 'scripts\release\check_package.py'), $root, '--out', (Join-Path $root 'INVENTORY.json'))
+if ($IncludeHustSnapshot) { $gateArgs += '--allow-hust' }
+& $py @gateArgs
+if ($LASTEXITCODE -ne 0) { throw "package gate refused the candidate (see PACKAGE GATE FAIL lines)" }
+
 $files = Get-ChildItem -LiteralPath $root -Recurse -Force -File | Sort-Object FullName
 if ($files.Count -lt 50) { throw "the candidate has only $($files.Count) files" }
 $sums = foreach ($f in $files) {
@@ -173,6 +194,7 @@ $release = [ordered]@{
   bytes = ($files | Measure-Object Length -Sum).Sum
   transformations = $transforms
   excluded = @('docs/review (internal reports and evidence)', 'untracked and ignored files', 'Git history')
+  inventory = 'INVENTORY.json (scripts/release/check_package.py)'
 }
 $release | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'RELEASE.json') -Encoding utf8
 $sums | Set-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt') -Encoding utf8

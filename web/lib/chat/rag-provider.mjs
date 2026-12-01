@@ -6,9 +6,18 @@
 // claim, fits prompt + output into `tok` and reports usage, which settles the reservation here.
 // Nothing is counted on the API side, so no quota is counted twice. /api/ask ({query}) is
 // unchanged and extractive only.
+// C2: the assertion also signs the SHA-256 of the exact body bytes (claim `bdy`); the API checks it
+// and consumes the reservation once in its shared replay store before retrieval.
+// C5: the call goes through the egress policy: only the configured API origin, no redirect,
+// bounded response.
+import { createHash } from "node:crypto";
 import { signAssertion } from "../assertion.mjs";
+import { EgressError, egressFetch, jsonOf } from "../server/egress.mjs";
 import { backendIamHeaders } from "../server/gcp-id-token.mjs";
-import { ProviderError } from "./provider.mjs";
+import { ProviderError } from "./provider-error.mjs";
+
+const MAX_API_RESPONSE_BYTES = 1024 * 1024;
+const DOC_ID = /^[A-Za-z0-9:._-]{1,200}$/;
 
 const int = (v, d) => {
   const n = Number.parseInt(v ?? "", 10);
@@ -27,6 +36,8 @@ const MODE_LABEL = Object.freeze({ "test-double": "TEST_DOUBLE", gemini: "LIVE_L
 export function mapAnswerFailure(status, code) {
   // Refused before generation: charged like any other pre-generation refusal (ratelimit.mjs).
   if (code === "GENERATION_MODE_MISMATCH") return new ProviderError("PROVIDER_NOT_CONFIGURED");
+  // C2: refused before retrieval (payload not the one signed, or the reservation already used).
+  if (code === "DISPATCH_PAYLOAD_MISMATCH" || code === "DISPATCH_REPLAYED") return new ProviderError("PROVIDER_AUTH");
   if (code === "UPSTREAM_TIMEOUT" || status === 504) return new ProviderError("PROVIDER_TIMEOUT");
   if (code === "BUDGET_TOO_SMALL") return new ProviderError("PROVIDER_INPUT_LIMIT");
   if (status === 401 || status === 403) return new ProviderError("PROVIDER_AUTH");
@@ -48,6 +59,12 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
   // API directly; their access, limits and budget are enforced here first.
   const principal = env.SARAG_RAG_PRINCIPAL;
   if (!apiUrl || !key || Buffer.byteLength(key, "utf8") < 32 || !principal || !/^[^\s@,]+@[^\s@,]+$/.test(principal)) return null;
+  let origin;
+  try {
+    origin = new URL(apiUrl).origin;
+  } catch {
+    return null;
+  }
   // F-02: an explicit, known generation mode is required; without one nothing is promised and
   // nothing is dispatched (the chat reports PROVIDER_NOT_CONFIGURED).
   const mode = (env.SARAG_RAG_GENERATION_LABEL ?? "").trim();
@@ -73,7 +90,14 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
       if (!dispatch?.id || !Number.isInteger(dispatch.tokens)) throw new ProviderError("PROVIDER_NOT_CONFIGURED");
       const started = performance.now();
       const query = String(messages.at(-1)?.content ?? "");
-      const history = messages.slice(0, -1).slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }));
+      // C4: an account's stored answer names the documents it cited; the API drops that turn from
+      // the prompt when one of them is no longer admitted.
+      const history = messages.slice(0, -1).slice(-6).map((m) => {
+        const sources = Array.isArray(m.sources) ? m.sources.filter((d) => typeof d === "string" && DOC_ID.test(d)).slice(0, 6) : [];
+        return { role: m.role, content: m.content.slice(0, 1500), ...(m.role === "assistant" && sources.length ? { sources } : {}) };
+      });
+      const body = JSON.stringify({ query, history });
+      const bdy = createHash("sha256").update(body, "utf8").digest("hex");
       const metrics = (status, rag) => ({
         provider: provider.name, model: provider.model,
         actualModel: typeof rag?.diagnostics?.generation?.model_id === "string" ? rag.diagnostics.generation.model_id.slice(0, 64) : null,
@@ -83,26 +107,23 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
       });
       let res;
       try {
-        res = await fetchImpl(`${apiUrl}/api/v1/answer`, {
-          method: "POST", redirect: "error", signal, cache: "no-store",
+        res = await egressFetch(`${apiUrl}/api/v1/answer`, {
+          method: "POST", signal, cache: "no-store",
           headers: {
             ...(await iamHeaders()),
             "Content-Type": "application/json",
-            Authorization: `Bearer ${signAssertion(principal, key, undefined, { rid: dispatch.id, tok: dispatch.tokens, gen: mode })}`,
+            Authorization: `Bearer ${signAssertion(principal, key, undefined, { rid: dispatch.id, tok: dispatch.tokens, gen: mode, bdy })}`,
           },
-          body: JSON.stringify({ query, history }),
-        });
+          body,
+        }, { fetchImpl, maxBytes: MAX_API_RESPONSE_BYTES, allow: { hosts: [], origins: [origin] } });
       } catch (error) {
-        const failure = signal?.aborted || error?.name === "TimeoutError" ? new ProviderError("PROVIDER_TIMEOUT") : new ProviderError("PROVIDER_ERROR");
+        const failure = signal?.aborted || error?.name === "TimeoutError" ? new ProviderError("PROVIDER_TIMEOUT")
+          : error instanceof EgressError && error.code === "RESPONSE_TOO_LARGE" ? new ProviderError("PROVIDER_BAD_RESPONSE")
+            : new ProviderError("PROVIDER_ERROR");
         failure.metrics = metrics(null, null);
         throw failure;
       }
-      let data;
-      try {
-        data = await res.json();
-      } catch {
-        data = undefined;
-      }
+      const data = jsonOf(res.text);
       if (!res.ok) {
         const failure = mapAnswerFailure(res.status, data?.error?.code);
         failure.metrics = metrics(res.status, null);

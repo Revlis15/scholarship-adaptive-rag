@@ -79,10 +79,16 @@ Biến môi trường: `.env.example` (API, jobs) và `web/.env.example` (web). 
    raw/manifests/<label>.allowlist.json --pipeline <profile> --index-id <index>`. Job chỉ đọc tài
    liệu mà allowlist do owner ký (Ed25519, `sarag-job keygen` / `sign-allowlist`) phê duyệt đúng
    ID, khóa đối tượng, SHA-256, MIME, edition, admission, privacy và parser; khóa công khai nằm
-   trong `SARAG_ELT_TRUSTED_KEYS` (SEC9C-04). Mỗi profile build ra một index riêng, index cũ được
-   giữ nguyên.
+   trong `SARAG_ELT_TRUSTED_KEYS` (SEC9C-04). Allowlist (`sarag-elt-allowlist-v2`) còn ràng buộc
+   đúng manifest (khóa và SHA-256), `config_hash` của pipeline và index đích. Index chỉ được seal
+   khi lượt chạy không lỗi; sau đó member set bất biến, không append được (C1). Thu hồi phê duyệt
+   bằng `sarag-job revoke`, có hiệu lực ở lần kiểm tiếp theo của job và của API (C6). Tài liệu
+   sanitized JSON (`application/json`, profile `synthetic-json-v1`) được nhập trực tiếp, giữ
+   nguyên locator block/cell/page/bbox (C3).
 3. Trỏ API sang index bằng `SARAG_RAG_PIPELINE` và `SARAG_RAG_INDEX_ID`. Chọn LLM bằng
    `SARAG_GENERATION_PROVIDER` (`test-double` | `gemini` | `openai`, mỗi provider có opt-in riêng).
+   Endpoint sinh câu trả lời cần `SARAG_REPLAY_DATABASE_URL` (C2). Index không phải synthetic (xác
+   định theo bytes fixture) chỉ được phục vụ với `SARAG_RAG_PUBLICATION_APPROVED_INDEX=<index>@<identity>`.
 4. Thông tin thực nghiệm được ghi vào `rag.experiments` (`src/sarag/pipeline/experiments.py`).
    Đánh giá (E0/E1/E2) là việc của giai đoạn sau.
 

@@ -456,7 +456,7 @@ def test_openai_compatible_adapter_contract() -> None:
         ).encode()
 
     llm = OpenAICompatibleLLM(
-        base_url="https://llm.example/v1",
+        base_url="https://api.openai.com/v1",  # C5: egress allowlist (transport injected)
         model_id="m",
         model_version="1",
         api_key="secret-for-test",
@@ -467,7 +467,7 @@ def test_openai_compatible_adapter_contract() -> None:
     body = json.loads(seen[0].data)  # type: ignore[arg-type]
     assert body["response_format"]["json_schema"]["schema"] == prompts.RESPONSE_SCHEMA
     assert seen[0].get_header("Authorization") == "Bearer secret-for-test"
-    assert seen[0].full_url == "https://llm.example/v1/chat/completions"
+    assert seen[0].full_url == "https://api.openai.com/v1/chat/completions"
 
     def slow(req: urllib.request.Request, timeout: float) -> bytes:
         raise TimeoutError
@@ -479,11 +479,15 @@ def test_openai_compatible_adapter_contract() -> None:
 
     with pytest.raises(LLMTimeoutError):
         OpenAICompatibleLLM(
-            base_url="https://x/v1", model_id="m", model_version="1", api_key=None, transport=slow
+            base_url="https://api.openai.com/v1",
+            model_id="m",
+            model_version="1",
+            api_key=None,
+            transport=slow,
         ).generate(_request())
     with pytest.raises(LLMProviderError):
         OpenAICompatibleLLM(
-            base_url="https://x/v1",
+            base_url="https://api.openai.com/v1",
             model_id="m",
             model_version="1",
             api_key=None,

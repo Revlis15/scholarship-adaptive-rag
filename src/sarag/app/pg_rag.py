@@ -9,11 +9,28 @@ answer (``http._public``), so the BFF and the web client need no change.
 Used only when ``SARAG_RAG_BACKEND=postgres`` (synthetic dev profile); the connection uses a
 read-only role. No question text, document text or identity is logged here.
 
-SEC9C-06/07: the index must have been built with this pipeline's chunking and embedding model, and
-an index whose corpus is not synthetic is served only when ``SARAG_RAG_PUBLICATION_APPROVED_INDEX``
-names it (a separate owner publication decision). Every retrieved chunk is re-read through the
-index membership and the document's current admission before it enters the context, so a source
-revoked after start-up is never shown, cited or sent to a model.
+Index identity (SEC9C-06, C1): only a SEALED index is served, built with this pipeline's chunking
+and embedding model, whose member set still has the sealed digest and whose ELT approval is not
+revoked. It is served without a publication decision only when its binding says synthetic and every
+member document is a tracked synthetic fixture (``sarag.jobs.synthetic_registry``, by bytes, not by
+name). Any other index needs ``SARAG_RAG_PUBLICATION_APPROVED_INDEX=<index_id>@<identity>``, the
+owner's publication decision for exactly this binding and member set (``index_identity``).
+
+Revocation while serving (SEC9C-07, C4). Decision points, each one statement on the database:
+
+* **per request**: the policy generation, index state and approval revocation are read first; a
+  changed generation rebuilds the BM25 cache, titles (scoped to the index) and term statistics;
+* **context**: the ranked hits are hydrated in one batch through membership + admission;
+* **dispatch** (before the one model call): the whole evidence pack is re-validated; revoked
+  evidence is removed, and without evidence there is no model call (ABSTAIN);
+* **response** (after the model call, before any answer or citation leaves the API): the cited
+  evidence is re-validated; if any of it was revoked meanwhile, the answer and its citations are
+  suppressed (ABSTAIN, ``SOURCE_REVOKED``) and the usage is still reported for settlement.
+
+A revocation committed after the dispatch read cannot recall what the provider already received;
+it only stops the answer from being shown. No database lock is held across the provider call.
+History turns that name their sources (stored account threads) are dropped from the prompt when a
+source is no longer admitted in this index.
 """
 
 from __future__ import annotations
@@ -29,17 +46,17 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sarag.app.generation import GroundedGenerator, public_usage
+from sarag.jobs.synthetic_registry import all_synthetic
 from sarag.pipeline.config import PipelineConfig
-from sarag.pipeline.context import ContextPack, Evidence, assemble_context
+from sarag.pipeline.context import ContextPack, Evidence, assemble_context_batch
 from sarag.pipeline.embedding import make_embedder
 from sarag.pipeline.retrieval import Retriever
-from sarag.storage.postgres import PgIndexSearch
-
-SYNTHETIC_CORPUS = re.compile(r"(?:^|-)synthetic(?:-|$)")
+from sarag.storage.postgres import PgIndexSearch, index_identity
 
 
 class IndexBindingError(RuntimeError):
-    """The configured index cannot be served (wrong build or no publication approval)."""
+    """The configured index cannot be served (identity, approval or publication). ``str()`` is a
+    stable code."""
 
 
 # Words that carry no topic on their own. The deterministic test-double relevance gate weights the
@@ -162,6 +179,7 @@ class PgRag:
         self._titles: dict[str, str] = {}
         self._df: dict[str, int] = {}
         self._n_chunks = 0
+        self._generation = 0
         self.build_id = f"{index_id}:{pipeline.config_hash}"
 
     def _open(self) -> tuple[Any, PgIndexSearch]:
@@ -174,41 +192,77 @@ class PgRag:
                 self._conn = self._connect(self._url)
             self._conn.autocommit = True
             search = PgIndexSearch(self._conn, self.index_id)
-            problem = None
-            if (
-                search.chunking_hash != self.pipeline.chunking.config_hash
-                or search.model_key != self.pipeline.embedding.model_key
-            ):
-                problem = "INDEX_BUILD_MISMATCH"
-            elif (
-                not SYNTHETIC_CORPUS.search(search.corpus_label or "")
-                and self._approved_index != self.index_id
-            ):
-                problem = "INDEX_NOT_APPROVED_FOR_SERVING"
-            if problem:
+            try:
+                self._generation = self._verify(search)
+            except IndexBindingError:
                 self._conn.close()
                 self._conn, self._search = None, None
-                raise IndexBindingError(problem)
+                raise
             self._search = search
-            self._titles = {
-                r[0]: r[1] or r[0]
-                for r in self._conn.execute(
-                    "SELECT document_id, title FROM rag.documents WHERE admission = 'ADMITTED'"
-                ).fetchall()
-            }
-            texts = [
-                r[0]
-                for r in self._conn.execute(
-                    "SELECT c.text" + PgIndexSearch._MEMBERS, (self.index_id,)
-                ).fetchall()
-            ]
-            df: dict[str, int] = {}
-            for text in texts:
-                for w in set(words(text)):
-                    df[w] = df.get(w, 0) + 1
-            self._df, self._n_chunks = df, len(texts)
+            self._load(search)
         assert self._search is not None
         return self._conn, self._search
+
+    def _verify(self, search: PgIndexSearch) -> int:
+        """C1: the identity checks of a newly opened index; returns the policy generation."""
+        if search.state == "LEGACY":
+            raise IndexBindingError("INDEX_PROVENANCE_MISSING")
+        if search.state != "SEALED":
+            raise IndexBindingError("INDEX_NOT_SEALED")
+        if (
+            search.chunking_hash != self.pipeline.chunking.config_hash
+            or search.model_key != self.pipeline.embedding.model_key
+        ):
+            raise IndexBindingError("INDEX_BUILD_MISMATCH")
+        if search.members_digest_now() != search.member_digest:
+            raise IndexBindingError("INDEX_MEMBERS_CHANGED")
+        generation = self._check_policy(search)
+        synthetic = search.binding.get("corpus_class") == "synthetic" and all_synthetic(
+            search.member_document_digests()
+        )
+        identity = index_identity(search.binding_sha256 or "", search.member_digest or "")
+        if not synthetic and self._approved_index != f"{self.index_id}@{identity}":
+            raise IndexBindingError("INDEX_NOT_APPROVED_FOR_SERVING")
+        return generation
+
+    def _check_policy(self, search: PgIndexSearch) -> int:
+        generation, state, floor, revoked = search.policy()
+        if state != "SEALED":
+            raise IndexBindingError("INDEX_NOT_SEALED")
+        if revoked or int(search.binding.get("approval_epoch", 0)) < floor:
+            raise IndexBindingError("INDEX_APPROVAL_REVOKED")
+        return generation
+
+    def _load(self, search: PgIndexSearch) -> None:
+        """Caches of one policy generation: titles (this index only), term statistics, BM25."""
+        search.reset_cache()
+        self._titles = search.titles()
+        texts = search.member_texts()
+        df: dict[str, int] = {}
+        for text in texts:
+            for w in set(words(text)):
+                df[w] = df.get(w, 0) + 1
+        self._df, self._n_chunks = df, len(texts)
+
+    def _current(self) -> PgIndexSearch:
+        """Per request (lock held): the open index, its policy re-read, caches current."""
+        _, search = self._open()
+        try:
+            generation = self._check_policy(search)
+        except IndexBindingError:
+            self._conn.close()
+            self._conn, self._search = None, None
+            raise
+        if generation != self._generation:
+            self._load(search)
+            self._generation = generation
+        return search
+
+    def _still_valid(self, chunk_ids: Sequence[str]) -> set[str]:
+        """A dispatch or response decision point (C4): one statement, lock held only for it."""
+        with self._lock:
+            _, search = self._open()
+            return search.still_valid(chunk_ids)
 
     def warm(self) -> None:
         """Opens the connection and loads titles and term statistics ahead of the first question
@@ -230,14 +284,15 @@ class PgRag:
     ) -> tuple[Any, ContextPack, dict[str, str], dict[str, float], dict[str, Any]]:
         with self._lock:
             t0 = self._clock()
-            _, search = self._open()
+            search = self._current()
             retriever = Retriever(
                 self.pipeline, lexical=search, dense=search, embedder=self._embedder
             )
             outcome = retriever.retrieve(query)
             t1 = self._clock()
-            # Membership and admission re-checked per chunk, now (not from the BM25 cache).
-            pack = assemble_context(outcome.hits, search.chunk, self.pipeline.context)
+            # Membership and admission re-checked for every hit in one batch, now (not from the
+            # BM25 cache), in rank order (OPT-01).
+            pack = assemble_context_batch(outcome.hits, search.hydrate, self.pipeline.context)
             titles = dict(self._titles)
             weight = weights(set(words(query)), self._df, self._n_chunks)
         t2 = self._clock()
@@ -258,6 +313,10 @@ class PgRag:
         t2 = self._clock()
         answer, cited = _extract(weight, pack)
         diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)
+        cited_ids = [e.chunk_id for e in cited]
+        if cited_ids and not set(cited_ids) <= self._still_valid(cited_ids):
+            diagnostics["revoked_before_response"] = True  # C4: response decision point
+            return self._result(trace_id, None, [], "SOURCE_REVOKED", titles, diagnostics)
         return self._result(trace_id, answer, cited, "NO_EVIDENCE", titles, diagnostics)
 
     def answer(
@@ -272,20 +331,51 @@ class PgRag:
         the usage the BFF settles its reservation with. No evidence: ABSTAIN, no model call."""
         _, full, titles, _, diagnostics = self._retrieve(query)
         # Only evidence that can be cited (it has a source locator) is shown to the model.
-        pack = ContextPack([e for e in full.evidence if e.locators], full.tokens, full.dropped)
+        candidates = [e for e in full.evidence if e.locators]
         diagnostics["generation"] = generator.spec
+        turns = self._admitted_history(history)
+        # C4 dispatch decision point: the whole pack, re-validated right before the model call.
+        valid = self._still_valid([e.chunk_id for e in candidates]) if candidates else set()
+        kept = [e for e in candidates if e.chunk_id in valid]
+        pack = ContextPack(kept, full.tokens, full.dropped)
+        revoked = len(candidates) - len(pack.evidence)
+        if revoked:
+            diagnostics["revoked_before_dispatch"] = revoked
         if not pack.evidence:
             diagnostics["generation_ms"] = 0.0
-            out = self._result(trace_id, None, [], "NO_EVIDENCE", titles, diagnostics)
+            reason = "SOURCE_REVOKED" if revoked else "NO_EVIDENCE"
+            out = self._result(trace_id, None, [], reason, titles, diagnostics)
             return {**out, "usage": {"input_tokens": 0, "output_tokens": 0, "source": "none"}}
         t2 = self._clock()
-        g = generator.generate(query, history, pack, budget_tokens)  # GenerationError propagates
+        g = generator.generate(query, turns, pack, budget_tokens)  # GenerationError propagates
         diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)
         diagnostics["prompt_sha256"] = g.prompt_sha256
+        # C4 response decision point: nothing cited may leave the API if it was revoked during
+        # the call. The provider already received it (not recallable); the usage is still settled.
+        cited_ids = [e.chunk_id for e in g.cited]
+        if cited_ids and not set(cited_ids) <= self._still_valid(cited_ids):
+            diagnostics["revoked_before_response"] = True
+            out = self._result(trace_id, None, [], "SOURCE_REVOKED", titles, diagnostics)
+            return {**out, "usage": public_usage(g)}
         out = self._result(
             trace_id, g.answer, g.cited, g.reason or "NO_EVIDENCE", titles, diagnostics
         )
         return {**out, "usage": public_usage(g)}
+
+    def _admitted_history(self, history: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
+        """Prompt history without assistant turns whose named sources are no longer admitted in
+        this index (C4: a stored answer does not bring revoked text back into a prompt)."""
+        named = {d for h in history for d in (h.get("sources") or ())}
+        valid: set[str] = set()
+        if named:
+            with self._lock:
+                _, search = self._open()
+                valid = search.valid_documents(sorted(named))
+        return [
+            {"role": str(h["role"]), "content": str(h["content"])}
+            for h in history
+            if not set(h.get("sources") or ()) - valid
+        ]
 
     def _result(
         self,

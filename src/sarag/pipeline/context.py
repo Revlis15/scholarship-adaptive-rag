@@ -6,7 +6,7 @@ Prompting, generation and citation checks live in ``sarag.app.generation`` (prom
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -65,3 +65,14 @@ def assemble_context(
             )
         )
     return ContextPack(evidence, used, dropped)
+
+
+def assemble_context_batch(
+    hits: Sequence[Hit],
+    hydrate: Callable[[Sequence[str]], Mapping[str, PipelineChunk]],
+    config: ContextConfig,
+) -> ContextPack:
+    """OPT-01: one ``hydrate`` call for all hits (in rank order), then the same selection as
+    ``assemble_context``: rank, budget, deduplication and provenance are unchanged."""
+    found = hydrate([h.chunk_id for h in hits])
+    return assemble_context(hits, found.get, config)

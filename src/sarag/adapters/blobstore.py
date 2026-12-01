@@ -25,6 +25,10 @@ class BlobConflict(Exception):
     """An existing object holds different bytes."""
 
 
+class ObjectTooLarge(Exception):
+    """The object is larger than the caller's bound; it was not read."""
+
+
 class BlobStore(Protocol):
     def uri(self, key: str) -> str: ...
 
@@ -65,6 +69,15 @@ class LocalBlobStore:
     def read(self, key: str) -> bytes:
         return self._path(key).read_bytes()
 
+    def read_bounded(self, key: str, limit: int) -> bytes:
+        """At most ``limit`` bytes; a larger object is refused before it is read (C3)."""
+        path = self._path(key)
+        with path.open("rb") as handle:
+            data = handle.read(limit + 1)
+        if len(data) > limit:
+            raise ObjectTooLarge(key)
+        return data
+
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
 
@@ -99,6 +112,20 @@ class GcsBlobStore:
     def read(self, key: str) -> bytes:
         _check_key(key)
         data: bytes = self._bucket.blob(key).download_as_bytes()
+        return data
+
+    def read_bounded(self, key: str, limit: int) -> bytes:
+        """The object's size is checked from its metadata before the download, and the download
+        is pinned to that generation, so a replaced object is not read either (C3)."""
+        _check_key(key)
+        blob = self._bucket.get_blob(key)
+        if blob is None:
+            raise FileNotFoundError(key)
+        if blob.size is None or blob.size > limit:
+            raise ObjectTooLarge(key)
+        data: bytes = blob.download_as_bytes(if_generation_match=blob.generation)
+        if len(data) > limit:
+            raise ObjectTooLarge(key)
         return data
 
     def exists(self, key: str) -> bool:

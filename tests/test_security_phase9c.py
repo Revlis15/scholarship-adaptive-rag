@@ -28,13 +28,14 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from elt_allowlist import KEY_ID, KEYS, PRIVATE, allowlist_for, payload_for, signed
+from elt_allowlist import KEY_ID, KEYS, PRIVATE, allowlist_for, manifest_bytes, payload_for, signed
 from sarag.adapters import egress
 from sarag.adapters.blobstore import LocalBlobStore
 from sarag.adapters.llm import OpenAICompatibleLLM
 from sarag.app.auth import AssertionVerifier, AuthenticationError, sign
 from sarag.app.generation import GroundedGenerator
 from sarag.app.http import ApiSettings, create_app
+from sarag.app.replay import InMemoryReplayStore
 from sarag.contracts.locators import BBox
 from sarag.domain.answer import prompt as prompts
 from sarag.domain.answer.llm import ExtractiveTestLLM, LLMProviderError
@@ -71,6 +72,10 @@ class SpyStore(LocalBlobStore):
         self.reads.append(key)
         return super().read(key)
 
+    def read_bounded(self, key: str, limit: int) -> bytes:
+        self.reads.append(key)
+        return super().read_bounded(key, limit)
+
     def write_once(self, key: str, data: bytes, content_type: str) -> bool:
         self.writes.append(key)
         return super().write_once(key, data, content_type)
@@ -92,8 +97,21 @@ class SpyRepo:
     def register_model(self, config: EmbeddingConfig) -> str:
         return config.model_key
 
-    def ensure_index(self, *args: Any) -> None:
-        pass
+    def ensure_index(self, *args: Any) -> str:
+        return "b" * 64
+
+    def revocations(self) -> tuple[int, frozenset[str]]:
+        return 0, frozenset()
+
+    def commit_index(
+        self, index_id: str, binding: str, sets: list[str], run_id: Any, check: Any
+    ) -> str:
+        check()
+        self.members |= {(index_id, cs) for cs in sets}
+        return "SEALED"
+
+    def quarantine_index(self, index_id: str) -> None:
+        self.calls.append(("quarantine", index_id))
 
     def start_run(self, *args: Any) -> uuid.UUID:
         self.runs += 1
@@ -108,21 +126,22 @@ class SpyRepo:
     def upsert_document(self, doc: dict[str, Any]) -> None:
         self.calls.append(("upsert", doc["document_id"]))
 
-    def parsed(self, sha: str, pkey: str) -> tuple[str, str] | None:
+    def parsed(self, sha: str, pkey: str) -> tuple[str, str, str | None] | None:
         self.calls.append(("parse_cache", sha))
         return self._parses.get((sha, pkey))
 
     def record_parse(self, sha: str, pkey: str, *rest: Any) -> None:
         self.calls.append(("record_parse", sha))
-        self._parses[(sha, pkey)] = (rest[2], rest[4])
+        self._parses[(sha, pkey)] = (rest[2], rest[4], rest[6])
 
-    def chunk_set(self, sha: str, pkey: str, chunking: str) -> str | None:
-        return self._sets.get((sha, pkey, chunking))
+    def chunk_set(self, doc: str, sha: str, pkey: str, chunking: str, ed: Any) -> str | None:
+        self.calls.append(("chunk_cache", sha))
+        return self._sets.get((doc, sha, pkey, chunking, ed))
 
     def save_chunks(self, cs: str, doc: str, sha: str, pkey: str, ch: str, *rest: Any) -> None:
         self.calls.append(("save_chunks", doc))
-        self._sets[(sha, pkey, ch)] = cs
-        self._chunks[cs] = list(rest[-1])
+        self._sets[(doc, sha, pkey, ch, rest[3])] = cs
+        self._chunks[cs] = list(rest[2])
 
     def missing_embeddings(self, cs: str, model_key: str) -> list[Any]:
         return [c for c in self._chunks[cs] if (c.chunk_id, model_key) not in self._emb]
@@ -134,11 +153,6 @@ class SpyRepo:
             n += 1
         self.calls.append(("embed", str(n)))
         return n
-
-    def add_to_index(self, index_id: str, cs: str, run_id: Any) -> bool:
-        new = (index_id, cs) not in self.members
-        self.members.add((index_id, cs))
-        return new
 
     def touched(self, document_id: str, sha: str) -> list[tuple[str, str]]:
         return [c for c in self.calls if c[1] in (document_id, sha)]
@@ -187,6 +201,18 @@ def _stage(root: Path, docs: list[dict[str, Any]], label: str = STRICT) -> dict[
     return manifest
 
 
+MK = "raw/manifests/m.json"
+
+
+def _al(manifest: dict[str, Any], **kw: Any) -> Any:
+    """The owner's approval of exactly this test manifest, pipeline and index."""
+    return allowlist_for(manifest, NS, manifest_key=MK, index_id="idx", **kw)
+
+
+def _pl(manifest: dict[str, Any], **kw: Any) -> dict[str, Any]:
+    return payload_for(manifest, NS, manifest_key=MK, index_id="idx", **kw)
+
+
 def _run(root: Path, allowlist: Any) -> tuple[Any, SpyStore, SpyRepo, SpyEmbedder]:
     store, repo, embedder = SpyStore(root), SpyRepo(), SpyEmbedder()
     result = run_elt(
@@ -211,7 +237,7 @@ def _reason(repo: SpyRepo, doc: str) -> str | None:
 
 def test_elt_allow_exact_binding(tmp_path: Path) -> None:
     manifest = _stage(tmp_path, [NOTICE])
-    result, store, repo, embedder = _run(tmp_path, allowlist_for(manifest, NS))
+    result, store, repo, embedder = _run(tmp_path, _al(manifest))
     assert result.counts["documents:indexed"] == 1
     inputs = [k for k in store.reads if not k.startswith("parsed/")]  # parsed/: the job's own
     assert inputs == ["raw/manifests/m.json", NOTICE["key"]]  # one input read, no RAW
@@ -247,10 +273,11 @@ def test_elt_denies_before_any_read_cache_or_row(
     tmp_path: Path, case: str, doc: dict[str, Any], entry: dict[str, Any], code: str
 ) -> None:
     approved = _stage(tmp_path / "approval", [NOTICE])
-    payload = payload_for(approved, NS)
+    manifest = _stage(tmp_path, [{**NOTICE, **doc}])
+    # The owner signed this manifest file (run binding), with the entry as approved before.
+    payload = _pl(approved, data=manifest_bytes(manifest))
     payload["entries"][0].update(entry)
     allowlist = verify_allowlist(signed(payload), KEYS, corpus_label=STRICT)
-    manifest = _stage(tmp_path, [{**NOTICE, **doc}])
     result, store, repo, embedder = _run(tmp_path, allowlist)
     target = manifest["documents"][0]
     assert _reason(repo, target["document_id"]) == code, case
@@ -262,7 +289,7 @@ def test_elt_denies_before_any_read_cache_or_row(
 
 def test_elt_digest_mismatch_stops_before_parse(tmp_path: Path) -> None:
     manifest = _stage(tmp_path, [NOTICE])
-    allowlist = allowlist_for(manifest, NS)
+    allowlist = _al(manifest)
     (tmp_path / NOTICE["key"]).write_bytes(HTML.read_bytes() + b"<!-- changed -->")
     result, store, repo, _ = _run(tmp_path, allowlist)
     assert _reason(repo, NOTICE["id"]) == "DENY_DIGEST"
@@ -274,7 +301,7 @@ def test_elt_digest_mismatch_stops_before_parse(tmp_path: Path) -> None:
 def test_elt_content_must_match_the_approved_mime(tmp_path: Path) -> None:
     disguised = {**NOTICE, "mime": "application/pdf", "bytes": HTML.read_bytes()}
     manifest = _stage(tmp_path, [disguised])
-    _, store, repo, _ = _run(tmp_path, allowlist_for(manifest, NS))
+    _, store, repo, _ = _run(tmp_path, _al(manifest))
     assert _reason(repo, NOTICE["id"]) == "DENY_MIME" and store.writes == []
 
 
@@ -288,7 +315,7 @@ def test_elt_size_bound_stops_before_parse(tmp_path: Path) -> None:
         config=CFG,
         embedder=SpyEmbedder(),  # type: ignore[arg-type]
         index_id="idx",
-        allowlist=allowlist_for(manifest, NS),
+        allowlist=_al(manifest),
         log=lambda *a, **k: None,
         max_document_bytes=100,
     )
@@ -299,8 +326,9 @@ def test_elt_raw_fallback_never_happens(tmp_path: Path) -> None:
     """raw_fallback: the approved sanitized object is missing; RAW bytes exist next to it."""
     manifest = _stage(tmp_path, [{**NOTICE, "store": False}])
     (tmp_path / "raw/unmasked.html").write_bytes(HTML.read_bytes())
-    result, store, _, embedder = _run(tmp_path, allowlist_for(manifest, NS))
+    result, store, repo, embedder = _run(tmp_path, _al(manifest))
     assert result.counts["documents:failed"] == 1
+    assert _reason(repo, NOTICE["id"]) == "DENY_NO_FALLBACK"
     assert store.reads == ["raw/manifests/m.json", NOTICE["key"]]  # one lookup, no RAW read
     assert store.writes == [] and embedder.texts == []
 
@@ -308,7 +336,7 @@ def test_elt_raw_fallback_never_happens(tmp_path: Path) -> None:
 def test_elt_whole_run_refused_for_another_configuration(tmp_path: Path) -> None:
     """wrong_config: an allowlist for STRICT cannot run an EXTENDED manifest."""
     strict = _stage(tmp_path / "s", [NOTICE])
-    allowlist = allowlist_for(strict, NS)
+    allowlist = _al(strict)
     _stage(tmp_path, [NOTICE], label="extended-internal")
     store, repo = SpyStore(tmp_path), SpyRepo()
     with pytest.raises(AdmissionDenied) as denied:
@@ -324,13 +352,13 @@ def test_elt_whole_run_refused_for_another_configuration(tmp_path: Path) -> None
         )
     assert denied.value.code == "DENY_CONFIG" and repo.runs == 0 and repo.calls == []
     with pytest.raises(AdmissionDenied) as again:
-        verify_allowlist(signed(payload_for(strict, NS)), KEYS, corpus_label="extended-internal")
+        verify_allowlist(signed(_pl(strict)), KEYS, corpus_label="extended-internal")
     assert again.value.code == "DENY_CONFIG"
 
 
 def test_elt_parser_change_invalidates_the_approval(tmp_path: Path) -> None:
     manifest = _stage(tmp_path, [NOTICE])
-    payload = payload_for(manifest, NS)
+    payload = _pl(manifest)
     payload["parsers"]["text/html"] = "pipeline_parser:" + "0" * 64
     _, store, repo, _ = _run(tmp_path, verify_allowlist(signed(payload), KEYS, corpus_label=STRICT))
     assert _reason(repo, NOTICE["id"]) == "DENY_APPROVAL_BINDING"
@@ -339,7 +367,7 @@ def test_elt_parser_change_invalidates_the_approval(tmp_path: Path) -> None:
 
 def test_allowlist_signature_window_and_revocation(tmp_path: Path) -> None:
     manifest = _stage(tmp_path, [NOTICE])
-    good = payload_for(manifest, NS)
+    good = _pl(manifest)
     other_private, _ = generate_key()
 
     def code(data: bytes, **kw: Any) -> str:
@@ -491,7 +519,7 @@ def test_generation_request_carries_no_tools() -> None:
 
     for provider in ("openai", "openai-compatible"):
         OpenAICompatibleLLM(
-            base_url="https://example.invalid/v1",
+            base_url="https://api.openai.com/v1",  # transport injected: no network
             model_id="m",
             model_version="m",
             api_key="k",
@@ -633,12 +661,10 @@ def _token(**extra: Any) -> str:
 
 
 def test_a_dispatched_reservation_is_used_once() -> None:
+    """Exact replays of an assertion are refused by the verifier; a fresh assertion for a used
+    reservation is refused by the shared replay store (C2, test_phase9c_remediation)."""
     v = AssertionVerifier(KEY, [TESTER])
-    rid = str(uuid.uuid4())
-    v.verify_claims(_token(rid=rid, tok=5000, gen="test-double"))
-    with pytest.raises(AuthenticationError):  # same reservation, fresh jti: refused
-        v.verify_claims(_token(rid=rid, tok=5000, gen="test-double"))
-    same = _token(rid=str(uuid.uuid4()), tok=10)
+    same = _token(rid=str(uuid.uuid4()), tok=10, bdy="0" * 64)
     v.verify_claims(same)
     with pytest.raises(AuthenticationError):  # exact replay of an assertion
         v.verify_claims(same)
@@ -674,19 +700,23 @@ def _client(rag: _Rag) -> TestClient:
     api = ApiSettings(
         demo_enabled=True, assertion_key=KEY.decode(), testers=(TESTER,), rag_backend="postgres"
     )
-    return TestClient(create_app(api, pg=rag, generator=GroundedGenerator(ExtractiveTestLLM())))  # type: ignore[arg-type]
+    gen = GroundedGenerator(ExtractiveTestLLM())
+    return TestClient(create_app(api, pg=rag, generator=gen, replay=InMemoryReplayStore()))  # type: ignore[arg-type]
+
+
+def _post(c: TestClient, body: dict[str, Any], **claims: Any) -> Any:
+    data = json.dumps(body).encode("utf-8")
+    claims.setdefault("bdy", hashlib.sha256(data).hexdigest())
+    headers = {"Authorization": _token(**claims), "Content-Type": "application/json"}
+    return c.post("/api/v1/answer", content=data, headers=headers)
 
 
 def test_api_refuses_a_replayed_dispatch_before_retrieval() -> None:
     rag = _Rag()
     c = _client(rag)
     rid = str(uuid.uuid4())
-    for expected in (200, 401):
-        r = c.post(
-            "/api/v1/answer",
-            json={"query": "Hạn nộp?"},
-            headers={"Authorization": _token(rid=rid, tok=5000, gen="test-double")},
-        )
+    for expected in (200, 409):
+        r = _post(c, {"query": "Hạn nộp?"}, rid=rid, tok=5000, gen="test-double")
         assert r.status_code == expected
     assert rag.calls == 1
 
@@ -705,7 +735,9 @@ def test_api_body_is_bounded_without_a_content_length() -> None:
         "/api/v1/answer",
         content=chunks(),
         headers={
-            "Authorization": _token(rid=str(uuid.uuid4()), tok=5000, gen="test-double"),
+            "Authorization": _token(
+                rid=str(uuid.uuid4()), tok=5000, gen="test-double", bdy="0" * 64
+            ),
             "Content-Type": "application/json",
         },
     )
@@ -724,10 +756,12 @@ def test_api_body_is_bounded_without_a_content_length() -> None:
 )
 def test_history_roles_and_limits_are_enforced(history: list[dict[str, Any]]) -> None:
     rag = _Rag()
-    r = _client(rag).post(
-        "/api/v1/answer",
-        json={"query": "Hạn nộp?", "history": history},
-        headers={"Authorization": _token(rid=str(uuid.uuid4()), tok=5000, gen="test-double")},
+    r = _post(
+        _client(rag),
+        {"query": "Hạn nộp?", "history": history},
+        rid=str(uuid.uuid4()),
+        tok=5000,
+        gen="test-double",
     )
     assert r.status_code == 422 and rag.calls == 0
 
@@ -737,10 +771,12 @@ def test_errors_and_logs_carry_no_question_text(caplog: pytest.LogCaptureFixture
     rag = _Rag()
     secret_question = "CANARY-PII-0987654321 số CCCD"
     with caplog.at_level("INFO"):
-        r = _client(rag).post(
-            "/api/v1/answer",
-            json={"query": secret_question},
-            headers={"Authorization": _token(rid=str(uuid.uuid4()), tok=5000, gen="test-double")},
+        r = _post(
+            _client(rag),
+            {"query": secret_question},
+            rid=str(uuid.uuid4()),
+            tok=5000,
+            gen="test-double",
         )
     assert r.status_code == 200
     assert secret_question not in caplog.text and KEY.decode() not in caplog.text
@@ -760,7 +796,7 @@ def test_owner_cli_keygen_and_sign_round_trip(
     with pytest.raises(FileExistsError):
         main(["keygen", "--out", str(key_file)])
     manifest = _stage(tmp_path, [NOTICE])
-    (tmp_path / "payload.json").write_text(json.dumps(payload_for(manifest, NS)), "utf-8")
+    (tmp_path / "payload.json").write_text(json.dumps(_pl(manifest)), "utf-8")
     out = tmp_path / "allowlist.json"
     args = ["sign-allowlist", "--payload", str(tmp_path / "payload.json"), "--key", str(key_file)]
     assert main([*args, "--key-id", "owner-2026", "--out", str(out)]) == 0

@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const ROOTS = ["pg", "next-auth", "@google/genai"];
+const ROOTS = ["pg", "next-auth"];
 const WEB = path.resolve(import.meta.dirname, "..");
 const out = process.argv[2];
 if (!out) { console.error("usage: ops-modules.mjs <out-dir>"); process.exit(2); }

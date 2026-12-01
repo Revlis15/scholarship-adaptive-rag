@@ -58,7 +58,7 @@ COPY --from=build /src/web/public ./public
 COPY --from=build /src/web/netlify/database/migrations ./netlify/database/migrations
 # Operator scripts (migrate, gcp-llm-smoke; the Phase 7 functional test in the synthetic profile
 # only) and the modules they import, as select-content-profile.mjs left them for this profile.
-# The server bundles their packages (pg, next-auth, @google/genai) into its chunks, so these are
+# The server bundles their packages (pg, next-auth) into its chunks, so these are
 # added from the lockfile install with their dependency closure (scripts/ops-modules.mjs).
 COPY --from=build /ops/node_modules ./node_modules
 COPY --from=build /src/web/scripts ./scripts

@@ -10,6 +10,10 @@
 // Round 2 adds: controls covered by another element (centre hit-test) at the top, middle and end of
 // every scroll container, also after focusing each control; extra states (trial badge open, scope
 // open, Detail → Chat handoff) and short viewports that stand in for an open touch keyboard.
+// Phase 9C (C7): the trial badge must open with the mouse and toggle with the keyboard (Enter and
+// Space on its <summary>); the run exits 1 when the JSON report has any error, overflow, covered or
+// obscured control, composer out of view, axe violation, page error or a missing capture, so a
+// green exit code means the report itself is clean.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -85,7 +89,18 @@ const STATES = [
   ["chat-error-guest", false, true, async (p) => { await open(p, "#/chat"); await ask(p, "Hạn nộp hồ sơ Aurora?"); }],
   ["explore-signed-in", true, false, async (p) => open(p, "#/explore")],
   ["chat-signed-in", true, false, async (p) => open(p, "#/chat")],
-  ["chat-trial-open", false, false, async (p) => { await open(p, "#/chat"); await ask(p, "Hạn nộp hồ sơ Meridian là ngày nào?"); await p.click(".trial > summary"); await sleep(200); }],
+  ["chat-trial-open", false, false, async (p) => {
+    await open(p, "#/chat"); await ask(p, "Hạn nộp hồ sơ Meridian là ngày nào?");
+    await p.waitForSelector(".trial > summary", { timeout: 5000 });
+    await p.click(".trial > summary"); await sleep(150);
+    const mouse = await p.evaluate(() => !!document.querySelector(".trial[open]"));
+    await p.focus(".trial > summary"); await p.keyboard.press("Enter"); await sleep(150);
+    const closedByKey = await p.evaluate(() => !document.querySelector(".trial[open]"));
+    await p.keyboard.press("Space"); await sleep(150);
+    const openedByKey = await p.evaluate(() => !!document.querySelector(".trial[open]"));
+    if (!mouse || !closedByKey || !openedByKey) throw new Error(`trial badge: mouse=${mouse} enterCloses=${closedByKey} spaceOpens=${openedByKey}`);
+    await sleep(100);
+  }],
   ["chat-scope-open", false, false, async (p) => { await open(p, "#/chat"); await ask(p, "Hạn nộp hồ sơ Meridian là ngày nào?"); await p.click("#scope-toggle"); await sleep(200); }],
   ["detail-to-chat", false, false, async (p) => { await open(p, "#/detail?p=SYN-EX-AURORA&c=SYN-CY-AURORA-2027"); await p.click('main [data-a="ask"]'); await sleep(500); }],
   // An open touch keyboard leaves roughly this much of the viewport (resizes-content).
@@ -221,8 +236,16 @@ await db.query("DELETE FROM users WHERE google_sub = $1", [sub]);
 await db.end();
 fs.writeFileSync(path.join(OUT, `${LABEL}.json`), JSON.stringify(report, null, 1));
 const sum = (f) => report.results.reduce((n, r) => n + f(r), 0);
-console.log(JSON.stringify({
-  label: LABEL, captures: report.results.length, errors: sum((r) => (r.error ? 1 : 0)), overflowStates: sum((r) => (r.overflowX > 0 ? 1 : 0)),
+const expected = STATES.reduce((n, st) => n + (st[4] ?? VIEWPORTS).length, 0);
+const summary = {
+  label: LABEL, captures: report.results.length, expected, errors: sum((r) => (r.error ? 1 : 0)), overflowStates: sum((r) => (r.overflowX > 0 ? 1 : 0)),
   targetsUnder24: sum((r) => r.targetsUnder24.length), focusObscured: sum((r) => r.focusObscured.length), covered: sum((r) => r.covered.length),
   composerOutOfView: sum((r) => (r.composerInView === false ? 1 : 0)), axeViolations: sum((r) => r.axe.violations.reduce((n, v) => n + v.nodes, 0)), pageErrors: sum((r) => r.pageErrors.length),
-}));
+  trialOpen: report.results.filter((r) => r.state === "chat-trial-open" && r.facts?.trialOpen).length,
+};
+console.log(JSON.stringify(summary));
+// C7: the report decides, not the exit code of the browser run.
+const blocking = ["errors", "overflowStates", "focusObscured", "covered", "composerOutOfView", "axeViolations", "pageErrors"].filter((k) => summary[k] > 0);
+if (summary.captures !== expected) blocking.push("captures");
+if (summary.trialOpen !== VIEWPORTS.length) blocking.push("trialOpen");
+if (blocking.length) { console.error(JSON.stringify({ survey: "FAILED", blocking })); process.exitCode = 1; }

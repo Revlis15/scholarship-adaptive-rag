@@ -53,7 +53,9 @@ export function trimHistory(messages) {
     const content = m.content.length > CHAT_LIMITS.historyMessageChars ? m.content.slice(0, CHAT_LIMITS.historyMessageChars) : m.content;
     if (total + content.length > CHAT_LIMITS.historyTotalChars) break;
     total += content.length;
-    out.unshift({ role: m.role, content });
+    // C4: the documents a stored account answer cited travel with it (never from the browser).
+    const sources = Array.isArray(m.sources) && m.sources.length ? { sources: m.sources } : {};
+    out.unshift({ role: m.role, content, ...sources });
   }
   // A conversation sent to the model starts with the user.
   while (out.length && out[0].role !== "user") out.shift();

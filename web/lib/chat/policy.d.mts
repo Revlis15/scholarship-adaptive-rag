@@ -1,4 +1,4 @@
-export type HistoryMessage = { role: "user" | "assistant"; content: string };
+export type HistoryMessage = { role: "user" | "assistant"; content: string; sources?: string[] };
 export const CHAT_LIMITS: Readonly<{ bodyBytes: number; questionChars: number; historyMessages: number; historyMessageChars: number; historyTotalChars: number }>;
 export type ChatRequest = { message: string; threadId: string | null; programmeId: string | null; cycleId: string | null; history: HistoryMessage[] };
 export function parseChatRequest(body: unknown): { ok: true; value: ChatRequest } | { ok: false; code: string; message: string };

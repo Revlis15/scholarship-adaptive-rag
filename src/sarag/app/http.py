@@ -3,7 +3,10 @@
 * ``GET /healthz`` and ``GET /readyz`` are public and reveal nothing internal.
 * ``POST /api/v1/answer`` (Phase 8, postgres backend with ``SARAG_GENERATION_PROVIDER``) is the
   unified chat path: retrieval -> context -> one LLMPort call -> checked citations. It needs the
-  dispatch claims of a BFF budget reservation, so generation never runs outside V12-SEC-02.
+  dispatch claims of a BFF budget reservation, so generation never runs outside V12-SEC-02. The
+  body must match the signed digest and the reservation is consumed once in the shared replay
+  store (``SARAG_REPLAY_DATABASE_URL``, C2) before retrieval; without that store there is no
+  generation endpoint.
 * ``GET /api/v1/meta`` and ``POST /api/v1/ask`` need a BFF assertion (``auth.py``); the
   principal is the verified assertion subject, never a request field. They exist only
   when ``SARAG_DEMO_ENABLED=true``; otherwise the service is health-only (STAGING-02).
@@ -17,6 +20,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -37,6 +41,7 @@ from sarag.app.bootstrap import SandboxRAG, build_container, build_sandbox_rag
 from sarag.app.errors import IncidentLog
 from sarag.app.generation import GenerationError, GroundedGenerator, configured_generator
 from sarag.app.pg_rag import PgRag
+from sarag.app.replay import PgReplayStore, ReplayStore, ReplayUnavailable
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.domain.answer.llm import ExtractiveTestLLM
 from sarag.domain.answer.models import AskRequest, AuthContext, GroundedAnswer
@@ -93,6 +98,8 @@ class ApiSettings(BaseModel):
     rag_database_url: SecretStr | None = None
     rag_index_id: str | None = None
     rag_pipeline: str = "smoke-hashing"
+    # C2: the shared, durable consumption of dispatched reservations (a minimal role's URL).
+    replay_database_url: SecretStr | None = None
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> ApiSettings:
@@ -112,6 +119,8 @@ class ApiSettings(BaseModel):
             values["rag_index_id"] = env["SARAG_RAG_INDEX_ID"]
         if env.get("SARAG_RAG_PIPELINE"):
             values["rag_pipeline"] = env["SARAG_RAG_PIPELINE"]
+        if env.get("SARAG_REPLAY_DATABASE_URL"):
+            values["replay_database_url"] = env["SARAG_REPLAY_DATABASE_URL"]
         if env.get("SARAG_API_ASSERTION_KEY"):
             values["assertion_key"] = env["SARAG_API_ASSERTION_KEY"]
         for name, key in (("SARAG_RATE_PER_MINUTE", "rate_per_minute"),):
@@ -150,6 +159,7 @@ def create_app(
     rag: SandboxRAG | None = None,
     pg: PgRag | None = None,
     generator: GroundedGenerator | None = None,
+    replay: ReplayStore | None = None,
     clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     api = api or ApiSettings.from_env()
@@ -323,7 +333,13 @@ def create_app(
 
     if store is None or generator is None:
         return app  # no generation endpoint
-    pgrag, gen = store, generator
+    if replay is None:
+        if api.replay_database_url is None:
+            # C2: a reservation consumed only in this process could be replayed on another
+            # instance or after a restart. No shared store, no generation.
+            raise RuntimeError("the generation endpoint needs SARAG_REPLAY_DATABASE_URL")
+        replay = PgReplayStore(api.replay_database_url.get_secret_value())
+    pgrag, gen, consumed = store, generator, replay
 
     @app.post("/api/v1/answer")
     async def answer(request: Request) -> Any:
@@ -335,7 +351,7 @@ def create_app(
         authed = authenticate_dispatch(request)
         if isinstance(authed, JSONResponse):
             return authed
-        _, dispatch = authed
+        auth, dispatch = authed
         if dispatch is None:
             return _error(
                 403, "DISPATCH_REQUIRED", trace_id, "generation needs a dispatched reservation"
@@ -355,11 +371,33 @@ def create_app(
         body = await json_body(request)
         if isinstance(body, JSONResponse):
             return body
+        # C2: the signed digest binds the assertion to exactly this question and history.
+        if hashlib.sha256(body).hexdigest() != dispatch.body_sha256:
+            return _error(
+                409, "DISPATCH_PAYLOAD_MISMATCH", trace_id, "request does not match the dispatch"
+            )
         try:
             req = AnswerRequest.model_validate(json.loads(body))
         except (ValueError, ValidationError):
             return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid question")
-        history = [h.model_dump() for h in req.history]
+        # C2: consume the reservation once, for all instances, before retrieval and generation.
+        try:
+            first = await run_in_threadpool(
+                lambda: consumed.consume(
+                    jti=dispatch.jti,
+                    rid=dispatch.reservation_id,
+                    principal=auth.principal_id,
+                    body_sha256=dispatch.body_sha256,
+                    generation=dispatch.generation,
+                    expires_at=dispatch.expires_at,
+                )
+            )
+        except ReplayUnavailable:
+            return _error(503, "REPLAY_STORE_UNAVAILABLE", trace_id, "generation unavailable")
+        if not first:
+            log.warning("trace=%s dispatch replayed", trace_id)
+            return _error(409, "DISPATCH_REPLAYED", trace_id, "dispatch already used")
+        history = [h.model_dump(exclude_none=True) for h in req.history]
         log.info(
             "trace=%s dispatch=%s tokens=%s", trace_id, dispatch.reservation_id, dispatch.tokens
         )
@@ -384,6 +422,9 @@ class HistoryTurn(BaseModel):
 
     role: str = Field(pattern=r"^(user|assistant)$")
     content: str = Field(min_length=1, max_length=1500)
+    # The documents an earlier assistant answer cited (stored account threads, C4): the turn is
+    # left out of the prompt when any of them is no longer admitted.
+    sources: tuple[str, ...] | None = Field(default=None, max_length=6)
 
 
 class AnswerRequest(BaseModel):

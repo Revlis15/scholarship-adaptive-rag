@@ -5,6 +5,7 @@
 // APIs, which take the account from the server session, never from this code.
 import { askBackend, type AskOutcome } from "@/lib/r3/ask-client.mjs";
 import { account, guestHistory, sendChat, type ChatOutcome } from "@/lib/chat/chat-client.mjs";
+import { labelsFor } from "@/lib/chat/provenance.mjs";
 import { DEFAULT_ROUTE, PROMPT_TEXT, ROUTES, SYN, type ChatBackend, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
 
 export const API_SOURCE = "API";
@@ -351,7 +352,8 @@ export class Controller {
       const cid = pid && q.cycleId && this.m.byCycle[q.cycleId]?.pid === pid ? q.cycleId : null;
       turns.push({
         id: this.uid++, ctx: this.m.makeCtx(q.content, pid, cid), retryOf: null, state: "GEMINI",
-        gen: { provider: a.provider ?? "gemini", model: null, labels: ["GEMINI_EXPERIMENTAL", "NOT_VERIFIED_AGAINST_HUST_SOURCES"], answer: a.content, truncated: a.truncated, threadId: id, saved: true, sources: a.sources ?? [] },
+        // C7: the stored provider decides the provenance shown; an unknown one is never "Gemini".
+        gen: { provider: a.provider ?? "unknown", model: null, labels: labelsFor(a.provider ?? "") ?? [], answer: a.content, truncated: a.truncated, threadId: id, saved: true, sources: a.sources ?? [] },
       } as Turn);
       i++;
     }

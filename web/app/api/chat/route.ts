@@ -9,7 +9,8 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { currentViewer } from "@/lib/auth";
-import { CHAT_LIMITS, GEMINI_LABELS, parseChatRequest, programmeContext, systemFor, trimHistory } from "@/lib/chat/policy.mjs";
+import { CHAT_LIMITS, parseChatRequest, programmeContext, systemFor, trimHistory } from "@/lib/chat/policy.mjs";
+import { labelsFor } from "@/lib/chat/provenance.mjs";
 import { ProviderError, chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
 import { publicSnapshot } from "@/lib/r3/snapshot";
 import { fail, jsonBody, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
@@ -98,7 +99,13 @@ export async function POST(request: NextRequest) {
       if (req.threadId) {
         const thread = await getThread(db, viewer.id, req.threadId);
         if (!thread) return fail(404, "NOT_FOUND", "conversation not found");
-        history = trimHistory(thread.messages.map((m: { role: "user" | "assistant"; content: string }) => ({ role: m.role, content: m.content })));
+        // C4: a stored RAG answer names the documents it cited, so the API can leave it out of the
+        // prompt once one of them is revoked.
+        history = trimHistory(thread.messages.map((m: { role: "user" | "assistant"; content: string; metadata?: { citations?: { doc?: unknown }[] } }) => {
+          const docs = m.role === "assistant" && Array.isArray(m.metadata?.citations)
+            ? m.metadata.citations.map((c) => c?.doc).filter((d): d is string => typeof d === "string") : [];
+          return { role: m.role, content: m.content, ...(docs.length ? { sources: docs } : {}) };
+        }));
       }
     }
     const context = programmeContext(snapshot, req.programmeId, req.cycleId);
@@ -172,11 +179,13 @@ export async function POST(request: NextRequest) {
       // Phase 8: the API answer (labels, action, citations, trace) for the cited-answer view.
       return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: result.rag });
     }
+    // C7: the provenance labels of the provider that really answered (never another vendor's).
+    const labels = labelsFor(provider.name);
+    if (!labels) return fail(502, "PROVIDER_BAD_RESPONSE", "the AI provider could not answer");
     return ok({
       provider: provider.name,
       model: provider.model,
-      // The synthetic test double keeps the labels the client requires and adds its own.
-      labels: provider.name === "synthetic-double" ? [...GEMINI_LABELS, "SYNTHETIC_ONLY", "TEST_DOUBLE"] : GEMINI_LABELS,
+      labels,
       answer: result.text,
       truncated: result.truncated,
       threadId,

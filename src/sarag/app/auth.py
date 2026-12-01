@@ -6,6 +6,12 @@ with a secret shared only between the two hosts. The API derives the principal s
 from a verified assertion: wrong algorithm or signature, other issuer/audience, expired,
 too long-lived, from the future, replayed, or a subject outside the API's own allowlist
 are all rejected. Stdlib only; the same format is produced by ``web/lib/assertion.ts``.
+
+Inside a BFF dispatch the assertion also carries the reservation (``rid``, ``tok``), the generation
+mode (``gen``) and the SHA-256 of the exact request body (``bdy``). The verifier checks their form
+only; the API compares ``bdy`` with the body it received and then consumes the reservation in the
+shared replay store (``sarag.app.replay``, C2), so one reservation is one generation for every
+instance. The in-process ``jti`` memory below stays as a first, local layer.
 """
 
 from __future__ import annotations
@@ -33,6 +39,7 @@ MAX_DISPATCH_TOKENS = 200_000
 # when the claim equals its own configured mode (SARAG_GENERATION_PROVIDER).
 GENERATION_MODES = frozenset({"test-double", "gemini", "openai"})
 _RID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
 @dataclass(frozen=True)
@@ -43,6 +50,9 @@ class Dispatch:
     reservation_id: str
     tokens: int
     generation: str | None = None  # claim ``gen``: the mode the BFF's privacy text promises
+    body_sha256: str = ""  # claim ``bdy``: SHA-256 (hex) of the exact request body
+    jti: str = ""
+    expires_at: int = 0
 
 
 class AuthenticationError(Exception):
@@ -82,10 +92,7 @@ class AssertionVerifier:
         self._key = key
         self._testers = frozenset(t.strip().lower() for t in testers if t.strip())
         self._clock = clock
-        self._seen: dict[str, float] = {}  # jti -> exp, for replay protection
-        # SEC9C-03: one generation call per dispatched reservation. A second assertion that names
-        # the same reservation (a BFF retry or a copied claim set) is refused while it could matter.
-        self._dispatched: dict[str, float] = {}  # rid -> exp
+        self._seen: dict[str, float] = {}  # jti -> exp: local replay layer (this process only)
         self._lock = threading.Lock()
 
     def verify(self, authorization: str | None) -> AuthContext:
@@ -93,7 +100,8 @@ class AssertionVerifier:
 
     def verify_claims(self, authorization: str | None) -> tuple[AuthContext, Dispatch | None]:
         """The principal and, when the BFF signed one, the budget reservation it dispatched
-        (claims ``rid`` + ``tok``, added only inside the BFF's SEC-02 dispatch)."""
+        (claims ``rid`` + ``tok`` + ``bdy``, added only inside the BFF's SEC-02 dispatch). The
+        reservation is not consumed here: see ``sarag.app.replay``."""
         if not authorization or not authorization.startswith("Bearer "):
             raise AuthenticationError("missing bearer assertion")
         token = authorization.removeprefix("Bearer ").strip()
@@ -132,9 +140,9 @@ class AssertionVerifier:
             if jti in self._seen:
                 raise AuthenticationError("assertion replayed")
             self._seen[jti] = exp
-        rid, tok, gen = claims.get("rid"), claims.get("tok"), claims.get("gen")
+        rid, tok, gen, bdy = (claims.get(k) for k in ("rid", "tok", "gen", "bdy"))
         dispatch: Dispatch | None = None
-        if rid is not None or tok is not None or gen is not None:
+        if rid is not None or tok is not None or gen is not None or bdy is not None:
             if (
                 not isinstance(rid, str)
                 or not _RID.fullmatch(rid)
@@ -142,14 +150,18 @@ class AssertionVerifier:
                 or isinstance(tok, bool)
                 or not 1 <= tok <= MAX_DISPATCH_TOKENS
                 or (gen is not None and gen not in GENERATION_MODES)
+                or not isinstance(bdy, str)
+                or not _HEX64.fullmatch(bdy)
             ):
                 raise AuthenticationError("bad dispatch claims")
-            with self._lock:
-                self._dispatched = {r: e for r, e in self._dispatched.items() if e > now}
-                if rid in self._dispatched:
-                    raise AuthenticationError("dispatch replayed")
-                self._dispatched[rid] = exp
-            dispatch = Dispatch(reservation_id=rid, tokens=tok, generation=gen)
+            dispatch = Dispatch(
+                reservation_id=rid,
+                tokens=tok,
+                generation=gen,
+                body_sha256=bdy,
+                jti=jti,
+                expires_at=exp,
+            )
         principal = sub.strip().lower()
         if principal not in self._testers:
             raise NotInvitedError("not an invited tester")

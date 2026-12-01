@@ -25,7 +25,7 @@ const claims = (auth) => JSON.parse(Buffer.from(auth.replace("Bearer ", "").spli
 function fakeFetch(status, body, seen = []) {
   return async (url, init) => {
     seen.push({ url, init });
-    return { ok: status >= 200 && status < 300, status, json: async () => body };
+    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   };
 }
 

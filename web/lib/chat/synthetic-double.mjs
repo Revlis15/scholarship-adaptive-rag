@@ -7,7 +7,7 @@
 //   [[hold:N]]   wait N ms (at most 20000) before answering, keeping the slot and lease busy
 //   [[timeout]]  fail with PROVIDER_TIMEOUT after the call started (usage unknown: full charge)
 //   [[error]]    fail with PROVIDER_ERROR
-import { ProviderError } from "./provider.mjs";
+import { ProviderError } from "./provider-error.mjs";
 
 const MAX_HOLD_MS = 20_000;
 const int = (v, d) => {

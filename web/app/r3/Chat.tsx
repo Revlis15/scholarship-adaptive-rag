@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
 import { ANSWER_LABEL_TEXT, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, promptHint, refText, scopeNote, scopeReachesBackend, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
+import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, Tag, TierTag } from "./ui";
@@ -53,19 +54,20 @@ function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<st
 
 /** Test-mode labels that mark an answer as not a real one (A1): synthetic data or a test double. */
 const TRIAL = ["SYNTHETIC_ONLY", "TEST_DOUBLE"];
-const isTrial = (api: ApiAnswer) => api.labels.some((l) => TRIAL.includes(l));
+const isTrial = (labels: readonly string[]) => labels.some((l) => TRIAL.includes(l));
 
-/** A1: the API's technical labels as one badge, "Chế độ thử nghiệm", whose explanation opens with a
+/** A1: the technical labels as one badge, "Chế độ thử nghiệm", whose explanation opens with a
  *  click, a tap or Enter/Space (native <details>). Every label stays listed with its code, so a
- *  synthetic or test-double answer is always recognisable; answers without such labels get no badge. */
-function TrialBadge({ api }: { api: ApiAnswer }) {
-  if (!isTrial(api)) return null;
+ *  synthetic or test-double answer is always recognisable (API answers and, C7, direct answers of
+ *  the synthetic test double); answers without such labels get no badge. */
+function TrialBadge({ labels }: { labels: readonly string[] }) {
+  if (!isTrial(labels)) return null;
   return (
     <details className="trial">
       <summary><Ic n="flask" /><span>Chế độ thử nghiệm</span><Ic n="chev" /></summary>
       <div className="trial-body">
-        <p>{api.labels.includes("SYNTHETIC_ONLY") ? "Câu trả lời này đến từ dữ liệu tổng hợp, không phải từ nguồn HUST của phạm vi đã chọn." : "Câu trả lời này đến từ môi trường thử nghiệm."}</p>
-        <ul>{api.labels.map((l) => <li key={l}><code>{l}</code> {ANSWER_LABEL_TEXT[l] ?? ""}</li>)}</ul>
+        <p>{labels.includes("SYNTHETIC_ONLY") ? "Câu trả lời này đến từ dữ liệu tổng hợp, không phải từ nguồn HUST của phạm vi đã chọn." : "Câu trả lời này đến từ môi trường thử nghiệm."}</p>
+        <ul>{labels.map((l) => <li key={l}><code>{l}</code> {ANSWER_LABEL_TEXT[l] ?? ""}</li>)}</ul>
       </div>
     </details>
   );
@@ -163,14 +165,26 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
       </div>
     );
   }
+  // C7: the provenance of the provider that answered (server-verified live, stored on reopen).
+  const p = provenanceOf(t.gen.provider);
+  const model = p.vendor && t.gen.model ? " (" + t.gen.model + ")" : "";
+  const tag = t.gen.provider === "gemini" ? <Tag cls="gemini">GEMINI · Thử nghiệm</Tag>
+    : t.gen.provider === "openai" ? <Tag>OPENAI · Thử nghiệm</Tag>
+      : p.trial ? <Tag cls="neutral">SYNTHETIC · Bộ thử nghiệm</Tag>
+        : <Tag cls="neutral">AI · Chưa rõ nguồn tạo</Tag>;
+  const by = p.vendor
+    ? "Do " + p.vendor + model + " tạo ở chế độ thử nghiệm, không có trích dẫn và có thể sai. Hãy kiểm tra điều kiện, hạn nộp và mức tài trợ trong nguồn chính thức."
+    : p.trial
+      ? "Câu trả lời mẫu của bộ thử nghiệm tổng hợp (synthetic-double), không phải mô hình AI thật và không dựa trên nguồn HUST."
+      : "Không xác định được dịch vụ đã tạo câu trả lời này. Hãy coi nó là chưa kiểm chứng và kiểm tra trong nguồn chính thức.";
   return (
     <div className="a">
-      <div className="a-head"><strong>ScholarLens</strong><Tag cls="gemini">GEMINI · Thử nghiệm</Tag></div>
+      <div className="a-head"><strong>ScholarLens</strong><span className="a-tags">{tag}<TrialBadge labels={t.gen.labels} /></span></div>
       <AnswerText t={t} text={t.gen.answer} labels={new Set()} />
       {t.gen.truncated && <p className="stamp">Câu trả lời đã bị cắt vì vượt giới hạn độ dài.</p>}
       <div className="provenance">
         <div className="tags"><Tag cls="neutral">CHƯA ĐỐI CHIẾU NGUỒN HUST</Tag></div>
-        <p className="stamp">Do Google Gemini{t.gen.model ? " (" + t.gen.model + ")" : ""} tạo ở chế độ thử nghiệm, không có trích dẫn và có thể sai. Hãy kiểm tra điều kiện, hạn nộp và mức tài trợ trong nguồn chính thức.</p>
+        <p className="stamp">{by}</p>
         {signedIn && !t.gen.saved && <p className="stamp">Lượt này chưa được lưu vào lịch sử tài khoản.</p>}
       </div>
       <HustPointers t={t} m={m} />
@@ -208,7 +222,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
   } else if (t.state === "ANSWER") {
     body = (
       <div className="a">
-        <div className="a-head"><strong>ScholarLens</strong><span className="a-tags"><Tag>ANSWER · Có dẫn chứng</Tag><TrialBadge api={t.api} /></span></div>
+        <div className="a-head"><strong>ScholarLens</strong><span className="a-tags"><Tag>ANSWER · Có dẫn chứng</Tag><TrialBadge labels={t.api.labels} /></span></div>
         <AnswerText t={t} text={t.api.answer ?? ""} labels={new Set(t.api.citations.map((c) => c.label))} />
         <div className="sources">
           <h3 className="sources-title">Nguồn của câu trả lời</h3>
@@ -232,7 +246,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
       <div className="a">
         <div className="a-head">
           <strong>ScholarLens</strong>
-          <span className="a-tags">{t.state === "ABSTAIN" ? <Tag cls="neutral">ABSTAIN · Chưa đủ bằng chứng</Tag> : <Tag>CLARIFY · Cần làm rõ</Tag>}<TrialBadge api={t.api} /></span>
+          <span className="a-tags">{t.state === "ABSTAIN" ? <Tag cls="neutral">ABSTAIN · Chưa đủ bằng chứng</Tag> : <Tag>CLARIFY · Cần làm rõ</Tag>}<TrialBadge labels={t.api.labels} /></span>
         </div>
         <h3>{t.api.labels.includes("SYNTHETIC_ONLY") ? "Backend chưa trả lời từ dữ liệu tổng hợp" : "Chưa trả lời từ các nguồn đã lập chỉ mục"}</h3>
         <p>{(code && REASONS[code]) || "Hệ thống không đưa ra câu trả lời."} Điều này không nói lên gì về quy định của HUST; hãy kiểm tra với đơn vị ban hành.</p>

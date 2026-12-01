@@ -1,8 +1,9 @@
 """Opt-in real LLM adapter: any OpenAI-compatible ``/chat/completions`` endpoint.
 
-Provider-neutral (a hosted free tier, a local Ollama/LM Studio server, ...). The base URL,
-model and key come from the environment via the composition root; nothing here names or
-pays for a provider. Stdlib HTTP only. Not exercised against a real provider in CI.
+Provider-neutral within the egress allowlist (Gemini or OpenAI over https, or a loopback
+server; C5). The base URL, model and key come from the environment via the composition root;
+nothing here names or pays for a provider. Stdlib HTTP only. Not exercised against a real
+provider in CI.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from sarag.adapters.egress import fetch
+from sarag.adapters.egress import destination_allowed, fetch
 from sarag.domain.answer.llm import LLMPort, LLMProviderError, LLMTimeoutError
 from sarag.domain.answer.models import LLMRequest, LLMResponse, LLMSpec
 
@@ -71,8 +72,8 @@ class OpenAICompatibleLLM:
         provider: str = "openai-compatible",
         transport: Transport = _urlopen,
     ) -> None:
-        if not base_url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
-            raise ValueError("a remote LLM endpoint must use https")
+        if not destination_allowed(base_url.rstrip("/") + "/chat/completions"):
+            raise ValueError("LLM endpoint not on the egress allowlist (C5)")
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._key = api_key
         self._transport = transport

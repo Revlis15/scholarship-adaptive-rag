@@ -141,7 +141,12 @@ def test_synthetic_roles_elt_and_answers(synth_db: dict[str, str], tmp_path: Pat
             config=cfg,
             embedder=make_embedder(cfg.embedding, {}),
             index_id="dev-synthetic-phase7",
-            allowlist=allowlist_for(manifest, "raw/dev-synthetic-phase7/"),
+            allowlist=allowlist_for(
+                manifest,
+                "raw/dev-synthetic-phase7/",
+                index_id="dev-synthetic-phase7",
+                manifest_key="raw/manifests/dev-synthetic-phase7.json",
+            ),
             log=lambda *a, **k: None,
         )
     assert result.status == "SUCCEEDED"

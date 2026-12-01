@@ -4,9 +4,13 @@
 // X-Serverless-Authorization. Cloud Run IAM checks that header (roles/run.invoker) and strips the
 // signature, so the existing Authorization: Bearer <BFF assertion> keeps working unchanged.
 // Off Cloud Run (Netlify, local) the variable is unset and nothing changes.
+// C5: the fixed metadata host only, no redirect, a bounded token body and a 3 s deadline.
+import { egressFetch } from "./egress.mjs";
 
 const METADATA_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity";
 const REFRESH_MARGIN_MS = 5 * 60_000;
+const MAX_TOKEN_BYTES = 16 * 1024;
+const METADATA_ORIGIN = new URL(METADATA_URL).origin;
 
 /** @type {Map<string, { token: string, exp: number }>} */
 const cache = new Map();
@@ -33,9 +37,10 @@ export async function idTokenFor(audience, { fetchImpl = fetch, now = Date.now }
   const hit = cache.get(audience);
   if (hit && hit.exp - REFRESH_MARGIN_MS > now()) return hit.token;
   const url = `${METADATA_URL}?audience=${encodeURIComponent(audience)}&format=full`;
-  const res = await fetchImpl(url, { headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(3_000), cache: "no-store" });
+  const res = await egressFetch(url, { headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(3_000), cache: "no-store" },
+    { fetchImpl, maxBytes: MAX_TOKEN_BYTES, allow: { hosts: [], origins: [METADATA_ORIGIN] } });
   if (!res.ok) throw new Error(`metadata server answered ${res.status}`);
-  const token = (await res.text()).trim();
+  const token = res.text.trim();
   const exp = expiryMs(token);
   if (!exp) throw new Error("metadata server returned an unreadable token");
   cache.set(audience, { token, exp });

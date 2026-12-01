@@ -1,17 +1,8 @@
 import type { HistoryMessage } from "./policy.mjs";
 type Env = Record<string, string | undefined>;
-export const PROVIDER_CODES: readonly string[];
-export type ProviderMetrics = {
-  provider: string; model: string; actualModel: string | null; status: number | null; requestId: string | null; latencyMs: number;
-  inputTokens: number | null; outputTokens: number | null; reasoningTokens: number | null;
-  totalTokens: number | null; estimatedUsd: number | null;
-};
-export class ProviderError extends Error {
-  constructor(code: string, retryAfter?: number | null);
-  code: string;
-  retryAfter: number | null;
-  metrics?: ProviderMetrics;
-}
+import type { ProviderMetrics } from "./provider-error.mjs";
+export { PROVIDER_CODES, ProviderError } from "./provider-error.mjs";
+export type { ProviderMetrics } from "./provider-error.mjs";
 export type ChatProvider = {
   name: string;
   model: string;
@@ -23,7 +14,7 @@ export type ChatProvider = {
 export function modelAllowed(model: unknown, env: Env): boolean;
 export function mapGeminiError(error: unknown): ProviderError;
 export function readGeminiResponse(res: unknown): { text: string; tokens: number | null; truncated: boolean };
-export function createGeminiProvider(env?: Env): ChatProvider | null;
+export function createGeminiProvider(env?: Env, deps?: { fetchImpl?: typeof fetch }): ChatProvider | null;
 export function createOpenAIProvider(env?: Env, options?: { fetchImpl?: typeof fetch }): ChatProvider | null;
 export function estimateOpenAICost(model: string, input: number | null, output: number | null): number | null;
 export function getChatProvider(env?: Env): ChatProvider | null;

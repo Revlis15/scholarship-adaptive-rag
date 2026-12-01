@@ -5,6 +5,9 @@
     sarag-job elt --manifest raw/manifests/<name>.json
                   --allowlist raw/manifests/<name>.allowlist.json
                   --pipeline <profile or path> --index-id <id>
+    sarag-job revoke (--epoch-floor N | --allowlist ID) [--reason TEXT]
+                  append-only revocation, effective at the next check of every running job and
+                  at the next request of the API (C6)
     sarag-job keygen --out <private key file>            (owner, offline; prints the public key)
     sarag-job sign-allowlist --payload <json> --key <private key file> --key-id <id> --out <file>
 
@@ -19,9 +22,12 @@ Configuration (environment, injected from Secret Manager / job settings):
                              defaults to SARAG_ARTIFACT_STORE
     SARAG_ELT_TRUSTED_KEYS   owner public keys that may sign allowlists: key_id=<base64url>,...
                              (no key: every document is denied, SEC9C-04)
-    SARAG_ELT_MIN_APPROVAL_EPOCH  allowlists below this epoch are revoked (default 1)
+    SARAG_ELT_MIN_APPROVAL_EPOCH  allowlists below this epoch are revoked (default 1); the
+                             database revocations (sarag-job revoke) can only raise this floor
     GEMINI_API_KEY           only when the pipeline's embedding provider is "gemini", together
-                             with SARAG_REMOTE_EMBEDDING_APPROVED=1 (SEC9C-09)
+                             with SARAG_REMOTE_EMBEDDING_APPROVED=1 and a remote_embedding approval
+                             signed in the allowlist (SEC9C-09, C5)
+    REPLAY_PW, SARAG_REPLAY_ROLE    optional API replay role (bootstrap-roles, C2)
 
 Exit codes: 0 success, 1 some documents failed (rerun to retry them), 2 usage/config error.
 """
@@ -60,6 +66,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     m = sub.add_parser("migrate", help="apply the RAG schema migrations")
     m.add_argument("--dry-run", action="store_true")
     sub.add_parser("bootstrap-roles", help="configure dev runtime roles after both migrations")
+    r = sub.add_parser("revoke", help="append a revocation of ELT approvals")
+    target = r.add_mutually_exclusive_group(required=True)
+    target.add_argument("--epoch-floor", type=int)
+    target.add_argument("--allowlist")
+    r.add_argument("--reason")
     e = sub.add_parser("elt", help="RAW -> parsed -> QA -> chunks -> embeddings -> index")
     e.add_argument("--manifest", required=True, help="object key under raw/manifests/")
     e.add_argument(
@@ -112,12 +123,28 @@ def main(argv: Sequence[str] | None = None) -> int:
                 rag_role=os.environ.get("SARAG_RAG_ROLE", "sl_rag"),
                 reader_role=os.environ.get("SARAG_READER_ROLE") or None,
                 reader_password=os.environ.get("READER_PW", ""),
+                replay_role=os.environ.get("SARAG_REPLAY_ROLE") or None,
+                replay_password=os.environ.get("REPLAY_PW", ""),
                 restrict_connect=os.environ.get("SARAG_RESTRICT_CONNECT") == "1",
             )
         except RoleBootstrapError as error:
             print(json.dumps({"severity": "ERROR", "message": str(error)}))
             return 2
         print(json.dumps({"severity": "INFO", "message": "database runtime roles configured"}))
+        return 0
+
+    if args.command == "revoke":
+        if args.epoch_floor is not None and not 1 <= args.epoch_floor <= 999_999_999:
+            print(json.dumps({"severity": "ERROR", "message": "invalid epoch floor"}))
+            return 2
+        kind, value = (
+            ("EPOCH_FLOOR", str(args.epoch_floor))
+            if args.epoch_floor is not None
+            else ("ALLOWLIST", args.allowlist)
+        )
+        with connect(_db_url()) as conn:
+            RagRepository(conn).revoke(kind, value, args.reason)
+        print(json.dumps({"severity": "INFO", "message": "revocation recorded", "kind": kind}))
         return 0
 
     from sarag.adapters.blobstore import open_store
@@ -140,36 +167,60 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return 2
-    from sarag.jobs.admission import AdmissionDenied, trusted_keys, verify_allowlist
-    from sarag.jobs.elt import SourceManifest
+    from pydantic import ValidationError
+
+    from sarag.jobs.admission import (
+        AdmissionDenied,
+        ApprovalPolicy,
+        trusted_keys,
+        verify_allowlist,
+    )
+    from sarag.jobs.elt import MAX_MANIFEST_BYTES, SourceManifest, read_bounded
+
+    def refused(code: str) -> int:
+        print(json.dumps({"severity": "ERROR", "message": "allowlist refused", "code": code}))
+        return 2
 
     config = load_pipeline(args.pipeline)
     raw_store = open_store(os.environ.get("SARAG_RAW_STORE") or location)
+    min_epoch = int(os.environ.get("SARAG_ELT_MIN_APPROVAL_EPOCH", "1"))
     try:
-        manifest = SourceManifest.model_validate_json(raw_store.read(args.manifest))
+        keys = trusted_keys(os.environ.get("SARAG_ELT_TRUSTED_KEYS", ""))
+    except ValueError:
+        return refused("DENY_TRUST_CONFIG")
+    try:
+        manifest = SourceManifest.model_validate_json(
+            read_bounded(raw_store, args.manifest, MAX_MANIFEST_BYTES)
+        )
         allowlist = verify_allowlist(
-            raw_store.read(args.allowlist),
-            trusted_keys(os.environ.get("SARAG_ELT_TRUSTED_KEYS", "")),
+            read_bounded(raw_store, args.allowlist, MAX_MANIFEST_BYTES),
+            keys,
             corpus_label=manifest.corpus_label,
-            min_epoch=int(os.environ.get("SARAG_ELT_MIN_APPROVAL_EPOCH", "1")),
+            min_epoch=min_epoch,
         )
     except AdmissionDenied as denied:
-        print(
-            json.dumps({"severity": "ERROR", "message": "allowlist refused", "code": denied.code})
-        )
-        return 2
+        return refused(denied.code)
+    except ValidationError:
+        return refused("DENY_MANIFEST_FIELDS")
     embedder = make_embedder(config.embedding, os.environ)
     with connect(_db_url()) as conn:
-        result = run_elt(
-            store=open_store(location),
-            raw_store=raw_store,
-            repo=RagRepository(conn),
-            manifest_key=args.manifest,
-            config=config,
-            embedder=embedder,
-            index_id=args.index_id,
-            allowlist=allowlist,
-        )
+        repo = RagRepository(conn)
+        try:
+            result = run_elt(
+                store=open_store(location),
+                raw_store=raw_store,
+                repo=repo,
+                manifest_key=args.manifest,
+                config=config,
+                embedder=embedder,
+                index_id=args.index_id,
+                allowlist=allowlist,
+                policy=ApprovalPolicy(allowlist, source=repo, min_epoch=min_epoch),
+            )
+        except AdmissionDenied as denied:
+            return refused(denied.code)
+    if result.stopped:
+        return 2
     return 0 if result.status == "SUCCEEDED" or args.allow_partial else 1
 
 

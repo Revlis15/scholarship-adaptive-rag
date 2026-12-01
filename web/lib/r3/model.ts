@@ -160,6 +160,9 @@ export const ANSWER_LABEL_TEXT = table<string>({
   TEST_DOUBLE: "Câu trả lời do mô hình giả lập (test double) tạo, không phải mô hình ngôn ngữ thật.",
   LIVE_LLM: "Câu trả lời do một mô hình ngôn ngữ thật tạo và có thể sai.",
   NON_BENCHMARK: "Không phải kết quả đánh giá chất lượng (benchmark).",
+  GEMINI_EXPERIMENTAL: "Câu trả lời do Google Gemini tạo ở chế độ thử nghiệm.",
+  OPENAI_EXPERIMENTAL: "Câu trả lời do OpenAI tạo ở chế độ thử nghiệm.",
+  NOT_VERIFIED_AGAINST_HUST_SOURCES: "Chưa được đối chiếu với nguồn HUST, không có trích dẫn.",
 });
 /** The primary destination a learner route belongs to: Chat, or Explore for everything read from it. */
 export const primaryOf = (r: string) => (r === "chat" ? "chat" : "explore");

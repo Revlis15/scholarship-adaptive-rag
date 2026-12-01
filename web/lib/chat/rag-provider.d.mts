@@ -1,4 +1,5 @@
-import type { ChatProvider, ProviderError } from "./provider.mjs";
+import type { ChatProvider } from "./provider.mjs";
+import type { ProviderError } from "./provider-error.mjs";
 type Env = Record<string, string | undefined>;
 export const ABSTAIN_TEXT: string;
 export const GENERATION_MODES: readonly string[];

@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,28 @@ class MigrationError(Exception):
 
 class RoleBootstrapError(Exception):
     pass
+
+
+class IndexConflict(Exception):
+    """The index exists under another identity or state (C1). ``code`` is stable and safe."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class DocumentConflict(Exception):
+    """A document row would change bytes under an index that already holds it (C1/C3)."""
+
+
+def member_digest(chunk_set_ids: Iterable[str]) -> str:
+    """Same as SQL ``rag.member_digest``: SHA-256 of the sorted IDs joined by ','."""
+    return hashlib.sha256(",".join(sorted(set(chunk_set_ids))).encode("utf-8")).hexdigest()
+
+
+def index_identity(binding_sha256: str, members: str) -> str:
+    """What an owner publication approval names: ``<index_id>@<identity>`` (C1)."""
+    return hashlib.sha256(f"{binding_sha256}:{members}".encode("ascii")).hexdigest()
 
 
 def _psycopg() -> Any:
@@ -89,21 +111,32 @@ def bootstrap_runtime_roles(
     rag_role: str = "sl_rag",
     reader_role: str | None = None,
     reader_password: str = "",
+    replay_role: str | None = None,
+    replay_password: str = "",
     restrict_connect: bool = False,
 ) -> None:
     """Provision the dev runtime roles after the web and RAG migrations, as sl_migrator.
 
     ``app_role`` gets DML on ``public`` (web data), ``rag_role`` owns the RAG writes, and the
-    optional ``reader_role`` may only read ``rag`` (the API). ``restrict_connect`` removes the
+    optional ``reader_role`` may only read ``rag`` (the API). The optional ``replay_role`` may only
+    record and expire consumed assertions in ``replay.assertions`` (the API, C2), so the RAG
+    connection stays read-only. ``restrict_connect`` removes the
     default PUBLIC right to connect, so only these roles and sl_migrator reach the database
     (used for an isolated database such as ``scholarlens_synth``)."""
-    if not app_password or not rag_password or (reader_role and not reader_password):
+    if (
+        not app_password
+        or not rag_password
+        or (reader_role and not reader_password)
+        or (replay_role and not replay_password)
+    ):
         raise RoleBootstrapError(
-            "APP_PW and RAG_PW (and READER_PW with a reader role) are required"
+            "APP_PW and RAG_PW (and READER_PW / REPLAY_PW with those roles) are required"
         )
     roles = [(app_role, app_password), (rag_role, rag_password)]
     if reader_role:
         roles.append((reader_role, reader_password))
+    if replay_role:
+        roles.append((replay_role, replay_password))
     names = [r for r, _ in roles]
     if len(set(names)) != len(names) or "sl_migrator" in names:
         raise RoleBootstrapError("runtime role names must be distinct and not sl_migrator")
@@ -216,6 +249,11 @@ def bootstrap_runtime_roles(
                         (rag_role, reader_role),
                     ),
                 ]
+            if replay_role:
+                statements += [
+                    ("GRANT USAGE ON SCHEMA replay TO {}", (replay_role,)),
+                    ("GRANT SELECT, INSERT, DELETE ON replay.assertions TO {}", (replay_role,)),
+                ]
             for template, args in statements:
                 conn.execute(sql.SQL(template).format(*(ident(a) for a in args)))
 
@@ -303,6 +341,16 @@ class RagRepository:
 
     # ---- documents, parses, chunks --------------------------------------------------------
     def upsert_document(self, doc: dict[str, Any]) -> None:
+        """Called only after the bytes were validated (C3). A document already held by an index
+        with other bytes is not rewritten: a new edition needs its own approval and index."""
+        held = self._c.execute(
+            "SELECT 1 FROM rag.documents d JOIN rag.chunk_sets s ON s.document_id = d.document_id"
+            " JOIN rag.index_members m ON m.chunk_set_id = s.chunk_set_id"
+            " WHERE d.document_id = %s AND d.source_sha256 <> %s LIMIT 1",
+            (doc["document_id"], doc["sha256"]),
+        ).fetchone()
+        if held:
+            raise DocumentConflict("DOCUMENT_EDITION_CONFLICT")
         self._c.execute(
             "INSERT INTO rag.documents (document_id, source_sha256, raw_uri, mime, admission, title,"
             " source_url, metadata) VALUES (%(document_id)s, %(sha256)s, %(raw_uri)s, %(mime)s,"
@@ -313,12 +361,14 @@ class RagRepository:
             {**doc, "metadata": json.dumps(doc.get("metadata") or {})},
         )
 
-    def parsed(self, source_sha256: str, parser_key: str) -> tuple[str, str] | None:
+    def parsed(self, source_sha256: str, parser_key: str) -> tuple[str, str, str | None] | None:
+        """(artifact URI, QA status, artifact SHA-256 or None for a pre-9C row)."""
         row = self._c.execute(
-            "SELECT parsed_uri, qa_status FROM rag.parsed_documents WHERE source_sha256 = %s AND parser_key = %s",
+            "SELECT parsed_uri, qa_status, artifact_sha256 FROM rag.parsed_documents"
+            " WHERE source_sha256 = %s AND parser_key = %s",
             (source_sha256, parser_key),
         ).fetchone()
-        return (row[0], row[1]) if row else None
+        return (row[0], row[1], row[2]) if row else None
 
     def record_parse(
         self,
@@ -330,11 +380,14 @@ class RagRepository:
         segment_count: int,
         qa_status: str,
         findings: list[dict[str, Any]],
+        artifact_sha256: str | None = None,
     ) -> None:
         self._c.execute(
             "INSERT INTO rag.parsed_documents (source_sha256, parser_key, parser_id, parser_version,"
-            " parsed_uri, segment_count, qa_status, qa_findings) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
-            " ON CONFLICT DO NOTHING",
+            " parsed_uri, segment_count, qa_status, qa_findings, artifact_sha256)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (source_sha256, parser_key)"
+            " DO UPDATE SET artifact_sha256 = EXCLUDED.artifact_sha256"
+            " WHERE rag.parsed_documents.artifact_sha256 IS NULL",
             (
                 source_sha256,
                 parser_key,
@@ -344,14 +397,24 @@ class RagRepository:
                 segment_count,
                 qa_status,
                 json.dumps(findings),
+                artifact_sha256,
             ),
         )
 
-    def chunk_set(self, source_sha256: str, parser_key: str, chunking_hash: str) -> str | None:
+    def chunk_set(
+        self,
+        document_id: str,
+        source_sha256: str,
+        parser_key: str,
+        chunking_hash: str,
+        edition: str | None,
+    ) -> str | None:
+        """The chunk set of exactly this document edition (C3): equal bytes of another source
+        never reuse chunks that carry this document's ID and locators."""
         row = self._c.execute(
-            "SELECT chunk_set_id FROM rag.chunk_sets WHERE source_sha256 = %s AND parser_key = %s"
-            " AND chunking_hash = %s",
-            (source_sha256, parser_key, chunking_hash),
+            "SELECT chunk_set_id FROM rag.chunk_sets WHERE document_id = %s AND source_sha256 = %s"
+            " AND parser_key = %s AND chunking_hash = %s AND coalesce(edition, '') = %s",
+            (document_id, source_sha256, parser_key, chunking_hash, edition or ""),
         ).fetchone()
         return row[0] if row else None
 
@@ -365,11 +428,13 @@ class RagRepository:
         strategy: str,
         curated_uri: str,
         chunks: Sequence[PipelineChunk],
+        edition: str | None = None,
     ) -> None:
         with self._c.transaction():
             self._c.execute(
                 "INSERT INTO rag.chunk_sets (chunk_set_id, document_id, source_sha256, parser_key,"
-                " chunking_hash, strategy, chunk_count, curated_uri) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                " chunking_hash, strategy, chunk_count, curated_uri, edition)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     chunk_set_id,
                     document_id,
@@ -379,12 +444,13 @@ class RagRepository:
                     strategy,
                     len(chunks),
                     curated_uri,
+                    edition,
                 ),
             )
             with self._c.cursor() as cur:
                 cur.executemany(
                     "INSERT INTO rag.chunks (chunk_id, chunk_set_id, document_id, ordinal, text, text_sha256,"
-                    " locators, section_path) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    " locators, section_path, source_locators) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     [
                         (
                             c.chunk_id,
@@ -395,6 +461,7 @@ class RagRepository:
                             c.text_sha256,
                             json.dumps(c.locators),
                             list(c.section_path),
+                            json.dumps(c.source_locators) if c.source_locators else None,
                         )
                         for c in chunks
                     ],
@@ -466,28 +533,103 @@ class RagRepository:
         return len(rows)
 
     def ensure_index(
-        self, index_id: str, chunking_hash: str, model_key: str, corpus_label: str | None
-    ) -> None:
+        self,
+        index_id: str,
+        chunking_hash: str,
+        model_key: str,
+        corpus_label: str | None,
+        binding: dict[str, Any],
+    ) -> str:
+        """Creates the index BUILDING under ``binding`` or accepts an index with exactly that
+        binding (an idempotent retry). Another binding, a legacy index without provenance or a
+        quarantined one is an ``IndexConflict`` (C1): no append across corpus or configuration.
+        Returns the binding digest."""
+        record = {**binding, "chunking_hash": chunking_hash, "model_key": model_key}
+        digest = hashlib.sha256(
+            json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
         row = self._c.execute(
-            "SELECT chunking_hash, model_key FROM rag.indexes WHERE index_id = %s", (index_id,)
+            "SELECT state, binding_sha256 FROM rag.indexes WHERE index_id = %s", (index_id,)
         ).fetchone()
         if row is None:
             self._c.execute(
-                "INSERT INTO rag.indexes (index_id, chunking_hash, model_key, corpus_label) VALUES (%s, %s, %s, %s)",
-                (index_id, chunking_hash, model_key, corpus_label),
+                "INSERT INTO rag.indexes (index_id, chunking_hash, model_key, corpus_label, binding,"
+                " binding_sha256, state) VALUES (%s, %s, %s, %s, %s, %s, 'BUILDING')"
+                " ON CONFLICT (index_id) DO NOTHING",
+                (index_id, chunking_hash, model_key, corpus_label, json.dumps(record), digest),
             )
-        elif (row[0], row[1]) != (chunking_hash, model_key):
-            raise ValueError(
-                f"index {index_id} was built with another chunking or embedding config"
-            )
+            row = self._c.execute(
+                "SELECT state, binding_sha256 FROM rag.indexes WHERE index_id = %s", (index_id,)
+            ).fetchone()
+        state, existing = row
+        if state == "LEGACY":
+            raise IndexConflict("INDEX_PROVENANCE_MISSING")
+        if state == "QUARANTINED":
+            raise IndexConflict("INDEX_QUARANTINED")
+        if existing != digest:
+            raise IndexConflict("INDEX_BINDING_MISMATCH")
+        return digest
 
-    def add_to_index(self, index_id: str, chunk_set_id: str, run_id: uuid.UUID) -> bool:
-        cur = self._c.execute(
-            "INSERT INTO rag.index_members (index_id, chunk_set_id, added_run) VALUES (%s, %s, %s)"
-            " ON CONFLICT DO NOTHING",
-            (index_id, chunk_set_id, run_id),
+    def commit_index(
+        self,
+        index_id: str,
+        binding_sha256: str,
+        chunk_set_ids: Sequence[str],
+        run_id: uuid.UUID,
+        assert_active: Callable[[], None],
+    ) -> str:
+        """Adds the member set and seals the index in one transaction, after a last policy check
+        taken while revocations are locked against new inserts (a revocation commits before or
+        after this seal, never in between). ``SEALED`` or, for a retry that rebuilt exactly the
+        sealed member set, ``REUSED``; any other member set is an ``IndexConflict``."""
+        members = sorted(set(chunk_set_ids))
+        digest = member_digest(members)
+        with self._c.transaction():
+            self._c.execute("LOCK TABLE rag.approval_revocations IN SHARE MODE")
+            assert_active()
+            row = self._c.execute(
+                "SELECT state, binding_sha256, member_digest FROM rag.indexes WHERE index_id = %s"
+                " FOR UPDATE",
+                (index_id,),
+            ).fetchone()
+            if row is None or row[1] != binding_sha256:
+                raise IndexConflict("INDEX_BINDING_MISMATCH")
+            if row[0] == "SEALED":
+                if row[2] != digest:
+                    raise IndexConflict("INDEX_SEALED")
+                return "REUSED"
+            if row[0] != "BUILDING":
+                raise IndexConflict(f"INDEX_{row[0]}")
+            with self._c.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO rag.index_members (index_id, chunk_set_id, added_run)"
+                    " VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                    [(index_id, cs, run_id) for cs in members],
+                )
+            self._c.execute(
+                "UPDATE rag.indexes SET state = 'SEALED', member_digest = %s WHERE index_id = %s",
+                (digest, index_id),
+            )
+        return "SEALED"
+
+    def quarantine_index(self, index_id: str) -> None:
+        """An index whose approval was revoked while it was built is never sealed or served."""
+        self._c.execute(
+            "UPDATE rag.indexes SET state = 'QUARANTINED' WHERE index_id = %s AND state = 'BUILDING'",
+            (index_id,),
         )
-        return bool(cur.rowcount)
+
+    # ---- approval revocations (C6) --------------------------------------------------------
+    def revocations(self) -> tuple[int, frozenset[str]]:
+        rows = self._c.execute("SELECT kind, value FROM rag.approval_revocations").fetchall()
+        floor = max((int(v) for k, v in rows if k == "EPOCH_FLOOR"), default=0)
+        return floor, frozenset(v for k, v in rows if k == "ALLOWLIST")
+
+    def revoke(self, kind: str, value: str, reason: str | None = None) -> None:
+        self._c.execute(
+            "INSERT INTO rag.approval_revocations (kind, value, reason) VALUES (%s, %s, %s)",
+            (kind, value, reason),
+        )
 
     def save_experiment(self, record: ExperimentRecord) -> None:
         self._c.execute(
@@ -526,14 +668,22 @@ def _chunk(row: Any) -> PipelineChunk:
     )
 
 
+_CHUNK_COLUMNS = (
+    "c.chunk_id, c.document_id, c.ordinal, c.text, c.locators, c.section_path,"
+    " s.chunking_hash, s.parser_key, c.text_sha256"
+)
+
+
 class PgIndexSearch:
     """Search one index: dense over pgvector (ANN index per model), BM25 in memory over the
-    index's chunk texts (loaded once; fine for a thesis-scale corpus). Only chunks of documents
-    that are still ADMITTED are returned."""
+    index's chunk texts (a cache, rebuilt when the policy generation changes; fine for a
+    thesis-scale corpus). Only chunks of documents that are still ADMITTED are returned, and every
+    read of chunk text re-checks membership and admission in the same statement (SEC9C-07, C4)."""
 
     def __init__(self, conn: Any, index_id: str, *, k1: float = 1.2, b: float = 0.75) -> None:
         row = conn.execute(
-            "SELECT i.model_key, m.dimension, i.chunking_hash, i.corpus_label FROM rag.indexes i"
+            "SELECT i.model_key, m.dimension, i.chunking_hash, i.corpus_label, i.state, i.binding,"
+            " i.binding_sha256, i.member_digest FROM rag.indexes i"
             " JOIN rag.embedding_models m USING (model_key) WHERE i.index_id = %s",
             (index_id,),
         ).fetchone()
@@ -541,6 +691,13 @@ class PgIndexSearch:
             raise ValueError(f"unknown index {index_id}")
         self._c, self._index, self._model, self._dim = conn, index_id, row[0], int(row[1])
         self.model_key, self.chunking_hash, self.corpus_label = row[0], row[2], row[3]
+        self.state: str = row[4]
+        binding = row[5]
+        self.binding: dict[str, Any] = (
+            binding if isinstance(binding, dict) else json.loads(binding) if binding else {}
+        )
+        self.binding_sha256: str | None = row[6]
+        self.member_digest: str | None = row[7]
         self._k1, self._b = k1, b
         self._lexical: InMemoryLexicalIndex | None = None
 
@@ -550,6 +707,51 @@ class PgIndexSearch:
         " WHERE m.index_id = %s AND d.admission = 'ADMITTED'"
     )
 
+    # ---- identity and policy (C1, C4, C6) -------------------------------------------------
+    def members_digest_now(self) -> str:
+        return str(self._c.execute("SELECT rag.member_digest(%s)", (self._index,)).fetchone()[0])
+
+    def member_document_digests(self) -> list[str]:
+        """SHA-256 of every source document the member set holds (for synthetic provenance)."""
+        rows = self._c.execute(
+            "SELECT DISTINCT s.source_sha256 FROM rag.index_members m"
+            " JOIN rag.chunk_sets s ON s.chunk_set_id = m.chunk_set_id WHERE m.index_id = %s",
+            (self._index,),
+        ).fetchall()
+        return [r[0] for r in rows]
+
+    def policy(self) -> tuple[int, str, int, bool]:
+        """(policy generation, index state, revoked epoch floor, this index's allowlist revoked)
+        in one statement, read per request."""
+        row = self._c.execute(
+            "SELECT p.generation, i.state,"
+            " coalesce((SELECT max(value::int) FROM rag.approval_revocations"
+            "           WHERE kind = 'EPOCH_FLOOR'), 0),"
+            " EXISTS (SELECT 1 FROM rag.approval_revocations"
+            "         WHERE kind = 'ALLOWLIST' AND value = %s)"
+            " FROM rag.policy_state p, rag.indexes i WHERE p.id AND i.index_id = %s",
+            (str(self.binding.get("allowlist_id", "")), self._index),
+        ).fetchone()
+        return int(row[0]), str(row[1]), int(row[2]), bool(row[3])
+
+    def titles(self) -> dict[str, str]:
+        """Titles of the ADMITTED documents of this index only (C4)."""
+        rows = self._c.execute(
+            "SELECT DISTINCT d.document_id, d.title FROM rag.index_members m"
+            " JOIN rag.chunk_sets s ON s.chunk_set_id = m.chunk_set_id"
+            " JOIN rag.documents d ON d.document_id = s.document_id"
+            " WHERE m.index_id = %s AND d.admission = 'ADMITTED'",
+            (self._index,),
+        ).fetchall()
+        return {r[0]: r[1] or r[0] for r in rows}
+
+    def member_texts(self) -> list[str]:
+        return [r[0] for r in self._c.execute("SELECT c.text" + self._MEMBERS, (self._index,))]
+
+    def reset_cache(self) -> None:
+        self._lexical = None
+
+    # ---- retrieval ------------------------------------------------------------------------
     def search_dense(self, vector: Sequence[float], k: int) -> Ranked:
         dim = self._dim
         rows = self._c.execute(
@@ -571,21 +773,62 @@ class PgIndexSearch:
             ).fetchall():
                 index.add(cid, text)
             self._lexical = index
-        # The in-memory BM25 index is a cache of the members when it was built: a document that
-        # lost admission since can still rank here. ``chunk`` re-checks every hit (SEC9C-07).
+        # The in-memory BM25 index is a cache of the members when it was built (or last
+        # invalidated): ``hydrate`` re-checks every hit (SEC9C-07).
         return self._lexical.search_lexical(query, k)
 
-    def chunk(self, chunk_id: str) -> PipelineChunk | None:
-        """A chunk only while it is a member of this index and its document is still ADMITTED,
-        read at the moment the context is assembled. A revoked or foreign chunk is None, so it
-        never reaches the prompt, the answer or a citation, whatever an earlier cache returned."""
-        row = self._c.execute(
-            "SELECT c.chunk_id, c.document_id, c.ordinal, c.text, c.locators, c.section_path,"
-            " s.chunking_hash, s.parser_key, c.text_sha256"
-            " FROM rag.chunks c JOIN rag.chunk_sets s USING (chunk_set_id)"
+    def hydrate(self, chunk_ids: Sequence[str]) -> dict[str, PipelineChunk]:
+        """OPT-01: the chunks among ``chunk_ids`` that are, now, members of this index with an
+        ADMITTED document, in one statement. A revoked or foreign chunk is absent, so it never
+        reaches the prompt, the answer or a citation, whatever an earlier cache returned."""
+        if not chunk_ids:
+            return {}
+        rows = self._c.execute(
+            "SELECT "
+            + _CHUNK_COLUMNS
+            + " FROM rag.chunks c JOIN rag.chunk_sets s USING (chunk_set_id)"
             " JOIN rag.index_members m ON m.chunk_set_id = c.chunk_set_id AND m.index_id = %s"
             " JOIN rag.documents d ON d.document_id = c.document_id AND d.admission = 'ADMITTED'"
-            " WHERE c.chunk_id = %s",
-            (self._index, chunk_id),
-        ).fetchone()
-        return _chunk(row) if row else None
+            " WHERE c.chunk_id = ANY(%s)",
+            (self._index, list(chunk_ids)),
+        ).fetchall()
+        return {r[0]: _chunk(r) for r in rows}
+
+    def chunk(self, chunk_id: str) -> PipelineChunk | None:
+        return self.hydrate([chunk_id]).get(chunk_id)
+
+    def still_valid(self, chunk_ids: Sequence[str]) -> set[str]:
+        """C4: which of ``chunk_ids`` may still be sent or shown, read in one statement at a
+        dispatch or response decision point: member of this index, document ADMITTED, index still
+        SEALED and its approval neither revoked by ID nor below the revoked epoch floor."""
+        if not chunk_ids:
+            return set()
+        rows = self._c.execute(
+            "SELECT c.chunk_id FROM rag.chunks c"
+            " JOIN rag.index_members m ON m.chunk_set_id = c.chunk_set_id AND m.index_id = %s"
+            " JOIN rag.indexes i ON i.index_id = m.index_id AND i.state = 'SEALED'"
+            " JOIN rag.documents d ON d.document_id = c.document_id AND d.admission = 'ADMITTED'"
+            " WHERE c.chunk_id = ANY(%s) AND NOT EXISTS (SELECT 1 FROM rag.approval_revocations r"
+            "   WHERE (r.kind = 'ALLOWLIST' AND r.value = %s)"
+            "      OR (r.kind = 'EPOCH_FLOOR' AND r.value::int > %s))",
+            (
+                self._index,
+                list(chunk_ids),
+                str(self.binding.get("allowlist_id", "")),
+                int(self.binding.get("approval_epoch", 0)),
+            ),
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    def valid_documents(self, document_ids: Sequence[str]) -> set[str]:
+        """Which documents still have ADMITTED chunks in this index (history sources, C4)."""
+        if not document_ids:
+            return set()
+        rows = self._c.execute(
+            "SELECT DISTINCT d.document_id FROM rag.documents d"
+            " JOIN rag.chunk_sets s ON s.document_id = d.document_id"
+            " JOIN rag.index_members m ON m.chunk_set_id = s.chunk_set_id AND m.index_id = %s"
+            " WHERE d.admission = 'ADMITTED' AND d.document_id = ANY(%s)",
+            (self._index, list(document_ids)),
+        ).fetchall()
+        return {r[0] for r in rows}

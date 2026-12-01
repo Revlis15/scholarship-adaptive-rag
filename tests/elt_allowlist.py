@@ -1,7 +1,9 @@
-"""Test helper: a throwaway owner key and signed ELT allowlists for synthetic manifests only."""
+"""Test helper: a throwaway owner key and signed ELT allowlists (v2) for test manifests only."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -18,19 +20,46 @@ from sarag.jobs.elt import default_parsers, parser_key
 PRIVATE, PUBLIC = generate_key()
 KEY_ID = "test-owner"
 KEYS = trusted_keys(f"{KEY_ID}={PUBLIC}")
+MANIFEST_KEY = "raw/manifests/smoke.json"
 
 
-def payload_for(manifest: Mapping[str, Any], namespace: str, **overrides: Any) -> dict[str, Any]:
-    """Approves every ADMITTED document of a synthetic manifest exactly as listed."""
+def manifest_bytes(manifest: Mapping[str, Any]) -> bytes:
+    """The exact bytes the tests write for a manifest (the approval binds their SHA-256)."""
+    return json.dumps(manifest).encode("utf-8")
+
+
+def payload_for(
+    manifest: Mapping[str, Any],
+    namespace: str,
+    *,
+    index_id: str = "smoke-idx",
+    manifest_key: str = MANIFEST_KEY,
+    pipeline: str = "smoke-hashing",
+    corpus_class: str | None = None,
+    data: bytes | None = None,
+    **overrides: Any,
+) -> dict[str, Any]:
+    """Approves every ADMITTED document of a test manifest exactly as listed, for exactly this
+    manifest, pipeline build and index. ``raw/`` namespaces default to the synthetic class."""
+    from sarag.jobs.cli import load_pipeline
+
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
-        "schema": "sarag-elt-allowlist-v1",
+        "schema": "sarag-elt-allowlist-v2",
         "allowlist_id": "test-allowlist",
         "corpus_label": manifest["corpus_label"],
+        "corpus_class": corpus_class
+        or ("synthetic" if namespace.startswith("raw/") else "research"),
         "namespace": namespace,
         "approval_epoch": 1,
         "issued_at": (now - timedelta(minutes=5)).isoformat(),
         "expires_at": (now + timedelta(days=1)).isoformat(),
+        "binding": {
+            "manifest_key": manifest_key,
+            "manifest_sha256": hashlib.sha256(data or manifest_bytes(manifest)).hexdigest(),
+            "pipeline_config_hash": load_pipeline(pipeline).config_hash,
+            "index_id": index_id,
+        },
         "parsers": {mime: parser_key(a) for mime, a in default_parsers().items()},
         "entries": [
             {

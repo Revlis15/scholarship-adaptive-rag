@@ -24,6 +24,9 @@ class Segment:
     locator: dict[str, Any]
     kind: str = "paragraph"
     section_path: tuple[str, ...] = ()
+    # Exact source locators of an imported sanitized document (block, then its cells), kept
+    # alongside the citation ``locator`` (C3). Empty for parsed PDF/HTML.
+    source_locators: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -37,9 +40,12 @@ class PipelineChunk:
     chunking_hash: str
     parser_key: str
     text_sha256: str = field(default="")
+    source_locators: list[dict[str, Any]] | None = None
 
     def to_json(self) -> dict[str, Any]:
+        extra = {"source_locators": self.source_locators} if self.source_locators else {}
         return {
+            **extra,
             "chunk_id": self.chunk_id,
             "document_id": self.document_id,
             "ordinal": self.ordinal,
@@ -107,19 +113,20 @@ class _Base:
             ordinal = len(chunks)
             seg_ids = sorted({p.seg for p in group})
             locators = [segments[i].locator for i in seg_ids]
+            sources = [loc for i in seg_ids for loc in segments[i].source_locators]
             section = segments[seg_ids[0]].section_path
             text_sha = sha256_hex(text.encode("utf-8"))
-            chunk_id = content_id(
-                "pipeline_chunk",
-                {
-                    "document_id": document_id,
-                    "parser_key": parser_key,
-                    "chunking_hash": chunking_hash,
-                    "ordinal": ordinal,
-                    "text_sha256": text_sha,
-                    "locators": locators,
-                },
-            )
+            identity: dict[str, Any] = {
+                "document_id": document_id,
+                "parser_key": parser_key,
+                "chunking_hash": chunking_hash,
+                "ordinal": ordinal,
+                "text_sha256": text_sha,
+                "locators": locators,
+            }
+            if sources:  # only imported documents: earlier chunk IDs stay unchanged
+                identity["source_locators"] = sources
+            chunk_id = content_id("pipeline_chunk", identity)
             chunks.append(
                 PipelineChunk(
                     chunk_id=chunk_id,
@@ -131,6 +138,7 @@ class _Base:
                     chunking_hash=chunking_hash,
                     parser_key=parser_key,
                     text_sha256=text_sha,
+                    source_locators=sources or None,
                 )
             )
         return chunks

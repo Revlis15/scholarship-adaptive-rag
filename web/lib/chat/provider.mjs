@@ -8,14 +8,17 @@
 //     messages: [{ role: "user" | "assistant", content }], the last one is the new question.
 //     Throws ProviderError with one of PROVIDER_CODES; never an error carrying a key or a stack.
 // }
-import { GoogleGenAI } from "@google/genai";
+// C5: every direct provider goes through lib/server/egress.mjs (host allowlist, no redirect,
+// bounded response, the caller's deadline). ProviderError lives in a leaf module (OPT-02).
+import { EgressError, egressFetch, jsonOf } from "../server/egress.mjs";
+import { PROVIDER_CODES, ProviderError } from "./provider-error.mjs";
 import { profileProvider } from "./profile-provider.mjs";
 import { createRagProvider } from "./rag-provider.mjs";
 
-export const PROVIDER_CODES = Object.freeze([
-  "PROVIDER_NOT_CONFIGURED", "PROVIDER_AUTH", "PROVIDER_RATE_LIMITED", "PROVIDER_TIMEOUT",
-  "PROVIDER_ERROR", "PROVIDER_BAD_RESPONSE", "PROVIDER_BLOCKED", "PROVIDER_INPUT_LIMIT",
-]);
+export { PROVIDER_CODES, ProviderError };
+
+const MAX_PROVIDER_RESPONSE_BYTES = 1024 * 1024;
+const GEMINI_BASE = "https://generativelanguage.googleapis.com";
 
 const OPENAI_PRICES = Object.freeze({ "gpt-6-luna": Object.freeze({ input: 0.10, output: 0.50 }) });
 const OPENAI_INPUT_LIMIT = 1000;
@@ -41,16 +44,6 @@ function providerEvent(provider, { status, requestId, latencyMs, input, output, 
   };
 }
 
-export class ProviderError extends Error {
-  /** @param {string} code one of PROVIDER_CODES @param {number | null} [retryAfter] */
-  constructor(code, retryAfter = null) {
-    super(code);
-    this.name = "ProviderError";
-    this.code = code;
-    this.retryAfter = retryAfter;
-  }
-}
-
 const int = (v, d) => {
   const n = Number.parseInt(v ?? "", 10);
   return Number.isInteger(n) && n > 0 ? n : d;
@@ -65,6 +58,8 @@ export function modelAllowed(model, env) {
 /** Maps any SDK or network failure to a provider code. Messages and stacks are dropped here. */
 export function mapGeminiError(error) {
   if (error instanceof ProviderError) return error;
+  // C5: a refused destination or an oversized body is a provider failure, never retried.
+  if (error instanceof EgressError) return new ProviderError(error.code === "RESPONSE_TOO_LARGE" ? "PROVIDER_BAD_RESPONSE" : "PROVIDER_NOT_CONFIGURED");
   const name = error?.name ?? "";
   if (name === "AbortError" || name === "TimeoutError" || /timed? ?out|aborted/i.test(String(error?.message ?? ""))) {
     return new ProviderError("PROVIDER_TIMEOUT");
@@ -79,10 +74,14 @@ export function mapGeminiError(error) {
 }
 
 /**
- * GeminiDirect: the official @google/genai SDK, server side only.
- * `baseUrl` points the SDK at a local fake in tests; it is ignored unless SARAG_TEST_MODE=1.
+ * GeminiDirect: the Gemini REST API (models/{model}:generateContent), server side only, through
+ * the egress policy (C5). The @google/genai SDK fetches with default options (redirects followed,
+ * whole body read), so it is not used. `GEMINI_TEST_BASE_URL` points at a local fake in tests; it
+ * is ignored unless SARAG_TEST_MODE=1 off Netlify/Cloud Run, and only a loopback address is allowed.
+ * @param {Record<string, string | undefined>} [env]
+ * @param {{ fetchImpl?: typeof fetch }} [deps]
  */
-export function createGeminiProvider(env = process.env) {
+export function createGeminiProvider(env = process.env, { fetchImpl = fetch } = {}) {
   const apiKey = env.GEMINI_API_KEY;
   const model = env.GEMINI_MODEL;
   const managed = Boolean(env.K_SERVICE || env.CLOUD_RUN_JOB);
@@ -94,7 +93,8 @@ export function createGeminiProvider(env = process.env) {
   const testBase = env.SARAG_TEST_MODE === "1" && !env.NETLIFY && !env.K_SERVICE && env.GEMINI_TEST_BASE_URL && !env.CLOUD_RUN_JOB
     ? env.GEMINI_TEST_BASE_URL : undefined;
   // One HTTP attempt per call: each call is covered by exactly one budget reservation (V12-SEC-02).
-  const ai = new GoogleGenAI({ apiKey, vertexai: false, httpOptions: { timeout, retryOptions: { attempts: 1 }, ...(testBase ? { baseUrl: testBase } : {}) } });
+  const url = `${(testBase ?? GEMINI_BASE).replace(/\/$/, "")}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const allow = { loopback: Boolean(testBase) };
   const provider = {
     name: "gemini",
     model,
@@ -104,27 +104,31 @@ export function createGeminiProvider(env = process.env) {
     async generate({ system, messages, signal }) {
       const started = performance.now();
       let res;
+      let status = null;
+      const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout);
       try {
-        res = await ai.models.generateContent({
-          model,
-          contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-          config: {
-            systemInstruction: system,
-            maxOutputTokens,
-            temperature: 0.3,
-            candidateCount: 1,
-            ...(signal ? { abortSignal: signal } : {}),
-          },
-        });
+        const out = await egressFetch(url, {
+          method: "POST", signal: deadline, cache: "no-store",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+            systemInstruction: { parts: [{ text: system }] },
+            generationConfig: { maxOutputTokens, temperature: 0.3, candidateCount: 1 },
+          }),
+        }, { fetchImpl, maxBytes: MAX_PROVIDER_RESPONSE_BYTES, allow });
+        status = out.status;
+        res = jsonOf(out.text);
+        if (!out.ok) throw Object.assign(new Error("gemini http"), { status, message: String(res?.error?.message ?? "") });
+        if (res === undefined) throw new ProviderError("PROVIDER_BAD_RESPONSE");
       } catch (error) {
-        const failure = mapGeminiError(error);
-        failure.metrics = providerEvent(provider, { status: count(error?.status), latencyMs: performance.now() - started });
+        const failure = deadline.aborted ? new ProviderError("PROVIDER_TIMEOUT") : mapGeminiError(error);
+        failure.metrics = providerEvent(provider, { status, latencyMs: performance.now() - started });
         throw failure;
       }
       const u = res?.usageMetadata;
       const output = count(u?.candidatesTokenCount) === null ? null : u.candidatesTokenCount + (count(u.thoughtsTokenCount) ?? 0);
       const metrics = providerEvent(provider, {
-        status: 200, requestId: res?.sdkHttpResponse?.headers?.["x-request-id"] ?? res?.responseId,
+        status: 200, requestId: res?.responseId,
         latencyMs: performance.now() - started, input: u?.promptTokenCount, output,
         reasoning: u?.thoughtsTokenCount, total: u?.totalTokenCount, actualModel: res?.modelVersion,
       });
@@ -178,14 +182,14 @@ export function createOpenAIProvider(env = process.env, { fetchImpl = fetch } = 
       let requestId = null;
       let metrics;
       try {
-        const res = await fetchImpl("https://api.openai.com/v1/responses", {
-          method: "POST", redirect: "error", signal: deadline,
+        const res = await egressFetch("https://api.openai.com/v1/responses", {
+          method: "POST", signal: deadline,
           headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
           body: JSON.stringify({
             model, instructions: system, input: messages, max_output_tokens: OPENAI_OUTPUT_LIMIT,
             store: false, service_tier: "default", tools: [],
           }),
-        });
+        }, { fetchImpl, maxBytes: MAX_PROVIDER_RESPONSE_BYTES, allow: {} });
         status = res.status;
         requestId = res.headers.get("x-request-id");
         if (!res.ok) {
@@ -193,7 +197,7 @@ export function createOpenAIProvider(env = process.env, { fetchImpl = fetch } = 
           if (status === 429) throw new ProviderError("PROVIDER_RATE_LIMITED", retry > 0 && Number.isFinite(retry) ? Math.min(3600, Math.ceil(retry)) : 30);
           throw mapGeminiError({ status });
         }
-        const data = await res.json();
+        const data = JSON.parse(res.text);
         const u = data?.usage;
         metrics = providerEvent(provider, {
           status, requestId, latencyMs: performance.now() - started, input: u?.input_tokens,

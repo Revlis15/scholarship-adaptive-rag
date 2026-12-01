@@ -97,7 +97,7 @@ def _run(tmp: Path, url: str, index_id: str = "smoke-idx") -> Any:
             config=cfg,
             embedder=make_embedder(cfg.embedding, {}),
             index_id=index_id,
-            allowlist=allowlist_for(manifest, "raw/synthetic/"),
+            allowlist=allowlist_for(manifest, "raw/synthetic/", index_id=index_id),
             log=lambda sev, msg, **f: logs.append({"severity": sev, "message": msg, **f}),
         )
     return result, logs
@@ -113,8 +113,9 @@ def _count(url: str, sql: str, *params: Any) -> int:
 def test_migrations_apply_once_and_refuse_edited_files(db_url: str, tmp_path: Path) -> None:
     from sarag.storage.postgres import MIGRATIONS_DIR, MigrationError, connect, migrate
 
-    assert migrate(db_url, dry_run=True) == ["0001_rag_foundation.sql"]
-    assert migrate(db_url) == ["0001_rag_foundation.sql"]
+    names = ["0001_rag_foundation.sql", "0002_identity_revocation_replay.sql"]
+    assert migrate(db_url, dry_run=True) == names
+    assert migrate(db_url) == names
     assert migrate(db_url) == []  # idempotent
     with connect(db_url) as conn:
         tables = {
@@ -153,10 +154,12 @@ def test_elt_indexes_only_admitted_documents_and_keeps_raw(db_url: str, tmp_path
     raw_before = {p: p.read_bytes() for p in (tmp_path / "raw").rglob("*") if p.is_file()}
     result, logs = _run(tmp_path, db_url)
 
-    assert result.status == "PARTIAL"  # the truncated PDF fails; the others succeed
+    # The truncated PDF is a deterministic PARSE_FAILED (a QA outcome, never indexed); the others
+    # are indexed and the index is sealed with exactly their member set (C1).
+    assert result.status == "SUCCEEDED" and result.index_state == "SEALED"
     assert result.counts["documents:indexed"] == 3
     assert result.counts["documents:excluded"] == 1
-    assert result.counts["documents:failed"] + result.counts.get("documents:qa_failed", 0) >= 1
+    assert result.counts.get("documents:qa_failed", 0) == 1
     members = _count(
         db_url,
         "SELECT count(DISTINCT d.document_id) FROM rag.index_members m"
@@ -217,9 +220,13 @@ def test_elt_rerun_is_idempotent_and_retries_failures(db_url: str, tmp_path: Pat
         for t in ("chunks", "chunk_embeddings", "index_members")
     ] == counts
     assert second.counts.get("parse:REUSED", 0) >= 3 and second.counts.get("embed:DONE", 0) == 0
+    assert second.index_state == "REUSED"  # the same approval rebuilt exactly the sealed set
     assert _count(db_url, "SELECT count(*) FROM rag.ingestion_runs") == 2
 
-    # the corpus team fixes the broken document (new bytes, new sha256): the rerun picks it up
+    # The corpus team fixes the broken document (new bytes, new manifest): that is a new approval,
+    # which cannot be appended to the sealed index (C1) but builds a new one.
+    from sarag.jobs.admission import AdmissionDenied
+
     fixed = FIXTURES / "pdf/t36_cross_page_note.pdf"
     broken_entry = next(d for d in manifest["documents"] if d["document_id"] == "SYN-BROKEN")
     (tmp_path / broken_entry["raw_key"]).write_bytes(
@@ -227,7 +234,9 @@ def test_elt_rerun_is_idempotent_and_retries_failures(db_url: str, tmp_path: Pat
     )  # simulate a re-upload in the test store
     broken_entry["sha256"] = hashlib.sha256(fixed.read_bytes()).hexdigest()
     (tmp_path / "raw/manifests/smoke.json").write_text(json.dumps(manifest), "utf-8")
-    third, _ = _run(tmp_path, db_url)
+    with pytest.raises(AdmissionDenied, match="DENY_INDEX_BINDING_MISMATCH"):
+        _run(tmp_path, db_url)
+    third, _ = _run(tmp_path, db_url, index_id="smoke-idx-2")
     assert third.status == "SUCCEEDED" and third.counts["documents:indexed"] == 4
 
 
@@ -236,11 +245,22 @@ def test_sha_mismatch_fails_the_document_not_the_run(db_url: str, tmp_path: Path
 
     migrate(db_url)
     manifest = _stage(tmp_path, DOCS[:2])
-    manifest["documents"][0]["sha256"] = "0" * 64
-    (tmp_path / "raw/manifests/smoke.json").write_text(json.dumps(manifest), "utf-8")
+    # the approved object drifts after approval (same key, other bytes)
+    (tmp_path / manifest["documents"][0]["raw_key"]).write_bytes(b"%PDF-1.4 drifted")
     result, logs = _run(tmp_path, db_url)
-    assert result.status == "PARTIAL" and result.counts["documents:indexed"] == 1
-    assert any(e.get("step") == "fetch" and e.get("status") == "FAILED" for e in logs)
+    # The other document is processed, but a run with a failed document commits nothing: no
+    # partial index can be served (C1/C6). The index stays BUILDING, without members.
+    assert result.status == "PARTIAL" and result.index_state is None
+    assert result.counts.get("documents:indexed", 0) == 0
+    assert result.counts["embed:DONE"] == 1
+    assert any(
+        e.get("step") == "fetch"
+        and e.get("status") == "FAILED"
+        and e.get("reason") == "DENY_DIGEST"
+        for e in logs
+    )
+    assert _count(db_url, "SELECT count(*) FROM rag.index_members") == 0
+    assert _count(db_url, "SELECT count(*) FROM rag.indexes WHERE state = 'BUILDING'") == 1
 
 
 def test_database_refuses_non_admitted_index_members(db_url: str, tmp_path: Path) -> None:
@@ -257,9 +277,9 @@ def test_database_refuses_non_admitted_index_members(db_url: str, tmp_path: Path
             "SELECT chunk_set_id FROM rag.chunk_sets WHERE document_id='SYN-PDF-1'"
         ).fetchone()[0]
         conn.execute(
-            "INSERT INTO rag.indexes (index_id, chunking_hash, model_key)"
-            " SELECT 'other', chunking_hash,"
-            " (SELECT model_key FROM rag.indexes LIMIT 1) FROM rag.chunk_sets LIMIT 1"
+            "INSERT INTO rag.indexes (index_id, chunking_hash, model_key, binding, binding_sha256)"
+            " SELECT 'other', chunking_hash, (SELECT model_key FROM rag.indexes LIMIT 1), '{}',"
+            " repeat('0', 64) FROM rag.chunk_sets LIMIT 1"
         )
         with pytest.raises(psycopg.errors.CheckViolation):
             conn.execute(
@@ -355,7 +375,7 @@ def test_raw_can_live_in_a_separate_read_only_store(db_url: str, tmp_path: Path)
             config=cfg,
             embedder=make_embedder(cfg.embedding, {}),
             index_id="two-stores",
-            allowlist=allowlist_for(manifest, "raw/synthetic/"),
+            allowlist=allowlist_for(manifest, "raw/synthetic/", index_id="two-stores"),
             log=lambda *a, **k: None,
         )
     assert result.status == "SUCCEEDED" and result.counts["documents:indexed"] == 2
@@ -403,16 +423,19 @@ def test_revoked_document_never_reaches_context_prompt_or_citation(
     assert "SYN-HTML-1" not in {c["anchor"]["source_variant_id"] for c in out["citations"]}
     search = rag._search
     assert search is not None
-    # the stale BM25 cache still ranks the chunk; the membership re-check drops it
-    assert chunk_id in {cid for cid, _ in search.search_lexical(query, 50)}
+    # C4: the admission change bumped the policy generation, so the BM25 cache was rebuilt
+    # without the chunk; the membership re-check would drop it anyway.
+    assert chunk_id not in {cid for cid, _ in search.search_lexical(query, 50)}
     assert search.chunk(chunk_id) is None
 
 
 def test_index_must_match_the_pipeline_and_be_approved_for_serving(
     db_url: str, tmp_path: Path
 ) -> None:
-    """SEC9C-06: a different chunking/model build is refused; a non-synthetic corpus is served
-    only with its own publication approval."""
+    """SEC9C-06: a different chunking/model build is refused; the identity of a sealed index
+    cannot be edited afterwards (C1; serving of non-synthetic corpora: test_phase9c_remediation)."""
+    import psycopg
+
     from sarag.app.pg_rag import IndexBindingError, PgRag
     from sarag.jobs.cli import load_pipeline
     from sarag.storage.postgres import connect, migrate
@@ -425,10 +448,17 @@ def test_index_must_match_the_pipeline_and_be_approved_for_serving(
     with pytest.raises(IndexBindingError, match="INDEX_BUILD_MISMATCH"):
         PgRag(db_url, "smoke-idx", other).ask("x", uuid.uuid4())
     with connect(db_url) as conn:
-        conn.execute(
-            "UPDATE rag.indexes SET corpus_label = 'hust-strict' WHERE index_id = 'smoke-idx'"
-        )
-    with pytest.raises(IndexBindingError, match="INDEX_NOT_APPROVED_FOR_SERVING"):
-        PgRag(db_url, "smoke-idx", cfg).ask("x", uuid.uuid4())
-    approved = PgRag(db_url, "smoke-idx", cfg, publication_approved_index="smoke-idx")
-    assert approved.ask("x", uuid.uuid4())["action"] in {"ANSWER", "ABSTAIN"}
+        for sql in (
+            "UPDATE rag.indexes SET corpus_label = 'hust-strict' WHERE index_id = 'smoke-idx'",
+            "UPDATE rag.indexes SET binding = '{}' WHERE index_id = 'smoke-idx'",
+            "UPDATE rag.indexes SET state = 'BUILDING' WHERE index_id = 'smoke-idx'",
+            "DELETE FROM rag.index_members WHERE index_id = 'smoke-idx'",
+            "DELETE FROM rag.indexes WHERE index_id = 'smoke-idx'",
+        ):
+            with pytest.raises(psycopg.errors.CheckViolation):
+                conn.execute(sql)
+    # synthetic by bytes: served without a publication decision
+    assert PgRag(db_url, "smoke-idx", cfg).ask("x", uuid.uuid4())["action"] in {
+        "ANSWER",
+        "ABSTAIN",
+    }

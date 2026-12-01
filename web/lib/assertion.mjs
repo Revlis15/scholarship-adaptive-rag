@@ -14,8 +14,9 @@ function b64url(input) {
  * @param {string} subject verified, allowlisted email of the signed-in tester
  * @param {string} key shared secret (at least 32 bytes)
  * @param {number} [nowSeconds]
- * @param {{ rid: string, tok: number }} [dispatch] only inside the SEC-02 dispatch of a budget
- *   reservation (lib/chat/rag-provider.mjs): the API generates an answer only for such a claim.
+ * @param {{ rid: string, tok: number, gen?: string, bdy?: string }} [dispatch] only inside the
+ *   SEC-02 dispatch of a budget reservation (lib/chat/rag-provider.mjs): the API generates an
+ *   answer only for such a claim; `bdy` is the SHA-256 (hex) of the exact request body (C2).
  * @returns {string}
  */
 export function signAssertion(subject, key, nowSeconds = Math.floor(Date.now() / 1000), dispatch = undefined) {
@@ -30,7 +31,7 @@ export function signAssertion(subject, key, nowSeconds = Math.floor(Date.now() /
     iat: nowSeconds,
     exp: nowSeconds + LIFETIME_S,
     jti: randomUUID().replaceAll("-", ""),
-    ...(dispatch ? { rid: dispatch.rid, tok: dispatch.tok, ...(dispatch.gen ? { gen: dispatch.gen } : {}) } : {}),
+    ...(dispatch ? { rid: dispatch.rid, tok: dispatch.tok, ...(dispatch.gen ? { gen: dispatch.gen } : {}), ...(dispatch.bdy ? { bdy: dispatch.bdy } : {}) } : {}),
   };
   const body = b64url(JSON.stringify(claims));
   const mac = createHmac("sha256", key).update(`${header}.${body}`).digest("base64url");

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 import uuid
 from typing import Any
@@ -18,6 +20,7 @@ from fastapi.testclient import TestClient
 from sarag.app.auth import AssertionVerifier, AuthenticationError, sign
 from sarag.app.generation import GenerationError, GroundedGenerator
 from sarag.app.http import ApiSettings, create_app
+from sarag.app.replay import InMemoryReplayStore
 from sarag.domain.answer.llm import ExtractiveTestLLM
 from sarag.pipeline.context import ContextPack, Evidence
 
@@ -40,11 +43,24 @@ def _token(**extra: Any) -> str:
     return "Bearer " + sign({**claims, **extra}, KEY)
 
 
+BDY = "0" * 64  # a well-formed body digest for claim-only tests
+
+
+def _post(c: TestClient, body: dict[str, Any], **claims: Any) -> Any:
+    """POST /api/v1/answer with the dispatch claims bound to the exact body bytes (C2)."""
+    data = json.dumps(body).encode("utf-8")
+    if "rid" in claims:
+        claims.setdefault("bdy", hashlib.sha256(data).hexdigest())
+    headers = {"Authorization": _token(**claims), "Content-Type": "application/json"}
+    return c.post("/api/v1/answer", content=data, headers=headers)
+
+
 def test_dispatch_claims() -> None:
     v = AssertionVerifier(KEY, [TESTER])
     rid = str(uuid.uuid4())
-    auth, dispatch = v.verify_claims(_token(rid=rid, tok=5000))
+    auth, dispatch = v.verify_claims(_token(rid=rid, tok=5000, bdy=BDY))
     assert auth.principal_id == TESTER and dispatch and dispatch.tokens == 5000
+    assert dispatch.body_sha256 == BDY and dispatch.jti and dispatch.expires_at
     assert v.verify_claims(_token())[1] is None
     for bad in (
         {"rid": rid},
@@ -53,6 +69,9 @@ def test_dispatch_claims() -> None:
         {"rid": rid, "tok": 0},
         {"rid": rid, "tok": True},
         {"rid": rid, "tok": 10**7},
+        {"rid": rid, "tok": 10},  # C2: no body digest
+        {"rid": rid, "tok": 10, "bdy": "x" * 64},
+        {"rid": rid, "tok": 10, "bdy": "A" * 64},
     ):
         with pytest.raises(AuthenticationError):
             v.verify_claims(_token(**bad))
@@ -134,7 +153,9 @@ def _client(rag: FakeRag, llm: ExtractiveTestLLM | None = None) -> TestClient:
         demo_enabled=True, assertion_key=KEY.decode(), testers=(TESTER,), rag_backend="postgres"
     )
     gen = GroundedGenerator(llm or ExtractiveTestLLM())
-    return TestClient(create_app(api, pg=rag, generator=gen))  # type: ignore[arg-type]
+    return TestClient(
+        create_app(api, pg=rag, generator=gen, replay=InMemoryReplayStore())  # type: ignore[arg-type]
+    )
 
 
 def test_answer_endpoint_needs_a_dispatch() -> None:
@@ -145,11 +166,7 @@ def test_answer_endpoint_needs_a_dispatch() -> None:
     assert r.status_code == 403 and r.json()["error"]["code"] == "DISPATCH_REQUIRED"
     assert not rag.answer_calls
     rid = str(uuid.uuid4())
-    r = c.post(
-        "/api/v1/answer",
-        json=body,
-        headers={"Authorization": _token(rid=rid, tok=3000, gen="test-double")},
-    )
+    r = _post(c, body, rid=rid, tok=3000, gen="test-double")
     assert r.status_code == 200 and "TEST_DOUBLE" in r.json()["labels"]
     assert rag.answer_calls == [("Hạn nộp Aurora?", [{"role": "user", "content": "chào"}], 3000)]
     # /api/v1/ask: extractive only, no dispatch needed, never the generator
@@ -168,11 +185,7 @@ def test_answer_endpoint_needs_a_dispatch() -> None:
 )
 def test_answer_endpoint_validates(body: dict[str, Any], status: int) -> None:
     c = _client(FakeRag())
-    r = c.post(
-        "/api/v1/answer",
-        json=body,
-        headers={"Authorization": _token(rid=str(uuid.uuid4()), tok=3000, gen="test-double")},
-    )
+    r = _post(c, body, rid=str(uuid.uuid4()), tok=3000, gen="test-double")
     assert r.status_code == status
 
 
@@ -188,11 +201,7 @@ def test_answer_endpoint_validates(body: dict[str, Any], status: int) -> None:
 def test_answer_endpoint_maps_failures(error: Exception, status: int, code: str) -> None:
     rag = FakeRag()
     rag.fail = error
-    r = _client(rag).post(
-        "/api/v1/answer",
-        json={"query": "x"},
-        headers={"Authorization": _token(rid=str(uuid.uuid4()), tok=3000, gen="test-double")},
-    )
+    r = _post(_client(rag), {"query": "x"}, rid=str(uuid.uuid4()), tok=3000, gen="test-double")
     assert r.status_code == status and r.json()["error"]["code"] == code
     assert "db down" not in r.text
 
@@ -217,18 +226,16 @@ class RemoteStub:
 
 
 def _answer(c: TestClient, **claims: Any) -> Any:
-    token = _token(rid=str(uuid.uuid4()), tok=3000, **claims)
-    body = {"query": "Hạn nộp Aurora?"}
-    return c.post("/api/v1/answer", json=body, headers={"Authorization": token})
+    return _post(c, {"query": "Hạn nộp Aurora?"}, rid=str(uuid.uuid4()), tok=3000, **claims)
 
 
 def test_dispatch_generation_claim_is_validated() -> None:
     v = AssertionVerifier(KEY, [TESTER])
     rid = str(uuid.uuid4())
-    ok = v.verify_claims(_token(rid=rid, tok=10, gen="test-double"))[1]
+    ok = v.verify_claims(_token(rid=rid, tok=10, gen="test-double", bdy=BDY))[1]
     assert ok is not None and ok.generation == "test-double"
     # a fresh reservation: one rid authorises one call (SEC9C-03)
-    legacy = v.verify_claims(_token(rid=str(uuid.uuid4()), tok=10))[1]
+    legacy = v.verify_claims(_token(rid=str(uuid.uuid4()), tok=10, bdy=BDY))[1]
     assert legacy is not None and legacy.generation is None
     bad_claims: list[dict[str, Any]] = [
         {"rid": rid, "tok": 10, "gen": "claude"},
@@ -261,7 +268,9 @@ def test_a_real_provider_is_never_called_under_a_test_double_authorisation() -> 
         demo_enabled=True, assertion_key=KEY.decode(), testers=(TESTER,), rag_backend="postgres"
     )
     gen = GroundedGenerator(llm, mode="gemini")  # type: ignore[arg-type]
-    c = TestClient(create_app(api, pg=rag, generator=gen))  # type: ignore[arg-type]
+    c = TestClient(
+        create_app(api, pg=rag, generator=gen, replay=InMemoryReplayStore())  # type: ignore[arg-type]
+    )
     r = _answer(c, gen="test-double")
     assert r.status_code == 409 and rag.answer_calls == [] and llm.calls == 0
 
