@@ -10,9 +10,10 @@
 #   web/content/hust_r3 and the HUST publication manifest and points lib/r3/content.ts at
 #   content/dev_synthetic. That profile is refused in a deploy build (content-profile.mjs), so the
 #   publication gate is not bypassed. -IncludeHustSnapshot keeps the snapshot only when the
-#   project's own owner gate (scripts/check_repo_hygiene.py --r3-worktree, run on the candidate's
-#   bytes) finds an OWNER_APPROVED publication decision for exactly that snapshot digest; otherwise
-#   the build stops (RLS-01). The switch alone never decides.
+#   project's own deploy-mode publication gate (web/scripts/check-r3-metadata.mjs with a deploy
+#   signal, run on the candidate's bytes: the publication manifest must be OWNER_APPROVED for
+#   exactly this snapshot digest, and the R3 admission gate must pass); otherwise the build stops
+#   (RLS-01). The switch alone never decides.
 # - Personal and machine data are replaced in text files: Gmail addresses -> owner@example.com,
 #   the GCP project number -> 000000000000, local workspace and home paths -> <workspace>/<home>.
 #   Any residue fails the build. The GCP scripts read account and project from
@@ -57,9 +58,13 @@ $contentProfile = 'hust'
 $py = Join-Path $Repo '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $py)) { $py = (Get-Command python -ErrorAction Stop).Source }
 if ($IncludeHustSnapshot) {
-  # RLS-01: only with the owner's publication decision for exactly these snapshot bytes.
-  & $py (Join-Path $root 'scripts\check_repo_hygiene.py') --r3-worktree | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "the HUST snapshot has no OWNER_APPROVED publication for its digest; -IncludeHustSnapshot refused" }
+  # RLS-01: only with the owner's publication decision for exactly these snapshot bytes. CONTEXT is
+  # a deploy signal (web/scripts/deploy-gate.mjs), so the check requires OWNER_APPROVED.
+  $savedContext = $env:CONTEXT
+  $env:CONTEXT = 'submission'
+  Push-Location -LiteralPath (Join-Path $root 'web')
+  try { node scripts/check-r3-metadata.mjs | Out-Null; $gate = $LASTEXITCODE } finally { Pop-Location; $env:CONTEXT = $savedContext }
+  if ($gate -ne 0) { throw "the HUST snapshot has no OWNER_APPROVED publication for its digest; -IncludeHustSnapshot refused" }
   $transforms.Add('HUST snapshot kept: owner publication gate passed for its digest')
 }
 if (-not $IncludeHustSnapshot) {

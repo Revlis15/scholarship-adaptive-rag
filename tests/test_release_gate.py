@@ -108,7 +108,8 @@ def test_the_hust_snapshot_passes_only_with_the_owner_gate(tmp_path: Path) -> No
         Path(__file__).resolve().parents[1] / "scripts/release/make-submission.ps1"
     ).read_text("utf-8-sig")
     # the switch is honoured only after the project's own owner gate passed on these bytes
-    gate_at = script.index("check_repo_hygiene.py') --r3-worktree")
+    gate_at = script.index("node scripts/check-r3-metadata.mjs")
+    assert "$env:CONTEXT = 'submission'" in script  # deploy mode: OWNER_APPROVED required
     assert script.index("if ($IncludeHustSnapshot) {") < gate_at
     assert 'throw "the HUST snapshot has no OWNER_APPROVED publication' in script
     assert script.index("check_package.py") < script.index("$files = Get-ChildItem")
