@@ -12,6 +12,19 @@
 - **Submission:** bản chính thức chưa sinh lại. `ScholarLens-Submission` (`ed3f4fb`) là **SUPERSEDED — DO NOT DISTRIBUTE**.
 - Checkpoint này không có nghĩa là production-ready, sẵn sàng cho corpus, hay đã hoàn thành nghiên cứu Adaptive RAG.
 
+## Phase 9C: bảo mật & an toàn AI (01/12/2026)
+
+**Trạng thái:** `PHASE9C_SECURITY_CANDIDATE c64193f — SELF-TESTED — PENDING_CODEX_INDEPENDENT_REVIEW`. Bản này thay thế `b33e422` làm commit candidate code.
+
+- **SEC9C-00…22:** đã đối chiếu với mã nguồn. Sửa 9 phát hiện (2 High, 3 Medium, 4 Low); không còn finding nghiêm trọng đã xác nhận mà chưa xử lý trong phạm vi release. SEC9C-22 vẫn BLOCKED (chờ owner).
+- **Thay đổi khi vận hành:**
+  - ELT cần allowlist do owner ký (`--allowlist`, `SARAG_ELT_TRUSTED_KEYS`);
+  - embedding từ xa cần `SARAG_REMOTE_EMBEDDING_APPROVED=1`;
+  - index có corpus không synthetic cần `SARAG_RAG_PUBLICATION_APPROVED_INDEX`.
+- **Kiểm thử:** Python 505 pass, 0 skip; web 214 + e2e 58/58; pip-audit và npm audit 0; gitleaks chỉ có false positive.
+- **Tài liệu:** `SCHOLARLENS_PHASE9C_SECURITY_REPORT.md`, `PHASE9C_SECURITY_TEST_RESULTS.json`, `CODEX_PHASE9C_SECURITY_REVIEW_HANDOFF.md`.
+- **Vẫn còn từ Phase 9B:** owner nghiệm thu UI; review độc lập (có thể gộp `b5107bf..c64193f`); D1; Submission chính thức chưa sinh lại.
+
 ## Đóng Phase 9B (28/11/2026)
 
 | Commit | Nội dung |
