@@ -12,6 +12,24 @@
 - **Submission:** bản chính thức chưa sinh lại. `ScholarLens-Submission` (`ed3f4fb`) là **SUPERSEDED — DO NOT DISTRIBUTE**.
 - Checkpoint này không có nghĩa là production-ready, sẵn sàng cho corpus, hay đã hoàn thành nghiên cứu Adaptive RAG.
 
+## Phase 9C: remediation cuối (02/12/2026)
+
+**Trạng thái:** `PHASE9C_REMEDIATED_PENDING_INDEPENDENT_REREVIEW`. Commit candidate code là **`ce1984b`** (thay `c64193f`).
+
+- Review độc lập 01/12 trả `CHANGES_REQUIRED` (C1–C7). Lượt này đóng C1–C7 và RLS-01 bằng mã và test hồi quy (`SCHOLARLENS_PHASE9C_REMEDIATION_REPORT.md`, `PHASE9C_REMEDIATION_TEST_RESULTS.json`).
+- **Kiểm thử:**
+  - Python 572 pass; web 226 + e2e 58;
+  - 11/11 case sanitized;
+  - UI survey 76/76;
+  - hai gói thử có checksum giống nhau.
+- **Thay đổi khi vận hành, phải làm trước bất kỳ lần deploy nào:**
+  - áp migration `0002`;
+  - tạo role và secret replay (`SARAG_REPLAY_DATABASE_URL`);
+  - ký allowlist v2 và build lại index synthetic (index hiện tại thành LEGACY);
+  - publication approval dùng dạng `<index>@<identity>`;
+  - deploy API và web cùng nhau.
+- **Tiếp theo:** Codex re-review (`CODEX_PHASE9C_FINAL_REREVIEW_HANDOFF.md`). Owner nghiệm thu UI, D1 và Submission chính thức vẫn chờ. SEC9C-22 vẫn BLOCKED.
+
 ## Phase 9C: bảo mật & an toàn AI (01/12/2026)
 
 **Trạng thái:** `PHASE9C_SECURITY_CANDIDATE c64193f — SELF-TESTED — PENDING_CODEX_INDEPENDENT_REVIEW`. Bản này thay thế `b33e422` làm commit candidate code.
