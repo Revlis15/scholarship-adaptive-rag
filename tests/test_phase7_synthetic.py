@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from elt_allowlist import allowlist_for
 from sarag.app.pg_rag import _extract, weights, words
 from sarag.pipeline.context import ContextPack, Evidence
 
@@ -131,6 +132,7 @@ def test_synthetic_roles_elt_and_answers(synth_db: dict[str, str], tmp_path: Pat
 
     _stage(tmp_path)
     cfg = load_pipeline("smoke-hashing")
+    manifest = json.loads((SYN / "elt_manifest.json").read_text("utf-8"))
     with connect(synth_db["rag"]) as conn:
         result = run_elt(
             store=LocalBlobStore(tmp_path),
@@ -139,6 +141,7 @@ def test_synthetic_roles_elt_and_answers(synth_db: dict[str, str], tmp_path: Pat
             config=cfg,
             embedder=make_embedder(cfg.embedding, {}),
             index_id="dev-synthetic-phase7",
+            allowlist=allowlist_for(manifest, "raw/dev-synthetic-phase7/"),
             log=lambda *a, **k: None,
         )
     assert result.status == "SUCCEEDED"

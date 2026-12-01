@@ -4,3 +4,4 @@ $env:SL_GCP_PROJECT = 'your-gcp-project'              # project ID
 $env:SL_GCP_PROJECT_NUMBER = '000000000000'           # numeric project number (Cloud Run URLs, bucket)
 $env:SL_GCP_REGION = 'asia-southeast1'
 $env:SL_OAUTH_CLIENT_ID = 'xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com'  # Google sign-in client ID
+$env:SL_ELT_TRUSTED_KEYS = 'owner-2026=<base64url public key>'  # ELT allowlist signer (public key only)

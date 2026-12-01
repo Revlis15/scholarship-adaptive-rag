@@ -791,6 +791,7 @@ name = "scholarship-adaptive-rag"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "pdfplumber" },
     { name = "pydantic" },
@@ -814,6 +815,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=46,<51" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "google-cloud-storage", marker = "extra == 'gcp'", specifier = ">=2.18,<4" },
     { name = "pdfplumber", specifier = ">=0.11,<0.12" },

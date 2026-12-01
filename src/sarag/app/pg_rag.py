@@ -8,6 +8,12 @@ answer (``http._public``), so the BFF and the web client need no change.
 
 Used only when ``SARAG_RAG_BACKEND=postgres`` (synthetic dev profile); the connection uses a
 read-only role. No question text, document text or identity is logged here.
+
+SEC9C-06/07: the index must have been built with this pipeline's chunking and embedding model, and
+an index whose corpus is not synthetic is served only when ``SARAG_RAG_PUBLICATION_APPROVED_INDEX``
+names it (a separate owner publication decision). Every retrieved chunk is re-read through the
+index membership and the document's current admission before it enters the context, so a source
+revoked after start-up is never shown, cited or sent to a model.
 """
 
 from __future__ import annotations
@@ -27,7 +33,14 @@ from sarag.pipeline.config import PipelineConfig
 from sarag.pipeline.context import ContextPack, Evidence, assemble_context
 from sarag.pipeline.embedding import make_embedder
 from sarag.pipeline.retrieval import Retriever
-from sarag.storage.postgres import PgIndexSearch, RagRepository
+from sarag.storage.postgres import PgIndexSearch
+
+SYNTHETIC_CORPUS = re.compile(r"(?:^|-)synthetic(?:-|$)")
+
+
+class IndexBindingError(RuntimeError):
+    """The configured index cannot be served (wrong build or no publication approval)."""
+
 
 # Words that carry no topic on their own. The deterministic test-double relevance gate weights the
 # remaining question words by IDF over the index: the best evidence must cover at least half of the
@@ -134,11 +147,13 @@ class PgRag:
         connect: Callable[[str], Any] | None = None,
         env: Mapping[str, str] | None = None,
         clock: Callable[[], float] = time.perf_counter,
+        publication_approved_index: str | None = None,
     ) -> None:
         if pipeline.embedding.provider not in ("hashing_test", "sentence_transformers"):
             raise ValueError("the synthetic RAG backend uses a local or test embedder only")
         self._url, self.index_id, self.pipeline = url, index_id, pipeline
         self._connect = connect
+        self._approved_index = publication_approved_index
         self._embedder = make_embedder(pipeline.embedding, env or {})
         self._clock = clock
         self._lock = threading.Lock()
@@ -158,7 +173,23 @@ class PgRag:
             else:
                 self._conn = self._connect(self._url)
             self._conn.autocommit = True
-            self._search = PgIndexSearch(self._conn, self.index_id)
+            search = PgIndexSearch(self._conn, self.index_id)
+            problem = None
+            if (
+                search.chunking_hash != self.pipeline.chunking.config_hash
+                or search.model_key != self.pipeline.embedding.model_key
+            ):
+                problem = "INDEX_BUILD_MISMATCH"
+            elif (
+                not SYNTHETIC_CORPUS.search(search.corpus_label or "")
+                and self._approved_index != self.index_id
+            ):
+                problem = "INDEX_NOT_APPROVED_FOR_SERVING"
+            if problem:
+                self._conn.close()
+                self._conn, self._search = None, None
+                raise IndexBindingError(problem)
+            self._search = search
             self._titles = {
                 r[0]: r[1] or r[0]
                 for r in self._conn.execute(
@@ -199,13 +230,14 @@ class PgRag:
     ) -> tuple[Any, ContextPack, dict[str, str], dict[str, float], dict[str, Any]]:
         with self._lock:
             t0 = self._clock()
-            conn, search = self._open()
+            _, search = self._open()
             retriever = Retriever(
                 self.pipeline, lexical=search, dense=search, embedder=self._embedder
             )
             outcome = retriever.retrieve(query)
             t1 = self._clock()
-            pack = assemble_context(outcome.hits, RagRepository(conn).chunk, self.pipeline.context)
+            # Membership and admission re-checked per chunk, now (not from the BM25 cache).
+            pack = assemble_context(outcome.hits, search.chunk, self.pipeline.context)
             titles = dict(self._titles)
             weight = weights(set(words(query)), self._df, self._n_chunks)
         t2 = self._clock()

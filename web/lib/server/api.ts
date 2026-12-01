@@ -2,6 +2,7 @@
 // never contain a stack, a key, an email or a database message.
 import { NextResponse, type NextRequest } from "next/server";
 import { checkSameOrigin } from "@/lib/origin.mjs";
+import { readBounded } from "@/lib/server/body.mjs";
 
 export function fail(status: number, code: string, message: string, retryAfter?: number | null) {
   const headers: Record<string, string> = { "Cache-Control": "no-store" };
@@ -27,10 +28,10 @@ export async function jsonBody(request: NextRequest, maxBytes: number): Promise<
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
     return { error: fail(415, "UNSUPPORTED_MEDIA_TYPE", "JSON required") };
   }
-  const raw = await request.text();
-  if (Buffer.byteLength(raw, "utf8") > maxBytes) return { error: fail(413, "PAYLOAD_TOO_LARGE", "request too large") };
+  const read = await readBounded(request, maxBytes);
+  if (!("text" in read)) return { error: fail(413, "PAYLOAD_TOO_LARGE", "request too large") };
   try {
-    return { value: JSON.parse(raw) };
+    return { value: JSON.parse(read.text) };
   } catch {
     return { error: fail(422, "INPUT_INVALID", "invalid request") };
   }

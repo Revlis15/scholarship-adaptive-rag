@@ -1,7 +1,8 @@
 """ELT job: RAW -> parsed -> QA -> chunks -> embeddings -> PostgreSQL/pgvector index.
 
 Input is a source manifest under ``raw/manifests/`` that lists each document's object key,
-SHA-256, MIME type and admission status, maintained by the corpus team:
+SHA-256, MIME type and admission status, maintained by the corpus team, and the owner's signed
+admission allowlist for the same configuration (``sarag.jobs.admission``, SEC9C-04):
 
     {"manifest_version": 1, "corpus_label": "...", "documents": [
         {"document_id": "HUST-001", "raw_key": "raw/hust/HUST-001.pdf", "sha256": "<64 hex>",
@@ -9,13 +10,18 @@ SHA-256, MIME type and admission status, maintained by the corpus team:
 
 Guarantees:
 
-* RAW is read only (``raw_store`` may be a separate bucket), and its bytes must match the
-  manifest SHA-256 or the document fails.
+* Admission first: a document is read, parsed or looked up in the parse cache only when the
+  signed allowlist approves exactly its ID, object key, SHA-256, MIME type, edition, admission,
+  privacy and parser for this corpus label. A denied document gets one EXCLUDED step with a reason
+  code and nothing else: no read, no cache lookup, no document row. There is no RAW fallback.
+* Inputs are read only (``raw_store`` may be a separate bucket), at most ``max_document_bytes``
+  long, their bytes must match the approved SHA-256 and their content the approved MIME type, or
+  the document fails before parsing.
 * Every derived artifact is keyed by input hash + processing version (parser key, chunking
   hash, embedding model key), so a rerun reuses finished work and a failed run can simply be
   run again; artifacts are write-once.
-* Documents that are not ADMITTED, or whose parse fails QA, are parsed (so the corpus team
-  sees QA) but never chunked, embedded or indexed. The database refuses them too.
+* Documents whose parse fails QA are never chunked, embedded or indexed. The database refuses
+  non-ADMITTED documents too.
 * One JSON log line per step (Cloud Logging reads ``severity``); no document text is logged.
 """
 
@@ -36,6 +42,7 @@ from sarag.adapters.parsers.html import HtmlParserAdapter
 from sarag.adapters.parsers.pdf import PdfParserAdapter
 from sarag.contracts.ids import content_id, sha256_hex
 from sarag.domain.knowledge.ports import ParserAdapter
+from sarag.jobs.admission import AdmissionDenied, VerifiedAllowlist
 from sarag.pipeline.chunkers import Segment, make_chunker
 from sarag.pipeline.config import PipelineConfig
 from sarag.pipeline.embedding import TextEmbedder
@@ -46,7 +53,13 @@ class SourceDocument(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     document_id: str = Field(min_length=1, max_length=200)
-    raw_key: str = Field(pattern=r"^raw/")
+    # The input object key (historical name): synthetic raw/ or a sanitized namespace. The
+    # allowlist decides which one a configuration may read.
+    raw_key: str = Field(
+        pattern=r"^(?:raw|sanitized-strict|sanitized-extended)/[A-Za-z0-9][A-Za-z0-9._-]*"
+        r"(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$",
+        max_length=400,
+    )
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     mime: str
     admission: str = Field(pattern=r"^(ADMITTED|PENDING|REJECTED|UNKNOWN)$")
@@ -61,6 +74,19 @@ class SourceManifest(BaseModel):
     manifest_version: int = Field(1, ge=1, le=1)
     corpus_label: str | None = None
     documents: list[SourceDocument]
+
+
+MAX_DOCUMENT_BYTES = 25 * 1024 * 1024
+
+
+def content_matches(mime: str, data: bytes) -> bool:
+    """A cheap sniff of the bytes against the approved MIME type, before any parser sees them."""
+    if mime == "application/pdf":
+        return data.startswith(b"%PDF-")
+    if mime == "text/html":
+        head = data[:4096]
+        return b"\x00" not in head and not head.lstrip().startswith(b"%PDF")
+    return False
 
 
 def default_parsers() -> dict[str, ParserAdapter]:
@@ -109,13 +135,17 @@ def run_elt(
     config: PipelineConfig,
     embedder: TextEmbedder,
     index_id: str,
+    allowlist: VerifiedAllowlist,
     parsers: Mapping[str, ParserAdapter] | None = None,
     log: Callable[..., None] = _log,
+    max_document_bytes: int = MAX_DOCUMENT_BYTES,
 ) -> EltResult:
     parsers = parsers or default_parsers()
     raw = raw_store or store  # RAW may live in its own bucket; the job only reads it
     manifest_bytes = raw.read(manifest_key)
     manifest = SourceManifest.model_validate(json.loads(manifest_bytes))
+    if manifest.corpus_label != allowlist.corpus_label:
+        raise AdmissionDenied("DENY_CONFIG")  # the whole run, before any state is written
     chunker = make_chunker(config.chunking)
     chunking_hash = config.chunking.config_hash
     model_key = repo.register_model(config.embedding)
@@ -147,6 +177,23 @@ def run_elt(
 
     for doc in manifest.documents:
         current = "fetch"
+        adapter = parsers.get(doc.mime)
+        try:
+            allowlist.check(
+                document_id=doc.document_id,
+                input_ref=doc.raw_key,
+                sha256=doc.sha256,
+                mime=doc.mime,
+                admission=doc.admission,
+                edition=doc.metadata.get("edition"),
+                parser=parser_key(adapter) if adapter is not None else None,
+            )
+        except AdmissionDenied as denied:
+            # Before any read, cache lookup or document row: only the reason code is recorded.
+            step(doc, "fetch", "EXCLUDED", reason=denied.code)
+            counts["documents:excluded"] += 1
+            continue
+        assert adapter is not None  # the allowlist binds a parser to every approved MIME type
         try:
             repo.upsert_document(
                 {
@@ -160,17 +207,18 @@ def run_elt(
                     "metadata": doc.metadata,
                 }
             )
-            adapter = parsers.get(doc.mime)
-            if adapter is None:
-                raise _DocFailure("fetch", f"no parser for {doc.mime}")
             pkey = parser_key(adapter)
             prior = repo.parsed(doc.sha256, pkey)
 
             # fetch + parse + QA (reused when this exact input was parsed by this exact parser)
             if prior is None:
-                data = raw.read(doc.raw_key)
+                data = raw.read(doc.raw_key)  # exactly the approved key; no fallback
+                if len(data) > max_document_bytes:
+                    raise _DocFailure("fetch", "DENY_SIZE")
                 if sha256_hex(data) != doc.sha256:
-                    raise _DocFailure("fetch", "bytes differ from the manifest sha256")
+                    raise _DocFailure("fetch", "DENY_DIGEST")
+                if not content_matches(doc.mime, data):
+                    raise _DocFailure("fetch", "DENY_MIME")
                 step(doc, "fetch", "DONE", bytes=len(data))
                 current = "parse"
                 extraction = adapter.extract(data, capture_ref=raw.uri(doc.raw_key))
@@ -237,12 +285,6 @@ def run_elt(
                     step(doc, "qa", "FAILED", qa="FAIL", reused=True)
                     counts["documents:qa_failed"] += 1
                     continue
-
-            # admission gate: only ADMITTED documents go further
-            if doc.admission != "ADMITTED":
-                step(doc, "index", "EXCLUDED", reason=f"admission {doc.admission}")
-                counts["documents:excluded"] += 1
-                continue
 
             current = "chunk"
             chunk_set_id = repo.chunk_set(doc.sha256, pkey, chunking_hash)

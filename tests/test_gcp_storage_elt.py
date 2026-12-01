@@ -18,6 +18,8 @@ from typing import Any
 
 import pytest
 
+from elt_allowlist import allowlist_for
+
 ADMIN_URL = os.environ.get("SARAG_TEST_RAG_ADMIN_URL", "")
 pytestmark = pytest.mark.skipif(
     not ADMIN_URL, reason="needs SARAG_TEST_RAG_ADMIN_URL (PostgreSQL + pgvector)"
@@ -86,6 +88,7 @@ def _run(tmp: Path, url: str, index_id: str = "smoke-idx") -> Any:
 
     cfg = load_pipeline("smoke-hashing")
     logs: list[dict[str, Any]] = []
+    manifest = json.loads((tmp / "raw/manifests/smoke.json").read_text("utf-8"))
     with connect(url) as conn:
         result = run_elt(
             store=LocalBlobStore(tmp),
@@ -94,6 +97,7 @@ def _run(tmp: Path, url: str, index_id: str = "smoke-idx") -> Any:
             config=cfg,
             embedder=make_embedder(cfg.embedding, {}),
             index_id=index_id,
+            allowlist=allowlist_for(manifest, "raw/synthetic/"),
             log=lambda sev, msg, **f: logs.append({"severity": sev, "message": msg, **f}),
         )
     return result, logs
@@ -164,9 +168,21 @@ def test_elt_indexes_only_admitted_documents_and_keeps_raw(db_url: str, tmp_path
         _count(db_url, "SELECT count(*) FROM rag.chunk_sets WHERE document_id='SYN-HTML-PENDING'")
         == 0
     )
+    # SEC9C-04: the PENDING document is never read, parsed or recorded (admission comes first)
+    pending_sha = hashlib.sha256((FIXTURES / "html/r5_vi_nfc.html").read_bytes()).hexdigest()
     assert (
-        _count(db_url, "SELECT count(*) FROM rag.parsed_documents") >= 4
-    )  # the PENDING one is still parsed (QA)
+        _count(
+            db_url,
+            "SELECT count(*) FROM rag.parsed_documents WHERE source_sha256 = %s",
+            pending_sha,
+        )
+        == 0
+    )
+    assert _count(db_url, "SELECT count(*) FROM rag.documents WHERE admission <> 'ADMITTED'") == 0
+    assert any(
+        e.get("document_id") == "SYN-HTML-PENDING" and e.get("reason") == "DENY_ADMISSION"
+        for e in logs
+    )
     assert _count(db_url, "SELECT count(*) FROM rag.chunk_embeddings") == _count(
         db_url, "SELECT count(*) FROM rag.chunks"
     )
@@ -328,7 +344,7 @@ def test_raw_can_live_in_a_separate_read_only_store(db_url: str, tmp_path: Path)
 
     migrate(db_url)
     raw_dir, artifacts = tmp_path / "raw-bucket", tmp_path / "artifact-bucket"
-    _stage(raw_dir, DOCS[:2])
+    manifest = _stage(raw_dir, DOCS[:2])
     cfg = load_pipeline("smoke-hashing")
     with connect(db_url) as conn:
         result = run_elt(
@@ -339,6 +355,7 @@ def test_raw_can_live_in_a_separate_read_only_store(db_url: str, tmp_path: Path)
             config=cfg,
             embedder=make_embedder(cfg.embedding, {}),
             index_id="two-stores",
+            allowlist=allowlist_for(manifest, "raw/synthetic/"),
             log=lambda *a, **k: None,
         )
     assert result.status == "SUCCEEDED" and result.counts["documents:indexed"] == 2
@@ -347,3 +364,71 @@ def test_raw_can_live_in_a_separate_read_only_store(db_url: str, tmp_path: Path)
     assert sorted(p.name for p in (raw_dir / "raw").rglob("*") if p.is_file()) == sorted(
         ["smoke.json", "t06_table_ok.pdf", "r3_prose_control.pdf"]
     )
+
+
+def test_revoked_document_never_reaches_context_prompt_or_citation(
+    db_url: str, tmp_path: Path
+) -> None:
+    """SEC9C-07: a source revoked while the API runs (BM25 cache already built) disappears from
+    the next answer, from the model prompt and from citations, without a restart or rebuild."""
+    from sarag.app.generation import GroundedGenerator
+    from sarag.app.pg_rag import PgRag
+    from sarag.domain.answer.llm import ExtractiveTestLLM
+    from sarag.jobs.cli import load_pipeline
+    from sarag.storage.postgres import connect, migrate
+
+    migrate(db_url)
+    _stage(tmp_path, DOCS[:3])
+    _run(tmp_path, db_url)
+    cfg = load_pipeline("smoke-hashing")
+    with connect(db_url) as conn:
+        chunk_id, text = conn.execute(
+            "SELECT chunk_id, text FROM rag.chunks WHERE document_id = 'SYN-HTML-1'"
+            " ORDER BY ordinal LIMIT 1"
+        ).fetchone()
+    query = " ".join(text.split()[:10])
+    rag = PgRag(db_url, "smoke-idx", cfg)
+    before = rag.ask(query, uuid.uuid4())
+    assert "SYN-HTML-1" in {c["anchor"]["source_variant_id"] for c in before["citations"]}
+
+    with connect(db_url) as conn:
+        conn.execute(
+            "UPDATE rag.documents SET admission = 'REJECTED' WHERE document_id = 'SYN-HTML-1'"
+        )
+    after = rag.ask(query, uuid.uuid4())
+    assert "SYN-HTML-1" not in {c["anchor"]["source_variant_id"] for c in after["citations"]}
+    llm = ExtractiveTestLLM()
+    out = rag.answer(query, [], GroundedGenerator(llm), 20_000, uuid.uuid4())
+    assert all(text not in call.prompt for call in llm.calls)
+    assert "SYN-HTML-1" not in {c["anchor"]["source_variant_id"] for c in out["citations"]}
+    search = rag._search
+    assert search is not None
+    # the stale BM25 cache still ranks the chunk; the membership re-check drops it
+    assert chunk_id in {cid for cid, _ in search.search_lexical(query, 50)}
+    assert search.chunk(chunk_id) is None
+
+
+def test_index_must_match_the_pipeline_and_be_approved_for_serving(
+    db_url: str, tmp_path: Path
+) -> None:
+    """SEC9C-06: a different chunking/model build is refused; a non-synthetic corpus is served
+    only with its own publication approval."""
+    from sarag.app.pg_rag import IndexBindingError, PgRag
+    from sarag.jobs.cli import load_pipeline
+    from sarag.storage.postgres import connect, migrate
+
+    migrate(db_url)
+    _stage(tmp_path, DOCS[:2])
+    _run(tmp_path, db_url)
+    cfg = load_pipeline("smoke-hashing")
+    other = cfg.model_copy(update={"chunking": cfg.chunking.model_copy(update={"size_chars": 500})})
+    with pytest.raises(IndexBindingError, match="INDEX_BUILD_MISMATCH"):
+        PgRag(db_url, "smoke-idx", other).ask("x", uuid.uuid4())
+    with connect(db_url) as conn:
+        conn.execute(
+            "UPDATE rag.indexes SET corpus_label = 'hust-strict' WHERE index_id = 'smoke-idx'"
+        )
+    with pytest.raises(IndexBindingError, match="INDEX_NOT_APPROVED_FOR_SERVING"):
+        PgRag(db_url, "smoke-idx", cfg).ask("x", uuid.uuid4())
+    approved = PgRag(db_url, "smoke-idx", cfg, publication_approved_index="smoke-idx")
+    assert approved.ask("x", uuid.uuid4())["action"] in {"ANSWER", "ABSTAIN"}

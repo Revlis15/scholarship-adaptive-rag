@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { signAssertion } from "@/lib/assertion.mjs";
 import { checkSameOrigin } from "@/lib/origin.mjs";
 import { invitedEmail } from "@/lib/auth";
+import { readBounded } from "@/lib/server/body.mjs";
 import { backendIamHeaders } from "@/lib/server/gcp-id-token.mjs";
 
 export const runtime = "nodejs";
@@ -30,13 +31,13 @@ export async function POST(request: NextRequest) {
   const email = await invitedEmail();
   if (!email) return fail(401, "UNAUTHENTICATED", "sign in with an invited account");
 
-  const raw = await request.text();
-  if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
+  const read = await readBounded(request, MAX_BODY_BYTES);
+  if (!("text" in read)) {
     return fail(413, "PAYLOAD_TOO_LARGE", "question too long");
   }
   let query: unknown;
   try {
-    query = (JSON.parse(raw) as { query?: unknown }).query;
+    query = (JSON.parse(read.text) as { query?: unknown }).query;
   } catch {
     return fail(422, "INPUT_INVALID", "invalid request");
   }
@@ -60,6 +61,7 @@ export async function POST(request: NextRequest) {
   try {
     const response = await fetch(`${apiUrl.replace(/\/$/, "")}/api/v1/ask`, {
       method: "POST",
+      redirect: "error", // SEC9C-09: the assertion never follows a redirect
       headers: {
         ...iam,
         "Content-Type": "application/json",

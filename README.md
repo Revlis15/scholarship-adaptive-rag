@@ -75,8 +75,12 @@ Biến môi trường: `.env.example` (API, jobs) và `web/.env.example` (web). 
 1. Mỗi cấu hình là một profile trong `src/sarag/pipeline/profiles/`, quy định chunking, embedding,
    retrieval, rerank, query, context và generation. `config_hash` của profile gắn vào `build_id` của
    mọi câu trả lời.
-2. Lập chỉ mục: `sarag-job elt --manifest raw/manifests/<label>.json --pipeline <profile>
-   --index-id <index>`. Mỗi profile build ra một index riêng, index cũ được giữ nguyên.
+2. Lập chỉ mục: `sarag-job elt --manifest raw/manifests/<label>.json --allowlist
+   raw/manifests/<label>.allowlist.json --pipeline <profile> --index-id <index>`. Job chỉ đọc tài
+   liệu mà allowlist do owner ký (Ed25519, `sarag-job keygen` / `sign-allowlist`) phê duyệt đúng
+   ID, khóa đối tượng, SHA-256, MIME, edition, admission, privacy và parser; khóa công khai nằm
+   trong `SARAG_ELT_TRUSTED_KEYS` (SEC9C-04). Mỗi profile build ra một index riêng, index cũ được
+   giữ nguyên.
 3. Trỏ API sang index bằng `SARAG_RAG_PIPELINE` và `SARAG_RAG_INDEX_ID`. Chọn LLM bằng
    `SARAG_GENERATION_PROVIDER` (`test-double` | `gemini` | `openai`, mỗi provider có opt-in riêng).
 4. Thông tin thực nghiệm được ghi vào `rag.experiments` (`src/sarag/pipeline/experiments.py`).

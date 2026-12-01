@@ -83,6 +83,9 @@ class AssertionVerifier:
         self._testers = frozenset(t.strip().lower() for t in testers if t.strip())
         self._clock = clock
         self._seen: dict[str, float] = {}  # jti -> exp, for replay protection
+        # SEC9C-03: one generation call per dispatched reservation. A second assertion that names
+        # the same reservation (a BFF retry or a copied claim set) is refused while it could matter.
+        self._dispatched: dict[str, float] = {}  # rid -> exp
         self._lock = threading.Lock()
 
     def verify(self, authorization: str | None) -> AuthContext:
@@ -141,6 +144,11 @@ class AssertionVerifier:
                 or (gen is not None and gen not in GENERATION_MODES)
             ):
                 raise AuthenticationError("bad dispatch claims")
+            with self._lock:
+                self._dispatched = {r: e for r, e in self._dispatched.items() if e > now}
+                if rid in self._dispatched:
+                    raise AuthenticationError("dispatch replayed")
+                self._dispatched[rid] = exp
             dispatch = Dispatch(reservation_id=rid, tokens=tok, generation=gen)
         principal = sub.strip().lower()
         if principal not in self._testers:

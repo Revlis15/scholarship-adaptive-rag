@@ -8,6 +8,8 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  // SEC9C-18: browsers keep to https for this host once they have seen it (ignored over http).
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
   {
     key: "Content-Security-Policy",
     value: [

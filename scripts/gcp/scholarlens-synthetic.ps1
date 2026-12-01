@@ -43,8 +43,12 @@ function Set-SynthJobs { param([Parameter(Mandatory)] $WebImage, [Parameter(Mand
   Set-Job scholarlens-synth-db-roles $ApiImage sl-migrator @('/app/.venv/bin/sarag-job') @('bootstrap-roles') -Memory 512Mi `
     -Env 'SARAG_APP_ROLE=sl_synth_app,SARAG_RAG_ROLE=sl_synth_rag,SARAG_READER_ROLE=sl_synth_reader,SARAG_RESTRICT_CONNECT=1' `
     -Secrets 'SARAG_RAG_DATABASE_URL=synth-migrate-database-url:1,APP_PW=synth-app-password:1,RAG_PW=synth-rag-password:1,READER_PW=synth-reader-password:1'
-  Set-Job scholarlens-synth-elt $ApiImage sl-elt-job @('/app/.venv/bin/sarag-job') @('elt', '--manifest', 'raw/manifests/dev-synthetic-phase7.json', '--pipeline', 'smoke-hashing', '--index-id', 'dev-synthetic-phase7') `
-    -Env "SARAG_ARTIFACT_STORE=$script:Bucket" -Secrets 'SARAG_RAG_DATABASE_URL=synth-rag-database-url:1' -Timeout 1800
+  # SEC9C-04: the job indexes only what the owner-signed allowlist approves. SL_ELT_TRUSTED_KEYS is
+  # the owner's public key (key_id=<base64url>, from sarag-job keygen); the private key never
+  # leaves the owner's machine.
+  $trusted = Get-SlSetting 'SL_ELT_TRUSTED_KEYS'
+  Set-Job scholarlens-synth-elt $ApiImage sl-elt-job @('/app/.venv/bin/sarag-job') @('elt', '--manifest', 'raw/manifests/dev-synthetic-phase7.json', '--allowlist', 'raw/manifests/dev-synthetic-phase7.allowlist.json', '--pipeline', 'smoke-hashing', '--index-id', 'dev-synthetic-phase7') `
+    -Env "SARAG_ARTIFACT_STORE=$script:Bucket,SARAG_ELT_TRUSTED_KEYS=$trusted" -Secrets 'SARAG_RAG_DATABASE_URL=synth-rag-database-url:1' -Timeout 1800
   Set-Job scholarlens-synth-functional $WebImage sl-web-run @('node') @('scripts/phase7-functional.mjs') -Memory 512Mi `
     -Env "PHASE7_BASE=$script:WebUrl,PHASE7_IAM=1,PHASE7_ASK=1,PHASE7_USER_PER_MINUTE=4" `
     -Secrets 'SARAG_DATABASE_URL=synth-web-database-url:1,NEXTAUTH_SECRET=synth-nextauth-secret:1' -Timeout 900

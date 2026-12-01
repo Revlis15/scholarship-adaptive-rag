@@ -13,6 +13,7 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from sarag.adapters.egress import fetch
 from sarag.domain.answer.llm import LLMPort, LLMProviderError, LLMTimeoutError
 from sarag.domain.answer.models import LLMRequest, LLMResponse, LLMSpec
 
@@ -20,9 +21,8 @@ Transport = Callable[[urllib.request.Request, float], bytes]
 
 
 def _urlopen(request: urllib.request.Request, timeout: float) -> bytes:
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        body: bytes = response.read()
-        return body
+    # SEC9C-09: no redirect is followed (the key would go along) and the body is size-capped.
+    return fetch(request, timeout)
 
 
 def configured_generation_provider(
@@ -119,6 +119,8 @@ class OpenAICompatibleLLM:
             if isinstance(getattr(exc, "reason", None), TimeoutError):
                 raise LLMTimeoutError("provider timeout") from None
             raise LLMProviderError(f"provider HTTP failure: {type(exc).__name__}") from None
+        except OSError as exc:  # connection reset/aborted: a provider failure, not a crash
+            raise LLMProviderError(f"provider connection failure: {type(exc).__name__}") from None
         try:
             data: Any = json.loads(raw)
             choice = data["choices"][0]

@@ -227,7 +227,8 @@ def test_dispatch_generation_claim_is_validated() -> None:
     rid = str(uuid.uuid4())
     ok = v.verify_claims(_token(rid=rid, tok=10, gen="test-double"))[1]
     assert ok is not None and ok.generation == "test-double"
-    legacy = v.verify_claims(_token(rid=rid, tok=10))[1]
+    # a fresh reservation: one rid authorises one call (SEC9C-03)
+    legacy = v.verify_claims(_token(rid=str(uuid.uuid4()), tok=10))[1]
     assert legacy is not None and legacy.generation is None
     bad_claims: list[dict[str, Any]] = [
         {"rid": rid, "tok": 10, "gen": "claude"},

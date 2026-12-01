@@ -18,6 +18,7 @@ import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
+from sarag.adapters.egress import fetch
 from sarag.domain.retrieval.dense import HashingTestEmbedder
 from sarag.pipeline.config import EmbeddingConfig
 
@@ -97,9 +98,8 @@ class LocalModelEmbedder(_Batched):
 
 
 def _urlopen(request: urllib.request.Request, timeout: float) -> bytes:
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        body: bytes = response.read()
-        return body
+    # SEC9C-09: no redirect is followed (the key would go along) and the body is size-capped.
+    return fetch(request, timeout, 32 * 1024 * 1024)
 
 
 class GeminiEmbedder(_Batched):
@@ -142,7 +142,7 @@ class GeminiEmbedder(_Batched):
             raw = self._transport(request, self._timeout)
         except urllib.error.HTTPError as exc:
             raise EmbeddingError(f"Gemini embedding HTTP {exc.code}") from None
-        except (urllib.error.URLError, TimeoutError) as exc:
+        except OSError as exc:  # URLError, TimeoutError and connection resets
             raise EmbeddingError(
                 f"Gemini embedding transport failure: {type(exc).__name__}"
             ) from None
@@ -153,9 +153,17 @@ class GeminiEmbedder(_Batched):
             raise EmbeddingError("Gemini embedding returned an unexpected payload") from None
 
 
+class RemoteEmbeddingNotApproved(EmbeddingError):
+    """SEC9C-09: document and query text leave the system only after an explicit approval."""
+
+
 def make_embedder(config: EmbeddingConfig, env: Mapping[str, str]) -> TextEmbedder:
     if config.provider == "hashing_test":
         return HashingEmbedder(config)
     if config.provider == "sentence_transformers":
         return LocalModelEmbedder(config)
+    # A remote embedder sends every chunk (ELT) or question (retrieval) to the provider. It needs
+    # its own explicit approval, separate from the presence of an API key.
+    if env.get("SARAG_REMOTE_EMBEDDING_APPROVED") != "1":
+        raise RemoteEmbeddingNotApproved("remote embedding is not approved")
     return GeminiEmbedder(config, env.get("GEMINI_API_KEY", ""))

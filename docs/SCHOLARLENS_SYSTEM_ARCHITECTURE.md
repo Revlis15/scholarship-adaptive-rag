@@ -133,7 +133,7 @@ Mọi giá trị bí mật (DSN, khóa, mật khẩu) trên GCP đến từ Secr
                    "mime": "text/html|application/pdf", "admission": "ADMITTED|PENDING|REJECTED",
                    "title": "...", "url": "...", "metadata": {...}}]}
    ```
-2. **Chạy ELT:** `sarag-job elt --manifest raw/manifests/<label>.json --pipeline <profile> --index-id <index>`. Các bước: fetch (kiểm sha256) → parse → QA → chunk → embed → index. Tài liệu không ADMITTED bị loại khỏi index (EXCLUDED). Mọi bước được ghi vào `rag.ingestion_runs`.
+2. **Chạy ELT:** `sarag-job elt --manifest raw/manifests/<label>.json --allowlist raw/manifests/<label>.allowlist.json --pipeline <profile> --index-id <index>`. Trước mọi lần đọc bytes, tra cache parse hay ghi dòng tài liệu, job đối chiếu allowlist do owner ký (Ed25519; `SARAG_ELT_TRUSTED_KEYS`) với ID, khóa đối tượng, SHA-256, MIME, edition, admission, privacy, parser và corpus label; sai bất kỳ ràng buộc nào thì tài liệu bị EXCLUDED kèm mã lý do (SEC9C-04). Corpus thật chỉ được duyệt từ namespace `sanitized-strict/` hoặc `sanitized-extended/`; không có RAW fallback. Các bước sau đó: fetch (kiểm kích thước, sha256, MIME thực) → parse → QA → chunk → embed → index. Mọi bước được ghi vào `rag.ingestion_runs`.
 3. **Trỏ API sang index:** đặt `SARAG_RAG_INDEX_ID` và `SARAG_RAG_PIPELINE`.
 
 Corpus thật, Golden Dataset và QREL không nằm trong repo này. Việc nạp corpus thật cần owner quyết định (xem checkpoint trước tích hợp corpus).

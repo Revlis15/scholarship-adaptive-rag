@@ -533,13 +533,14 @@ class PgIndexSearch:
 
     def __init__(self, conn: Any, index_id: str, *, k1: float = 1.2, b: float = 0.75) -> None:
         row = conn.execute(
-            "SELECT i.model_key, m.dimension FROM rag.indexes i JOIN rag.embedding_models m USING (model_key)"
-            " WHERE i.index_id = %s",
+            "SELECT i.model_key, m.dimension, i.chunking_hash, i.corpus_label FROM rag.indexes i"
+            " JOIN rag.embedding_models m USING (model_key) WHERE i.index_id = %s",
             (index_id,),
         ).fetchone()
         if row is None:
             raise ValueError(f"unknown index {index_id}")
         self._c, self._index, self._model, self._dim = conn, index_id, row[0], int(row[1])
+        self.model_key, self.chunking_hash, self.corpus_label = row[0], row[2], row[3]
         self._k1, self._b = k1, b
         self._lexical: InMemoryLexicalIndex | None = None
 
@@ -570,4 +571,21 @@ class PgIndexSearch:
             ).fetchall():
                 index.add(cid, text)
             self._lexical = index
+        # The in-memory BM25 index is a cache of the members when it was built: a document that
+        # lost admission since can still rank here. ``chunk`` re-checks every hit (SEC9C-07).
         return self._lexical.search_lexical(query, k)
+
+    def chunk(self, chunk_id: str) -> PipelineChunk | None:
+        """A chunk only while it is a member of this index and its document is still ADMITTED,
+        read at the moment the context is assembled. A revoked or foreign chunk is None, so it
+        never reaches the prompt, the answer or a citation, whatever an earlier cache returned."""
+        row = self._c.execute(
+            "SELECT c.chunk_id, c.document_id, c.ordinal, c.text, c.locators, c.section_path,"
+            " s.chunking_hash, s.parser_key, c.text_sha256"
+            " FROM rag.chunks c JOIN rag.chunk_sets s USING (chunk_set_id)"
+            " JOIN rag.index_members m ON m.chunk_set_id = c.chunk_set_id AND m.index_id = %s"
+            " JOIN rag.documents d ON d.document_id = c.document_id AND d.admission = 'ADMITTED'"
+            " WHERE c.chunk_id = %s",
+            (self._index, chunk_id),
+        ).fetchone()
+        return _chunk(row) if row else None

@@ -175,6 +175,7 @@ def create_app(
                 api.rag_database_url.get_secret_value(),
                 api.rag_index_id,
                 load_pipeline(api.rag_pipeline),
+                publication_approved_index=os.environ.get("SARAG_RAG_PUBLICATION_APPROVED_INDEX"),
             )
             if os.environ.get("SARAG_RAG_PRELOAD", "1") == "1":
                 _preload(pg)
@@ -249,12 +250,15 @@ def create_app(
 
     async def json_body(request: Request) -> bytes | JSONResponse:
         trace_id: uuid.UUID = request.state.trace_id
-        body = await request.body()
-        if len(body) > api.max_body_bytes:
-            return _error(413, "PAYLOAD_TOO_LARGE", trace_id, "request too large")
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
             return _error(415, "UNSUPPORTED_MEDIA_TYPE", trace_id, "JSON required")
-        return body
+        # SEC9C-12: read at most max_body_bytes + 1, also without a Content-Length (chunked).
+        body = bytearray()
+        async for part in request.stream():
+            body += part
+            if len(body) > api.max_body_bytes:
+                return _error(413, "PAYLOAD_TOO_LARGE", trace_id, "request too large")
+        return bytes(body)
 
     @app.get("/api/v1/meta")
     def meta(request: Request) -> Any:
