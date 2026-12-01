@@ -110,7 +110,7 @@ if ($residue) { throw "personal or machine data left in: $($residue.Path -join '
 # IPv4 address (Cloud SQL and other real hosts). Only file names and counts are reported.
 $emailRe = '(?<![\w.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
 $emailDomainsOk = '(?i)@(([a-z0-9-]+\.)*(example\.(com|org|net|edu)|example|invalid|test|localhost)|bff\.internal)$'
-$emailFixtures = @('someone@hust.edu.vn', 'pw@scholarlens.netlify.app', 'tester@example.com.evil')  # test inputs (web/tests)
+$emailFixtures = @('someone@hust.edu.vn', 'pw@scholarlens.netlify.app', 'tester@example.com.evil', 'pw@api.openai.com', 'p@api.openai.com')  # test inputs (web/tests, tests: credentials-in-URL egress cases)
 $ipRe = '(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.])'
 $ipOk = '^(127\.|10\.|0\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|255\.)'
 $ipFixtures = @('1.2.3.4', '5.6.7.8', '6.6.6.6', '7.7.7.7', '35.191.0.1')  # client-IP parsing tests (web/tests)

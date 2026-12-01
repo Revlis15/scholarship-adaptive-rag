@@ -73,10 +73,10 @@ def test_a_clean_tree_passes_with_a_deterministic_inventory(tmp_path: Path) -> N
         ("keys/owner.key", b"k", "forbidden path"),
         ("docs/screen.png", b"\x89PNG\r\n\x1a\n\x00", "unexpected binary"),
         ("fixtures/synthetic/pdf/a.exe", b"MZ\x00\x00", "unexpected binary"),
-        ("docs/notes.md", b"see D:\\VSC\\project\\file", "workspace-path"),
-        ("docs/notes2.md", b"owner: someone.real@gmail.com", "gmail"),
+        ("docs/notes.md", b"see D:" + b"\\VSC\\project\\file", "workspace-path"),
+        ("docs/notes2.md", b"owner: someone.real@" + b"gmail.com", "gmail"),
         ("src/k.py", b"KEY = 'AIza" + b"A" * 35 + b"'", "credential"),
-        ("docs/contact.md", b"call 0912345678", "phone"),
+        ("docs/contact.md", b"call 09" + b"12345678", "phone"),
         (
             "web/package-lock.json",
             json.dumps(
