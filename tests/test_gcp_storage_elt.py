@@ -113,7 +113,11 @@ def _count(url: str, sql: str, *params: Any) -> int:
 def test_migrations_apply_once_and_refuse_edited_files(db_url: str, tmp_path: Path) -> None:
     from sarag.storage.postgres import MIGRATIONS_DIR, MigrationError, connect, migrate
 
-    names = ["0001_rag_foundation.sql", "0002_identity_revocation_replay.sql"]
+    names = [
+        "0001_rag_foundation.sql",
+        "0002_identity_revocation_replay.sql",
+        "0003_sealed_content_integrity.sql",
+    ]
     assert migrate(db_url, dry_run=True) == names
     assert migrate(db_url) == names
     assert migrate(db_url) == []  # idempotent

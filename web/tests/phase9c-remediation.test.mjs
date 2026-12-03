@@ -150,7 +150,11 @@ test("C2: the dispatch assertion signs the SHA-256 of the exact body; C4: stored
   const p = createRagProvider(RAG_ENV, { fetchImpl: async (url, init) => { seen.push(init); return new Response(JSON.stringify(RAG_OK)); }, iamHeaders: async () => ({}) });
   const messages = [
     { role: "user", content: "câu cũ" },
-    { role: "assistant", content: "trả lời cũ", sources: ["SYN-DOC-1", "bad id!", 7] },
+    { role: "assistant", content: "trả lời cũ", sources: ["SYN-DOC-1"] },
+    { role: "user", content: "câu khác" },
+    // F2: malformed provenance is not trimmed into a smaller trusted list; the turn goes without
+    // sources and the API leaves it out of the prompt
+    { role: "assistant", content: "trả lời xấu", sources: ["SYN-DOC-1", "bad id!", 7] },
     { role: "user", content: "Hạn nộp?" },
   ];
   await p.generate({ messages, dispatch: { id: "0e5a7c4e-9c1b-4a3e-8f6d-2b1c3d4e5f60", tokens: 5000 } });
@@ -160,6 +164,8 @@ test("C2: the dispatch assertion signs the SHA-256 of the exact body; C4: stored
   assert.deepEqual(JSON.parse(body).history, [
     { role: "user", content: "câu cũ" },
     { role: "assistant", content: "trả lời cũ", sources: ["SYN-DOC-1"] },
+    { role: "user", content: "câu khác" },
+    { role: "assistant", content: "trả lời xấu" },
   ]);
   // only stored (server-side) history keeps its sources; trimming does not add any
   assert.deepEqual(trimHistory([{ role: "user", content: "a" }, { role: "assistant", content: "b", sources: ["D"] }]),

@@ -23,14 +23,19 @@ Revocation while serving (SEC9C-07, C4). Decision points, each one statement on 
 * **context**: the ranked hits are hydrated in one batch through membership + admission;
 * **dispatch** (before the one model call): the whole evidence pack is re-validated; revoked
   evidence is removed, and without evidence there is no model call (ABSTAIN);
-* **response** (after the model call, before any answer or citation leaves the API): the cited
-  evidence is re-validated; if any of it was revoked meanwhile, the answer and its citations are
-  suppressed (ABSTAIN, ``SOURCE_REVOKED``) and the usage is still reported for settlement.
+* **response** (after the model call, before any answer or citation leaves the API): **every**
+  evidence item that was dispatched and every history dependency is re-validated, not only the
+  citations the model chose (F2); if any of it was revoked meanwhile, the whole answer and its
+  citations are suppressed (ABSTAIN, ``SOURCE_REVOKED``) and the usage is still reported for
+  settlement. The answer carries server-side ``provenance`` (index and every document the model
+  received), which the BFF stores and re-checks before a stored answer is shown or reused.
 
 A revocation committed after the dispatch read cannot recall what the provider already received;
 it only stops the answer from being shown. No database lock is held across the provider call.
-History turns that name their sources (stored account threads) are dropped from the prompt when a
-source is no longer admitted in this index.
+History: an assistant turn is sent to the model only with server-verified ``sources`` (the stored
+provenance of an account's answer; ``[]`` for an answer that used no index evidence) whose
+documents are all still admitted in this index. An assistant turn without them (guest history from
+the browser, a stored answer without provenance) is left out: unverified text is not evidence.
 """
 
 from __future__ import annotations
@@ -216,6 +221,12 @@ class PgRag:
             raise IndexBindingError("INDEX_BUILD_MISMATCH")
         if search.members_digest_now() != search.member_digest:
             raise IndexBindingError("INDEX_MEMBERS_CHANGED")
+        # F1: the content sealed with the index (recorded by the seal, kept immutable by the
+        # database). An index sealed before that check existed has no digest and is held.
+        if search.content_digest is None:
+            raise IndexBindingError("INDEX_INTEGRITY_UNPROVEN")
+        if search.content_digest_now() != search.content_digest:
+            raise IndexBindingError("INDEX_CONTENT_CHANGED")
         generation = self._check_policy(search)
         synthetic = search.binding.get("corpus_class") == "synthetic" and all_synthetic(
             search.member_document_digests()
@@ -333,7 +344,7 @@ class PgRag:
         # Only evidence that can be cited (it has a source locator) is shown to the model.
         candidates = [e for e in full.evidence if e.locators]
         diagnostics["generation"] = generator.spec
-        turns = self._admitted_history(history)
+        turns, history_docs = self._admitted_history(history)
         # C4 dispatch decision point: the whole pack, re-validated right before the model call.
         valid = self._still_valid([e.chunk_id for e in candidates]) if candidates else set()
         kept = [e for e in candidates if e.chunk_id in valid]
@@ -345,37 +356,73 @@ class PgRag:
             diagnostics["generation_ms"] = 0.0
             reason = "SOURCE_REVOKED" if revoked else "NO_EVIDENCE"
             out = self._result(trace_id, None, [], reason, titles, diagnostics)
-            return {**out, "usage": {"input_tokens": 0, "output_tokens": 0, "source": "none"}}
+            return {
+                **out,
+                "usage": {"input_tokens": 0, "output_tokens": 0, "source": "none"},
+                "provenance": self._provenance([]),
+            }
+        # F2: what the model receives, recorded on the server, independent of what it will cite.
+        dispatched = [e.chunk_id for e in pack.evidence]
+        provenance = self._provenance(sorted({e.document_id for e in pack.evidence} | history_docs))
         t2 = self._clock()
         g = generator.generate(query, turns, pack, budget_tokens)  # GenerationError propagates
         diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)
         diagnostics["prompt_sha256"] = g.prompt_sha256
-        # C4 response decision point: nothing cited may leave the API if it was revoked during
-        # the call. The provider already received it (not recallable); the usage is still settled.
-        cited_ids = [e.chunk_id for e in g.cited]
-        if cited_ids and not set(cited_ids) <= self._still_valid(cited_ids):
+        # Response decision point (F2): every dispatched item and every history dependency must
+        # still be allowed, cited or not, or nothing of the answer leaves the API. The provider
+        # already received it (not recallable); the usage is still reported for settlement.
+        if not self._still_allowed(dispatched, history_docs):
             diagnostics["revoked_before_response"] = True
             out = self._result(trace_id, None, [], "SOURCE_REVOKED", titles, diagnostics)
-            return {**out, "usage": public_usage(g)}
+            return {**out, "usage": public_usage(g), "provenance": provenance}
         out = self._result(
             trace_id, g.answer, g.cited, g.reason or "NO_EVIDENCE", titles, diagnostics
         )
-        return {**out, "usage": public_usage(g)}
+        return {**out, "usage": public_usage(g), "provenance": provenance}
 
-    def _admitted_history(self, history: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
-        """Prompt history without assistant turns whose named sources are no longer admitted in
-        this index (C4: a stored answer does not bring revoked text back into a prompt)."""
-        named = {d for h in history for d in (h.get("sources") or ())}
+    def _provenance(self, documents: list[str]) -> dict[str, Any]:
+        return {"index_id": self.index_id, "documents": documents}
+
+    def _still_allowed(self, chunk_ids: Sequence[str], documents: set[str]) -> bool:
+        """One lock hold, at most two statements: all chunks and all history documents valid."""
+        with self._lock:
+            _, search = self._open()
+            if set(chunk_ids) - search.still_valid(chunk_ids):
+                return False
+            return not documents or not (documents - search.valid_documents(sorted(documents)))
+
+    def admitted_documents(self, documents: Sequence[str]) -> list[str]:
+        """F2: which stored-answer dependencies are still admitted in this index (BFF history
+        check). The index identity and policy are re-checked first, like any request."""
+        with self._lock:
+            search = self._current()
+            return sorted(search.valid_documents(list(documents))) if documents else []
+
+    def _admitted_history(
+        self, history: Sequence[Mapping[str, Any]]
+    ) -> tuple[list[dict[str, str]], set[str]]:
+        """The prompt history and the documents it depends on (F2). A user turn is the user's own
+        text. An assistant turn needs server-verified ``sources`` whose documents are all still
+        admitted; without them (guest history, an answer stored without provenance) it is left
+        out, and with a revoked source it is left out too."""
+        named = {
+            d for h in history if h.get("role") == "assistant" for d in (h.get("sources") or ())
+        }
         valid: set[str] = set()
         if named:
             with self._lock:
                 _, search = self._open()
                 valid = search.valid_documents(sorted(named))
-        return [
-            {"role": str(h["role"]), "content": str(h["content"])}
-            for h in history
-            if not set(h.get("sources") or ()) - valid
-        ]
+        turns: list[dict[str, str]] = []
+        deps: set[str] = set()
+        for h in history:
+            if h.get("role") == "assistant":
+                sources = h.get("sources")
+                if sources is None or set(sources) - valid:
+                    continue
+                deps |= set(sources)
+            turns.append({"role": str(h["role"]), "content": str(h["content"])})
+        return turns, deps
 
     def _result(
         self,

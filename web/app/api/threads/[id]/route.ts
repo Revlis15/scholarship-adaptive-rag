@@ -7,6 +7,8 @@ import { currentViewer } from "@/lib/auth";
 import { fail, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
 import { getDb } from "@/lib/server/db";
 import { deleteThread, getThread } from "@/lib/server/store.mjs";
+import { WITHHELD_TEXT, withholdRevoked } from "@/lib/chat/answer-provenance.mjs";
+import { createProvenanceCheck } from "@/lib/chat/rag-provider.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,8 +24,21 @@ export async function GET(_request: NextRequest, { params }: Params) {
   try {
     const thread = await getThread(db, viewer.id, id);
     if (!thread) return fail(404, "NOT_FOUND", "conversation not found");
+    // F2: a stored RAG answer is shown only while every document it depended on is still admitted
+    // (checked with the API now); otherwise, or without recorded provenance, it is withheld: the
+    // record stays, its text and citations are replaced by a notice.
+    const check = createProvenanceCheck();
+    const checked = await withholdRevoked(
+      thread.messages as { id: string; role: string; content: string; provider: string | null; metadata: Record<string, unknown>; createdAt: string }[],
+      check ?? (async () => null),
+    );
     // Message metadata stays on the server except the scope the UI needs to show.
-    const messages = thread.messages.map((m: { id: string; role: string; content: string; provider: string | null; metadata: Record<string, unknown>; createdAt: string }) => ({
+    const messages = checked.map((m) => m.withheld ? {
+      id: m.id, role: m.role, content: WITHHELD_TEXT, provider: m.provider, createdAt: m.createdAt,
+      programmeId: typeof m.metadata.programmeId === "string" ? m.metadata.programmeId : null,
+      cycleId: typeof m.metadata.cycleId === "string" ? m.metadata.cycleId : null,
+      truncated: false, withheld: true, sources: [],
+    } : {
       id: m.id, role: m.role, content: m.content, provider: m.provider, createdAt: m.createdAt,
       programmeId: typeof m.metadata.programmeId === "string" ? m.metadata.programmeId : null,
       cycleId: typeof m.metadata.cycleId === "string" ? m.metadata.cycleId : null,
@@ -35,7 +50,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
             return typeof r?.label === "string" && typeof r.source === "string" ? [{ label: r.label.slice(0, 8), source: r.source.slice(0, 200) }] : [];
           }).slice(0, 5)
         : [],
-    }));
+    });
     return ok({ thread: { ...thread, messages } });
   } catch {
     return storeUnavailable();

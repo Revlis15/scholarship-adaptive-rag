@@ -331,6 +331,34 @@ def create_app(
             return _error(500, ErrorCode.INTERNAL_ERROR, trace_id, "internal error")
         return _public(answer, demo)
 
+    if store is not None:
+        provenance_store = store
+
+        @app.post("/api/v1/provenance")
+        async def provenance(request: Request) -> Any:
+            """F2: which documents a stored answer depended on are still admitted in this index,
+            so the BFF can withhold a stored answer whose sources were revoked. Document IDs in,
+            the admitted subset out; no text."""
+            trace_id: uuid.UUID = request.state.trace_id
+            auth = authenticate(request)
+            if isinstance(auth, JSONResponse):
+                return auth
+            body = await json_body(request)
+            if isinstance(body, JSONResponse):
+                return body
+            try:
+                req = ProvenanceRequest.model_validate(json.loads(body))
+            except (ValueError, ValidationError):
+                return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid request")
+            try:
+                admitted = await run_in_threadpool(
+                    provenance_store.admitted_documents, list(req.documents)
+                )
+            except Exception as exc:  # identity, policy or database: fail closed, redacted
+                incidents.record(trace_id, exc)
+                return _error(503, ErrorCode.RETRIEVER_UNAVAILABLE, trace_id, "unavailable")
+            return {"index_id": provenance_store.index_id, "admitted": admitted}
+
     if store is None or generator is None:
         return app  # no generation endpoint
     if replay is None:
@@ -425,6 +453,12 @@ class HistoryTurn(BaseModel):
     # The documents an earlier assistant answer cited (stored account threads, C4): the turn is
     # left out of the prompt when any of them is no longer admitted.
     sources: tuple[str, ...] | None = Field(default=None, max_length=6)
+
+
+class ProvenanceRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    documents: tuple[str, ...] = Field(max_length=200)
 
 
 class AnswerRequest(BaseModel):

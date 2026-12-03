@@ -220,7 +220,9 @@ def bootstrap_runtime_roles(
                     " GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {}",
                     (app_role,),
                 ),
-                ("GRANT USAGE, CREATE ON SCHEMA rag TO {}", (rag_role,)),
+                ("GRANT USAGE ON SCHEMA rag TO {}", (rag_role,)),
+                # F1: no DDL right for the ELT role (it could otherwise own new objects in rag).
+                ("REVOKE CREATE ON SCHEMA rag FROM {}", (rag_role,)),
                 (
                     "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA rag TO {}",
                     (rag_role,),
@@ -232,8 +234,9 @@ def bootstrap_runtime_roles(
                     (rag_role,),
                 ),
                 ("GRANT {} TO sl_migrator", (rag_role,)),
-                # The ELT runtime must own the table and be able to CREATE in rag for HNSW.
-                ("ALTER TABLE rag.chunk_embeddings OWNER TO {}", (rag_role,)),
+                # F1: the migrator owns every rag table (an owner could disable triggers); the
+                # per-model HNSW index comes from rag.ensure_model_hnsw (SECURITY DEFINER).
+                ("ALTER TABLE rag.chunk_embeddings OWNER TO sl_migrator", ()),
             ]
             if reader_role:
                 statements += [
@@ -500,15 +503,10 @@ class RagRepository:
                 json.dumps(config.model_dump(mode="json")),
             ),
         )
-        # One partial ANN index per model on its fixed dimension (pgvector HNSW, cosine).
-        # Identifiers come from a hex hash and an int, never from user input.
-        name = f"chunk_embeddings_hnsw_{key[:16]}"
-        dim = int(config.dimension)
-        if dim <= 2000:  # pgvector HNSW limit for the vector type
-            self._c.execute(
-                f"CREATE INDEX IF NOT EXISTS {name} ON rag.chunk_embeddings USING hnsw"
-                f" ((embedding::vector({dim})) vector_cosine_ops) WHERE model_key = '{key}'"
-            )
+        # One partial ANN index per model on its fixed dimension (pgvector HNSW, cosine), created
+        # by a SECURITY DEFINER function: the ELT role does not own rag.chunk_embeddings (an owner
+        # could disable the integrity triggers, F1).
+        self._c.execute("SELECT rag.ensure_model_hnsw(%s)", (key,))
         return key
 
     def missing_embeddings(self, chunk_set_id: str, model_key: str) -> list[PipelineChunk]:
@@ -586,7 +584,22 @@ class RagRepository:
         digest = member_digest(members)
         with self._c.transaction():
             self._c.execute("LOCK TABLE rag.approval_revocations IN SHARE MODE")
-            assert_active()
+            # F1 lock order: the index row, then the member chunk sets and their documents FOR
+            # UPDATE. A content writer holds FOR SHARE on its chunk set (integrity triggers), so it
+            # either commits before this point (the seal's content check then sees its effect) or
+            # waits for the seal and is refused because the set is held.
+            self._c.execute("SELECT 1 FROM rag.indexes WHERE index_id = %s FOR UPDATE", (index_id,))
+            self._c.execute(
+                "SELECT 1 FROM rag.chunk_sets WHERE chunk_set_id = ANY(%s)"
+                " ORDER BY chunk_set_id FOR UPDATE",
+                (members,),
+            )
+            self._c.execute(
+                "SELECT 1 FROM rag.documents WHERE document_id IN (SELECT document_id FROM"
+                " rag.chunk_sets WHERE chunk_set_id = ANY(%s)) ORDER BY document_id FOR UPDATE",
+                (members,),
+            )
+            assert_active()  # after every lock wait (F5 interaction): the decision point
             row = self._c.execute(
                 "SELECT state, binding_sha256, member_digest FROM rag.indexes WHERE index_id = %s"
                 " FOR UPDATE",
@@ -683,7 +696,7 @@ class PgIndexSearch:
     def __init__(self, conn: Any, index_id: str, *, k1: float = 1.2, b: float = 0.75) -> None:
         row = conn.execute(
             "SELECT i.model_key, m.dimension, i.chunking_hash, i.corpus_label, i.state, i.binding,"
-            " i.binding_sha256, i.member_digest FROM rag.indexes i"
+            " i.binding_sha256, i.member_digest, i.content_digest FROM rag.indexes i"
             " JOIN rag.embedding_models m USING (model_key) WHERE i.index_id = %s",
             (index_id,),
         ).fetchone()
@@ -698,6 +711,7 @@ class PgIndexSearch:
         )
         self.binding_sha256: str | None = row[6]
         self.member_digest: str | None = row[7]
+        self.content_digest: str | None = row[8]
         self._k1, self._b = k1, b
         self._lexical: InMemoryLexicalIndex | None = None
 
@@ -710,6 +724,11 @@ class PgIndexSearch:
     # ---- identity and policy (C1, C4, C6) -------------------------------------------------
     def members_digest_now(self) -> str:
         return str(self._c.execute("SELECT rag.member_digest(%s)", (self._index,)).fetchone()[0])
+
+    def content_digest_now(self) -> str:
+        """The served content (chunks, locators, embeddings, document identity) as one digest,
+        recomputed when the index is opened (F1 cold check)."""
+        return str(self._c.execute("SELECT rag.content_digest(%s)", (self._index,)).fetchone()[0])
 
     def member_document_digests(self) -> list[str]:
         """SHA-256 of every source document the member set holds (for synthetic provenance)."""

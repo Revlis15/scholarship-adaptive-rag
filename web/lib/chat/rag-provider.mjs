@@ -49,6 +49,41 @@ export function mapAnswerFailure(status, code) {
 export const ABSTAIN_TEXT = "Chưa tìm thấy bằng chứng trong các nguồn đã lập chỉ mục để trả lời câu hỏi này.";
 
 /**
+ * F2: asks the API which of `documents` are still admitted in its index, for a stored answer
+ * about to be shown. Returns the admitted Set, or null (not configured, refused, unreadable): the
+ * caller then withholds the answers (fail safe).
+ * @param {Record<string, string | undefined>} [env]
+ * @param {{ fetchImpl?: typeof fetch, iamHeaders?: () => Promise<Record<string, string>> }} [deps]
+ * @returns {((documents: string[]) => Promise<Set<string> | null>) | null}
+ */
+export function createProvenanceCheck(env = process.env, { fetchImpl = fetch, iamHeaders = () => backendIamHeaders(env) } = {}) {
+  const apiUrl = env.SARAG_API_URL?.replace(/\/$/, "");
+  const key = env.SARAG_API_ASSERTION_KEY;
+  const principal = env.SARAG_RAG_PRINCIPAL;
+  if (!apiUrl || !key || Buffer.byteLength(key, "utf8") < 32 || !principal) return null;
+  let origin;
+  try {
+    origin = new URL(apiUrl).origin;
+  } catch {
+    return null;
+  }
+  return async (documents) => {
+    try {
+      const res = await egressFetch(`${apiUrl}/api/v1/provenance`, {
+        method: "POST", signal: AbortSignal.timeout(5_000), cache: "no-store",
+        headers: { ...(await iamHeaders()), "Content-Type": "application/json", Authorization: `Bearer ${signAssertion(principal, key)}` },
+        body: JSON.stringify({ documents }),
+      }, { fetchImpl, maxBytes: 64 * 1024, allow: { hosts: [], origins: [origin] } });
+      const data = jsonOf(res.text);
+      if (!res.ok || !Array.isArray(data?.admitted) || !data.admitted.every((d) => typeof d === "string")) return null;
+      return new Set(data.admitted);
+    } catch {
+      return null;
+    }
+  };
+}
+
+/**
  * @param {Record<string, string | undefined>} [env]
  * @param {{ fetchImpl?: typeof fetch, iamHeaders?: () => Promise<Record<string, string>> }} [deps]
  */
@@ -90,11 +125,13 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
       if (!dispatch?.id || !Number.isInteger(dispatch.tokens)) throw new ProviderError("PROVIDER_NOT_CONFIGURED");
       const started = performance.now();
       const query = String(messages.at(-1)?.content ?? "");
-      // C4: an account's stored answer names the documents it cited; the API drops that turn from
-      // the prompt when one of them is no longer admitted.
+      // F2: an assistant turn carries the server-verified documents its stored answer depended on
+      // (lib/chat/answer-provenance.mjs; [] when it used no index evidence). The API leaves out an
+      // assistant turn without them (guest history) or with a source no longer admitted.
       const history = messages.slice(0, -1).slice(-6).map((m) => {
-        const sources = Array.isArray(m.sources) ? m.sources.filter((d) => typeof d === "string" && DOC_ID.test(d)).slice(0, 6) : [];
-        return { role: m.role, content: m.content.slice(0, 1500), ...(m.role === "assistant" && sources.length ? { sources } : {}) };
+        const valid = m.role === "assistant" && Array.isArray(m.sources) && m.sources.length <= 200 &&
+          m.sources.every((d) => typeof d === "string" && DOC_ID.test(d));
+        return { role: m.role, content: m.content.slice(0, 1500), ...(valid ? { sources: m.sources } : {}) };
       });
       const body = JSON.stringify({ query, history });
       const bdy = createHash("sha256").update(body, "utf8").digest("hex");

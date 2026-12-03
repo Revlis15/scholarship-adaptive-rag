@@ -11,6 +11,7 @@ import type { NextRequest } from "next/server";
 import { currentViewer } from "@/lib/auth";
 import { CHAT_LIMITS, parseChatRequest, programmeContext, systemFor, trimHistory } from "@/lib/chat/policy.mjs";
 import { labelsFor } from "@/lib/chat/provenance.mjs";
+import { dependenciesOf, historyTurn } from "@/lib/chat/answer-provenance.mjs";
 import { ProviderError, chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
 import { publicSnapshot } from "@/lib/r3/snapshot";
 import { fail, jsonBody, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
@@ -99,12 +100,12 @@ export async function POST(request: NextRequest) {
       if (req.threadId) {
         const thread = await getThread(db, viewer.id, req.threadId);
         if (!thread) return fail(404, "NOT_FOUND", "conversation not found");
-        // C4: a stored RAG answer names the documents it cited, so the API can leave it out of the
-        // prompt once one of them is revoked.
-        history = trimHistory(thread.messages.map((m: { role: "user" | "assistant"; content: string; metadata?: { citations?: { doc?: unknown }[] } }) => {
-          const docs = m.role === "assistant" && Array.isArray(m.metadata?.citations)
-            ? m.metadata.citations.map((c) => c?.doc).filter((d): d is string => typeof d === "string") : [];
-          return { role: m.role, content: m.content, ...(docs.length ? { sources: docs } : {}) };
+        // F2: a stored RAG answer re-enters a prompt only with the server-side provenance stored
+        // with it (every document the model received); without it, it is left out. The API drops
+        // it as well when one of those documents is no longer admitted.
+        history = trimHistory(thread.messages.flatMap((m: { role: "user" | "assistant"; content: string; provider: string | null; metadata: Record<string, unknown> }) => {
+          const turn = historyTurn(m);
+          return turn ? [turn as { role: "user" | "assistant"; content: string; sources?: string[] }] : [];
         }));
       }
     }
@@ -162,9 +163,15 @@ export async function POST(request: NextRequest) {
         threadId = req.threadId ?? (await createThread(db, viewer.id, req.message));
         const scope = { programmeId: known ? req.programmeId : null, cycleId: cycleOk ? req.cycleId : null };
         const q = await appendMessage(db, viewer.id, threadId, { role: "user", content: req.message, metadata: scope });
-        // RAG: the action and a compact citation list (label, source, document) are kept with the answer.
+        // RAG: the action, a compact citation list (label, source, document) and, F2, the
+        // server-side provenance (every document the model received) are kept with the answer.
+        const deps = result.rag ? dependenciesOf(result.rag) : null;
         const rag = result.rag
-          ? { action: result.rag.action, citations: result.rag.citations.map((c) => ({ label: c.label, source: c.source_label, doc: c.anchor.source_variant_id })) }
+          ? {
+              action: result.rag.action,
+              citations: result.rag.citations.map((c) => ({ label: c.label, source: c.source_label, doc: c.anchor.source_variant_id })),
+              ...(deps ? { deps } : {}),
+            }
           : {};
         const a = q && (await appendMessage(db, viewer.id, threadId, {
           role: "assistant", content: result.text, provider: provider.name,
@@ -177,7 +184,9 @@ export async function POST(request: NextRequest) {
     }
     if (result.rag) {
       // Phase 8: the API answer (labels, action, citations, trace) for the cited-answer view.
-      return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: result.rag });
+      // Provenance stays on the server (it is for history checks, not for the browser).
+      const { provenance: _provenance, ...publicRag } = result.rag as typeof result.rag & { provenance?: unknown };
+      return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: publicRag });
     }
     // C7: the provenance labels of the provider that really answered (never another vendor's).
     const labels = labelsFor(provider.name);
