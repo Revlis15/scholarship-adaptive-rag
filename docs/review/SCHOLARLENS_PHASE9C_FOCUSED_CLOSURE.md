@@ -1,14 +1,16 @@
 # ScholarLens — Phase 9C Focused Closure (F1, F2)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 03/12/2026 (vòng 2)
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 03/12/2026 (vòng 3)
 
 | Mục | Giá trị |
 |---|---|
 | Nhánh | `deploy/gcp-dev-v1.2` (local, chưa push) |
 | Vòng 1 | Đầu vào `ce1984b` + `SCHOLARLENS_PHASE9C_CODEX_REREVIEW.md`; code **`75c63e3`**, tài liệu `40321ad` |
 | Focused review vòng 1 | `CHANGES_REQUIRED`: `docs/review/SCHOLARLENS_PHASE9C_FOCUSED_CODEX_REVIEW.md` (F1-A, F2-A, F2-B), checklist tab `87_Phase9C_Focused_Closure` |
-| Vòng 2 (remaining F1/F2) | Code **`2681071`**; tài liệu ở commit ngay sau. Xem mục [Vòng 2](#vòng-2-remaining-f1f2-closure-2681071) |
-| Phạm vi cần re-review | **`75c63e3..2681071`** (vòng 1 đã được review: `ce1984b..75c63e3`) |
+| Vòng 2 (remaining F1/F2) | Code **`2681071`**, tài liệu `b3f2bfe`. Xem mục [Vòng 2](#vòng-2-remaining-f1f2-closure-2681071) |
+| Focused review vòng 2 | `CHANGES_REQUIRED`: mục "Vòng 2" của cùng báo cáo Codex (F1-A authority, High; F2-C, Low) |
+| Vòng 3 (approval boundary & provenance) | Code **`2dd8b0b`**; tài liệu ở commit ngay sau. Xem mục [Vòng 3](#vòng-3-approval-authority-và-empty-evidence-provenance-2dd8b0b) |
+| Phạm vi cần re-review | **`2681071..2dd8b0b`** (các vòng trước đã được review) |
 
 Lượt này chỉ sửa hai blocker local F1 và F2. Các gate F3, F4, F5, F6 và INT-01 giữ nguyên trạng thái và **không** được đánh dấu là đạt. Ngoại lệ duy nhất là một điểm F5 nằm trong phần khóa của F1, xem bên dưới.
 
@@ -246,11 +248,144 @@ E2E mới `web/tests/rag-history.e2e.test.mjs` chạy trên bản build producti
 | gitleaks (patch `75c63e3..2681071`, `--redact`) | 0 phát hiện |
 | UI | Không có component UI nào đổi. Phần UI bị ảnh hưởng (API thread và chat) được kiểm qua e2e production mới. Survey 76 trạng thái không chạy lại |
 
+## Vòng 3: approval authority và empty-evidence provenance (`2dd8b0b`)
+
+Codex vòng 2 kết luận `CHANGES_REQUIRED` với hai finding:
+- **F1-A (High):** credential ELT tự gọi được đường seal mà không cần chữ ký hay thời hạn hợp lệ.
+- **F2-C (Low):** RAG history có tập dependency rỗng bị mất ràng buộc index.
+
+Vòng này chỉ sửa hai điểm đó cùng các hồi quy trực tiếp. Lỗi Unicode F2-L1 (cắt theo UTF-16 trong `trimHistory`) có từ baseline, không làm hỏng contract đang sửa, nên giữ nguyên.
+
+### Tái hiện trên `2681071` và kết quả trên `2dd8b0b`
+
+Script `test_repro_r3.py` và `probe_f2c.mjs` (evidence `phase9c-authority-2dd8b0b`) chạy trên cả hai tree với role runtime thật. Kịch bản F1: job đã từ chối seal (`DENY_EXPIRED` tại quyết định commit), rồi credential ELT tự gọi hàm seal.
+
+| Probe | `2681071` | `2dd8b0b` |
+|---|---|---|
+| Credential ELT gọi `rag.seal_index` sau khi job từ chối | **thực hiện được** | `SL403` (`DENY_APPROVAL_MISSING`) |
+| Trạng thái index sau đó | `SEALED`, reader trả `ANSWER` | `BUILDING`; không có member hay digest |
+| Credential ELT tự ghi một approval record | bảng chưa tồn tại (`42P01`) | `42501` |
+| API: lượt RAG có `[]` thuộc index khác vào prompt | **có** | không |
+| BFF: số lần gọi kiểm provenance cho tập rỗng khi mở lại | 0 | 1 (một batch rỗng cho mỗi index) |
+| BFF: câu trả lời tập rỗng bị ẩn khi API không trả lời | **không** | có |
+| BFF: lượt tập rỗng gửi lại kèm `index` | **không** | có |
+
+### F1-A: authority độc lập cho seal
+
+**Cách enforcement hoạt động:**
+- **Ai làm gì:**
+  - Role ELT xây index tới `BUILDING`, nhưng **không** seal được nếu thiếu một bản ghi do authority tạo.
+  - Authority là `sarag-job approve-seal` (`src/sarag/jobs/approve.py`), chạy bằng role DB riêng (`SARAG_APPROVER_DATABASE_URL`) và danh sách key tin cậy riêng (`SARAG_APPROVER_TRUSTED_KEYS`). Không có service thường trực, không có dependency mới, chỉ dùng lại Ed25519 và PostgreSQL.
+- **Authority xác minh trước khi ghi:**
+  - chữ ký Ed25519 bằng key nằm trong danh sách tin cậy của chính nó;
+  - cửa sổ hiệu lực và epoch tối thiểu;
+  - digest bytes của manifest, corpus label, `config_hash` của pipeline và index đích (`check_run`);
+  - các revocation đang có hiệu lực;
+  - binding digest, tính bằng cùng hàm `binding_digest` mà job dùng.
+
+  Sai bất kỳ điều nào thì trả `AdmissionDenied` và không ghi gì. Nếu kiểm hết đều đúng, authority ghi một dòng vào `rag.seal_approvals` gồm: index, binding digest, allowlist ID, epoch, digest bản ký, key, cửa sổ hiệu lực và danh sách tài liệu được duyệt (ID, digest bytes, edition).
+- **Migration `0005_seal_approval_authority.sql`** (không sửa migration cũ):
+  - **`rag.seal_approvals`:**
+    - append-only, kể cả với role approver: không UPDATE, DELETE hay TRUNCATE, nên không thể chuyển bản ghi sang index khác hay gia hạn;
+    - `recorded_by` và `recorded_at` do DB gán, không theo giá trị người ghi khai;
+    - bản ghi phải có dạng hợp lệ.
+  - **`rag.seal_index`** (thay bằng bản mới), sau khi lấy khóa và kiểm revocation, yêu cầu thêm một bản ghi approval:
+    - đúng index, binding digest, allowlist ID và epoch;
+    - cửa sổ còn mở tại **`clock_timestamp()`**, tức thời điểm quyết định sau mọi lần chờ khóa, không phải lúc transaction bắt đầu;
+    - bao phủ mọi tài liệu thành viên (ID, digest bytes, edition).
+
+    Thiếu điều kiện nào thì trả `SL403`: `DENY_APPROVAL_MISSING`, `DENY_EXPIRED` hoặc `DENY_APPROVAL_SCOPE`. Các phần còn lại giữ nguyên: thứ tự khóa, binding, member digest, kiểm nội dung, content digest và publication gate. Cả lần seal là một transaction, nên khi thất bại không để lại trạng thái dở dang.
+  - **Thu quyền:** migration thu mọi quyền ghi trên bảng và sequence mới khỏi các role không phải owner, gồm cả quyền mà default privileges của schema `rag` đã tự cấp cho role ELT. DB đã bootstrap trước `0005` vì thế cũng an toàn.
+- **Bootstrap** (`approver_role=`, CLI dùng `SARAG_APPROVER_ROLE` và `APPROVER_PW`):
+  - approver chỉ được `USAGE` trên schema `rag`, `SELECT` trên `approval_revocations`, `SELECT, INSERT` trên `seal_approvals`, và `USAGE` trên sequence của bảng đó;
+  - role ELT bị thu quyền ghi trên approvals sau mỗi lần cấp `ON ALL TABLES`;
+  - kiểm leak từ chối khi: role runtime nào có quyền ghi approvals; approver có quyền ghi ở bảng khác, có quyền DDL, hoặc có `EXECUTE` trên hàm SECURITY DEFINER; role ELT và role approver là thành viên của nhau theo bất kỳ chiều nào.
+- **Job ELT** giữ nguyên luồng và vẫn kiểm approval đã ký sau khi chờ khóa (`assert_active`). Thứ tự vận hành là: authority duyệt, sau đó ELT chạy. Nếu chạy ELT trước thì job dừng ở `DENY_APPROVAL_MISSING`, index vẫn `BUILDING`; khi authority đã duyệt, chạy lại job thì seal thành công.
+
+**Ma trận quyền DB** (đã kiểm bằng role thật):
+
+| Quyền | ELT (`rag`) | Approver | API (`reader`) | App |
+|---|---|---|---|---|
+| `rag.indexes`, `rag.index_members`: INSERT, UPDATE, DELETE, TRUNCATE | không | không | không | không |
+| `rag.seal_approvals`: INSERT | **không** | **có** (append-only) | không | không |
+| `rag.seal_approvals`: UPDATE, DELETE, TRUNCATE | không | không (cả trigger lẫn quyền) | không | không |
+| `rag.seal_approvals`: SELECT | có | có | có | không |
+| `rag.approval_revocations` | SELECT, INSERT (chỉ thêm, chỉ từ chối thêm) | SELECT | SELECT | không |
+| EXECUTE `create_index`, `lock_index_for_seal`, `seal_index`, `quarantine_index` | có (seal vẫn cần approval) | **không** | không | không |
+| EXECUTE `ensure_model_hnsw` | có | không | không | không |
+| CREATE trên schema `rag` | không | không | không | không |
+| Tài liệu, chunk, embedding | ghi theo trigger `0003` | không | đọc | không |
+| Thành viên của nhau | ELT ⟂ approver (bootstrap từ chối nếu có) | | | |
+| Owner (`sl_migrator`) hoặc superuser | ngoài ranh giới (tin cậy) | | | |
+
+**Acceptance test** (`tests/test_phase9c_focused.py`, role runtime thật):
+
+| Yêu cầu | Test |
+|---|---|
+| ELT gọi trực tiếp seal bị từ chối | Không có approval: job dừng ở `DENY_APPROVAL_MISSING`; gọi thẳng hàm thì nhận `SL403`; trạng thái `BUILDING`, 0 member, digest null. Sau khi authority duyệt, chạy lại job thì seal thành công |
+| ELT không tạo hay sửa được approval | ELT: INSERT, UPDATE, DELETE, TRUNCATE, `nextval` đều `42501`. Approver: UPDATE (chuyển index, gia hạn), DELETE, TRUNCATE bị từ chối. Approver không gọi được hàm lifecycle, không UPDATE `indexes`/`documents`, không INSERT revocation, không DDL. `recorded_by` là role approver dù người ghi khai khác |
+| Thiếu, sai chữ ký, hết hạn, bị thu hồi, sai binding | 9 ca tham số hóa: chữ ký sai, key không tin cậy, hết hạn, chưa tới hạn, approval của index khác, manifest khác, cấu hình khác, allowlist bị thu hồi, epoch dưới floor. Mỗi ca đều trả đúng mã, 0 bản ghi, seal `SL403`, index vẫn `BUILDING` |
+| Approval của A không dùng được cho B | `ix-a` đã seal, `ix-b` cho `DENY_APPROVAL_MISSING`. Bản ghi thiếu tài liệu cho `DENY_APPROVAL_SCOPE`. Revocation ghi sau approval vẫn thắng (`DENY_REVOKED`) |
+| Hết hạn sau khi chờ khóa | Bản ghi có cửa sổ đóng sau 2 giây, seal chờ khóa của writer 3 giây, kết quả `DENY_EXPIRED`, index vẫn `BUILDING` |
+| Writer/seal concurrency | Các test writer-first, seal-first, seal trực tiếp chờ writer, hai seal đồng thời của vòng 1–2 vẫn đạt (đi qua approval hợp lệ) |
+| Transaction lỗi không để lại trạng thái dở dang | Mọi ca từ chối đều được kiểm lại `("BUILDING", None, None, 0)` |
+| Bootstrap không khôi phục quyền sai | DB bootstrap kiểu cũ ở `0004` (có default privileges), nâng lên `0005`: ELT không có quyền ghi approvals. Bootstrap hai lần vẫn giữ nguyên. ELT và approver không là thành viên của nhau; cấp membership cho approver thì bootstrap từ chối |
+| Approval synthetic ký hợp lệ vẫn build và seal | Mọi ELT trong bộ test giờ đều đi qua authority thật, gồm `test_phase7_synthetic` với role thật và 11 case sanitized. CLI `approve-seal`: thiếu credential cho exit 2; dùng credential ELT thì `InsufficientPrivilege`; dùng credential approver thì ghi được, output chỉ có định danh, rồi job seal |
+
+### F2-C: provenance của tập rỗng vẫn gắn index
+
+- **Response và persistence:**
+  - Câu trả lời RAG không có evidence (ABSTAIN trước mọi model call) vẫn trả `{index_id, index_ref, documents: []}`.
+  - BFF lưu `deps: {index, docs: []}`.
+  - Thiếu `index_ref`, hoặc `index_ref` sai dạng, thì `deps` là `null`; câu trả lời bị ẩn khi mở lại và không đưa vào history.
+- **History và dispatch:**
+  - **Lượt RAG:** luôn mang `index`, kể cả khi tập rỗng. API chỉ dùng lượt này khi `index == index_ref`.
+  - **`sources: []` không kèm `index`:** chỉ dành cho câu trả lời direct provider mà BFF đã phân loại.
+  - **Tập rỗng kèm `index` sai dạng:** bị loại cùng câu hỏi, không bị coi là câu trả lời direct.
+- **Mở lại thread:** mỗi index được kiểm ít nhất một lần, với batch rỗng nếu không có ID. Câu trả lời chỉ hiện khi API đã xác nhận đang phục vụ đúng index đó.
+  - Kiểm qua `createProvenanceCheck`; nếu `index_ref` khác thì kết quả là `null`.
+  - Index khác hoặc API không trả lời thì câu trả lời bị ẩn.
+  - Legacy và thiếu identity vẫn bị ẩn; câu trả lời direct giữ nguyên.
+- **Test:**
+
+  | Tầng | Phạm vi |
+  |---|---|
+  | Python | ABSTAIN có `index_ref`, usage 0; lượt rỗng của index khác bị loại, cùng index được dùng, direct `[]` được dùng; endpoint trả `index_ref` cho tập rỗng |
+  | Web | Response → persistence → history → dispatch; mở lại thread (index hiện tại, index cũ, legacy, direct, API lỗi hoặc ném lỗi); cutover qua check thật |
+  | E2E production | Lưu `{index, docs: []}`, follow-up gửi `sources: []` kèm `index`, mở lại hiện khi đúng index, ẩn khi API phục vụ index khác hoặc mất API |
+
+### Hồi quy vòng 3
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Python `pytest` (PostgreSQL tạm; bỏ qua hai file gold chưa track) | **606 passed**, 0 skipped. Gồm 34 test tập trung (thêm 15 ca authority và 1 ca F2-C) và **11/11** case sanitized, lúc này đã đi qua authority |
+| ruff, ruff format, mypy, repo hygiene, `git diff --check` | Sạch: 121 file; mypy 81; 500 file tracked, 0 vấn đề |
+| Web `npm test` (có `SARAG_TEST_PG_ADMIN_URL`) | **238/238**, 0 skip |
+| Web `npm run test:e2e` | **63/63** (thêm ca F2-C) |
+| `tsc`, build HUST | Sạch; metadata 0 vấn đề, publication vẫn PENDING |
+| Số câu SQL (cùng fixture) | `ask` 3,6 → 3,6; `answer` 5 → 5; `answer` có history 5 → 5. Kiểm approval nằm trong lời gọi `seal_index` sẵn có |
+| Độ trễ local (3 vòng xen kẽ) | `ask` p50 6,30/5,74/4,54 → 5,30/5,26/5,04 ms; `answer` p50 8,25/8,42/8,60 → 7,87/8,47/8,62 ms; `warm` 34,8/47,0/23,9 → 25,0/21,5/21,5 ms; ELT 418/333/247 → 338/297/311 ms. Bước `approve-seal` của operator: 23–48 ms |
+| Parity (5 câu cố định) | Digest `27ec3aa7…a07` giống hệt trên `2681071` và `2dd8b0b` |
+| gitleaks (patch `2681071..2dd8b0b`, `--redact`) | 0 phát hiện |
+| Giữ nguyên | Parity, batch hydrate, quyết định chung cho evidence và history, follow-up 7 nguồn, giới hạn payload UTF-8, cách ly người dùng, ghi nhận provider, token budget và settlement: không đổi, test tương ứng vẫn đạt |
+
+### Yêu cầu vận hành (OPS-01, chưa triển khai)
+
+1. Chạy `sarag-job migrate` (`0002`–`0005`) bằng role migrator.
+2. Chạy `sarag-job bootstrap-roles` với `SARAG_APPROVER_ROLE` và `APPROVER_PW` (secret mới). Role này không được là thành viên của role ELT.
+3. Giữ secret `SARAG_APPROVER_DATABASE_URL` tách khỏi job ELT. `SARAG_APPROVER_TRUSTED_KEYS` là danh sách key do owner chọn cho authority.
+4. Với mỗi index ID mới có version: owner ký allowlist → operator chạy `approve-seal` → chạy ELT → kiểm content digest → smoke Web/API theo contract mới → chuẩn bị rollback hoặc forward recovery. Index cũ không có approval sẽ không seal được.
+5. `scripts/gcp/scholarlens-synthetic.ps1` **chưa** có approver role hay bước `approve-seal`. Cần bổ sung khi cutover (F6). Vòng này không sửa GCP hay IAM.
+
 ## Rủi ro còn lại
 
 **F1:**
 - Trước khi seal, role ELT vẫn là ranh giới tin cậy của người build: nó tạo nội dung và chọn binding. Bước kiểm khi seal bảo đảm tính nhất quán nội tại, không chứng minh nội dung đúng với bytes nguồn.
-- Chữ ký và cửa sổ hiệu lực của allowlist chỉ được kiểm ở job. Gọi thẳng `rag.seal_index` bằng credential ELT thì bỏ qua đúng bước này; DB vẫn áp khóa, revocation, binding và kiểm nội dung. Quyền phục vụ vẫn do API kiểm.
+- **Vòng 3:**
+  - Chữ ký và cửa sổ hiệu lực được authority độc lập xác minh, và DB kiểm lại cửa sổ khi seal. Credential ELT không còn seal được nếu thiếu approval.
+  - Ai giữ credential approver cộng với một allowlist hợp lệ thì có thể duyệt. Ranh giới tin cậy là owner key, credential approver và owner DB, nên phải quản lý secret approver tách khỏi ELT.
+  - DB không tự xác minh chữ ký Ed25519 mà tin bản ghi do authority ghi; đây là lựa chọn có chủ đích, để không thêm crypto vào PostgreSQL.
+  - Một approval còn hiệu lực cho phép seal lại cùng index/binding sau khi job thất bại. Đây là hành vi mong muốn (retry).
 - Superuser, migrator hoặc chủ bảng có thể vượt trigger. Reader cold phát hiện qua digest; reader **warm** thì không cho tới lần mở lại.
 - Thứ tự khóa (index → chunk set → document) giống nhau ở mọi đường seal. Writer giữ document rồi mới chạm chunk set (ELT ghi lại một document trong lúc một ELT khác seal) có thể deadlock với seal. PostgreSQL hủy một bên: không có trạng thái nửa vời và seal thất bại an toàn, nhưng cần chạy lại.
 - Index đã seal theo 0002 không có digest nên bị giữ lại, phải build lại (thuộc F6). Migration `0004` cần chạy cùng `bootstrap_runtime_roles` khi cutover.
@@ -272,6 +407,14 @@ E2E mới `web/tests/rag-history.e2e.test.mjs` chạy trên bản build producti
 - SEC9C-22, OAuth thật, model thật, cloud.
 
 ## Evidence
+
+**Vòng 3:** `D:\VSC\ScholarLens-Archive\phase9c-authority-2dd8b0b\`.
+
+| File | Nội dung |
+|---|---|
+| `test_repro_r3.py`, `probe_f2c.mjs`, `run3.sh`, `r3-baseline.jsonl`, `r3-candidate.jsonl` | Tái hiện F1-A (authority) và F2-C trên `2681071`, kết quả trên `2dd8b0b` |
+| `perf.py`, `parity.py`, `perf-r3-*.json` | Số câu SQL, độ trễ (3 vòng xen kẽ), thời gian `approve-seal`, parity |
+| `gitleaks-r3.json` | gitleaks trên patch |
 
 **Vòng 2:** `D:\VSC\ScholarLens-Archive\phase9c-remaining-2681071\`.
 

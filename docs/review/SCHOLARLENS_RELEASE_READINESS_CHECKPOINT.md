@@ -14,7 +14,13 @@
 
 ## Phase 9C: focused closure F1/F2 (03/12/2026)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`2681071`** (vòng 2, thay `75c63e3`; vòng 1 thay `ce1984b`).
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`2dd8b0b`** (vòng 3, thay `2681071`; trước đó `75c63e3`, `ce1984b`).
+
+- **Vòng 3:**
+  - **F1-A:** seal cần bản ghi của authority độc lập (`sarag-job approve-seal`, role approver riêng, migration `0005`). DB kiểm lại cửa sổ hiệu lực và phạm vi tài liệu lúc seal; credential ELT không ghi được bản ghi đó.
+  - **F2-C:** provenance của tập rỗng vẫn gắn với index.
+  - **Kiểm thử:** Python 606, web 238, e2e 63. Parity và số câu SQL giữ nguyên.
+  - **OPS-01:** cần thêm role approver và bước `approve-seal` khi cutover. Script GCP chưa sửa.
 
 - **F1:**
   - Vòng 1: nội dung được phục vụ của index đã seal giờ bất biến trong DB (migration `0003`); có content digest; role ELT không còn là chủ bảng.
