@@ -176,6 +176,53 @@ test("F2: the provenance check sends the index reference and accepts only an ans
   assert.equal(createProvenanceCheck({}), null);
 });
 
+test("F2-C: an empty RAG dependency set keeps its index; only a direct-provider [] has none", async () => {
+  // response -> persistence: a RAG answer with no evidence still carries its index reference
+  const empty = dependenciesOf({ provenance: { index_ref: IX, documents: [] } });
+  assert.deepEqual(empty, { index: IX, docs: [] });
+  assert.equal(dependenciesOf({ provenance: { documents: [] } }), null); // missing identity
+  assert.equal(dependenciesOf({ provenance: { index_ref: "bad", documents: [] } }), null);
+  // history read -> dispatch: the RAG turn travels with its index; a direct answer without one
+  const ragEmpty = rag({ index: IX, docs: [] }, { content: "Chưa tìm thấy bằng chứng." });
+  const direct = { role: "assistant", content: "direct", provider: "gemini", metadata: {} };
+  assert.deepEqual(historyTurn(ragEmpty, RAG_PROVIDER), { role: "assistant", content: "Chưa tìm thấy bằng chứng.", sources: [], index: IX });
+  assert.deepEqual(historyTurn(direct, RAG_PROVIDER), { role: "assistant", content: "direct", sources: [] });
+  const sent = fitRagHistory(historyFor([{ role: "user", content: "q1" }, ragEmpty, { role: "user", content: "q2" }, direct], RAG_PROVIDER), "q3");
+  assert.deepEqual(sent, [
+    { role: "user", content: "q1" }, { role: "assistant", content: "Chưa tìm thấy bằng chứng.", sources: [], index: IX },
+    { role: "user", content: "q2" }, { role: "assistant", content: "direct", sources: [] },
+  ]);
+  // an empty set with a malformed index is not a direct answer: left out with its question
+  assert.deepEqual(fitRagHistory([{ role: "user", content: "q" }, { role: "assistant", content: "a", sources: [], index: "nope" }], "q2"), []);
+  // a direct provider never receives the RAG answer, empty or not
+  assert.deepEqual(historyFor([{ role: "user", content: "q1" }, ragEmpty], "gemini"), []);
+});
+
+test("F2-C: reopening checks the index of an empty dependency set like any other", async () => {
+  const ragEmpty = (index, id) => rag({ index, docs: [] }, { id });
+  const legacy = rag(undefined, { id: "legacy" });
+  const direct = { role: "assistant", content: "direct", provider: "gemini", metadata: {}, id: "direct" };
+  const thread = [ragEmpty(IX, "current"), ragEmpty(IX_OLD, "old-index"), legacy, direct];
+  const calls = [];
+  const api = async (index, docs) => { calls.push([index, docs.length]); return index === IX ? new Set() : null; };
+  const out = await withholdRevoked(thread, api);
+  const by = Object.fromEntries(out.map((m) => [m.id, Boolean(m.withheld)]));
+  assert.deepEqual(by, { current: false, "old-index": true, legacy: true, direct: false });
+  assert.deepEqual(calls.sort(), [[IX_OLD, 0], [IX, 0]]); // each index asked once, with no IDs
+  for (const failing of [async () => null, async () => { throw new Error("down"); }]) {
+    const unavailable = await withholdRevoked(thread, failing); // provenance unavailable
+    assert.deepEqual(unavailable.map((m) => Boolean(m.withheld)), [true, true, true, false]);
+  }
+  // the real check rejects an answer about another index, also for an empty set (cutover)
+  const env = { SARAG_API_URL: "http://127.0.0.1:1", SARAG_API_ASSERTION_KEY: "k".repeat(40), SARAG_RAG_PRINCIPAL: "chat@bff.internal" };
+  const seen = [];
+  const check = createProvenanceCheck(env, { fetchImpl: async (u, init) => { seen.push(JSON.parse(init.body)); return new Response(JSON.stringify({ index_ref: IX, admitted: [] })); }, iamHeaders: async () => ({}) });
+  assert.deepEqual([...(await check(IX, []))], []);
+  assert.equal(await check(IX_OLD, []), null);
+  assert.deepEqual(seen[0], { index: IX, documents: [] });
+});
+
+
 test("F2: provenance is stored per account and read back only by its owner (local database engine)", async () => {
   const db = await startDb();
   try {

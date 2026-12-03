@@ -21,7 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import test_phase7_synthetic as p7
-from elt_allowlist import allowlist_for
+from elt_allowlist import allowlist_for, approve
 from sarag.app.auth import sign
 from sarag.app.generation import GroundedGenerator
 from sarag.app.http import ApiSettings, create_app
@@ -57,11 +57,15 @@ def _roles(db: dict[str, str]) -> dict[str, str]:
         rag_role=f"sl_trag_{sfx}",
         reader_role=f"sl_treader_{sfx}",
         reader_password="pw-reader",
+        approver_role=f"sl_tapprover_{sfx}",
+        approver_password="pw-approver",
     )
     return db
 
 
-def _elt(db: dict[str, str], tmp: Path, index_id: str, **kw: Any) -> Any:
+def _elt(db: dict[str, str], tmp: Path, index_id: str, *, approved: bool = True, **kw: Any) -> Any:
+    """The ELT job with the real ELT role; ``approved``: the approval authority (its own role)
+    first records the seal approval for this index (F1-A)."""
     from sarag.adapters.blobstore import LocalBlobStore
     from sarag.jobs.elt import run_elt
     from sarag.pipeline.embedding import make_embedder
@@ -69,6 +73,14 @@ def _elt(db: dict[str, str], tmp: Path, index_id: str, **kw: Any) -> Any:
 
     if not (tmp / MK).exists():
         p7._stage(tmp)
+    if approved:
+        approve(
+            db["approver"],
+            MANIFEST,
+            "raw/dev-synthetic-phase7/",
+            index_id=index_id,
+            manifest_key=MK,
+        )
     allow = allowlist_for(MANIFEST, "raw/dev-synthetic-phase7/", index_id=index_id, manifest_key=MK)
     with connect(db["rag"]) as conn:
         return run_elt(
@@ -505,6 +517,421 @@ def test_concurrent_seals_of_one_index_seal_once(
     t1.join(30)
     t2.join(30)
     assert sorted(results) == ["REUSED", "SEALED"]
+
+
+# ==== F1-A round 3: the seal approval authority ===================================================
+SEAL_IX = (
+    "SELECT rag.seal_index(%s, (SELECT binding_sha256 FROM rag.indexes WHERE index_id = %s),"
+    " %s, NULL)"
+)
+RECORD = (
+    "INSERT INTO rag.seal_approvals (index_id, binding_sha256, allowlist_id, approval_epoch,"
+    " allowlist_sha256, key_id, not_before, not_after, documents, recorded_by)"
+    " VALUES ('ix', repeat('3', 64), 'test-allowlist', 1, repeat('0', 64), 'k',"
+    " now() - interval '1 h', now() + interval '1 d', '[]', 'someone-else')"
+)
+
+
+def _sets_of(db: dict[str, str]) -> list[str]:
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        return [
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT s.chunk_set_id FROM rag.chunk_sets s"
+                " JOIN rag.documents d USING (document_id) WHERE d.admission = 'ADMITTED'"
+            ).fetchall()
+        ]
+
+
+def _state(db: dict[str, str], index_id: str) -> tuple[Any, ...]:
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        return tuple(
+            conn.execute(
+                "SELECT i.state, i.member_digest, i.content_digest,"
+                " (SELECT count(*) FROM rag.index_members m WHERE m.index_id = i.index_id)"
+                " FROM rag.indexes i WHERE i.index_id = %s",
+                (index_id,),
+            ).fetchone()
+        )
+
+
+def _authority(
+    db: dict[str, str], index_id: str, payload_index: str | None = None, **kw: Any
+) -> Any:
+    """``approve_seal`` through the approver role, for ``index_id``; ``raw``/``keys``/``data``
+    replace the signed bytes, the trusted keys or the manifest bytes the payload binds."""
+    from elt_allowlist import KEYS, manifest_bytes, payload_for, signed
+    from sarag.jobs.approve import approve_seal
+    from sarag.storage.postgres import connect
+
+    keys = kw.pop("keys", KEYS)
+    raw = kw.pop("raw", None)
+    payload = payload_for(
+        MANIFEST,
+        "raw/dev-synthetic-phase7/",
+        index_id=payload_index or index_id,
+        manifest_key=MK,
+        **kw,
+    )
+    with connect(db["approver"]) as conn:
+        return approve_seal(
+            conn,
+            allowlist_bytes=raw if raw is not None else signed(payload),
+            keys=keys,
+            manifest_bytes=manifest_bytes(MANIFEST),
+            manifest_key=MK,
+            config=CFG,
+            index_id=index_id,
+        )
+
+
+def _approvals(db: dict[str, str]) -> int:
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        return int(conn.execute("SELECT count(*) FROM rag.seal_approvals").fetchone()[0])
+
+
+def _seal_error(db: dict[str, str], index_id: str, sets: list[str]) -> str:
+    import psycopg
+
+    try:
+        with psycopg.connect(db["rag"]) as conn:
+            conn.execute(SEAL_IX, (index_id, index_id, sets))
+        return "SEALED"
+    except psycopg.Error as error:
+        return f"{error.sqlstate} {str(error).splitlines()[0]}"
+
+
+def test_without_an_authority_approval_the_elt_role_cannot_seal(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The job and a direct call of the seal function by the ELT credential are both refused
+    without the authority's record; nothing of the seal is left (members, digests, state)."""
+    db = _roles(synth_db)
+    result = _elt(db, tmp_path, "ix", approved=False)
+    assert result.stopped == "DENY_APPROVAL_MISSING" and result.index_state is None
+    sets = _sets_of(db)
+    assert _seal_error(db, "ix", sets) == "SL403 DENY_APPROVAL_MISSING"
+    assert _state(db, "ix") == ("BUILDING", None, None, 0)
+    # once the authority approved, the same job (a retry) seals
+    assert _authority(db, "ix").recorded
+    assert _elt(db, tmp_path, "ix", approved=False).index_state == "SEALED"
+
+
+def test_the_elt_role_cannot_create_or_change_an_approval(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Only the approver role writes approvals, append-only; the approver can do nothing else
+    (no lifecycle function, no other write); the recording role is set by the database."""
+    db = _roles(synth_db)
+    _elt(db, tmp_path, "ix", approved=False)
+    elt = {
+        "insert": RECORD,
+        "update": "UPDATE rag.seal_approvals SET not_after = now() + interval '10 y'",
+        "delete": "DELETE FROM rag.seal_approvals",
+        "truncate": "TRUNCATE rag.seal_approvals",
+        "sequence": "SELECT nextval('rag.seal_approvals_approval_id_seq')",
+    }
+    assert {k: _try(db["rag"], v) for k, v in elt.items()} == dict.fromkeys(elt, "42501")
+    _authority(db, "ix")
+    for sql in (
+        "UPDATE rag.seal_approvals SET index_id = 'other'",
+        "UPDATE rag.seal_approvals SET not_after = now() + interval '10 y'",
+        "DELETE FROM rag.seal_approvals",
+        "TRUNCATE rag.seal_approvals",
+    ):
+        assert _try(db["approver"], sql) in {"42501", "23514"}, sql
+    sets = _sets_of(db)
+    for call, params in (
+        (SEAL_IX, ("ix", "ix", sets)),
+        ("SELECT rag.lock_index_for_seal('ix', %s)", (sets,)),
+        ("SELECT rag.create_index('x', 'h', 'm', NULL, '{}', repeat('0', 64))", ()),
+        ("SELECT rag.quarantine_index('ix')", ()),
+        ("UPDATE rag.indexes SET state = 'SEALED'", ()),
+        ("UPDATE rag.documents SET admission = 'REJECTED'", ()),
+        ("INSERT INTO rag.approval_revocations (kind, value) VALUES ('EPOCH_FLOOR', '1')", ()),
+        ("CREATE TABLE rag.x (id int)", ()),
+    ):
+        assert _try(db["approver"], call, params) == "42501", call
+    assert _try(db["approver"], RECORD) == "allowed"  # the authority itself appends
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        by = {r[0] for r in conn.execute("SELECT recorded_by FROM rag.seal_approvals")}
+    assert by == {f"sl_tapprover_{db['suffix']}"}
+
+
+@pytest.mark.parametrize(
+    ("case", "code"),
+    [
+        ("bad signature", "DENY_SIGNATURE"),
+        ("untrusted key", "DENY_SIGNATURE"),
+        ("expired", "DENY_EXPIRED"),
+        ("not yet valid", "DENY_EXPIRED"),
+        ("approval of another index", "DENY_APPROVAL_BINDING"),
+        ("other manifest bytes", "DENY_APPROVAL_BINDING"),
+        ("other configuration", "DENY_APPROVAL_BINDING"),
+        ("revoked allowlist", "DENY_REVOKED"),
+        ("epoch below floor", "DENY_REVOKED"),
+    ],
+)
+def test_the_authority_refuses_what_does_not_verify(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+    case: str,
+    code: str,
+) -> None:
+    """Nothing is recorded for an approval that fails any check; the index stays unsealable."""
+    from datetime import UTC, datetime, timedelta
+
+    from elt_allowlist import KEY_ID, PRIVATE, payload_for, signed
+    from sarag.jobs.admission import AdmissionDenied, generate_key, sign_allowlist, trusted_keys
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    _elt(db, tmp_path, "ix", approved=False)
+    now = datetime.now(UTC)
+    kw: dict[str, Any] = {}
+    good = payload_for(MANIFEST, "raw/dev-synthetic-phase7/", index_id="ix", manifest_key=MK)
+    if case == "bad signature":
+        envelope = json.loads(signed(good))
+        envelope["payload"]["approval_epoch"] = 2  # changed after signing
+        kw["raw"] = json.dumps(envelope).encode()
+    elif case == "untrusted key":
+        _, public = generate_key()
+        kw["keys"] = trusted_keys(f"other={public}")
+    elif case == "expired":
+        kw["issued_at"] = (now - timedelta(days=2)).isoformat()
+        kw["expires_at"] = (now - timedelta(days=1)).isoformat()
+    elif case == "not yet valid":
+        kw["issued_at"] = (now + timedelta(days=1)).isoformat()
+        kw["expires_at"] = (now + timedelta(days=2)).isoformat()
+    elif case == "approval of another index":
+        kw["payload_index"] = "ix-b"
+    elif case == "other manifest bytes":
+        kw["data"] = b'{"other": true}'
+    elif case == "other configuration":
+        good["binding"]["pipeline_config_hash"] = "0" * 64
+        kw["raw"] = sign_allowlist(good, PRIVATE, KEY_ID)
+    else:
+        kind, value = (
+            ("ALLOWLIST", "test-allowlist") if case == "revoked allowlist" else ("EPOCH_FLOOR", "2")
+        )
+        with connect(db["admin"]) as conn:
+            conn.execute(
+                "INSERT INTO rag.approval_revocations (kind, value) VALUES (%s, %s)", (kind, value)
+            )
+    with pytest.raises(AdmissionDenied) as denied:
+        _authority(db, "ix", **kw)
+    assert denied.value.code == code
+    assert _approvals(db) == 0
+    assert _seal_error(db, "ix", _sets_of(db)).startswith("SL403")
+    assert _state(db, "ix") == ("BUILDING", None, None, 0)
+
+
+def test_the_seal_checks_the_recorded_approval_for_this_index_scope_and_revocation(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Index A's approval does not seal index B; an approval that does not cover every member
+    document is out of scope; a revocation recorded after the approval wins. Each refusal leaves
+    the index exactly BUILDING."""
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    assert _elt(db, tmp_path, "ix-a").index_state == "SEALED"
+    _elt(db, tmp_path, "ix-b", approved=False)
+    sets = _sets_of(db)
+    assert _seal_error(db, "ix-b", sets) == "SL403 DENY_APPROVAL_MISSING"
+    with connect(db["admin"]) as conn:  # recorded for ix-b, but without its documents
+        conn.execute(
+            "INSERT INTO rag.seal_approvals (index_id, binding_sha256, allowlist_id,"
+            " approval_epoch, allowlist_sha256, key_id, not_before, not_after, documents)"
+            " SELECT 'ix-b', binding_sha256, 'test-allowlist', 1, repeat('1', 64), 'k',"
+            " now() - interval '1 h', now() + interval '1 d', '[]'"
+            " FROM rag.indexes WHERE index_id = 'ix-b'"
+        )
+    assert _seal_error(db, "ix-b", sets) == "SL403 DENY_APPROVAL_SCOPE"
+    _authority(db, "ix-b")
+    with connect(db["admin"]) as conn:
+        conn.execute(
+            "INSERT INTO rag.approval_revocations (kind, value) VALUES ('EPOCH_FLOOR', '2')"
+        )
+    assert _seal_error(db, "ix-b", sets) == "SL403 DENY_REVOKED"
+    assert _state(db, "ix-b") == ("BUILDING", None, None, 0)
+
+
+def test_an_approval_that_closes_during_the_lock_wait_does_not_seal(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The window is checked at the decision (clock_timestamp, after the locks), not at the start
+    of the transaction: an approval open when the seal started but closed while it waited for a
+    writer's lock does not seal."""
+    import psycopg
+
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    _elt(db, tmp_path, "ix", approved=False)
+    sets = _sets_of(db)
+    with connect(db["admin"]) as conn:  # a complete record whose window closes in 2 s
+        conn.execute(
+            "INSERT INTO rag.seal_approvals (index_id, binding_sha256, allowlist_id,"
+            " approval_epoch, allowlist_sha256, key_id, not_before, not_after, documents)"
+            " SELECT 'ix', i.binding_sha256, 'test-allowlist', 1, repeat('2', 64), 'k',"
+            " now() - interval '1 h', clock_timestamp() + interval '2 s',"
+            " (SELECT jsonb_agg(jsonb_build_object('document_id', s.document_id,"
+            "   'sha256', s.source_sha256, 'edition', s.edition))"
+            "  FROM rag.chunk_sets s WHERE s.chunk_set_id = ANY(%s))"
+            " FROM rag.indexes i WHERE i.index_id = 'ix'",
+            (sets,),
+        )
+    holder = psycopg.connect(db["rag"])
+    holder.execute("SELECT 1 FROM rag.chunk_sets WHERE chunk_set_id = %s FOR SHARE", (sets[0],))
+    out: dict[str, str] = {}
+    t = threading.Thread(target=lambda: out.update(seal=_seal_error(db, "ix", sets)))
+    t.start()
+    time.sleep(3.0)  # the window closes while the seal waits
+    assert t.is_alive(), "the seal waits for the writer's lock"
+    holder.rollback()
+    holder.close()
+    t.join(30)
+    assert out["seal"] == "SL403 DENY_EXPIRED"
+    assert _state(db, "ix") == ("BUILDING", None, None, 0)
+
+
+def test_bootstrap_and_upgrade_keep_the_authority_separate(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """A database bootstrapped before 0005 (the ELT role then had default write privileges on new
+    rag tables) gets no ELT write on the approvals from the upgrade; bootstrapping again does not
+    restore one; the ELT and approver roles share no membership; the approver executes no
+    security-definer function; an approver that is a member of the ELT role is refused."""
+    import shutil
+
+    from sarag.storage.postgres import (
+        MIGRATIONS_DIR,
+        RoleBootstrapError,
+        bootstrap_runtime_roles,
+        connect,
+        migrate,
+    )
+
+    first = tmp_path / "first"
+    first.mkdir()
+    for f in sorted(MIGRATIONS_DIR.glob("*.sql"))[:4]:
+        shutil.copyfile(f, first / f.name)
+    with connect(synth_db["migrator"]) as conn:
+        conn.execute("CREATE TABLE public.web_schema_migrations (name text PRIMARY KEY)")
+    migrate(synth_db["migrator"], first)
+    sfx = synth_db["suffix"]
+    base: dict[str, Any] = {
+        "app_password": "pw-app",
+        "rag_password": "pw-rag",
+        "app_role": f"sl_tapp_{sfx}",
+        "rag_role": f"sl_trag_{sfx}",
+        "reader_role": f"sl_treader_{sfx}",
+        "reader_password": "pw-reader",
+    }
+    rag, approver = f"sl_trag_{sfx}", f"sl_tapprover_{sfx}"
+    with connect(synth_db["migrator"]) as conn:  # the ELT grants of the earlier bootstrap
+        conn.execute(f"CREATE ROLE \"{rag}\" LOGIN PASSWORD 'pw-rag'")
+        conn.execute(f'GRANT USAGE ON SCHEMA rag TO "{rag}"')
+        conn.execute(f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA rag TO "{rag}"')
+        conn.execute(
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA rag"
+            f' GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "{rag}"'
+        )
+        conn.execute(f'ALTER DEFAULT PRIVILEGES IN SCHEMA rag GRANT ALL ON SEQUENCES TO "{rag}"')
+        conn.execute(f'GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA rag TO "{rag}"')
+    assert migrate(synth_db["migrator"]) == ["0005_seal_approval_authority.sql"]
+    check = (
+        "SELECT has_table_privilege(%(rag)s, 'rag.seal_approvals',"
+        " 'INSERT,UPDATE,DELETE,TRUNCATE'),"
+        " has_sequence_privilege(%(rag)s, 'rag.seal_approvals_approval_id_seq', 'USAGE,UPDATE'),"
+        " has_function_privilege(%(rag)s, 'rag.seal_index(text,text,text[],uuid)', 'EXECUTE')"
+    )
+    with connect(synth_db["admin"]) as conn:
+        assert conn.execute(check, {"rag": rag}).fetchone() == (False, False, True)
+    for _ in range(2):
+        bootstrap_runtime_roles(
+            synth_db["migrator"], **base, approver_role=approver, approver_password="pw-approver"
+        )
+    with connect(synth_db["admin"]) as conn:
+        assert conn.execute(check, {"rag": rag}).fetchone() == (False, False, True)
+        row = conn.execute(
+            "SELECT pg_has_role(%(r)s, %(a)s, 'MEMBER'), pg_has_role(%(a)s, %(r)s, 'MEMBER'),"
+            " has_table_privilege(%(a)s, 'rag.seal_approvals', 'INSERT'),"
+            " has_table_privilege(%(a)s, 'rag.seal_approvals', 'UPDATE,DELETE,TRUNCATE'),"
+            " has_table_privilege(%(a)s, 'rag.indexes', 'INSERT,UPDATE,DELETE'),"
+            " EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
+            "   WHERE n.nspname = 'rag' AND p.prosecdef"
+            "   AND has_function_privilege(%(a)s, p.oid, 'EXECUTE')),"
+            " has_schema_privilege(%(a)s, 'rag', 'CREATE')",
+            {"r": rag, "a": approver},
+        ).fetchone()
+        assert row == (False, False, True, False, False, False, False)
+        conn.execute(f'GRANT "{rag}" TO "{approver}"')
+    with pytest.raises(RoleBootstrapError):
+        bootstrap_runtime_roles(
+            synth_db["migrator"], **base, approver_role=approver, approver_password="pw-approver"
+        )
+
+
+def test_the_approve_seal_command_records_with_its_own_credential_only(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``sarag-job approve-seal``: the approver's URL and trusted keys, the manifest and allowlist
+    read from the raw store; the ELT credential in their place records nothing."""
+    from elt_allowlist import KEY_ID, PUBLIC, payload_for, signed
+    from sarag.jobs.cli import main
+
+    db = _roles(synth_db)
+    _elt(db, tmp_path, "ix", approved=False)
+    allow_key = "raw/manifests/dev-synthetic-phase7.allowlist.json"
+    payload = payload_for(MANIFEST, "raw/dev-synthetic-phase7/", index_id="ix", manifest_key=MK)
+    (tmp_path / allow_key).write_bytes(signed(payload))
+    args = [
+        "approve-seal",
+        "--manifest",
+        MK,
+        "--allowlist",
+        allow_key,
+        "--pipeline",
+        "smoke-hashing",
+        "--index-id",
+        "ix",
+    ]
+    monkeypatch.setenv("SARAG_RAW_STORE", str(tmp_path))
+    monkeypatch.setenv("SARAG_APPROVER_TRUSTED_KEYS", f"{KEY_ID}={PUBLIC}")
+    monkeypatch.delenv("SARAG_APPROVER_DATABASE_URL", raising=False)
+    assert main(args) == 2  # no authority credential configured
+    monkeypatch.setenv("SARAG_APPROVER_DATABASE_URL", db["rag"])  # the ELT credential
+    import psycopg
+
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        main(args)
+    assert _approvals(db) == 0
+    monkeypatch.setenv("SARAG_APPROVER_DATABASE_URL", db["approver"])
+    capsys.readouterr()
+    assert main(args) == 0
+    printed = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert printed["message"] == "seal approval recorded" and printed["documents"] == 5
+    assert "SYN-DOC" not in json.dumps(printed)  # identifiers of the approval only
+    assert _approvals(db) == 1
+    assert _elt(db, tmp_path, "ix", approved=False).index_state == "SEALED"
 
 
 def test_cold_reader_refuses_changed_or_unproven_content(
@@ -962,3 +1389,56 @@ def test_cutover_to_another_index_confirms_no_stored_answer(
     history = [{"role": "user", "content": "Q-OLD"}, _turn(old, "OLD-INDEX-CANARY", docs)]
     new.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
     assert "OLD-INDEX-CANARY" not in llm.calls[0].prompt
+
+
+def test_an_empty_rag_dependency_set_stays_bound_to_its_index(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """F2-C: a RAG answer without evidence (abstention before any model call) records the index
+    reference with its empty set; as history it is used under that index only; [] without an
+    index is a direct-provider answer; the provenance endpoint answers an empty set with the
+    index it serves, so the BFF can tell a cutover."""
+    from sarag.app.pg_rag import PgRag
+
+    db = _roles(synth_db)
+    assert _elt(db, tmp_path, "ix").index_state == "SEALED"
+    rag = PgRag(db["reader"], "ix", CFG)
+    rag.warm()
+
+    class NoEvidence(PgRag):
+        def _retrieve(self, query: str) -> Any:
+            outcome, pack, titles, weight, diagnostics = super()._retrieve(query)
+            from sarag.pipeline.context import ContextPack
+
+            return outcome, ContextPack([], pack.tokens, pack.dropped), titles, weight, diagnostics
+
+    empty = NoEvidence(db["reader"], "ix", CFG)
+    llm = ScriptedLLM()
+    out = empty.answer(Q_ONE, [], GroundedGenerator(llm), 20_000, uuid.uuid4())
+    assert not llm.calls and out["action"] == "ABSTAIN" and out["reason_code"] == "NO_EVIDENCE"
+    assert out["provenance"] == {"index_id": "ix", "index_ref": rag.index_ref, "documents": []}
+    assert out["usage"]["input_tokens"] == 0
+    other = "ix-old@" + "0" * 64
+    history = [
+        {"role": "user", "content": "Q-OTHER"},
+        {"role": "assistant", "content": "EMPTY-OTHER-INDEX", "sources": (), "index": other},
+        {"role": "user", "content": "Q-SAME"},
+        {"role": "assistant", "content": "EMPTY-SAME-INDEX", "sources": (), "index": rag.index_ref},
+        {"role": "user", "content": "Q-DIRECT"},
+        {"role": "assistant", "content": "DIRECT-ANSWER", "sources": ()},
+    ]
+    llm = ScriptedLLM()
+    rag.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
+    prompt = llm.calls[0].prompt
+    assert "EMPTY-OTHER-INDEX" not in prompt and "Q-OTHER" not in prompt
+    for kept in ("Q-SAME", "EMPTY-SAME-INDEX", "Q-DIRECT", "DIRECT-ANSWER"):
+        assert kept in prompt, kept
+    c = _client(rag)
+    for index, expected in ((rag.index_ref, rag.index_ref), (other, rag.index_ref)):
+        r = c.post(
+            "/api/v1/provenance",
+            json={"index": index, "documents": []},
+            headers={"Authorization": _token()},
+        )
+        assert r.status_code == 200 and r.json() == {"index_ref": expected, "admitted": []}

@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from elt_allowlist import allowlist_for
+from elt_allowlist import allowlist_for, approve
 
 ADMIN_URL = os.environ.get("SARAG_TEST_RAG_ADMIN_URL", "")
 pytestmark = pytest.mark.skipif(
@@ -89,6 +89,7 @@ def _run(tmp: Path, url: str, index_id: str = "smoke-idx") -> Any:
     cfg = load_pipeline("smoke-hashing")
     logs: list[dict[str, Any]] = []
     manifest = json.loads((tmp / "raw/manifests/smoke.json").read_text("utf-8"))
+    approve(url, manifest, "raw/synthetic/", index_id=index_id)  # F1-A approval authority
     with connect(url) as conn:
         result = run_elt(
             store=LocalBlobStore(tmp),
@@ -118,6 +119,7 @@ def test_migrations_apply_once_and_refuse_edited_files(db_url: str, tmp_path: Pa
         "0002_identity_revocation_replay.sql",
         "0003_sealed_content_integrity.sql",
         "0004_index_lifecycle_boundary.sql",
+        "0005_seal_approval_authority.sql",
     ]
     assert migrate(db_url, dry_run=True) == names
     assert migrate(db_url) == names
@@ -371,6 +373,7 @@ def test_raw_can_live_in_a_separate_read_only_store(db_url: str, tmp_path: Path)
     raw_dir, artifacts = tmp_path / "raw-bucket", tmp_path / "artifact-bucket"
     manifest = _stage(raw_dir, DOCS[:2])
     cfg = load_pipeline("smoke-hashing")
+    approve(db_url, manifest, "raw/synthetic/", index_id="two-stores")
     with connect(db_url) as conn:
         result = run_elt(
             store=LocalBlobStore(artifacts),

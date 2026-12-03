@@ -78,10 +78,15 @@ export function historyFor(messages, providerName) {
   return out;
 }
 
-/** Is `t` an assistant turn the API can verify (a complete, bound dependency set)? */
+/**
+ * Is `t` an assistant turn the API can verify? A RAG answer: its complete dependency set with its
+ * index reference, also when the set is empty (F2-C). A direct-provider answer: `sources: []`
+ * and no index. Anything else (no sources, an empty set with a malformed index) is not.
+ */
 function verifiable(t) {
   if (!Array.isArray(t.sources) || !validDocs(t.sources)) return false;
-  return t.sources.length === 0 || (typeof t.index === "string" && INDEX_REF.test(t.index));
+  if (t.index === undefined) return t.sources.length === 0;
+  return typeof t.index === "string" && INDEX_REF.test(t.index);
 }
 
 /**
@@ -112,7 +117,7 @@ export function fitRagHistory(history, query) {
     if (m.role !== "assistant") continue;
     skipQuestion = false;
     if (!verifiable(m)) { skipQuestion = true; continue; }
-    const turn = { role: "assistant", content, sources: [...m.sources], ...(m.sources.length ? { index: m.index } : {}) };
+    const turn = { role: "assistant", content, sources: [...m.sources], ...(m.index !== undefined ? { index: m.index } : {}) };
     const union = new Set([...deps, ...m.sources]);
     if (union.size > MAX_DEPENDENCIES || kept.length + 1 > HISTORY_MESSAGES || bytes([turn, ...kept]) > REQUEST_BODY_BYTES) break;
     for (const d of m.sources) deps.add(d);
@@ -145,12 +150,18 @@ export async function withholdRevoked(messages, check) {
     wanted.set(deps.index, set);
   }
   const admitted = new Map(); // index -> Set of confirmed documents
+  const current = new Set(); // indexes the API confirmed it serves now (any batch answered)
   let batches = 0;
   for (const [index, docs] of [...wanted].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const confirmed = new Set();
     const all = [...docs].sort();
-    for (let i = 0; i < all.length && batches < MAX_PROVENANCE_BATCHES; i += PROVENANCE_BATCH, batches++) {
-      const batch = all.slice(i, i + PROVENANCE_BATCH);
+    // F2-C: an index whose answers depended on nothing is still asked once (an empty batch), so
+    // its identity is checked like any other: another index or no answer confirms nothing.
+    const parts = all.length ? [] : [[]];
+    for (let i = 0; i < all.length; i += PROVENANCE_BATCH) parts.push(all.slice(i, i + PROVENANCE_BATCH));
+    for (const batch of parts) {
+      if (batches >= MAX_PROVENANCE_BATCHES) break;
+      batches++;
       let got = null;
       try {
         got = await check(index, batch);
@@ -158,14 +169,16 @@ export async function withholdRevoked(messages, check) {
         got = null;
       }
       // A batch that failed confirms nothing; the API's answer is trusted only inside the batch.
-      if (got) for (const d of batch) if (got.has(d)) confirmed.add(d);
+      if (!got) continue;
+      current.add(index);
+      for (const d of batch) if (got.has(d)) confirmed.add(d);
     }
     admitted.set(index, confirmed);
   }
   return messages.map((m) => {
     if (!isRag(m)) return m;
     const deps = storedDependencies(m.metadata);
-    const confirmed = deps && admitted.get(deps.index);
+    const confirmed = deps && current.has(deps.index) ? admitted.get(deps.index) : null;
     const ok = Boolean(deps && confirmed && deps.docs.every((d) => confirmed.has(d)));
     return ok ? m : { ...m, withheld: true };
   });

@@ -468,8 +468,9 @@ class HistoryTurn(BaseModel):
     role: str = Field(pattern=r"^(user|assistant)$")
     content: str = Field(min_length=1, max_length=HISTORY_MESSAGE_CHARS)
     # F2: the complete dependency set the server recorded with an earlier assistant answer (an
-    # account's stored thread; [] = no index evidence) and the index it was recorded under. The
-    # turn is left out of the prompt unless it is bound to this index and all of it is admitted.
+    # account's stored thread) and the index it was recorded under, also for an empty set. A RAG
+    # turn is left out of the prompt unless it is bound to this index and all of it is admitted;
+    # [] without an index is a direct-provider answer (classified by the BFF).
     sources: tuple[DocumentId, ...] | None = Field(default=None, max_length=MAX_DEPENDENCIES)
     index: IndexRef | None = None
 

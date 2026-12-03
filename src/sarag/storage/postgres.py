@@ -51,6 +51,20 @@ def member_digest(chunk_set_ids: Iterable[str]) -> str:
     return hashlib.sha256(",".join(sorted(set(chunk_set_ids))).encode("utf-8")).hexdigest()
 
 
+def binding_record(binding: dict[str, Any], chunking_hash: str, model_key: str) -> dict[str, Any]:
+    """What ``rag.indexes.binding`` holds: the approval's binding plus the pipeline build."""
+    return {**binding, "chunking_hash": chunking_hash, "model_key": model_key}
+
+
+def binding_digest(binding: dict[str, Any], chunking_hash: str, model_key: str) -> str:
+    """``rag.indexes.binding_sha256``: computed the same way by the ELT job (``ensure_index``) and
+    by the approval authority (``sarag.jobs.approve``), so an approval names exactly one binding."""
+    record = binding_record(binding, chunking_hash, model_key)
+    return hashlib.sha256(
+        json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
 def index_identity(binding_sha256: str, members: str) -> str:
     """What an owner publication approval names: ``<index_id>@<identity>`` (C1)."""
     return hashlib.sha256(f"{binding_sha256}:{members}".encode("ascii")).hexdigest()
@@ -113,6 +127,8 @@ def bootstrap_runtime_roles(
     reader_password: str = "",
     replay_role: str | None = None,
     replay_password: str = "",
+    approver_role: str | None = None,
+    approver_password: str = "",
     restrict_connect: bool = False,
 ) -> None:
     """Provision the dev runtime roles after the web and RAG migrations, as sl_migrator.
@@ -120,7 +136,10 @@ def bootstrap_runtime_roles(
     ``app_role`` gets DML on ``public`` (web data), ``rag_role`` owns the RAG writes, and the
     optional ``reader_role`` may only read ``rag`` (the API). The optional ``replay_role`` may only
     record and expire consumed assertions in ``replay.assertions`` (the API, C2), so the RAG
-    connection stays read-only. ``restrict_connect`` removes the
+    connection stays read-only. The optional ``approver_role`` is the seal approval authority
+    (F1-A, ``sarag-job approve-seal``): it may only read the revocations and append to
+    ``rag.seal_approvals``; no runtime role may write that table, and the ELT role and the
+    approver never share membership. ``restrict_connect`` removes the
     default PUBLIC right to connect, so only these roles and sl_migrator reach the database
     (used for an isolated database such as ``scholarlens_synth``)."""
     if (
@@ -128,15 +147,19 @@ def bootstrap_runtime_roles(
         or not rag_password
         or (reader_role and not reader_password)
         or (replay_role and not replay_password)
+        or (approver_role and not approver_password)
     ):
         raise RoleBootstrapError(
-            "APP_PW and RAG_PW (and READER_PW / REPLAY_PW with those roles) are required"
+            "APP_PW and RAG_PW (and READER_PW / REPLAY_PW / APPROVER_PW with those roles)"
+            " are required"
         )
     roles = [(app_role, app_password), (rag_role, rag_password)]
     if reader_role:
         roles.append((reader_role, reader_password))
     if replay_role:
         roles.append((replay_role, replay_password))
+    if approver_role:
+        roles.append((approver_role, approver_password))
     names = [r for r, _ in roles]
     if len(set(names)) != len(names) or "sl_migrator" in names:
         raise RoleBootstrapError("runtime role names must be distinct and not sl_migrator")
@@ -234,6 +257,12 @@ def bootstrap_runtime_roles(
                     " FROM {}",
                     (rag_role,),
                 ),
+                # F1-A round 3: only the approval authority records seal approvals (0005).
+                (
+                    "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON rag.seal_approvals FROM {}",
+                    (rag_role,),
+                ),
+                ("REVOKE ALL ON SEQUENCE rag.seal_approvals_approval_id_seq FROM {}", (rag_role,)),
                 ("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA rag TO {}", (rag_role,)),
                 (
                     "ALTER DEFAULT PRIVILEGES IN SCHEMA rag"
@@ -264,6 +293,19 @@ def bootstrap_runtime_roles(
                     ("GRANT USAGE ON SCHEMA replay TO {}", (replay_role,)),
                     ("GRANT SELECT, INSERT, DELETE ON replay.assertions TO {}", (replay_role,)),
                 ]
+            if approver_role:
+                # The seal approval authority: read the revocations, append approvals. Nothing
+                # else (no lifecycle function, no other table, no DDL).
+                statements += [
+                    ("GRANT USAGE ON SCHEMA rag TO {}", (approver_role,)),
+                    ("REVOKE CREATE ON SCHEMA rag FROM {}", (approver_role,)),
+                    ("GRANT SELECT ON rag.approval_revocations TO {}", (approver_role,)),
+                    ("GRANT SELECT, INSERT ON rag.seal_approvals TO {}", (approver_role,)),
+                    (
+                        "GRANT USAGE ON SEQUENCE rag.seal_approvals_approval_id_seq TO {}",
+                        (approver_role,),
+                    ),
+                ]
             for template, args in statements:
                 conn.execute(sql.SQL(template).format(*(ident(a) for a in args)))
 
@@ -274,6 +316,27 @@ def bootstrap_runtime_roles(
                        OR has_table_privilege(%(rag)s, 'rag.indexes', 'INSERT,UPDATE,DELETE,TRUNCATE')
                        OR has_table_privilege(%(rag)s, 'rag.index_members',
                                               'INSERT,UPDATE,DELETE,TRUNCATE')
+                       OR EXISTS (
+                           SELECT FROM pg_roles r WHERE r.rolname IN (%(app)s, %(rag)s, %(reader)s)
+                           AND has_table_privilege(r.oid, 'rag.seal_approvals',
+                                                   'INSERT,UPDATE,DELETE,TRUNCATE'))
+                       OR (%(approver)s::text IS NOT NULL AND (
+                           pg_has_role(%(rag)s, %(approver)s::text, 'MEMBER')
+                           OR pg_has_role(%(approver)s::text, %(rag)s, 'MEMBER')
+                           OR has_schema_privilege(%(approver)s::text, 'rag', 'CREATE')
+                           OR has_schema_privilege(%(approver)s::text, 'public', 'CREATE')
+                           OR has_table_privilege(%(approver)s::text, 'rag.seal_approvals',
+                                                  'UPDATE,DELETE,TRUNCATE')
+                           OR EXISTS (
+                               SELECT FROM pg_tables WHERE schemaname IN ('public', 'rag')
+                               AND tablename <> 'seal_approvals'
+                               AND has_table_privilege(%(approver)s::text,
+                                   format('%%I.%%I', schemaname, tablename),
+                                   'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+                           OR EXISTS (
+                               SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                               WHERE n.nspname = 'rag' AND p.prosecdef
+                               AND has_function_privilege(%(approver)s::text, p.oid, 'EXECUTE'))))
                        OR EXISTS (
                            SELECT FROM pg_tables WHERE schemaname = 'public'
                            AND has_table_privilege(%(rag)s, format('%%I.%%I', schemaname, tablename),
@@ -293,7 +356,12 @@ def bootstrap_runtime_roles(
                                AND has_table_privilege(%(reader)s,
                                    format('%%I.%%I', schemaname, tablename), 'SELECT')
                            )))""",
-                {"app": app_role, "rag": rag_role, "reader": reader_role},
+                {
+                    "app": app_role,
+                    "rag": rag_role,
+                    "reader": reader_role,
+                    "approver": approver_role,
+                },
             ).fetchone()[0]
             if leaks:
                 raise RoleBootstrapError(
@@ -552,10 +620,8 @@ class RagRepository:
         binding (an idempotent retry). Another binding, a legacy index without provenance or a
         quarantined one is an ``IndexConflict`` (C1): no append across corpus or configuration.
         Returns the binding digest."""
-        record = {**binding, "chunking_hash": chunking_hash, "model_key": model_key}
-        digest = hashlib.sha256(
-            json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest()
+        record = binding_record(binding, chunking_hash, model_key)
+        digest = binding_digest(binding, chunking_hash, model_key)
         # F1-A: the ELT role writes the index row only through rag.create_index (migration 0004).
         state, existing = self._c.execute(
             "SELECT o_state, o_binding_sha256 FROM rag.create_index(%s, %s, %s, %s, %s, %s)",
@@ -597,8 +663,8 @@ class RagRepository:
                 ).fetchone()[0]
             except Exception as error:
                 code = getattr(error, "sqlstate", None)
-                if code == "SL403":
-                    raise IndexConflict("DENY_REVOKED") from None
+                if code == "SL403":  # DENY_REVOKED, DENY_APPROVAL_MISSING/_SCOPE, DENY_EXPIRED
+                    raise IndexConflict(str(error).splitlines()[0][:40]) from None
                 if code == "SL409":
                     raise IndexConflict(str(error).splitlines()[0][:40]) from None
                 raise

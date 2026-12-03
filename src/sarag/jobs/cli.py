@@ -5,6 +5,11 @@
     sarag-job elt --manifest raw/manifests/<name>.json
                   --allowlist raw/manifests/<name>.allowlist.json
                   --pipeline <profile or path> --index-id <id>
+    sarag-job approve-seal --manifest raw/manifests/<name>.json
+                  --allowlist raw/manifests/<name>.allowlist.json
+                  --pipeline <profile or path> --index-id <id>
+                  the seal approval authority (operator, its own credential; never the ELT job):
+                  verifies the signed allowlist and records the approval rag.seal_index requires
     sarag-job revoke (--epoch-floor N | --allowlist ID) [--reason TEXT]
                   append-only revocation, effective at the next check of every running job and
                   at the next request of the API (C6)
@@ -28,6 +33,12 @@ Configuration (environment, injected from Secret Manager / job settings):
                              with SARAG_REMOTE_EMBEDDING_APPROVED=1 and a remote_embedding approval
                              signed in the allowlist (SEC9C-09, C5)
     REPLAY_PW, SARAG_REPLAY_ROLE    optional API replay role (bootstrap-roles, C2)
+    APPROVER_PW, SARAG_APPROVER_ROLE  optional seal approval authority role (bootstrap-roles,
+                             F1-A); it may only read revocations and append rag.seal_approvals
+    SARAG_APPROVER_DATABASE_URL   approve-seal only: the approver role's URL (never given to
+                             the ELT job)
+    SARAG_APPROVER_TRUSTED_KEYS   approve-seal only: owner public keys the authority trusts
+                             (same format as SARAG_ELT_TRUSTED_KEYS); SARAG_APPROVER_MIN_EPOCH
 
 Exit codes: 0 success, 1 some documents failed (rerun to retry them), 2 usage/config error.
 """
@@ -79,6 +90,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     e.add_argument("--pipeline", required=True, help="profile name or JSON file")
     e.add_argument("--index-id", required=True)
     e.add_argument("--allow-partial", action="store_true", help="exit 0 even if documents failed")
+    a = sub.add_parser("approve-seal", help="approval authority: record a verified seal approval")
+    a.add_argument("--manifest", required=True, help="object key under raw/manifests/")
+    a.add_argument("--allowlist", required=True, help="signed allowlist under raw/manifests/")
+    a.add_argument("--pipeline", required=True, help="profile name or JSON file")
+    a.add_argument("--index-id", required=True)
     k = sub.add_parser("keygen", help="owner: new Ed25519 allowlist key (offline)")
     k.add_argument("--out", required=True, help="new file for the private key (must not exist)")
     s = sub.add_parser("sign-allowlist", help="owner: sign an admission allowlist payload")
@@ -125,6 +141,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 reader_password=os.environ.get("READER_PW", ""),
                 replay_role=os.environ.get("SARAG_REPLAY_ROLE") or None,
                 replay_password=os.environ.get("REPLAY_PW", ""),
+                approver_role=os.environ.get("SARAG_APPROVER_ROLE") or None,
+                approver_password=os.environ.get("APPROVER_PW", ""),
                 restrict_connect=os.environ.get("SARAG_RESTRICT_CONNECT") == "1",
             )
         except RoleBootstrapError as error:
@@ -146,6 +164,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             RagRepository(conn).revoke(kind, value, args.reason)
         print(json.dumps({"severity": "INFO", "message": "revocation recorded", "kind": kind}))
         return 0
+
+    if args.command == "approve-seal":
+        return _approve_seal(args)
 
     from sarag.adapters.blobstore import open_store
     from sarag.jobs.elt import run_elt
@@ -222,6 +243,56 @@ def main(argv: Sequence[str] | None = None) -> int:
     if result.stopped:
         return 2
     return 0 if result.status == "SUCCEEDED" or args.allow_partial else 1
+
+
+def _approve_seal(args: argparse.Namespace) -> int:
+    """The seal approval authority (F1-A): its own database credential and trusted keys; reads
+    the manifest and the allowlist read-only from the raw store. Prints identifiers only."""
+    from sarag.adapters.blobstore import open_store
+    from sarag.jobs.admission import AdmissionDenied, trusted_keys
+    from sarag.jobs.approve import approve_seal, summary
+    from sarag.jobs.elt import MAX_MANIFEST_BYTES, read_bounded
+    from sarag.storage.postgres import connect
+
+    def refused(code: str) -> int:
+        print(json.dumps({"severity": "ERROR", "message": "seal approval refused", "code": code}))
+        return 2
+
+    url = os.environ.get("SARAG_APPROVER_DATABASE_URL", "")
+    location = os.environ.get("SARAG_RAW_STORE") or os.environ.get("SARAG_ARTIFACT_STORE", "")
+    if not url or not location:
+        return refused("DENY_TRUST_CONFIG")
+    if not args.manifest.startswith("raw/manifests/") or not args.allowlist.startswith(
+        "raw/manifests/"
+    ):
+        return refused("DENY_MANIFEST_FIELDS")
+    try:
+        keys = trusted_keys(os.environ.get("SARAG_APPROVER_TRUSTED_KEYS", ""))
+        min_epoch = int(os.environ.get("SARAG_APPROVER_MIN_EPOCH", "1"))
+    except ValueError:
+        return refused("DENY_TRUST_CONFIG")
+    raw = open_store(location)
+    try:
+        manifest_bytes = read_bounded(raw, args.manifest, MAX_MANIFEST_BYTES)
+        allowlist_bytes = read_bounded(raw, args.allowlist, MAX_MANIFEST_BYTES)
+    except Exception:
+        return refused("DENY_MANIFEST_FIELDS")
+    with connect(url) as conn:
+        try:
+            approval = approve_seal(
+                conn,
+                allowlist_bytes=allowlist_bytes,
+                keys=keys,
+                manifest_bytes=manifest_bytes,
+                manifest_key=args.manifest,
+                config=load_pipeline(args.pipeline),
+                index_id=args.index_id,
+                min_epoch=min_epoch,
+            )
+        except AdmissionDenied as denied:
+            return refused(denied.code)
+    print(json.dumps(summary(approval)))
+    return 0
 
 
 def _owner_command(args: argparse.Namespace) -> int:

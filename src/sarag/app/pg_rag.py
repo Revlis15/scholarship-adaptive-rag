@@ -34,11 +34,12 @@ Revocation while serving (SEC9C-07, C4). Decision points, each one statement on 
 A revocation committed after the dispatch read cannot recall what the provider already received;
 it only stops the answer from being shown. No database lock is held across the provider call.
 History: an assistant turn is sent to the model only with server-verified ``sources`` (the stored
-provenance of an account's answer, bound to this index's ``index_ref``; ``[]`` for an answer that
-used no index evidence) whose documents are all admitted at the dispatch decision, the same
-statement that authorises the evidence. An assistant turn without them (guest history from the
-browser, a stored answer without provenance or from another index) is left out with its question:
-unverified text is not evidence. Limits: ``sarag.app.history_contract``.
+provenance of an account's RAG answer, always bound to this index's ``index_ref``, an empty set
+included; ``[]`` without an index only for a direct-provider answer) whose documents are all
+admitted at the dispatch decision, the same statement that authorises the evidence. An
+assistant turn without them (guest history from the browser, a stored answer without provenance
+or from another index) is left out with its question: unverified text is not evidence.
+Limits: ``sarag.app.history_contract``.
 """
 
 from __future__ import annotations
@@ -443,9 +444,10 @@ class PgRag:
         """The prompt history and the documents it adds to the answer's dependencies (F2).
 
         A user turn is the user's own text. An assistant turn is used only with its complete,
-        server-recorded dependency set (``sources``; ``[]`` = no index evidence), bound to this
-        index (``index`` = ``index_ref``) and entirely admitted at the dispatch decision
-        (``valid_docs``). Otherwise (guest history, no provenance, another index, a revoked
+        server-recorded dependency set (``sources``, possibly empty), bound to this index
+        (``index`` = ``index_ref``) and entirely admitted at the dispatch decision
+        (``valid_docs``); or, for a direct-provider answer, ``sources = []`` without ``index``.
+        Otherwise (guest history, no provenance, another index, a revoked
         source) it is left out together with the question it answered. Walking from the newest
         turn, the first assistant turn whose dependencies would take the answer past
         ``max_dependencies`` ends the history: it and everything older are left out whole; a
@@ -461,8 +463,13 @@ class PgRag:
             if h.get("role") != "assistant":
                 continue
             sources = h.get("sources")
+            index = h.get("index")
+            # F2-C: an answer of a direct provider (classified by the BFF) is ``[]`` without an
+            # index; a RAG answer always carries its index, also with an empty dependency set,
+            # and is used only under this index.
             usable = sources is not None and (
-                not sources or (h.get("index") == self.index_ref and set(sources) <= valid_docs)
+                (index is None and not sources)
+                or (index == self.index_ref and set(sources) <= valid_docs)
             )
             if usable and len(pack_docs | deps | set(sources or ())) > self.max_dependencies:
                 ended, usable = True, False

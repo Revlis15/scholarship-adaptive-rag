@@ -83,6 +83,45 @@ def signed(payload: Mapping[str, Any], private: bytes = PRIVATE, key_id: str = K
     return sign_allowlist(payload, private, key_id)
 
 
+def approve(
+    url: str,
+    manifest: Mapping[str, Any],
+    namespace: str,
+    *,
+    index_id: str = "smoke-idx",
+    manifest_key: str = MANIFEST_KEY,
+    pipeline: str = "smoke-hashing",
+    data: bytes | None = None,
+    **overrides: Any,
+) -> Any:
+    """F1-A: the approval authority records the seal approval for exactly the allowlist the job
+    will use (same payload arguments as ``allowlist_for``), through ``url`` (the approver role, or
+    an administrator in tests without runtime roles)."""
+    from sarag.jobs.approve import approve_seal
+    from sarag.jobs.cli import load_pipeline
+    from sarag.storage.postgres import connect
+
+    payload = payload_for(
+        manifest,
+        namespace,
+        index_id=index_id,
+        manifest_key=manifest_key,
+        pipeline=pipeline,
+        data=data,
+        **overrides,
+    )
+    with connect(url) as conn:
+        return approve_seal(
+            conn,
+            allowlist_bytes=signed(payload),
+            keys=KEYS,
+            manifest_bytes=data or manifest_bytes(manifest),
+            manifest_key=manifest_key,
+            config=load_pipeline(pipeline),
+            index_id=index_id,
+        )
+
+
 def allowlist_for(
     manifest: Mapping[str, Any], namespace: str, **overrides: Any
 ) -> VerifiedAllowlist:

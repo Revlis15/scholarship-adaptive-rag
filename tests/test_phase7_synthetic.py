@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from elt_allowlist import allowlist_for
+from elt_allowlist import allowlist_for, approve
 from sarag.app.pg_rag import _extract, weights, words
 from sarag.pipeline.context import ContextPack, Evidence
 
@@ -77,7 +77,7 @@ def synth_db() -> Iterator[dict[str, str]]:
     suffix = uuid.uuid4().hex[:6]  # cluster-wide roles: unique per test run, dropped afterwards
     urls = {"admin": make_conninfo(**params), "name": name, "suffix": suffix}
     urls["migrator"] = make_conninfo(**dict(params, user="sl_migrator", password=migrator_pw))
-    for role in ("app", "rag", "reader"):
+    for role in ("app", "rag", "reader", "approver"):
         urls[role] = make_conninfo(
             **dict(params, user=f"sl_t{role}_{suffix}", password=f"pw-{role}")
         )
@@ -86,7 +86,7 @@ def synth_db() -> Iterator[dict[str, str]]:
     finally:
         with psycopg.connect(ADMIN_URL, autocommit=True) as admin:
             admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-            for role in ("app", "rag", "reader"):
+            for role in ("app", "rag", "reader", "approver"):
                 admin.execute(f"DROP ROLE IF EXISTS sl_t{role}_{suffix}")
 
 
@@ -125,6 +125,8 @@ def test_synthetic_roles_elt_and_answers(synth_db: dict[str, str], tmp_path: Pat
         "rag_role": f"sl_trag_{sfx}",
         "reader_role": f"sl_treader_{sfx}",
         "reader_password": "pw-reader",
+        "approver_role": f"sl_tapprover_{sfx}",
+        "approver_password": "pw-approver",
         "restrict_connect": True,
     }
     bootstrap_runtime_roles(synth_db["migrator"], **roles)
@@ -133,6 +135,14 @@ def test_synthetic_roles_elt_and_answers(synth_db: dict[str, str], tmp_path: Pat
     _stage(tmp_path)
     cfg = load_pipeline("smoke-hashing")
     manifest = json.loads((SYN / "elt_manifest.json").read_text("utf-8"))
+    # F1-A: the approval authority (its own role) records the seal approval first.
+    approve(
+        synth_db["approver"],
+        manifest,
+        "raw/dev-synthetic-phase7/",
+        index_id="dev-synthetic-phase7",
+        manifest_key="raw/manifests/dev-synthetic-phase7.json",
+    )
     with connect(synth_db["rag"]) as conn:
         result = run_elt(
             store=LocalBlobStore(tmp_path),

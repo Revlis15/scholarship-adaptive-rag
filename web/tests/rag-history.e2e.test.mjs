@@ -39,6 +39,14 @@ function startApi() {
       const send = (status, obj) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
       if (req.url === "/api/v1/answer") {
         state.answers.push(body);
+        if (body.query.includes("[[no-evidence]]")) { // ABSTAIN before any model call
+          return send(200, {
+            labels: ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK"], action: "ABSTAIN",
+            answer: null, reason_code: "NO_EVIDENCE", trace_id: "t", build_id: "b", diagnostics: {}, citations: [],
+            usage: { input_tokens: 0, output_tokens: 0, source: "none" },
+            provenance: { index_id: "ix", index_ref: IX, documents: [] },
+          });
+        }
         return send(200, {
           labels: ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK"], action: "ANSWER",
           answer: "Theo nguồn [E1].", reason_code: null, trace_id: "t", build_id: "b", diagnostics: {},
@@ -152,6 +160,31 @@ test("reopening: shown while valid; withheld when revoked, from another index or
   const count = await db.pool.query("SELECT count(*)::int AS n FROM chat_messages WHERE thread_id = $1", [threadId]);
   assert.equal(count.rows[0].n, 5);
 });
+
+test("F2-C: an answer without evidence keeps its index through storage, follow-up and reopening", async () => {
+  const cookie = await sessionFor(users.a);
+  api.state.mode = "valid";
+  const first = await call("/api/chat", { body: { message: "Câu không có nguồn [[no-evidence]]" }, cookie });
+  assert.equal(first.status, 200, first.text);
+  const t = first.json.threadId;
+  const stored = await db.pool.query("SELECT metadata FROM chat_messages WHERE thread_id = $1 AND role = 'assistant'", [t]);
+  assert.deepEqual(stored.rows[0].metadata.deps, { index: IX, docs: [] });
+  const next = await call("/api/chat", { body: { message: "Hỏi tiếp?", threadId: t }, cookie });
+  assert.equal(next.status, 200, next.text);
+  const turn = api.state.answers.at(-1).history.at(-1); // the no-evidence answer, bound to IX
+  assert.deepEqual({ role: turn.role, sources: turn.sources, index: turn.index }, { role: "assistant", sources: [], index: IX });
+  const open = async (mode) => {
+    api.state.mode = mode;
+    const r = await call(`/api/threads/${t}`, { method: "GET", cookie });
+    return r.json.thread.messages.filter((m) => m.role === "assistant")[0];
+  };
+  assert.equal((await open("valid")).withheld, undefined);
+  assert.deepEqual(api.state.checks.at(-1).index, IX);
+  assert.equal((await open("other")).withheld, true); // the API serves another index now
+  assert.equal((await open("down")).withheld, true); // provenance unavailable
+  api.state.mode = "valid";
+});
+
 
 test("another account cannot read the thread; a guest's browser history carries no answer", async () => {
   assert.equal((await call(`/api/threads/${threadId}`, { method: "GET", cookie: await sessionFor(users.b) })).status, 404);

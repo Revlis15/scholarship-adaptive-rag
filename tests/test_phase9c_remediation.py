@@ -671,6 +671,24 @@ def _real_elt(root: Path, url: str, allowlist: Any, index_id: str = "idx", **kw:
     from sarag.storage.postgres import RagRepository, connect
 
     store = kw.pop("store", None) or LocalBlobStore(root)
+    # F1-A: the approval authority records the seal approval for exactly this allowlist first;
+    # an allowlist it refuses records nothing (the job is then refused at the seal at the latest).
+    from sarag.jobs.admission import AdmissionDenied
+    from sarag.jobs.approve import approve_seal
+
+    try:
+        with connect(url) as conn:
+            approve_seal(
+                conn,
+                allowlist_bytes=signed(allowlist.payload.model_dump(mode="json")),
+                keys=KEYS,
+                manifest_bytes=(root / MK).read_bytes(),
+                manifest_key=MK,
+                config=sec.CFG,
+                index_id=index_id,
+            )
+    except (AdmissionDenied, FileNotFoundError):
+        pass
     with connect(url) as conn:
         return run_elt(
             store=store,
