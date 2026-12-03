@@ -14,11 +14,19 @@
 
 ## Phase 9C: focused closure F1/F2 (03/12/2026)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`75c63e3`** (thay `ce1984b`).
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`2681071`** (vòng 2, thay `75c63e3`; vòng 1 thay `ce1984b`).
 
-- **F1:** nội dung được phục vụ của index đã seal giờ bất biến trong DB (migration `0003`); có content digest; role ELT không còn là chủ bảng.
-- **F2:** điểm quyết định response kiểm toàn bộ evidence đã dispatch cùng phụ thuộc history; BFF lưu provenance và ẩn câu trả lời đã lưu khi nguồn bị thu hồi.
-- **Kiểm thử:** Python 582, web 231, e2e 58; parity giữ nguyên; số câu SQL không đổi.
+- **F1:**
+  - Vòng 1: nội dung được phục vụ của index đã seal giờ bất biến trong DB (migration `0003`); có content digest; role ELT không còn là chủ bảng.
+  - Vòng 2 (F1-A): migration `0004` ràng buộc lifecycle tại ranh giới DB. Index mới luôn khởi đầu ở `BUILDING`; trigger seal tự khóa và kiểm. Role runtime mất quyền ghi trực tiếp, chỉ còn các hàm SECURITY DEFINER.
+- **F2:**
+  - Vòng 1: điểm quyết định response kiểm toàn bộ evidence đã dispatch cùng phụ thuộc history; BFF lưu provenance và ẩn câu trả lời đã lưu khi nguồn bị thu hồi.
+  - Vòng 2 (F2-A, F2-B): một contract chung với các giới hạn tách riêng; provenance gắn index; một câu SQL quyết định cho evidence và history; kiểm thread theo batch.
+- **Kiểm thử vòng 2:**
+  - Python 590, web 236, e2e 62.
+  - Parity giữ nguyên.
+  - Số câu SQL: `answer` có history giảm 7 → 5.
+- **Tái hiện:** các probe FAIL của Codex đều tái hiện được trên `75c63e3` và đạt trên `2681071`.
 - **Tài liệu:** `SCHOLARLENS_PHASE9C_FOCUSED_CLOSURE.md`, `CODEX_PHASE9C_FOCUSED_REREVIEW_HANDOFF.md`.
 - **Gate còn mở:** F3–F6, INT-01, SEC9C-22. Chính sách hiển thị history chờ owner.
 

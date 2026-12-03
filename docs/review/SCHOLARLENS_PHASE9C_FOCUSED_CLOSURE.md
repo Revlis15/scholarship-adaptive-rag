@@ -1,15 +1,14 @@
 # ScholarLens — Phase 9C Focused Closure (F1, F2)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 03/12/2026
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 03/12/2026 (vòng 2)
 
 | Mục | Giá trị |
 |---|---|
 | Nhánh | `deploy/gcp-dev-v1.2` (local, chưa push) |
-| Đầu vào | Candidate `ce1984b`, tài liệu `901be45` |
-| Kết luận re-review | `CHANGES_REQUIRED`: `docs/review/SCHOLARLENS_PHASE9C_CODEX_REREVIEW.md`, checklist tab `87_Phase9C_Focused_Closure` |
-| Commit code | **`75c63e3`** |
-| Tài liệu | Commit ngay sau `75c63e3` |
-| Phạm vi cần re-review | `ce1984b..75c63e3` |
+| Vòng 1 | Đầu vào `ce1984b` + `SCHOLARLENS_PHASE9C_CODEX_REREVIEW.md`; code **`75c63e3`**, tài liệu `40321ad` |
+| Focused review vòng 1 | `CHANGES_REQUIRED`: `docs/review/SCHOLARLENS_PHASE9C_FOCUSED_CODEX_REVIEW.md` (F1-A, F2-A, F2-B), checklist tab `87_Phase9C_Focused_Closure` |
+| Vòng 2 (remaining F1/F2) | Code **`2681071`**; tài liệu ở commit ngay sau. Xem mục [Vòng 2](#vòng-2-remaining-f1f2-closure-2681071) |
+| Phạm vi cần re-review | **`75c63e3..2681071`** (vòng 1 đã được review: `ce1984b..75c63e3`) |
 
 Lượt này chỉ sửa hai blocker local F1 và F2. Các gate F3, F4, F5, F6 và INT-01 giữ nguyên trạng thái và **không** được đánh dấu là đạt. Ngoại lệ duy nhất là một điểm F5 nằm trong phần khóa của F1, xem bên dưới.
 
@@ -139,19 +138,130 @@ Seal ghi `content_digest = rag.content_digest(index)` (dòng 134). Digest băm c
 | gitleaks (patch `ce1984b..75c63e3`, `--redact`) | 0 phát hiện |
 | UI survey | **Không chạy lại**: không có mã UI nào đổi. Phần hiển thị history bị ẩn do server thay text, đã có unit test và kiểm tĩnh |
 
+## Vòng 2: remaining F1/F2 closure (`2681071`)
+
+Focused review của Codex trên `75c63e3` kết luận `CHANGES_REQUIRED` với ba finding. Vòng này đóng cả ba bằng bất biến ở DB và một contract chung, không vá từng trường hợp. Chỉ sửa F1/F2 và các hồi quy trực tiếp.
+
+### Tái hiện probe FAIL trên `75c63e3` và kết quả trên `2681071`
+
+Script `test_repro_r2.py` (thư mục evidence `phase9c-remaining-2681071`) chạy trên cả hai tree, với PostgreSQL 17 + pgvector tạm và role runtime thật từ `bootstrap_runtime_roles`.
+
+| Probe | `75c63e3` | `2681071` |
+|---|---|---|
+| F1-A: role ELT INSERT index mới ở trạng thái `SEALED` | thực hiện được | `42501` |
+| F1-A: role ELT INSERT `index_members` trực tiếp | thực hiện được | `42501` |
+| F1-A: role ELT `UPDATE rag.indexes SET state='SEALED'` | thực hiện được | `42501` |
+| F1-A: role ELT upsert `ON CONFLICT DO UPDATE` trên `rag.indexes` | thực hiện được | `42501` |
+| F1-A: seal bằng SQL trực tiếp trong khi writer chèn chunk vào set thành viên (chưa commit) | seal commit ngay, không chờ writer; set đã seal chứa chunk của writer; digest lệch | seal (`rag.seal_index` gọi trực tiếp) **chờ** writer, rồi từ chối `23514 chunk count`; index vẫn `BUILDING` |
+| F2-A: lượt hỏi tiếp có 7 nguồn phụ thuộc | `422 too_long` | được nhận |
+| F2-A: `trimHistory` với lượt direct provider (`sources: []`) | bỏ mất `[]`, thành lượt thiếu provenance | giữ `[]` |
+| F2-B: nguồn của history bị thu hồi sau lần đọc history, trước quyết định dispatch | lượt đó **vẫn tới provider** (bị ẩn sau đó) | không tới provider; câu trả lời vẫn `ANSWER` |
+| F2-B: câu trả lời lưu theo index `ix` được index `ix2` (cùng document ID) xác nhận | xác nhận cả hai tài liệu | `[]` |
+
+### F1-A: seal được ràng buộc ở ranh giới DB
+
+**Kiểm toán đường ghi:**
+- **Trước sửa:** role ELT có `INSERT/UPDATE/DELETE` trên `rag.indexes` và `rag.index_members` (bootstrap cấp `ON ALL TABLES`). Bất kỳ đường SQL nào cũng có thể tạo, seal hoặc đổi trạng thái mà không theo thứ tự khóa của repository.
+- **Trigger:** trigger seal của `0003` kiểm nội dung nhưng không tự lấy khóa; INSERT không bị kiểm trạng thái khởi tạo.
+- **Các đường khác đã xem:** owner hoặc superuser (ngoài phạm vi), `ensure_model_hnsw` (không chạm lifecycle), cascade (`index_members` chỉ cascade khi xoá index `BUILDING`), TRUNCATE (đã chặn từ `0003`).
+
+**Migration mới `0004_index_lifecycle_boundary.sql`** (không sửa migration cũ):
+- **Trigger `index_created`** (BEFORE INSERT, áp dụng cho mọi role, kể cả owner): index mới phải ở `BUILDING`, không có member digest, content digest hay `sealed_at`.
+- **`rag.index_lifecycle`** (thay bằng bản mới): ở bước `BUILDING → SEALED`, trigger **tự khóa** các chunk set thành viên rồi các document của chúng bằng `FOR UPDATE`, theo cùng thứ tự với job. Dòng index đã bị khóa sẵn bởi chính lệnh UPDATE. Sau đó mới kiểm và băm nội dung. Ngoài `READ COMMITTED` thì từ chối, vì snapshot cố định sẽ không thấy writer đã commit trong lúc chờ. Mọi đường có thể seal, kể cả owner, đều serialize với writer và kiểm đúng dữ liệu đã commit.
+- **Thu quyền ghi trực tiếp:** migration thu `INSERT/UPDATE/DELETE/TRUNCATE` trên `rag.indexes` và `rag.index_members` khỏi mọi role không phải owner, áp dụng cho cả DB đã bootstrap trước đó. `bootstrap_runtime_roles` thu lại sau mỗi lần cấp `ON ALL TABLES`, và kiểm leak sẽ từ chối nếu role ELT còn các quyền này.
+- **Đường thực thi có kiểm soát** (SECURITY DEFINER, owner là migrator, `search_path` cố định, `EXECUTE` thu khỏi `PUBLIC`; role reader không gọi được):
+
+  | Hàm | Việc làm |
+  |---|---|
+  | `rag.create_index` | Tạo index `BUILDING` theo binding, hoặc trả về dòng đã có (idempotent) |
+  | `rag.lock_index_for_seal` | `approval_revocations` ở chế độ SHARE, rồi index → chunk set → document `FOR UPDATE` |
+  | `rag.seal_index` | Lấy cùng các khóa; kiểm binding và các revocation DB đang giữ (allowlist, epoch floor), tức phần approval mà DB kiểm được; rồi thêm members và seal. Nội dung và member digest do trigger kiểm |
+  | `rag.quarantine_index` | `BUILDING → QUARANTINED` |
+
+- **Repository:** `ensure_index`, `commit_index` và `quarantine_index` gọi các hàm trên. `commit_index` gọi `lock_index_for_seal`, rồi `assert_active()` kiểm lại approval đã ký (cửa sổ hiệu lực, revocation) sau khi chờ khóa, rồi gọi `seal_index`, tất cả trong một transaction. Mã lỗi `SL409`/`SL403` được ánh xạ về `IndexConflict`, nên ELT dừng và quarantine như trước.
+- **Ranh giới approval:** chữ ký Ed25519 và cửa sổ hiệu lực của allowlist không kiểm được trong SQL. Nếu dùng credential ELT để gọi thẳng `seal_index`, đường này bỏ qua đúng bước kiểm đó ở phía job. Nó vẫn không bỏ qua được khóa, revocation, binding hay kiểm nội dung. Approval để **phục vụ** vẫn do API kiểm: synthetic thì kiểm theo bytes, các loại khác cần publication approval của owner theo đúng identity.
+
+**Test với role thật** (`tests/test_phase9c_focused.py`):
+- INSERT, INSERT `SEALED`, upsert, UPDATE seal, DELETE, TRUNCATE, members: đều `42501`.
+- Role reader không gọi được `seal_index` hay `quarantine_index`.
+- Owner cũng không tạo được index `SEALED` (`23514`), không seal được trong `REPEATABLE READ`.
+- Gọi `seal_index` trực tiếp khi writer đang giữ khóa: seal chờ rồi từ chối. Binding sai cho `SL409`; epoch floor bị thu hồi cho `SL403`.
+- Hai seal đồng thời: một `SEALED`, một `REUSED`.
+- Các test race writer-first và seal-first của vòng 1 (đi qua repository), ingest/reuse, admission/thu hồi/quarantine vẫn đạt.
+
+### F2-A: một contract history/provenance
+
+**Contract dùng chung** (`src/sarag/app/history_contract.py` ↔ `web/lib/chat/answer-provenance.mjs`; test web đọc cả hai file và so sánh). Mỗi giới hạn tách riêng:
+
+| Giới hạn | Giá trị | Ý nghĩa |
+|---|---|---|
+| `HISTORY_MESSAGES`, `HISTORY_MESSAGE_CHARS` | 6, 1500 | Ngữ cảnh prompt, không phải số dependency |
+| `MAX_DEPENDENCIES` | 64 | Số tài liệu một câu trả lời được phụ thuộc: evidence + toàn bộ phần kế thừa từ history. Phải ≥ `context.max_chunks` (≤ 50), `PgRag` kiểm khi khởi tạo |
+| `PROVENANCE_BATCH` | 128 | Số ID trong một request `/api/v1/provenance` |
+| `REQUEST_BODY_BYTES` | 32 768 | Giới hạn byte của body `/api/v1/answer` và `/api/v1/provenance`. Trước đây dùng chung 4 KiB, nên 6 lượt history đầy không vừa. `/ask` giữ 4 KiB. Batch provenance lớn nhất vẫn vừa |
+| `DOCUMENT_ID`, `INDEX_REF` | regex | ID được kiểm ở cả hai phía |
+
+**Quy tắc:**
+- Dependencies được dedupe theo ID và **gắn với index reference** (`<index_id>@<identity>`).
+- Một lượt assistant luôn mang **toàn bộ** tập dependency đã lưu, không bao giờ một phần. Câu trả lời mới kế thừa toàn bộ dependency của các lượt history được dùng, nên tập này tích lũy qua nhiều lượt.
+- Đi từ lượt mới nhất về trước: lượt assistant không kiểm chứng được (khách, thiếu provenance, sai dạng, index khác, nguồn bị thu hồi) bị loại **cùng câu hỏi của nó**. Lượt đầu tiên vượt giới hạn message, dependency hoặc byte sẽ cắt history tại đó: lượt ấy và mọi lượt cũ hơn bị loại nguyên vẹn.
+- BFF (`fitRagHistory`) và API (`_fit_history`) áp cùng quy tắc. API còn tính cả evidence của câu hỏi hiện tại vào giới hạn 64.
+- `[]` (câu trả lời của direct provider, không dùng evidence của index) được giữ, khác với thiếu trường. Đã sửa `trimHistory`.
+
+### F2-B: một điểm quyết định cho evidence và history; ràng buộc index
+
+- **`PgIndexSearch.authorize(chunk_ids, document_ids)`:** **một** câu SQL, tức một snapshot policy, quyết định cả evidence lẫn document của history. Cả hai đều yêu cầu index còn `SEALED`, approval chưa bị thu hồi theo ID hay epoch floor, và document còn `ADMITTED`. Câu SQL này dùng ở dispatch (ngay trước model call), ở response, và ở endpoint provenance. Không còn lần đọc history riêng nào trước đó, nên nguồn bị thu hồi trước quyết định dispatch không tới provider.
+- **Provenance** gồm `index_id`, `index_ref` và `documents`. BFF lưu `deps: {index, docs}`. Lượt history gửi `sources` cùng `index`; API chỉ dùng lượt có `index == index_ref` hiện tại. Định dạng cũ (mảng không gắn index, chỉ có ở dữ liệu local của `75c63e3`) được coi là legacy nên bị ẩn.
+- **`/api/v1/provenance`:** nhận `{index, documents ≤ 128}` và trả `{index_ref, admitted}`. Index khác thì không xác nhận gì (`[]`); BFF cũng từ chối response có `index_ref` khác. Policy bị thu hồi hoặc index không còn phục vụ được thì trả 503 (fail closed).
+- **BFF khi mở thread:** kiểm theo từng index, theo batch ≤ 128, tối đa 8 batch. Batch lỗi chỉ ẩn các câu trả lời phụ thuộc vào nó. Dependency vượt ngân sách batch được coi là chưa biết và bị ẩn.
+- **Đổi provider:** câu trả lời RAG đã lưu không bao giờ vào prompt của direct provider, vì đường đó không kiểm được (`historyFor(..., provider.name)`); nó bị loại cùng câu hỏi. Câu trả lời direct vào RAG với `sources: []`.
+- **Không giữ transaction DB qua model call.** Không thêm LLM call, cache, service hay framework. Usage và settlement không đổi: câu trả lời bị ẩn vẫn báo usage.
+
+### Test bắt buộc của F2
+
+| # | Ca | Python (`test_phase9c_focused.py`) | Web |
+|---|---|---|---|
+| 1 | Hỏi tiếp có 7 nguồn phụ thuộc | Qua HTTP thật: 200, không 422. Với ID chưa biết, lượt bị loại nguyên vẹn. Ở mức `PgRag`: dùng đủ 7 | `fitRagHistory` giữ đủ 7; e2e gửi đủ 7 kèm `index` |
+| 2 | Tích lũy qua nhiều lượt | Ba lượt nối nhau: `P1 ⊆ P2 ⊆ P3` | Chuỗi 10 → 30 → 60 dependency giữ nguyên |
+| 3 | Tại và vượt giới hạn | 64 nhận, 65 → 422; 6 message nhận, 8 → 422; body > 32 KiB → 413. Đúng giới hạn thì giữ; vượt thì bỏ lượt và mọi lượt cũ hơn; không bao giờ cắt | 64/65; hợp hai lượt 80 > 64; số message; byte (ký tự điều khiển và tiếng Việt) |
+| 4 | Thu hồi sau khi đọc history, trước quyết định dispatch | Barrier ngay trước câu `authorize`: lượt bị loại trước model call; evidence và history nằm trong **một** câu SQL | — |
+| 5 | Thu hồi trong lúc sinh | `ABSTAIN SOURCE_REVOKED`, usage còn (ca A+B của vòng 1 vẫn đạt) | — |
+| 6 | History hợp lệ, legacy, bị thu hồi, provenance unavailable | Hợp lệ được dùng; legacy, khách, index khác, nguồn bị thu hồi bị loại cùng câu hỏi; endpoint lỗi → 503 | Ma trận withhold theo batch và theo index; e2e: valid → hiện; revoked, index khác, API down, legacy → ẩn; bản ghi giữ nguyên |
+| 7 | Cách ly người dùng, khách | Endpoint chỉ cho principal BFF | DB local: tài khoản B nhận `null` hoặc 404; khách không gửi được `sources` (422); lượt assistant của khách bị loại cùng câu hỏi |
+
+E2E mới `web/tests/rag-history.e2e.test.mjs` chạy trên bản build production (`next start`) với DB local, session ký và một stand-in FastAPI loopback (không model, không corpus). Nó kiểm: provenance được lưu nhưng không ra trình duyệt; follow-up gửi đủ 7 dependency kèm index; hiện hoặc ẩn khi mở lại thread; 404 khi tài khoản khác đọc; history của khách.
+
+### Hồi quy vòng 2
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Python `pytest` (PostgreSQL tạm; bỏ qua hai file gold chưa track) | **590 passed**, 0 skipped. Gồm 18 test tập trung và **11/11** case sanitized |
+| ruff, ruff format, mypy, repo hygiene, `git diff --check` | Sạch: 120 file; mypy 80; 497 file tracked, 0 vấn đề |
+| Web `npm test` (có `SARAG_TEST_PG_ADMIN_URL`) | **236/236**, 0 skip |
+| Web `npm run test:e2e` | **62/62** (58 cũ + 4 mới). Trong một lượt chạy toàn bộ trước đó, test `provider failures become clear error codes…` của `v12.e2e` thất bại một lần. Chạy lại riêng `v12.e2e` đạt 22/22, chạy lại toàn bộ đạt 62/62; test này đi qua đường Gemini guest với timeout 1,5 s, không qua phần đã đổi |
+| `tsc`, build HUST | Sạch; metadata 0 vấn đề, publication vẫn PENDING |
+| Số câu SQL | `ask` 3,6 → 3,6; `answer` không history 5 → 5; `answer` có một lượt history **7 → 5** (history gộp vào câu quyết định) |
+| Độ trễ local (3 vòng xen kẽ, cùng máy) | `ask` p50 8,62/8,88/7,23 → 8,35/8,16/7,56 ms. `answer` p50 10,74/11,74/7,12 → 12,39/11,60/8,89 ms: trung vị tăng khoảng 1 ms, nằm trong biên dao động giữa các vòng. `warm` 54/40/35 → 34/28/23 ms. ELT 7 tài liệu 402–528 → 311–408 ms |
+| Parity (5 câu cố định) | Digest `27ec3aa7…a07` giống hệt trên `75c63e3` và `2681071` |
+| gitleaks (patch `75c63e3..2681071`, `--redact`) | 0 phát hiện |
+| UI | Không có component UI nào đổi. Phần UI bị ảnh hưởng (API thread và chat) được kiểm qua e2e production mới. Survey 76 trạng thái không chạy lại |
+
 ## Rủi ro còn lại
 
 **F1:**
-- Trước khi seal, role ELT vẫn là ranh giới tin cậy của người build: nó tạo nội dung. Bước kiểm khi seal bảo đảm tính nhất quán nội tại, không chứng minh nội dung đúng với bytes nguồn.
-- Superuser, migrator hoặc chủ bảng có thể vượt trigger. Reader cold phát hiện điều này qua digest; reader **warm** thì không cho tới lần mở lại.
-- Index đã seal theo 0002 không có digest nên bị giữ lại, phải build lại (thuộc F6).
+- Trước khi seal, role ELT vẫn là ranh giới tin cậy của người build: nó tạo nội dung và chọn binding. Bước kiểm khi seal bảo đảm tính nhất quán nội tại, không chứng minh nội dung đúng với bytes nguồn.
+- Chữ ký và cửa sổ hiệu lực của allowlist chỉ được kiểm ở job. Gọi thẳng `rag.seal_index` bằng credential ELT thì bỏ qua đúng bước này; DB vẫn áp khóa, revocation, binding và kiểm nội dung. Quyền phục vụ vẫn do API kiểm.
+- Superuser, migrator hoặc chủ bảng có thể vượt trigger. Reader cold phát hiện qua digest; reader **warm** thì không cho tới lần mở lại.
+- Thứ tự khóa (index → chunk set → document) giống nhau ở mọi đường seal. Writer giữ document rồi mới chạm chunk set (ELT ghi lại một document trong lúc một ELT khác seal) có thể deadlock với seal. PostgreSQL hủy một bên: không có trạng thái nửa vời và seal thất bại an toàn, nhưng cần chạy lại.
+- Index đã seal theo 0002 không có digest nên bị giữ lại, phải build lại (thuộc F6). Migration `0004` cần chạy cùng `bootstrap_runtime_roles` khi cutover.
 
 **F2:**
 - Dữ liệu provider hoặc người dùng đã nhận thì không thu hồi được.
-- Thu hồi xảy ra sau khi API đã trả response nhưng trước khi lưu: bản ghi vẫn được lưu, và bị ẩn ở lần đọc sau.
-- Thu hồi sau lần đọc thread không làm thay đổi nội dung đang hiển thị.
-- Việc ẩn khi mở thread phụ thuộc API có sẵn hay không (mất API thì ẩn mọi câu trả lời RAG).
-- Chính sách hiển thị và lưu giữ chờ owner.
+- Thu hồi xảy ra sau khi API đã trả response nhưng trước khi lưu: bản ghi vẫn được lưu, và bị ẩn ở lần đọc sau. Thu hồi sau lần đọc thread không làm thay đổi nội dung đang hiển thị.
+- Việc ẩn khi mở thread phụ thuộc API có sẵn hay không: mất API, hoặc vượt 8 batch, thì ẩn các câu trả lời RAG liên quan.
+- Câu trả lời RAG lưu ở dạng `75c63e3` (`deps` là mảng không gắn index; chỉ có trong dữ liệu local) hoặc trước F2 sẽ bị ẩn. Sau cutover sang index khác, mọi câu trả lời cũ bị ẩn và không được đưa lại vào prompt.
+- Ở deployment RAG, history do trình duyệt của khách gửi không còn mang câu trả lời. Với direct provider, history của khách là văn bản do chính khách gửi, nằm ngoài ranh giới tin cậy của BFF.
+- Chính sách hiển thị và lưu giữ (ẩn, không xoá; bỏ câu trả lời RAG khỏi prompt của direct provider) chờ owner nghiệm thu.
 
 **Gate khác, không đổi:**
 - F3: trước khi kích hoạt đường outbound tương ứng.
@@ -163,7 +273,16 @@ Seal ghi `content_digest = rag.content_digest(index)` (dòng 134). Digest băm c
 
 ## Evidence
 
-Thư mục: `D:\VSC\ScholarLens-Archive\phase9c-focused-75c63e3\`.
+**Vòng 2:** `D:\VSC\ScholarLens-Archive\phase9c-remaining-2681071\`.
+
+| File | Nội dung |
+|---|---|
+| `test_repro_r2.py`, `run.sh`, `baseline.jsonl`, `candidate.jsonl` | Tái hiện các probe FAIL của Codex trên `75c63e3` và kết quả trên `2681071` |
+| `perf.py`, `perf-r2-*.json`, `perf-rep-*.json` | Số câu SQL (có và không history), độ trễ, 3 vòng xen kẽ |
+| `parity.py` | Script parity (dùng lại từ vòng 1) |
+| `gitleaks-r2.json` | gitleaks trên patch |
+
+**Vòng 1:** `D:\VSC\ScholarLens-Archive\phase9c-focused-75c63e3\`.
 
 | File | Nội dung |
 |---|---|
