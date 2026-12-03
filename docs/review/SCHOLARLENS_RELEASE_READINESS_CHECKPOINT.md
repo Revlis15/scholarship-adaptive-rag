@@ -12,6 +12,16 @@
 - **Submission:** bản chính thức chưa sinh lại. `ScholarLens-Submission` (`ed3f4fb`) là **SUPERSEDED — DO NOT DISTRIBUTE**.
 - Checkpoint này không có nghĩa là production-ready, sẵn sàng cho corpus, hay đã hoàn thành nghiên cứu Adaptive RAG.
 
+## Phase 9C: focused closure F1/F2 (03/12/2026)
+
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`75c63e3`** (thay `ce1984b`).
+
+- **F1:** nội dung được phục vụ của index đã seal giờ bất biến trong DB (migration `0003`); có content digest; role ELT không còn là chủ bảng.
+- **F2:** điểm quyết định response kiểm toàn bộ evidence đã dispatch cùng phụ thuộc history; BFF lưu provenance và ẩn câu trả lời đã lưu khi nguồn bị thu hồi.
+- **Kiểm thử:** Python 582, web 231, e2e 58; parity giữ nguyên; số câu SQL không đổi.
+- **Tài liệu:** `SCHOLARLENS_PHASE9C_FOCUSED_CLOSURE.md`, `CODEX_PHASE9C_FOCUSED_REREVIEW_HANDOFF.md`.
+- **Gate còn mở:** F3–F6, INT-01, SEC9C-22. Chính sách hiển thị history chờ owner.
+
 ## Phase 9C: remediation cuối (02/12/2026)
 
 **Trạng thái:** `PHASE9C_REMEDIATED_PENDING_INDEPENDENT_REREVIEW`. Commit candidate code là **`ce1984b`** (thay `c64193f`).
