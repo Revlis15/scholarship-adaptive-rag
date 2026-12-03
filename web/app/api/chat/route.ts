@@ -11,7 +11,7 @@ import type { NextRequest } from "next/server";
 import { currentViewer } from "@/lib/auth";
 import { CHAT_LIMITS, parseChatRequest, programmeContext, systemFor, trimHistory } from "@/lib/chat/policy.mjs";
 import { labelsFor } from "@/lib/chat/provenance.mjs";
-import { dependenciesOf, historyTurn } from "@/lib/chat/answer-provenance.mjs";
+import { dependenciesOf, historyFor } from "@/lib/chat/answer-provenance.mjs";
 import { ProviderError, chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
 import { publicSnapshot } from "@/lib/r3/snapshot";
 import { fail, jsonBody, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
@@ -100,13 +100,11 @@ export async function POST(request: NextRequest) {
       if (req.threadId) {
         const thread = await getThread(db, viewer.id, req.threadId);
         if (!thread) return fail(404, "NOT_FOUND", "conversation not found");
-        // F2: a stored RAG answer re-enters a prompt only with the server-side provenance stored
-        // with it (every document the model received); without it, it is left out. The API drops
-        // it as well when one of those documents is no longer admitted.
-        history = trimHistory(thread.messages.flatMap((m: { role: "user" | "assistant"; content: string; provider: string | null; metadata: Record<string, unknown> }) => {
-          const turn = historyTurn(m);
-          return turn ? [turn as { role: "user" | "assistant"; content: string; sources?: string[] }] : [];
-        }));
+        // F2: a stored RAG answer re-enters a RAG prompt only with the server-side provenance
+        // stored with it (every document the model received, bound to its index); without it, or
+        // for a direct provider (which cannot check it), it is left out with its question. The API
+        // drops it as well when the index differs or a document is no longer admitted.
+        history = trimHistory(historyFor(thread.messages as { role: "user" | "assistant"; content: string; provider: string | null; metadata: Record<string, unknown> }[], provider.name));
       }
     }
     const context = programmeContext(snapshot, req.programmeId, req.cycleId);

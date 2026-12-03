@@ -187,10 +187,15 @@ def test_sealed_content_is_immutable_for_the_real_elt_role(
         text = json.dumps(out, ensure_ascii=False)
         assert CANARY not in text and "INJECTED" not in text
         assert [c["anchor"]["chunk_id"] for c in out["citations"]] == [cited]
+    # F1-A: no direct lifecycle write; quarantine of a BUILDING index goes through its function
     assert (
-        _try(db["rag"], "UPDATE rag.indexes SET state='QUARANTINED' WHERE index_id='ix'")
-        == "allowed"
+        _try(db["rag"], "UPDATE rag.indexes SET state='QUARANTINED' WHERE index_id='ix'") == "42501"
     )
+    assert _try(db["rag"], "SELECT rag.quarantine_index('ix')") == "allowed"  # SEALED: no-op
+    with connect(db["admin"]) as conn:
+        assert conn.execute("SELECT state FROM rag.indexes WHERE index_id='ix'").fetchone() == (
+            "SEALED",
+        )
 
 
 def test_shared_chunk_sets_and_other_models(
@@ -363,10 +368,143 @@ def test_writer_and_seal_are_serialised(
         t1.join(30)
         t2.join(30)
         assert errors["seal"] == "SEALED"
-        assert errors["writer"] == "23514" and errors["member"] in {"23514", "23505"}
+        assert errors["writer"] == "23514" and errors["member"] == "42501"
         from sarag.app.pg_rag import PgRag
 
         assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+
+
+def test_the_lifecycle_is_written_only_through_its_functions(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """F1-A: the ELT role cannot create, seal, re-state or fill an index by direct SQL (INSERT,
+    UPDATE, upsert, DELETE, members); a new row cannot be born SEALED, even for the owner; the API
+    role cannot call the lifecycle functions."""
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    sets = _building(db, tmp_path, "ix")
+    copy = (
+        "SELECT 'other', chunking_hash, model_key, binding, binding_sha256 FROM rag.indexes"
+        " WHERE index_id = 'ix'"
+    )
+    direct = {
+        "insert": "INSERT INTO rag.indexes (index_id, chunking_hash, model_key, binding,"
+        " binding_sha256) " + copy,
+        "insert born sealed": "INSERT INTO rag.indexes (index_id, chunking_hash, model_key,"
+        " binding, binding_sha256, state) SELECT 'other', chunking_hash, model_key, binding,"
+        " binding_sha256, 'SEALED' FROM rag.indexes WHERE index_id = 'ix'",
+        "upsert": "INSERT INTO rag.indexes (index_id, chunking_hash, model_key, binding,"
+        " binding_sha256) SELECT index_id, chunking_hash, model_key, binding, binding_sha256"
+        " FROM rag.indexes WHERE index_id = 'ix' ON CONFLICT (index_id) DO UPDATE SET"
+        " state = 'SEALED', member_digest = rag.member_digest('ix')",
+        "seal by update": "UPDATE rag.indexes SET state = 'SEALED',"
+        " member_digest = rag.member_digest('ix') WHERE index_id = 'ix'",
+        "delete": "DELETE FROM rag.indexes WHERE index_id = 'ix'",
+        "truncate": "TRUNCATE rag.indexes CASCADE",
+        "member": "INSERT INTO rag.index_members (index_id, chunk_set_id)"
+        f" VALUES ('ix', '{sets[0]}')",
+    }
+    assert {k: _try(db["rag"], v) for k, v in direct.items()} == dict.fromkeys(direct, "42501")
+    seal = (
+        "SELECT rag.seal_index('ix', (SELECT binding_sha256 FROM rag.indexes WHERE index_id='ix'),"
+        " %s, NULL)"
+    )
+    assert _try(db["reader"], seal, (sets,)) == "42501"
+    assert _try(db["reader"], "SELECT rag.quarantine_index('ix')") == "42501"
+    # the owner too: never born SEALED, never sealed outside READ COMMITTED
+    assert _try(db["admin"], direct["insert born sealed"]) == "23514"
+    import psycopg
+
+    with psycopg.connect(db["migrator"]) as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        with pytest.raises(psycopg.errors.CheckViolation, match="READ COMMITTED"):
+            conn.execute(seal, (sets,))
+    with connect(db["admin"]) as conn:
+        row = conn.execute(
+            "SELECT state, member_digest, content_digest FROM rag.indexes WHERE index_id='ix'"
+        ).fetchone()
+        assert row == ("BUILDING", None, None)
+        assert conn.execute("SELECT count(*) FROM rag.indexes").fetchone() == (1,)
+    # the controlled path still seals, with the same checks
+    assert _try(db["rag"], seal, (sets,)) == "allowed"
+    from sarag.app.pg_rag import PgRag
+
+    assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+
+
+def test_a_direct_seal_call_waits_for_a_writer_and_checks_what_committed(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """F1-A: the ELT role calls rag.seal_index by direct SQL (no repository, no job-side check)
+    while a writer adds a chunk to a member set: the seal waits for the writer, then refuses the
+    changed set. Revoked approval or another binding are refused by the database as well."""
+    import psycopg
+
+    db = _roles(synth_db)
+    sets = _building(db, tmp_path, "ix")
+    seal = (
+        "SELECT rag.seal_index('ix', (SELECT binding_sha256 FROM rag.indexes WHERE index_id='ix'),"
+        " %s, NULL)"
+    )
+    assert _try(db["rag"], "SELECT rag.seal_index('ix', repeat('0', 64), %s, NULL)", (sets,)) == (
+        "SL409"
+    )
+    writer = psycopg.connect(db["rag"])
+    writer.execute(
+        "INSERT INTO rag.chunks (chunk_id, chunk_set_id, document_id, ordinal, text, text_sha256,"
+        " locators) SELECT 'race-' || chunk_id, chunk_set_id, document_id, 998, text, text_sha256,"
+        " locators FROM rag.chunks WHERE chunk_set_id = %s ORDER BY ordinal LIMIT 1",
+        (sets[0],),
+    )
+    out: dict[str, str] = {}
+    t = threading.Thread(target=lambda: out.update(seal=_try(db["rag"], seal, (sets,))))
+    t.start()
+    time.sleep(1.0)
+    assert t.is_alive(), "the direct seal must wait for the writer's lock"
+    writer.commit()
+    writer.close()
+    t.join(30)
+    assert out["seal"] == "23514"
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        assert conn.execute("SELECT state FROM rag.indexes WHERE index_id='ix'").fetchone() == (
+            "BUILDING",
+        )
+        conn.execute(
+            "INSERT INTO rag.approval_revocations (kind, value) VALUES ('EPOCH_FLOOR', '99')"
+        )
+    assert _try(db["rag"], seal, (sets,)) == "SL403"
+
+
+def test_concurrent_seals_of_one_index_seal_once(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Two repository seals at once: one SEALED, the other waits and sees it (REUSED)."""
+    db = _roles(synth_db)
+    sets = _building(db, tmp_path, "ix")
+    holding, release = threading.Event(), threading.Event()
+    results: list[str] = []
+
+    def hold() -> None:
+        holding.set()
+        release.wait(30)
+
+    t1 = threading.Thread(target=lambda: results.append(_seal(db, "ix", sets, hold)))
+    t1.start()
+    assert holding.wait(30)
+    t2 = threading.Thread(target=lambda: results.append(_seal(db, "ix", sets, lambda: None)))
+    t2.start()
+    time.sleep(1.0)
+    assert t2.is_alive()
+    release.set()
+    t1.join(30)
+    t2.join(30)
+    assert sorted(results) == ["REUSED", "SEALED"]
 
 
 def test_cold_reader_refuses_changed_or_unproven_content(
@@ -503,17 +641,44 @@ def test_an_unrelated_revocation_leaves_the_answer(served: dict[str, str]) -> No
     assert out["provenance"]["documents"] == sorted(set(rag.pack_docs))
 
 
-def test_history_dependencies_are_part_of_the_answer(served: dict[str, str]) -> None:
-    """A history turn's stored dependency counts like evidence: revoked during the call, the
-    answer is withheld; revoked before, the turn is left out. Unverified assistant turns (guest
-    history, no provenance) never reach the prompt; [] (no index evidence) does."""
+def _turn(
+    rag: Any, content: str, sources: list[str] | tuple[str, ...], index: str | None = None
+) -> dict[str, Any]:
+    """A stored account answer as the BFF sends it: complete dependency set + index reference."""
+    return {
+        "role": "assistant",
+        "content": content,
+        "sources": tuple(sources),
+        "index": index or rag.index_ref,
+    }
+
+
+ADMITTED = [
+    "SYN-DOC-AURORA-CALL",
+    "SYN-DOC-BOREAL-PARTNER",
+    "SYN-DOC-LANTERN-CALL",
+    "SYN-DOC-MERIDIAN-GUIDE",
+    "SYN-DOC-REGULATION",
+]
+
+
+def test_history_turns_need_bound_admitted_provenance(served: dict[str, str]) -> None:
+    """Case 6: valid history is used; legacy (no provenance), guest (browser copy), another index
+    and revoked dependencies are left out with the question they answered; [] (no index evidence,
+    a direct-provider answer) is used. A dependency revoked during the call withholds the answer."""
     rag = _capturing_rag(served["reader"], "ix")
+    rag.warm()
     dep = "SYN-DOC-LANTERN-CALL"
     history = [
-        {"role": "user", "content": "câu cũ"},
-        {"role": "assistant", "content": "HISTORY-DEP-CANARY", "sources": (dep,)},
-        {"role": "user", "content": "câu khác"},
-        {"role": "assistant", "content": "GUEST-UNVERIFIED-CANARY"},
+        {"role": "user", "content": "Q-VALID"},
+        _turn(rag, "HISTORY-DEP-CANARY", [dep]),
+        {"role": "user", "content": "Q-LEGACY"},
+        {"role": "assistant", "content": "LEGACY-OR-GUEST-CANARY"},
+        {"role": "user", "content": "Q-OTHER-INDEX"},
+        _turn(rag, "OTHER-INDEX-CANARY", [dep], index="ix-old@" + "0" * 64),
+        {"role": "user", "content": "Q-REVOKED"},
+        _turn(rag, "REVOKED-CANARY", ["SYN-DOC-LANTERN-OLD"]),
+        {"role": "user", "content": "Q-DIRECT"},
         {"role": "assistant", "content": "NO-EVIDENCE-CANARY", "sources": ()},
     ]
 
@@ -523,50 +688,277 @@ def test_history_dependencies_are_part_of_the_answer(served: dict[str, str]) -> 
     llm = ScriptedLLM(revoke_dep)
     out = rag.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
     prompt = llm.calls[0].prompt
-    assert "HISTORY-DEP-CANARY" in prompt and "NO-EVIDENCE-CANARY" in prompt
-    assert "GUEST-UNVERIFIED-CANARY" not in prompt
+    for kept in ("Q-VALID", "HISTORY-DEP-CANARY", "Q-DIRECT", "NO-EVIDENCE-CANARY"):
+        assert kept in prompt, kept
+    for gone in (
+        "LEGACY-OR-GUEST-CANARY",
+        "Q-LEGACY",
+        "OTHER-INDEX-CANARY",
+        "Q-OTHER-INDEX",
+        "REVOKED-CANARY",
+        "Q-REVOKED",
+    ):
+        assert gone not in prompt, gone
+    assert out["diagnostics"]["history_left_out"] == 6
     assert dep in out["provenance"]["documents"]
-    assert out["action"] == "ABSTAIN" and out["reason_code"] == "SOURCE_REVOKED"
-    # now revoked before the call: the turn is left out and the answer stands
+    assert out["provenance"]["index_ref"] == rag.index_ref
+    assert out["action"] == "ABSTAIN" and out["reason_code"] == "SOURCE_REVOKED"  # case 5
+    assert out["usage"]["input_tokens"] > 0
+    # revoked before the call: the turn is left out and the answer stands
     llm2 = ScriptedLLM()
     out2 = rag.answer(Q_ONE, history, GroundedGenerator(llm2), 20_000, uuid.uuid4())
     assert "HISTORY-DEP-CANARY" not in llm2.calls[0].prompt and out2["action"] == "ANSWER"
     assert dep not in out2["provenance"]["documents"]
 
 
+def test_a_history_dependency_revoked_before_the_dispatch_decision_never_reaches_the_model(
+    served: dict[str, str],
+) -> None:
+    """Case 4: the BFF read the thread (history read) and the API retrieved the evidence; the
+    dependency is revoked just before the dispatch decision statement. That one statement decides
+    for evidence and history together, so the turn is left out before the model call."""
+    from sarag.app.pg_rag import PgRag
+
+    dep = "SYN-DOC-LANTERN-CALL"
+    seen: list[tuple[list[str], list[str]]] = []
+
+    class Barrier(PgRag):
+        def _authorize(self, chunks: Any, docs: Any) -> Any:
+            seen.append((list(chunks), list(docs)))
+            if len(seen) == 1:  # the dispatch decision: revoke right before it runs
+                _admission(served["admin"], [dep], "REJECTED")
+            return super()._authorize(chunks, docs)
+
+    rag = Barrier(served["reader"], "ix", CFG)
+    rag.warm()
+    llm = ScriptedLLM()
+    history = [{"role": "user", "content": "Q-OLD"}, _turn(rag, "HISTORY-DEP-CANARY", [dep])]
+    out = rag.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
+    assert seen[0][0] and seen[0][1] == [dep], "evidence and history in one decision"
+    assert "HISTORY-DEP-CANARY" not in llm.calls[0].prompt and "Q-OLD" not in llm.calls[0].prompt
+    assert dep not in out["provenance"]["documents"] and out["action"] == "ANSWER"
+    assert len(seen) == 2  # dispatch + response: one statement each
+
+
+def test_dependencies_accumulate_over_follow_ups_and_are_never_cut(served: dict[str, str]) -> None:
+    """Case 2: each answer's provenance holds its evidence plus the complete sets it inherited;
+    fed back as history, nothing inherited is lost over several follow-ups."""
+    rag = _capturing_rag(served["reader"], "ix")
+    rag.warm()
+    gen = GroundedGenerator(ScriptedLLM())
+    first = rag.answer(Q_ONE, [], gen, 20_000, uuid.uuid4())
+    p1 = first["provenance"]["documents"]
+    h1 = [
+        {"role": "user", "content": Q_ONE},
+        _turn(rag, "A1", p1, first["provenance"]["index_ref"]),
+    ]
+    second = rag.answer(Q_MULTI, h1, gen, 20_000, uuid.uuid4())
+    p2 = second["provenance"]["documents"]
+    h2 = [*h1, {"role": "user", "content": Q_MULTI}, _turn(rag, "A2", p2)]
+    third = rag.answer("Quy chế học bổng là gì?", h2, gen, 20_000, uuid.uuid4())
+    p3 = third["provenance"]["documents"]
+    assert set(p1) <= set(p2) <= set(p3)
+    assert set(rag.pack_docs) <= set(p3)
+    assert third["action"] == "ANSWER" and "history_left_out" not in third["diagnostics"]
+
+
+def _all_documents_valid(rag_cls: Any) -> Any:
+    """The real retrieval and evidence decision; every named history document treated as admitted
+    (the synthetic index has five documents, the limits need more)."""
+
+    class AllValid(rag_cls):
+        def _authorize(self, chunks: Any, docs: Any) -> Any:
+            valid_chunks, _ = super()._authorize(chunks, [])
+            return valid_chunks, set(docs)
+
+    return AllValid
+
+
+def test_seven_and_more_dependencies_fit_and_the_limit_leaves_out_whole_turns(
+    served: dict[str, str],
+) -> None:
+    """Cases 1 and 3: a follow-up whose history turn depends on 7 documents is used with all 7;
+    at the limit the turn is kept; past it the turn is left out whole (with its question), never
+    with a part of its dependencies."""
+    rag = _all_documents_valid(type(_capturing_rag(served["reader"], "ix")))(
+        served["reader"], "ix", CFG
+    )
+    rag.warm()
+    seven = [f"SYN-EXT-{i}" for i in range(7)]
+    history = [{"role": "user", "content": "Q-SEVEN"}, _turn(rag, "SEVEN-CANARY", seven)]
+    llm = ScriptedLLM()
+    out = rag.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
+    assert "SEVEN-CANARY" in llm.calls[0].prompt
+    assert set(seven) <= set(out["provenance"]["documents"])
+    pack = set(out["provenance"]["documents"]) - set(seven)
+    older = [f"SYN-OLD-{i}" for i in range(3)]
+    history = [
+        {"role": "user", "content": "Q-OLDER"},
+        _turn(rag, "OLDER-CANARY", older),
+        *history,
+    ]
+    rag.max_dependencies = len(pack) + 7  # exactly the newest turn: kept, the older one is not
+    llm = ScriptedLLM()
+    out = rag.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
+    prompt = llm.calls[0].prompt
+    assert "SEVEN-CANARY" in prompt and "OLDER-CANARY" not in prompt and "Q-OLDER" not in prompt
+    assert len(out["provenance"]["documents"]) == rag.max_dependencies
+    assert not set(older) & set(out["provenance"]["documents"])
+    rag.max_dependencies = len(pack) + 6  # the newest turn no longer fits: no history at all
+    llm = ScriptedLLM()
+    out = rag.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
+    assert "SEVEN-CANARY" not in llm.calls[0].prompt and "Q-SEVEN" not in llm.calls[0].prompt
+    assert sorted(out["provenance"]["documents"]) == sorted(pack)
+    rag.max_dependencies = len(pack) + 10  # both fit
+    llm = ScriptedLLM()
+    rag.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
+    assert "SEVEN-CANARY" in llm.calls[0].prompt and "OLDER-CANARY" in llm.calls[0].prompt
+
+
 KEY = b"k" * 40
 TESTER = "chat@bff.internal"
 
 
-def _token() -> str:
+def _token(**extra: Any) -> str:
     now = int(time.time())
     claims = {"iss": "sarag-bff", "aud": "sarag-api", "sub": TESTER, "iat": now, "exp": now + 60}
-    return "Bearer " + sign({**claims, "jti": uuid.uuid4().hex}, KEY)
+    return "Bearer " + sign({**claims, "jti": uuid.uuid4().hex, **extra}, KEY)
 
 
-def test_provenance_endpoint_reports_the_admitted_subset(served: dict[str, str]) -> None:
-    from sarag.app.pg_rag import PgRag
-
+def _client(rag: Any) -> TestClient:
     api = ApiSettings(
         demo_enabled=True, assertion_key=KEY.decode(), testers=(TESTER,), rag_backend="postgres"
     )
-    c = TestClient(
+    return TestClient(
         create_app(
             api,
-            pg=PgRag(served["reader"], "ix", CFG),
+            pg=rag,
             generator=GroundedGenerator(ExtractiveTestLLM()),
             replay=InMemoryReplayStore(),
         )
     )
+
+
+def _answer(c: TestClient, body: dict[str, Any]) -> Any:
+    import hashlib
+
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    claims = {
+        "rid": str(uuid.uuid4()),
+        "tok": 20_000,
+        "gen": "test-double",
+        "bdy": hashlib.sha256(data).hexdigest(),
+    }
+    headers = {"Authorization": _token(**claims), "Content-Type": "application/json"}
+    return c.post("/api/v1/answer", content=data, headers=headers)
+
+
+def test_the_http_contract_matches_the_limits(served: dict[str, str]) -> None:
+    """Cases 1 and 3 through the real request schema and body cap: 7 and 64 dependencies are
+    accepted, 65 refused; 6 messages accepted, 7 refused; a body past the byte cap refused; the
+    largest provenance batch fits the cap."""
+    from sarag.app.history_contract import MAX_DEPENDENCIES, PROVENANCE_BATCH, REQUEST_BODY_BYTES
+    from sarag.app.pg_rag import PgRag
+
+    rag = PgRag(served["reader"], "ix", CFG)
+    rag.warm()
+    c = _client(rag)
+    ref = rag.index_ref
+
+    def body(n: int, turns: int = 2) -> dict[str, Any]:
+        sources = ADMITTED[:n] if n <= 5 else [f"SYN-EXT-{i}" for i in range(n)]
+        pad = [{"role": "user", "content": f"q{i}"} for i in range(turns - 2)]
+        last = [
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "content": "a", "sources": sources, "index": ref},
+        ]
+        return {"query": Q_ONE, "history": pad + last}
+
+    assert _answer(c, body(5)).status_code == 200
+    seven = _answer(c, body(7))
+    assert seven.status_code == 200, seven.text  # not 422: 7 dependencies are within the contract
+    assert seven.json()["diagnostics"]["history_left_out"] == 2  # unknown IDs: left out whole
+    assert _answer(c, body(MAX_DEPENDENCIES)).status_code == 200
+    assert _answer(c, body(MAX_DEPENDENCIES + 1)).status_code == 422
+    assert _answer(c, body(2, turns=6)).status_code == 200
+    assert _answer(c, body(2, turns=8)).status_code == 422
+    big = {"query": "q", "history": [{"role": "user", "content": "x" * 1500}] * 6}
+    assert _answer(c, big).status_code == 200  # 6 full messages fit the byte cap
+    huge = json.dumps({"query": "q", "pad": "x" * REQUEST_BODY_BYTES}).encode()
+    assert (
+        c.post(
+            "/api/v1/answer",
+            content=huge,
+            headers={"Content-Type": "application/json", "Authorization": _token()},
+        ).status_code
+        == 413
+    )
+    batch = {"index": "i" * 80 + "@" + "0" * 64, "documents": ["D" * 200] * PROVENANCE_BATCH}
+    assert len(json.dumps(batch).encode()) < REQUEST_BODY_BYTES
+
+
+def test_provenance_endpoint_is_bound_to_the_index_and_its_policy(served: dict[str, str]) -> None:
+    """The stored-answer check: authenticated, bounded, the admitted subset under the same policy
+    decision as dispatch; another index reference confirms nothing; a revoked approval fails
+    closed (503)."""
+    from sarag.app.pg_rag import PgRag
+
+    rag = PgRag(served["reader"], "ix", CFG)
+    rag.warm()
+    c = _client(rag)
     docs = ["SYN-DOC-AURORA-CALL", "SYN-DOC-LANTERN-CALL", "NOT-IN-INDEX"]
     _admission(served["admin"], ["SYN-DOC-LANTERN-CALL"], "REJECTED")
-    body = {"documents": docs}
+    body = {"index": rag.index_ref, "documents": docs}
+    auth = {"Authorization": _token()}
     assert c.post("/api/v1/provenance", json=body).status_code == 401
-    r = c.post("/api/v1/provenance", json=body, headers={"Authorization": _token()})
+    r = c.post("/api/v1/provenance", json=body, headers=auth)
     assert r.status_code == 200
-    assert r.json() == {"index_id": "ix", "admitted": ["SYN-DOC-AURORA-CALL"]}
-    too_many = {"documents": [f"D{i}" for i in range(201)]}
+    assert r.json() == {"index_ref": rag.index_ref, "admitted": ["SYN-DOC-AURORA-CALL"]}
+    other = {"index": "ix@" + "0" * 64, "documents": docs}  # cutover: the old reference
     assert (
-        c.post("/api/v1/provenance", json=too_many, headers={"Authorization": _token()}).status_code
-        == 422
+        c.post("/api/v1/provenance", json=other, headers={"Authorization": _token()}).json()[
+            "admitted"
+        ]
+        == []
     )
+    for bad in (
+        {"index": rag.index_ref, "documents": [f"D{i}" for i in range(129)]},
+        {"index": rag.index_ref, "documents": ["bad id!"]},
+        {"documents": docs},
+    ):
+        assert (
+            c.post("/api/v1/provenance", json=bad, headers={"Authorization": _token()}).status_code
+            == 422
+        )
+    from sarag.storage.postgres import connect
+
+    with connect(served["admin"]) as conn:
+        conn.execute(
+            "INSERT INTO rag.approval_revocations (kind, value) VALUES ('EPOCH_FLOOR', '99')"
+        )
+    r = c.post("/api/v1/provenance", json=body, headers={"Authorization": _token()})
+    assert r.status_code == 503 and "admitted" not in r.text
+
+
+def test_cutover_to_another_index_confirms_no_stored_answer(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """F2-B: the same document IDs in another sealed index do not confirm an answer recorded under
+    the first one, neither for display nor as prompt history."""
+    from sarag.app.pg_rag import PgRag
+
+    db = _roles(synth_db)
+    assert _elt(db, tmp_path, "ix").index_state == "SEALED"
+    assert _elt(db, tmp_path, "ix2").index_state == "SEALED"
+    old, new = PgRag(db["reader"], "ix", CFG), PgRag(db["reader"], "ix2", CFG)
+    old.warm()
+    new.warm()
+    assert old.index_ref != new.index_ref
+    docs = ["SYN-DOC-AURORA-CALL", "SYN-DOC-LANTERN-CALL"]
+    assert old.admitted_documents(old.index_ref or "", docs) == docs
+    assert new.admitted_documents(old.index_ref or "", docs) == []
+    llm = ScriptedLLM()
+    history = [{"role": "user", "content": "Q-OLD"}, _turn(old, "OLD-INDEX-CANARY", docs)]
+    new.answer(Q_ONE, history, GroundedGenerator(llm), 20_000, uuid.uuid4())
+    assert "OLD-INDEX-CANARY" not in llm.calls[0].prompt

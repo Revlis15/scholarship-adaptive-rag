@@ -148,13 +148,14 @@ const claimsOf = (auth) => JSON.parse(Buffer.from(auth.replace("Bearer ", "").sp
 test("C2: the dispatch assertion signs the SHA-256 of the exact body; C4: stored sources travel", async () => {
   const seen = [];
   const p = createRagProvider(RAG_ENV, { fetchImpl: async (url, init) => { seen.push(init); return new Response(JSON.stringify(RAG_OK)); }, iamHeaders: async () => ({}) });
+  const IX = `ix@${"0".repeat(64)}`;
   const messages = [
     { role: "user", content: "câu cũ" },
-    { role: "assistant", content: "trả lời cũ", sources: ["SYN-DOC-1"] },
+    { role: "assistant", content: "trả lời cũ", sources: ["SYN-DOC-1"], index: IX },
     { role: "user", content: "câu khác" },
-    // F2: malformed provenance is not trimmed into a smaller trusted list; the turn goes without
-    // sources and the API leaves it out of the prompt
-    { role: "assistant", content: "trả lời xấu", sources: ["SYN-DOC-1", "bad id!", 7] },
+    // F2: malformed provenance is not trimmed into a smaller trusted list; the turn is left out
+    // with the question it answered
+    { role: "assistant", content: "trả lời xấu", sources: ["SYN-DOC-1", "bad id!", 7], index: IX },
     { role: "user", content: "Hạn nộp?" },
   ];
   await p.generate({ messages, dispatch: { id: "0e5a7c4e-9c1b-4a3e-8f6d-2b1c3d4e5f60", tokens: 5000 } });
@@ -163,13 +164,16 @@ test("C2: the dispatch assertion signs the SHA-256 of the exact body; C4: stored
   assert.equal(seen[0].redirect, "error");
   assert.deepEqual(JSON.parse(body).history, [
     { role: "user", content: "câu cũ" },
-    { role: "assistant", content: "trả lời cũ", sources: ["SYN-DOC-1"] },
-    { role: "user", content: "câu khác" },
-    { role: "assistant", content: "trả lời xấu" },
+    { role: "assistant", content: "trả lời cũ", sources: ["SYN-DOC-1"], index: IX },
   ]);
-  // only stored (server-side) history keeps its sources; trimming does not add any
-  assert.deepEqual(trimHistory([{ role: "user", content: "a" }, { role: "assistant", content: "b", sources: ["D"] }]),
-    [{ role: "user", content: "a" }, { role: "assistant", content: "b", sources: ["D"] }]);
+  // only stored (server-side) history keeps its provenance, [] included; trimming adds none
+  const stored = [
+    { role: "user", content: "a" }, { role: "assistant", content: "b", sources: ["D"], index: IX },
+    { role: "user", content: "c" }, { role: "assistant", content: "d", sources: [] },
+  ];
+  assert.deepEqual(trimHistory(stored), stored);
+  assert.deepEqual(trimHistory([{ role: "user", content: "a" }, { role: "assistant", content: "b" }]),
+    [{ role: "user", content: "a" }, { role: "assistant", content: "b" }]);
 });
 
 test("C2: a payload mismatch or a used reservation is a pre-generation refusal", () => {

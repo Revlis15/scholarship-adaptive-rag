@@ -15,9 +15,9 @@ import { signAssertion } from "../assertion.mjs";
 import { EgressError, egressFetch, jsonOf } from "../server/egress.mjs";
 import { backendIamHeaders } from "../server/gcp-id-token.mjs";
 import { ProviderError } from "./provider-error.mjs";
+import { INDEX_REF, fitRagHistory } from "./answer-provenance.mjs";
 
 const MAX_API_RESPONSE_BYTES = 1024 * 1024;
-const DOC_ID = /^[A-Za-z0-9:._-]{1,200}$/;
 
 const int = (v, d) => {
   const n = Number.parseInt(v ?? "", 10);
@@ -49,12 +49,13 @@ export function mapAnswerFailure(status, code) {
 export const ABSTAIN_TEXT = "Chưa tìm thấy bằng chứng trong các nguồn đã lập chỉ mục để trả lời câu hỏi này.";
 
 /**
- * F2: asks the API which of `documents` are still admitted in its index, for a stored answer
- * about to be shown. Returns the admitted Set, or null (not configured, refused, unreadable): the
- * caller then withholds the answers (fail safe).
+ * F2: asks the API which of `documents`, recorded under index reference `index`, are still
+ * admitted, for a stored answer about to be shown. Returns the admitted Set, or null (not
+ * configured, refused, unreadable, or the API now serves another index): the caller then
+ * withholds the answers of that batch (fail safe).
  * @param {Record<string, string | undefined>} [env]
  * @param {{ fetchImpl?: typeof fetch, iamHeaders?: () => Promise<Record<string, string>> }} [deps]
- * @returns {((documents: string[]) => Promise<Set<string> | null>) | null}
+ * @returns {((index: string, documents: string[]) => Promise<Set<string> | null>) | null}
  */
 export function createProvenanceCheck(env = process.env, { fetchImpl = fetch, iamHeaders = () => backendIamHeaders(env) } = {}) {
   const apiUrl = env.SARAG_API_URL?.replace(/\/$/, "");
@@ -67,15 +68,17 @@ export function createProvenanceCheck(env = process.env, { fetchImpl = fetch, ia
   } catch {
     return null;
   }
-  return async (documents) => {
+  return async (index, documents) => {
     try {
       const res = await egressFetch(`${apiUrl}/api/v1/provenance`, {
         method: "POST", signal: AbortSignal.timeout(5_000), cache: "no-store",
         headers: { ...(await iamHeaders()), "Content-Type": "application/json", Authorization: `Bearer ${signAssertion(principal, key)}` },
-        body: JSON.stringify({ documents }),
+        body: JSON.stringify({ index, documents }),
       }, { fetchImpl, maxBytes: 64 * 1024, allow: { hosts: [], origins: [origin] } });
       const data = jsonOf(res.text);
       if (!res.ok || !Array.isArray(data?.admitted) || !data.admitted.every((d) => typeof d === "string")) return null;
+      // The answer must be about the index the dependencies were recorded under (cutover).
+      if (typeof data.index_ref !== "string" || !INDEX_REF.test(data.index_ref) || data.index_ref !== index) return null;
       return new Set(data.admitted);
     } catch {
       return null;
@@ -125,14 +128,11 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
       if (!dispatch?.id || !Number.isInteger(dispatch.tokens)) throw new ProviderError("PROVIDER_NOT_CONFIGURED");
       const started = performance.now();
       const query = String(messages.at(-1)?.content ?? "");
-      // F2: an assistant turn carries the server-verified documents its stored answer depended on
-      // (lib/chat/answer-provenance.mjs; [] when it used no index evidence). The API leaves out an
-      // assistant turn without them (guest history) or with a source no longer admitted.
-      const history = messages.slice(0, -1).slice(-6).map((m) => {
-        const valid = m.role === "assistant" && Array.isArray(m.sources) && m.sources.length <= 200 &&
-          m.sources.every((d) => typeof d === "string" && DOC_ID.test(d));
-        return { role: m.role, content: m.content.slice(0, 1500), ...(valid ? { sources: m.sources } : {}) };
-      });
+      // F2: the newest turns that fit the history contract (messages, dependencies, body bytes);
+      // an assistant turn travels with the complete dependency set and index reference stored with
+      // its answer ([] when it used no index evidence) or is left out with its question (guest
+      // history, no provenance). The API decides again, with the evidence, at dispatch.
+      const history = fitRagHistory(messages.slice(0, -1), query);
       const body = JSON.stringify({ query, history });
       const bdy = createHash("sha256").update(body, "utf8").digest("hex");
       const metrics = (status, rag) => ({

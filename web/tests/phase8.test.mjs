@@ -43,7 +43,7 @@ test("rag provider: configured only with API URL, key, principal; selected by CH
 test("rag provider: signs the dispatched reservation and sends only question + history", async () => {
   const seen = [];
   const p = createRagProvider(ENV, { fetchImpl: fakeFetch(200, API_ANSWER, seen), iamHeaders: async () => ({ "X-Serverless-Authorization": "Bearer id" }) });
-  const messages = [{ role: "user", content: "Trước" }, { role: "assistant", content: "Đáp" }, { role: "user", content: "Hạn nộp Aurora?" }];
+  const messages = [{ role: "user", content: "Trước" }, { role: "assistant", content: "Đáp", sources: [] }, { role: "user", content: "Hạn nộp Aurora?" }];
   const out = await p.generate({ system: "ignored", messages, dispatch: { id: RID, tokens: 5200 } });
   assert.equal(seen[0].url, "https://api.example/api/v1/answer");
   assert.deepEqual(JSON.parse(seen[0].init.body), { query: "Hạn nộp Aurora?", history: messages.slice(0, 2) });

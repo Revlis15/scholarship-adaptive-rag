@@ -21,8 +21,9 @@ Revocation while serving (SEC9C-07, C4). Decision points, each one statement on 
 * **per request**: the policy generation, index state and approval revocation are read first; a
   changed generation rebuilds the BM25 cache, titles (scoped to the index) and term statistics;
 * **context**: the ranked hits are hydrated in one batch through membership + admission;
-* **dispatch** (before the one model call): the whole evidence pack is re-validated; revoked
-  evidence is removed, and without evidence there is no model call (ABSTAIN);
+* **dispatch** (before the one model call): the whole evidence pack and every history dependency
+  are re-validated in one statement; revoked evidence is removed, a history turn with a revoked
+  dependency is left out, and without evidence there is no model call (ABSTAIN);
 * **response** (after the model call, before any answer or citation leaves the API): **every**
   evidence item that was dispatched and every history dependency is re-validated, not only the
   citations the model chose (F2); if any of it was revoked meanwhile, the whole answer and its
@@ -33,9 +34,11 @@ Revocation while serving (SEC9C-07, C4). Decision points, each one statement on 
 A revocation committed after the dispatch read cannot recall what the provider already received;
 it only stops the answer from being shown. No database lock is held across the provider call.
 History: an assistant turn is sent to the model only with server-verified ``sources`` (the stored
-provenance of an account's answer; ``[]`` for an answer that used no index evidence) whose
-documents are all still admitted in this index. An assistant turn without them (guest history from
-the browser, a stored answer without provenance) is left out: unverified text is not evidence.
+provenance of an account's answer, bound to this index's ``index_ref``; ``[]`` for an answer that
+used no index evidence) whose documents are all admitted at the dispatch decision, the same
+statement that authorises the evidence. An assistant turn without them (guest history from the
+browser, a stored answer without provenance or from another index) is left out with its question:
+unverified text is not evidence. Limits: ``sarag.app.history_contract``.
 """
 
 from __future__ import annotations
@@ -51,6 +54,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sarag.app.generation import GroundedGenerator, public_usage
+from sarag.app.history_contract import MAX_DEPENDENCIES
 from sarag.jobs.synthetic_registry import all_synthetic
 from sarag.pipeline.config import PipelineConfig
 from sarag.pipeline.context import ContextPack, Evidence, assemble_context_batch
@@ -173,6 +177,12 @@ class PgRag:
     ) -> None:
         if pipeline.embedding.provider not in ("hashing_test", "sentence_transformers"):
             raise ValueError("the synthetic RAG backend uses a local or test embedder only")
+        if pipeline.context.max_chunks > MAX_DEPENDENCIES:
+            raise ValueError("the context may hold more documents than an answer may depend on")
+        # F2: documents one answer may depend on (its evidence plus inherited history).
+        self.max_dependencies = MAX_DEPENDENCIES
+        # ``<index_id>@<identity>`` of the opened index, set by ``_verify`` (F2 binding).
+        self.index_ref: str | None = None
         self._url, self.index_id, self.pipeline = url, index_id, pipeline
         self._connect = connect
         self._approved_index = publication_approved_index
@@ -234,6 +244,7 @@ class PgRag:
         identity = index_identity(search.binding_sha256 or "", search.member_digest or "")
         if not synthetic and self._approved_index != f"{self.index_id}@{identity}":
             raise IndexBindingError("INDEX_NOT_APPROVED_FOR_SERVING")
+        self.index_ref = f"{self.index_id}@{identity}"
         return generation
 
     def _check_policy(self, search: PgIndexSearch) -> int:
@@ -269,11 +280,17 @@ class PgRag:
             self._generation = generation
         return search
 
-    def _still_valid(self, chunk_ids: Sequence[str]) -> set[str]:
-        """A dispatch or response decision point (C4): one statement, lock held only for it."""
+    def _authorize(
+        self, chunk_ids: Sequence[str], documents: Sequence[str]
+    ) -> tuple[set[str], set[str]]:
+        """A dispatch or response decision point (C4/F2): evidence chunks and history documents
+        in one statement under one policy read; the lock is held only for it."""
         with self._lock:
             _, search = self._open()
-            return search.still_valid(chunk_ids)
+            return search.authorize(chunk_ids, documents)
+
+    def _still_valid(self, chunk_ids: Sequence[str]) -> set[str]:
+        return self._authorize(chunk_ids, [])[0]
 
     def warm(self) -> None:
         """Opens the connection and loads titles and term statistics ahead of the first question
@@ -344,9 +361,22 @@ class PgRag:
         # Only evidence that can be cited (it has a source locator) is shown to the model.
         candidates = [e for e in full.evidence if e.locators]
         diagnostics["generation"] = generator.spec
-        turns, history_docs = self._admitted_history(history)
-        # C4 dispatch decision point: the whole pack, re-validated right before the model call.
-        valid = self._still_valid([e.chunk_id for e in candidates]) if candidates else set()
+        # Dispatch decision point (C4/F2), right before the model call: the whole pack AND every
+        # document the offered history depends on, in one statement (one policy read). There is
+        # no earlier, separate history read whose result could be stale here.
+        named = sorted(
+            {
+                d
+                for h in history
+                if h.get("role") == "assistant" and h.get("index") == self.index_ref
+                for d in (h.get("sources") or ())
+            }
+        )
+        valid, valid_docs = (
+            self._authorize([e.chunk_id for e in candidates], named)
+            if candidates
+            else (set(), set())
+        )
         kept = [e for e in candidates if e.chunk_id in valid]
         pack = ContextPack(kept, full.tokens, full.dropped)
         revoked = len(candidates) - len(pack.evidence)
@@ -361,9 +391,14 @@ class PgRag:
                 "usage": {"input_tokens": 0, "output_tokens": 0, "source": "none"},
                 "provenance": self._provenance([]),
             }
-        # F2: what the model receives, recorded on the server, independent of what it will cite.
+        # F2: what the model receives, recorded on the server, independent of what it will cite:
+        # the evidence documents plus the complete dependency sets of the history turns kept.
+        pack_docs = {e.document_id for e in pack.evidence}
+        turns, history_docs, left_out = self._fit_history(history, valid_docs, pack_docs)
+        if left_out:
+            diagnostics["history_left_out"] = left_out
         dispatched = [e.chunk_id for e in pack.evidence]
-        provenance = self._provenance(sorted({e.document_id for e in pack.evidence} | history_docs))
+        provenance = self._provenance(sorted(pack_docs | history_docs))
         t2 = self._clock()
         g = generator.generate(query, turns, pack, budget_tokens)  # GenerationError propagates
         diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)
@@ -381,48 +416,68 @@ class PgRag:
         return {**out, "usage": public_usage(g), "provenance": provenance}
 
     def _provenance(self, documents: list[str]) -> dict[str, Any]:
-        return {"index_id": self.index_id, "documents": documents}
+        return {"index_id": self.index_id, "index_ref": self.index_ref, "documents": documents}
 
     def _still_allowed(self, chunk_ids: Sequence[str], documents: set[str]) -> bool:
-        """One lock hold, at most two statements: all chunks and all history documents valid."""
-        with self._lock:
-            _, search = self._open()
-            if set(chunk_ids) - search.still_valid(chunk_ids):
-                return False
-            return not documents or not (documents - search.valid_documents(sorted(documents)))
+        """Response decision point: one statement; every chunk and every history document."""
+        chunks, docs = self._authorize(chunk_ids, sorted(documents))
+        return set(chunk_ids) <= chunks and documents <= docs
 
-    def admitted_documents(self, documents: Sequence[str]) -> list[str]:
-        """F2: which stored-answer dependencies are still admitted in this index (BFF history
-        check). The index identity and policy are re-checked first, like any request."""
+    def admitted_documents(self, index_ref: str, documents: Sequence[str]) -> list[str]:
+        """F2: which stored-answer dependencies are still admitted (BFF history check), under the
+        same decision as dispatch: index SEALED, approval not revoked, document admitted. They
+        were recorded under ``index_ref``; another index or member set confirms none of them.
+        The index identity and policy are re-checked first, like any request."""
         with self._lock:
             search = self._current()
-            return sorted(search.valid_documents(list(documents))) if documents else []
+            if index_ref != self.index_ref or not documents:
+                return []
+            return sorted(search.authorize([], list(documents))[1])
 
-    def _admitted_history(
-        self, history: Sequence[Mapping[str, Any]]
-    ) -> tuple[list[dict[str, str]], set[str]]:
-        """The prompt history and the documents it depends on (F2). A user turn is the user's own
-        text. An assistant turn needs server-verified ``sources`` whose documents are all still
-        admitted; without them (guest history, an answer stored without provenance) it is left
-        out, and with a revoked source it is left out too."""
-        named = {
-            d for h in history if h.get("role") == "assistant" for d in (h.get("sources") or ())
-        }
-        valid: set[str] = set()
-        if named:
-            with self._lock:
-                _, search = self._open()
-                valid = search.valid_documents(sorted(named))
-        turns: list[dict[str, str]] = []
+    def _fit_history(
+        self,
+        history: Sequence[Mapping[str, Any]],
+        valid_docs: set[str],
+        pack_docs: set[str],
+    ) -> tuple[list[dict[str, str]], set[str], int]:
+        """The prompt history and the documents it adds to the answer's dependencies (F2).
+
+        A user turn is the user's own text. An assistant turn is used only with its complete,
+        server-recorded dependency set (``sources``; ``[]`` = no index evidence), bound to this
+        index (``index`` = ``index_ref``) and entirely admitted at the dispatch decision
+        (``valid_docs``). Otherwise (guest history, no provenance, another index, a revoked
+        source) it is left out together with the question it answered. Walking from the newest
+        turn, the first assistant turn whose dependencies would take the answer past
+        ``max_dependencies`` ends the history: it and everything older are left out whole; a
+        dependency set is never cut. Returns (turns, history dependencies, turns left out)."""
+        keep = [True] * len(history)
         deps: set[str] = set()
-        for h in history:
-            if h.get("role") == "assistant":
-                sources = h.get("sources")
-                if sources is None or set(sources) - valid:
-                    continue
-                deps |= set(sources)
-            turns.append({"role": str(h["role"]), "content": str(h["content"])})
-        return turns, deps
+        ended = False
+        for i in range(len(history) - 1, -1, -1):
+            h = history[i]
+            if ended:
+                keep[i] = False
+                continue
+            if h.get("role") != "assistant":
+                continue
+            sources = h.get("sources")
+            usable = sources is not None and (
+                not sources or (h.get("index") == self.index_ref and set(sources) <= valid_docs)
+            )
+            if usable and len(pack_docs | deps | set(sources or ())) > self.max_dependencies:
+                ended, usable = True, False
+            if not usable:
+                keep[i] = False
+                if i > 0 and history[i - 1].get("role") == "user":
+                    keep[i - 1] = False
+                continue
+            deps |= set(sources or ())
+        turns = [
+            {"role": str(h["role"]), "content": str(h["content"])}
+            for h, k in zip(history, keep, strict=True)
+            if k
+        ]
+        return turns, deps, keep.count(False)
 
     def _result(
         self,

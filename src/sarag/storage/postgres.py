@@ -227,6 +227,13 @@ def bootstrap_runtime_roles(
                     "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA rag TO {}",
                     (rag_role,),
                 ),
+                # F1-A: the index lifecycle only through rag.create_index, rag.seal_index and
+                # rag.quarantine_index (SECURITY DEFINER, migration 0004), never directly.
+                (
+                    "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON rag.indexes, rag.index_members"
+                    " FROM {}",
+                    (rag_role,),
+                ),
                 ("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA rag TO {}", (rag_role,)),
                 (
                     "ALTER DEFAULT PRIVILEGES IN SCHEMA rag"
@@ -264,6 +271,9 @@ def bootstrap_runtime_roles(
                 """SELECT has_schema_privilege(%(app)s, 'public', 'CREATE')
                        OR has_schema_privilege(%(rag)s, 'public', 'CREATE')
                        OR has_schema_privilege(%(app)s, 'rag', 'USAGE,CREATE')
+                       OR has_table_privilege(%(rag)s, 'rag.indexes', 'INSERT,UPDATE,DELETE,TRUNCATE')
+                       OR has_table_privilege(%(rag)s, 'rag.index_members',
+                                              'INSERT,UPDATE,DELETE,TRUNCATE')
                        OR EXISTS (
                            SELECT FROM pg_tables WHERE schemaname = 'public'
                            AND has_table_privilege(%(rag)s, format('%%I.%%I', schemaname, tablename),
@@ -546,20 +556,11 @@ class RagRepository:
         digest = hashlib.sha256(
             json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
-        row = self._c.execute(
-            "SELECT state, binding_sha256 FROM rag.indexes WHERE index_id = %s", (index_id,)
+        # F1-A: the ELT role writes the index row only through rag.create_index (migration 0004).
+        state, existing = self._c.execute(
+            "SELECT o_state, o_binding_sha256 FROM rag.create_index(%s, %s, %s, %s, %s, %s)",
+            (index_id, chunking_hash, model_key, corpus_label, json.dumps(record), digest),
         ).fetchone()
-        if row is None:
-            self._c.execute(
-                "INSERT INTO rag.indexes (index_id, chunking_hash, model_key, corpus_label, binding,"
-                " binding_sha256, state) VALUES (%s, %s, %s, %s, %s, %s, 'BUILDING')"
-                " ON CONFLICT (index_id) DO NOTHING",
-                (index_id, chunking_hash, model_key, corpus_label, json.dumps(record), digest),
-            )
-            row = self._c.execute(
-                "SELECT state, binding_sha256 FROM rag.indexes WHERE index_id = %s", (index_id,)
-            ).fetchone()
-        state, existing = row
         if state == "LEGACY":
             raise IndexConflict("INDEX_PROVENANCE_MISSING")
         if state == "QUARANTINED":
@@ -581,56 +582,31 @@ class RagRepository:
         after this seal, never in between). ``SEALED`` or, for a retry that rebuilt exactly the
         sealed member set, ``REUSED``; any other member set is an ``IndexConflict``."""
         members = sorted(set(chunk_set_ids))
-        digest = member_digest(members)
         with self._c.transaction():
-            self._c.execute("LOCK TABLE rag.approval_revocations IN SHARE MODE")
-            # F1 lock order: the index row, then the member chunk sets and their documents FOR
-            # UPDATE. A content writer holds FOR SHARE on its chunk set (integrity triggers), so it
-            # either commits before this point (the seal's content check then sees its effect) or
-            # waits for the seal and is refused because the set is held.
-            self._c.execute("SELECT 1 FROM rag.indexes WHERE index_id = %s FOR UPDATE", (index_id,))
-            self._c.execute(
-                "SELECT 1 FROM rag.chunk_sets WHERE chunk_set_id = ANY(%s)"
-                " ORDER BY chunk_set_id FOR UPDATE",
-                (members,),
-            )
-            self._c.execute(
-                "SELECT 1 FROM rag.documents WHERE document_id IN (SELECT document_id FROM"
-                " rag.chunk_sets WHERE chunk_set_id = ANY(%s)) ORDER BY document_id FOR UPDATE",
-                (members,),
-            )
-            assert_active()  # after every lock wait (F5 interaction): the decision point
-            row = self._c.execute(
-                "SELECT state, binding_sha256, member_digest FROM rag.indexes WHERE index_id = %s"
-                " FOR UPDATE",
-                (index_id,),
-            ).fetchone()
-            if row is None or row[1] != binding_sha256:
-                raise IndexConflict("INDEX_BINDING_MISMATCH")
-            if row[0] == "SEALED":
-                if row[2] != digest:
-                    raise IndexConflict("INDEX_SEALED")
-                return "REUSED"
-            if row[0] != "BUILDING":
-                raise IndexConflict(f"INDEX_{row[0]}")
-            with self._c.cursor() as cur:
-                cur.executemany(
-                    "INSERT INTO rag.index_members (index_id, chunk_set_id, added_run)"
-                    " VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
-                    [(index_id, cs, run_id) for cs in members],
-                )
-            self._c.execute(
-                "UPDATE rag.indexes SET state = 'SEALED', member_digest = %s WHERE index_id = %s",
-                (digest, index_id),
-            )
-        return "SEALED"
+            # F1-A: the database enforces the lock order, the revocations it holds, the member
+            # digest and the content check (migration 0004); runtime roles cannot write the index
+            # or its members directly. Locks first (revocations SHARE, the index, its chunk sets
+            # and their documents FOR UPDATE): a content writer holds FOR SHARE on its chunk set,
+            # so it either committed before (the content check sees it) or waits and is refused.
+            self._c.execute("SELECT rag.lock_index_for_seal(%s, %s)", (index_id, members))
+            assert_active()  # after every lock wait (F5 interaction): the signed approval, now
+            try:
+                state = self._c.execute(
+                    "SELECT rag.seal_index(%s, %s, %s, %s)",
+                    (index_id, binding_sha256, members, run_id),
+                ).fetchone()[0]
+            except Exception as error:
+                code = getattr(error, "sqlstate", None)
+                if code == "SL403":
+                    raise IndexConflict("DENY_REVOKED") from None
+                if code == "SL409":
+                    raise IndexConflict(str(error).splitlines()[0][:40]) from None
+                raise
+        return str(state)
 
     def quarantine_index(self, index_id: str) -> None:
         """An index whose approval was revoked while it was built is never sealed or served."""
-        self._c.execute(
-            "UPDATE rag.indexes SET state = 'QUARANTINED' WHERE index_id = %s AND state = 'BUILDING'",
-            (index_id,),
-        )
+        self._c.execute("SELECT rag.quarantine_index(%s)", (index_id,))
 
     # ---- approval revocations (C6) --------------------------------------------------------
     def revocations(self) -> tuple[int, frozenset[str]]:
@@ -816,38 +792,43 @@ class PgIndexSearch:
     def chunk(self, chunk_id: str) -> PipelineChunk | None:
         return self.hydrate([chunk_id]).get(chunk_id)
 
-    def still_valid(self, chunk_ids: Sequence[str]) -> set[str]:
-        """C4: which of ``chunk_ids`` may still be sent or shown, read in one statement at a
-        dispatch or response decision point: member of this index, document ADMITTED, index still
-        SEALED and its approval neither revoked by ID nor below the revoked epoch floor."""
-        if not chunk_ids:
-            return set()
+    def authorize(
+        self, chunk_ids: Sequence[str], document_ids: Sequence[str]
+    ) -> tuple[set[str], set[str]]:
+        """C4/F2: one decision point for evidence and history together, in ONE statement (one
+        snapshot of the policy): which ``chunk_ids`` and which ``document_ids`` may still be sent
+        or shown. Both need this index still SEALED with its approval neither revoked by ID nor
+        below the revoked epoch floor; a chunk must be a member with an ADMITTED document, a
+        document must still have a member chunk set and be ADMITTED."""
+        if not chunk_ids and not document_ids:
+            return set(), set()
         rows = self._c.execute(
-            "SELECT c.chunk_id FROM rag.chunks c"
-            " JOIN rag.index_members m ON m.chunk_set_id = c.chunk_set_id AND m.index_id = %s"
-            " JOIN rag.indexes i ON i.index_id = m.index_id AND i.state = 'SEALED'"
+            "WITH allowed AS (SELECT i.index_id FROM rag.indexes i"
+            "   WHERE i.index_id = %(ix)s AND i.state = 'SEALED'"
+            "   AND NOT EXISTS (SELECT 1 FROM rag.approval_revocations r"
+            "     WHERE (r.kind = 'ALLOWLIST' AND r.value = %(al)s)"
+            "        OR (r.kind = 'EPOCH_FLOOR' AND r.value::int > %(ep)s)))"
+            " SELECT 'c', c.chunk_id FROM rag.chunks c"
+            " JOIN rag.index_members m ON m.chunk_set_id = c.chunk_set_id"
+            "  AND m.index_id IN (SELECT index_id FROM allowed)"
             " JOIN rag.documents d ON d.document_id = c.document_id AND d.admission = 'ADMITTED'"
-            " WHERE c.chunk_id = ANY(%s) AND NOT EXISTS (SELECT 1 FROM rag.approval_revocations r"
-            "   WHERE (r.kind = 'ALLOWLIST' AND r.value = %s)"
-            "      OR (r.kind = 'EPOCH_FLOOR' AND r.value::int > %s))",
-            (
-                self._index,
-                list(chunk_ids),
-                str(self.binding.get("allowlist_id", "")),
-                int(self.binding.get("approval_epoch", 0)),
-            ),
-        ).fetchall()
-        return {r[0] for r in rows}
-
-    def valid_documents(self, document_ids: Sequence[str]) -> set[str]:
-        """Which documents still have ADMITTED chunks in this index (history sources, C4)."""
-        if not document_ids:
-            return set()
-        rows = self._c.execute(
-            "SELECT DISTINCT d.document_id FROM rag.documents d"
+            " WHERE c.chunk_id = ANY(%(chunks)s)"
+            " UNION ALL"
+            " SELECT DISTINCT 'd', d.document_id FROM rag.documents d"
             " JOIN rag.chunk_sets s ON s.document_id = d.document_id"
-            " JOIN rag.index_members m ON m.chunk_set_id = s.chunk_set_id AND m.index_id = %s"
-            " WHERE d.admission = 'ADMITTED' AND d.document_id = ANY(%s)",
-            (self._index, list(document_ids)),
+            " JOIN rag.index_members m ON m.chunk_set_id = s.chunk_set_id"
+            "  AND m.index_id IN (SELECT index_id FROM allowed)"
+            " WHERE d.admission = 'ADMITTED' AND d.document_id = ANY(%(docs)s)",
+            {
+                "ix": self._index,
+                "al": str(self.binding.get("allowlist_id", "")),
+                "ep": int(self.binding.get("approval_epoch", 0)),
+                "chunks": list(chunk_ids),
+                "docs": list(document_ids),
+            },
         ).fetchall()
-        return {r[0] for r in rows}
+        return {r[1] for r in rows if r[0] == "c"}, {r[1] for r in rows if r[0] == "d"}
+
+    def still_valid(self, chunk_ids: Sequence[str]) -> set[str]:
+        """The chunks of ``authorize`` (the extractive ``/ask`` response decision point)."""
+        return self.authorize(chunk_ids, [])[0]

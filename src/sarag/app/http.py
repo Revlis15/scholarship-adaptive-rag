@@ -29,17 +29,26 @@ import time
 import uuid
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from sarag.app.auth import AssertionVerifier, AuthenticationError, Dispatch, NotInvitedError
 from sarag.app.bootstrap import SandboxRAG, build_container, build_sandbox_rag
 from sarag.app.errors import IncidentLog
 from sarag.app.generation import GenerationError, GroundedGenerator, configured_generator
+from sarag.app.history_contract import (
+    DOCUMENT_ID,
+    HISTORY_MESSAGE_CHARS,
+    HISTORY_MESSAGES,
+    INDEX_REF,
+    MAX_DEPENDENCIES,
+    PROVENANCE_BATCH,
+    REQUEST_BODY_BYTES,
+)
 from sarag.app.pg_rag import PgRag
 from sarag.app.replay import PgReplayStore, ReplayStore, ReplayUnavailable
 from sarag.contracts.errors import ContractError, ErrorCode
@@ -205,7 +214,8 @@ def create_app(
         request.state.trace_id = trace_id
         started = time.perf_counter()
         length = request.headers.get("content-length")
-        if length is not None and (not length.isdigit() or int(length) > api.max_body_bytes):
+        cap = REQUEST_BODY_BYTES if request.url.path in CONTRACT_PATHS else api.max_body_bytes
+        if length is not None and (not length.isdigit() or int(length) > cap):
             response: Response = _error(413, "PAYLOAD_TOO_LARGE", trace_id, "request too large")
         else:
             response = await call_next(request)
@@ -258,7 +268,7 @@ def create_app(
         result = authenticate_dispatch(request)
         return result if isinstance(result, JSONResponse) else result[0]
 
-    async def json_body(request: Request) -> bytes | JSONResponse:
+    async def json_body(request: Request, limit: int | None = None) -> bytes | JSONResponse:
         trace_id: uuid.UUID = request.state.trace_id
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
             return _error(415, "UNSUPPORTED_MEDIA_TYPE", trace_id, "JSON required")
@@ -266,7 +276,7 @@ def create_app(
         body = bytearray()
         async for part in request.stream():
             body += part
-            if len(body) > api.max_body_bytes:
+            if len(body) > (limit or api.max_body_bytes):
                 return _error(413, "PAYLOAD_TOO_LARGE", trace_id, "request too large")
         return bytes(body)
 
@@ -343,7 +353,7 @@ def create_app(
             auth = authenticate(request)
             if isinstance(auth, JSONResponse):
                 return auth
-            body = await json_body(request)
+            body = await json_body(request, REQUEST_BODY_BYTES)
             if isinstance(body, JSONResponse):
                 return body
             try:
@@ -352,12 +362,13 @@ def create_app(
                 return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid request")
             try:
                 admitted = await run_in_threadpool(
-                    provenance_store.admitted_documents, list(req.documents)
+                    provenance_store.admitted_documents, req.index, list(req.documents)
                 )
             except Exception as exc:  # identity, policy or database: fail closed, redacted
                 incidents.record(trace_id, exc)
                 return _error(503, ErrorCode.RETRIEVER_UNAVAILABLE, trace_id, "unavailable")
-            return {"index_id": provenance_store.index_id, "admitted": admitted}
+            # The BFF accepts the answer only for the index reference it stored (F2 binding).
+            return {"index_ref": provenance_store.index_ref, "admitted": admitted}
 
     if store is None or generator is None:
         return app  # no generation endpoint
@@ -396,7 +407,7 @@ def create_app(
             return _error(
                 409, "GENERATION_MODE_MISMATCH", trace_id, "generation mode not authorised"
             )
-        body = await json_body(request)
+        body = await json_body(request, REQUEST_BODY_BYTES)
         if isinstance(body, JSONResponse):
             return body
         # C2: the signed digest binds the assertion to exactly this question and history.
@@ -445,29 +456,38 @@ def create_app(
     return app
 
 
+DocumentId = Annotated[str, StringConstraints(pattern=DOCUMENT_ID)]
+IndexRef = Annotated[str, StringConstraints(pattern=INDEX_REF)]
+# The paths whose bodies follow the history contract (sarag.app.history_contract).
+CONTRACT_PATHS = frozenset({"/api/v1/answer", "/api/v1/provenance"})
+
+
 class HistoryTurn(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     role: str = Field(pattern=r"^(user|assistant)$")
-    content: str = Field(min_length=1, max_length=1500)
-    # The documents an earlier assistant answer cited (stored account threads, C4): the turn is
-    # left out of the prompt when any of them is no longer admitted.
-    sources: tuple[str, ...] | None = Field(default=None, max_length=6)
+    content: str = Field(min_length=1, max_length=HISTORY_MESSAGE_CHARS)
+    # F2: the complete dependency set the server recorded with an earlier assistant answer (an
+    # account's stored thread; [] = no index evidence) and the index it was recorded under. The
+    # turn is left out of the prompt unless it is bound to this index and all of it is admitted.
+    sources: tuple[DocumentId, ...] | None = Field(default=None, max_length=MAX_DEPENDENCIES)
+    index: IndexRef | None = None
 
 
 class ProvenanceRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    documents: tuple[str, ...] = Field(max_length=200)
+    index: IndexRef
+    documents: tuple[DocumentId, ...] = Field(max_length=PROVENANCE_BATCH)
 
 
 class AnswerRequest(BaseModel):
-    """The BFF's chat call: the question and, at most, the last six turns (prompt only)."""
+    """The BFF's chat call: the question and the newest history turns that fit the contract."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     query: str = Field(min_length=1, max_length=1000)
-    history: tuple[HistoryTurn, ...] = Field(default=(), max_length=6)
+    history: tuple[HistoryTurn, ...] = Field(default=(), max_length=HISTORY_MESSAGES)
 
 
 def _preload(pg: PgRag) -> None:

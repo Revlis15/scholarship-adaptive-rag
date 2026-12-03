@@ -1023,14 +1023,21 @@ def test_history_of_a_revoked_source_never_returns_to_a_prompt(db_url: str, tmp_
     _, doc = _serving(db_url, tmp_path)
     _revoke_all(db_url, {doc})
     llm = ExtractiveTestLLM()
+    rag = PgRag(db_url, "smoke-idx", sec.CFG)
+    rag.warm()
+    ref = rag.index_ref  # F2: stored provenance is bound to the index it was recorded under
     history = [
         {"role": "user", "content": "câu hỏi cũ"},
-        {"role": "assistant", "content": "REVOKED-ANSWER-CANARY", "sources": (doc,)},
-        {"role": "assistant", "content": "KEPT-ANSWER-CANARY", "sources": ("SYN-PDF-1",)},
+        {"role": "assistant", "content": "REVOKED-ANSWER-CANARY", "sources": (doc,), "index": ref},
+        {"role": "user", "content": "câu hỏi khác"},
+        {
+            "role": "assistant",
+            "content": "KEPT-ANSWER-CANARY",
+            "sources": ("SYN-PDF-1",),
+            "index": ref,
+        },
     ]
-    PgRag(db_url, "smoke-idx", sec.CFG).answer(
-        "Synthetic tier", history, GroundedGenerator(llm), 20_000, uuid.uuid4()
-    )
+    rag.answer("Synthetic tier", history, GroundedGenerator(llm), 20_000, uuid.uuid4())
     prompts = " ".join(c.prompt for c in llm.calls)
     assert len(llm.calls) == 1
     assert "REVOKED-ANSWER-CANARY" not in prompts and "KEPT-ANSWER-CANARY" in prompts
