@@ -14,7 +14,13 @@
 
 ## GCP dev: triển khai synthetic OPS-01 (07/12/2026)
 
-**Trạng thái:** `GCP_DEV_BLOCKERS_FIXED_PENDING_FOCUSED_ACCEPTANCE`. Chỉ phạm vi synthetic; đây không phải phê duyệt real corpus hay production.
+**Trạng thái:** **`GCP_DEV_FROZEN_ACCEPTED_WITH_LIMITATIONS`** (07/12/2026). Chỉ phạm vi synthetic; đây không phải phê duyệt real corpus hay production.
+
+**Freeze (07/12, sau nghiệm thu tập trung của Codex: `GCP_DEV_ACCEPTED_WITH_LIMITATIONS` trên `09ba982`).**
+- B1, B2 và F6/OPS-01 đã **CLOSED** trong phạm vi synthetic.
+- F3, F4, F5, INT-01, SEC9C-22 vẫn mở; real corpus, live model và production vẫn BLOCKED.
+- Giới hạn: hai lượt harness 31/31 chạy trên revision kiểm thử ngân sách (120000). Trên revision đang phục vụ (60000), chỉ có các phép thử không tiêu thụ chat budget. Ngoài ra còn L1, L2, ELT runtime coverage và billing.
+- Baseline đã chốt, IAM, backup/rollback và khuyến nghị D8 (chưa xóa gì): [`SCHOLARLENS_GCP_DEV_FREEZE.md`](SCHOLARLENS_GCP_DEV_FREEZE.md). Workstream triển khai GCP kết thúc.
 
 **Cập nhật 07/12, 19:30Z: đóng blocker của nghiệm thu độc lập (self-test đạt, chờ Codex focused acceptance).**
 - **B1:** web synthetic chuyển sang `scholarlens-web-ops01iso-e50dce2`, chạy bằng SA riêng `sl-synth-web-run`. Job `synth-functional` chạy `sl-synth-web-run`, job `synth-elt` chạy `sl-synth-elt-job`. Hai SA này không đọc được DSN chính, secret approver/migrator, key LLM, và không impersonate được SA nào. Quyền bucket chỉ theo đúng đường dẫn synthetic. Bằng chứng gồm Policy Troubleshooter, policy evaluator object-level, runtime `testIamPermissions`, ELT probe và catalog SQL. Harness 31/31 trước và sau cutover, chạy trên revision kiểm thử ngân sách. Tag web của SA legacy đã gỡ.

@@ -1,5 +1,9 @@
 # ScholarLens — Nghiệm thu độc lập GCP dev OPS-01
 
+**Kết luận hiện hành — `GCP_DEV_ACCEPTED_WITH_LIMITATIONS`.** Lượt nghiệm thu tập trung trên candidate `09ba982` đóng B1, B2 và F6/OPS-01 trong phạm vi synthetic. [Kết quả kiểm chứng và giới hạn còn lại](#10-nghiệm-thu-tập-trung-b1b2-trên-09ba982)
+
+## Kết quả vòng đầu — lịch sử tại `e3e33f1`
+
 Ngày 07/12/2026. Phạm vi là cặp revision synthetic trên GCP dev. Baseline Phase 9C là `e50dce2`, freeze tài liệu `15cc460`, deployment `e3e33f1`.
 
 **Giữ trạng thái `GCP_DEV_DEPLOYED_PENDING_INDEPENDENT_ACCEPTANCE`.** Cặp Web/API đang phục vụ đúng synthetic index và vượt qua các phép thử chức năng. Hai service account dùng chung với môi trường chính có quyền lấy credential chính đang hoạt động, với quyền đọc và ghi vào DB chính. Hồ sơ phục hồi cũng thiếu kết quả import và đối chiếu row count gắn với chính export GCP. F6/OPS-01 tiếp tục mở.
@@ -152,4 +156,73 @@ Repository cleanup policy đang `dry-run`, có keep 3 bản mới nhất và m�
 | FUTURE GATE | SEC9C-22 | Cloud dev synthetic nằm trong phạm vi đã duyệt. OAuth thật, corpus/model thật và production vẫn chờ gate tương ứng. |
 
 Lượt kiểm đọc metadata GCP và SQL catalog, kiểm nội dung fixture synthetic, chạy smoke trên traffic hiện hành và tạo báo cáo này. Ngoài tài khoản/luồng smoke synthetic đã dọn, các thao tác ghi phía GCP là execution records, log và quota test-double phát sinh trong phạm vi kiểm thử. Thay đổi trong repo của lượt review là báo cáo này.
+
+## 10. Nghiệm thu tập trung B1/B2 trên `09ba982`
+
+Ngày 08/12/2026 theo giờ địa phương, 07/12/2026 UTC. Lượt này tiếp nối kết quả vòng đầu tại các mục 1–9. Đã kiểm độc lập live GCP, SQL catalog, smoke qua URL chính và một lần restore local từ đúng export. Handoff mục 0.4, kế hoạch mục 9 và các file remediation là bằng chứng của người triển khai. Kết quả harness của họ còn được đối chiếu với Cloud Logging. [Handoff](SCHOLARLENS_GCP_DEV_OPS01_CODEX_HANDOFF.md#04-hạn-chế-và-điểm-cần-bạn-lưu-ý) · [Deployment plan](SCHOLARLENS_GCP_DEV_OPS01_DEPLOYMENT_PLAN.md) · [Runbook](../SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md) · [Checkpoint](SCHOLARLENS_RELEASE_READINESS_CHECKPOINT.md)
+
+| Phạm vi | Verdict |
+|---|---|
+| B1 — workload isolation | **CLOSED.** Các runtime synthetic đã mất đường lấy credential DB chính, approver, migrator và model thật. SQL catalog xác nhận L1 chỉ còn CONNECT/TEMP và USAGE schema public. |
+| B2 — exact export recovery | **CLOSED.** Restore local độc lập của generation `1796655616724172` đạt đầy đủ kiểm tra. |
+| F6 / OPS-01 | **CLOSED** trong phạm vi GCP dev synthetic. Rollback service và forward recovery DB có bằng chứng phù hợp. |
+| GCP synthetic application | **PASS WITH LIMITATIONS.** Regression độc lập trên revision 60000 đạt trong phạm vi phép thử không dùng quota Chat. Hai lượt full harness 31/31 thuộc revision kiểm thử 120000, cùng cấu hình runtime ngoài giới hạn ngày. |
+| GCP infrastructure | **ACCEPTED WITH LIMITATIONS** trong phạm vi synthetic. |
+| Local codebase | **PASS WITH LIMITATIONS** theo Phase 9C, baseline `e50dce2`. |
+| Real corpus readiness | **BLOCKED.** INT-01, phần transformation verification của F5 và L1 trước corpus thật. |
+| Live model readiness | **BLOCKED.** F3, F4 và phần remote embedding của F5 còn mở. |
+| Production readiness | **BLOCKED.** SEC9C-22 và các gate real corpus/live model còn mở. |
+
+### 10.1. Danh tính deployment và B1
+
+Project `scholarlens-dev`, số `799956999127`, region `asia-southeast1`. Git xác nhận nhánh `deploy/gcp-dev-v1.2` ở `09ba982`, kế tiếp `e3e33f1`. Diff có tài liệu, evidence và script GCP. Application tree được track khớp `e50dce2a727238264709f01ae4d14320ada18127`. Hai revision đang phục vụ khai báo đúng full commit. Artifact Registry trả 200 và trả đúng digest cho từng manifest.
+
+| Service | Revision Ready, 100% | Runtime SA | Exact image digest |
+|---|---|---|---|
+| Web | `scholarlens-web-ops01iso-e50dce2` | `sl-synth-web-run` | `sha256:265e2893ab21507716fd7c37fd045f21d6da890803d106cb55691d27afe2a6a0` |
+| API | `scholarlens-api-ops01-e50dce2` | `sl-api-run` | `sha256:a32308642561f173ae4626ab8061ec86e919533f0e1f39c7fa5f5b1df59b1c43` |
+
+Web và API private. Job `scholarlens-synth-functional` chạy bằng `sl-synth-web-run`. Job `scholarlens-synth-elt` chạy bằng `sl-synth-elt-job`. So sánh trực tiếp ba revision Web cho thấy giữa `ops01iso` và `ops01isotest` chỉ có giới hạn ngày 60000/120000 khác nhau. Giữa `ops01iso` và `ops01-e50dce2` cũ chỉ khác service account trong cấu hình runtime. Hai revision cũ nhận 0% traffic, không có tag. Tag trên API vẫn trỏ đúng API đang phục vụ.
+
+- **Bằng chứng quyền hiệu lực.** Evidence Policy Troubleshooter post-cutover có 256/256 quyết định khớp, 11 dòng cho phép. Hai dòng trong số đó là đối chứng credential chính của SA legacy. Tôi đối chiếu các quyết định với live project IAM, hai service policies, policies của 24 secret, 12 job, 7 SA và 5 bucket. Project không có parent hay project-level IAM Deny. Policies không có grant nhóm hoặc public áp dụng cho các SA mới. Không có binding trên bất kỳ SA hay job nào trong inventory cho hai principal này. Hai SA mới không có user-managed keys. Ở project cả hai chỉ có `roles/cloudsql.client`. Web có invoker trên Web/API. Không thấy quyền impersonate/act-as, phát token cho principal khác, chạy hoặc sửa job, cập nhật service, đổi IAM hay thao tác SQL admin. [Troubleshooter post-cutover](gcp_dev_deploy_evidence/ops01_gcp_b1_permcheck_post.json)
+- **Credential.** Live bindings của Web chỉ có `synth-web-database-url`, `synth-nextauth-secret`, `synth-api-assertion-key` và `google-client-secret`. Runtime `testIamPermissions` độc lập trong `scholarlens-synth-functional-tqjzf` nhận HTTP 200 cho 24 phép kiểm secret, đúng 4 secret có `versions.access`. Kết quả khớp runtime evidence sau cutover. ELT chỉ có accessor trên `synth-rag-database-url`. Các DSN chính, approver/migrator, mật khẩu bootstrap và hai key LLM đều nằm ngoài quyền của hai synthetic SA. Grant DSN chính của `sl-web-run` và `sl-elt-job`, cùng quyền bucket legacy, vẫn khớp inventory trước B1. [Runtime Web sau cutover](gcp_dev_deploy_evidence/ops01_gcp_b1_runtime_permissions_web_post.json) · [Inventory trước B1](gcp_dev_deploy_evidence/ops01_gcp_b1_inventory_before.json)
+- **GCS policy.** Đã đọc bốn CEL binding live và chạy lại `ops01_storage_condition_check.py` trên 35 tên object live, 11 tên biên và các role definitions live. Kết quả **278/278**, trong đó Web có 0 quyền object. ELT có quyền đọc 21 object synthetic hiện hữu và tạo theo 12 đường dẫn synthetic hiện hữu. Các grant create gồm bảy prefix `parsed/<sha256>/` và năm exact key curated. Read thêm prefix RAW synthetic có dấu `/` cuối và hai exact key manifest/allowlist. Test đánh giá đúng các tên giả bên ngoài hoặc sát ranh giới và một tên mới nằm trong prefix parsed được phép. Cả 14 object main/backup đều nằm ngoài grant synthetic. Không có list cấp bucket, delete, quyền rộng giúp vượt điều kiện hay managed-folder binding trong năm bucket được kiểm. Evaluator giới hạn CEL ở các dạng đang dùng và phải được đọc cùng IAM project/resource. Đối chứng `sl-elt-job` lại phát hiện **93 vi phạm**. Đây là phép đánh giá policy, không dùng nội dung object để kiểm quyền. [Evaluator](../../scripts/gcp/ops01_storage_condition_check.py) · [Nguồn đường dẫn từ DB](gcp_dev_deploy_evidence/ops01_gcp_b1_storage_paths.json) · [Đối chứng legacy](gcp_dev_deploy_evidence/ops01_gcp_b1_storage_conditions_control_legacy_elt.json)
+- **GCS runtime.** Runtime Web evidence kiểm quyền trên 36 tên object, 5 bucket, 7 SA và 12 job, đều không có quyền được hỏi. ELT có command cố định `sarag-job`. Một execution probe trước đó, `scholarlens-synth-elt-fjhx6`, dùng chính SA mới. Cloud Logging xác nhận `DENY_APPROVAL_BINDING` và exit 2. Theo đường thực thi và evidence audit, probe đã đọc manifest và allowlist, kết nối DB synth rồi dừng trước khi ghi. Quyền đọc có bằng chứng runtime cho hai object đó. Create và phần còn lại của object matrix vẫn dựa vào live IAM và evaluator. Không cần chạy ELT hay tạo thêm workload chỉ để phủ ma trận quyền. [ELT probe và audit](gcp_dev_deploy_evidence/ops01_gcp_b1_elt_probe.json)
+- **Main SQL.** Execution chỉ đọc `scholarlens-db-check-78st5` xác nhận RAG main vẫn `0001`. Năm role `sl_synth_*` đều có CONNECT/TEMP và USAGE public, không có CREATE ở DB hoặc namespace ứng dụng, DML trên relation ứng dụng, ownership, membership hay đường qua hàm SECURITY DEFINER. Kiểm tra bổ sung `scholarlens-db-check-jbtzt` xác nhận không có DML cấp cột, SUPERUSER, CREATEROLE, CREATEDB, REPLICATION hay BYPASSRLS. Không đọc row nghiệp vụ từ main. Kết hợp ranh giới IAM, không có đường từ Web/ELT synthetic tới role chính có DML. L1 vẫn cần xử lý trước tích hợp corpus thật. [Catalog vòng triển khai](gcp_dev_deploy_evidence/ops01_gcp_b1_main_acl.json)
+
+### 10.2. Exact export và recovery
+
+Restore độc lập bắt đầu bằng metadata GCS và tải đúng generation chỉ định. File tạm được kiểm bằng cả MD5 và SHA-256 trước khi import. Kết quả lặp lại đúng evidence B2.
+
+| Kiểm tra | Kết quả độc lập |
+|---|---|
+| Object | `backups/sql/scholarlens_synth-pre-ops01-20261207.sql`, generation `1796655616724172`, 115.775 byte |
+| MD5 / SHA-256 | `r/t8GNzypIvrPbm6cAiM5A==` / `a1f1d0db17f10bb479f53881c2c3215c1b70103e32f9d31389b59d93caf14db6` |
+| Local import | PostgreSQL 17.12, extension `vector`, `psql -X -q -v ON_ERROR_STOP=1` exit 0, stderr 0 |
+| Row counts | 22/22 bảng khớp số dòng COPY. Tất cả bảng ứng dụng đều có COPY block |
+| Catalog | 22 bảng, 6 index khai báo riêng ngoài index của constraint, 1 trigger, 63 constraint |
+| Pre-OPS-01 checkpoint | Web 4 migration, RAG `0001`, index `dev-synthetic-phase7` có 5 member, 1 run `SUCCEEDED`, 0 reservation mở |
+
+Lần restore đầu của người triển khai thoát code 3 do thiếu role `sl_migrator` ở `ALTER DEFAULT PRIVILEGES FOR ROLE`. Số dòng có thể đã khớp dù restore chưa hoàn tất. Script hiện tạo các role cần thiết dưới dạng `NOLOGIN` và đếm cả constraint inline. Lần kiểm độc lập dùng container PostgreSQL local tên riêng và file SQL tạm, sau đó dọn cả hai. [Script restore](gcp_dev_deploy_evidence/ops01_b2_export_restore.py) · [Evidence thành công](gcp_dev_deploy_evidence/ops01_gcp_b2_export_restore.json) · [Lần đầu lỗi](gcp_dev_deploy_evidence/ops01_gcp_b2_export_restore_attempt1_role_missing.json) · [Pre-OPS-01 checkpoint](gcp_dev_deploy_evidence/ops01_gcp_f6_pre_dbcheck.json)
+
+Backup on-demand `1796655219727` vẫn `SUCCESSFUL`. Hai revision `pf-1b62122` vẫn Ready, cùng SA và secret refs như inventory trước B1. Web giữ `web-database-url:1`, `nextauth-secret:1`, `google-client-secret:3`. API health-only không mount DSN hay key. Hai manifest rollback vẫn trả 200 với digest đầy đủ ghi tại mục 6. `Restore-Default` vẫn trỏ đúng cặp duy nhất này. Khôi phục DB synthetic là forward recovery từ export sang DB mới, reconcile dữ liệu sau backup và chạy lại migration, credential hiện hành cùng seal trước khi phục vụ. Không chuyển traffic hoặc restore GCP để thử. [Runbook recovery](../SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md#3-môi-trường-synthetic-triển-khai-kiểm-thử-rollback) · [Rollback command](../../scripts/gcp/scholarlens-synthetic.ps1)
+
+### 10.3. Regression trên traffic hiện hành
+
+- **Quota và full harness.** DB xác định ngày UTC là `2026-12-07`, đã dùng **92.344/60.000**, reserved/inflight đều 0. Vì vậy không chạy `Invoke-SynthFunctional -Rag` trên revision 60000. Hai lần full harness của người triển khai, `x2g89` trước cutover và `fgtvw` sau cutover, đều có **31/31** check pass trong Cloud Logging. Hai lượt đó dùng `ops01isotest` với ngoại lệ 120000 do owner phê duyệt. Focused smoke không đặt lại quota, không đổi traffic và không gửi câu hỏi qua `/api/chat`. [Budget ledger](gcp_dev_deploy_evidence/ops01_gcp_b1_budget_ledger.txt) · [Pre-cutover](gcp_dev_deploy_evidence/ops01_gcp_b1_harness_pre_cutover.log) · [Post-cutover](gcp_dev_deploy_evidence/ops01_gcp_b1_harness_post_cutover.log)
+- **UI và synthetic retrieval.** Playwright đi từ Khám phá đến chi tiết Aurora và mở Chat với scope `SYN-EX-AURORA / SYN-CY-AURORA-2027`. Qua URL chính, BFF `/api/ask` trả ba ANSWER test-double, gồm hạn Meridian 20/01/2027 và câu có cả nguồn Aurora/Lantern. Bốn ca kiểm Ask xác nhận label `TEST_DOUBLE`, locator HTML và capture ref khi có nguồn, từ chối nguồn pending. Guest/tampered session trả 401, CSRF 403, oversized body 413. Các request log xác nhận Web `ops01iso` và API `ops01`. Những ca này chạy qua extractive test-double, không đi qua dispatch/settlement của Chat.
+- **Health và private.** Execution `scholarlens-synth-functional-hqfm6` kiểm Web/API health có IAM trả 200, anonymous Web/API trả 403, API thiếu BFF assertion trả 401 và hai URL tag Web đã gỡ trả 404. Probe đầu `tqjzf` có 11/13 assertion đạt. Hai assertion health API dùng nhầm `/healthz`, endpoint dự kiến cho local. Phép kiểm lại dùng `/health` theo runbook Cloud Run. Probe Playwright cũng đã hiệu chỉnh selector để dựa vào composer và scope của màn hình Chat landing.
+- **Seal và runtime provenance.** Ledger synthetic `0001`–`0008` khớp SHA-256 của baseline. Index `dev-synthetic-v2-e50dce2` vẫn SEALED với 5 member. Binding `26c7980ad71c75713c0bbea508b29c22993f7ebb8af2648cff24cd1037e1d07a`, member digest `64dd797ea1a8d6b5f4a54c4180091c20a9fb560ecdb1a054ea88a0e4fe6118ae` và content digest `1a52dc34b86501ef8fbe78adc8beabf3714fb69d8211ff4a0957003bc23d6f81` khớp mục 4. Tính lại từ live binding/member được `dev-synthetic-v2-e50dce2@218d8507dbecb9990104ba4ba06936e6cbd7d51dc6d9e5c5466c95b5a5b752ad`, đúng full `index_ref` từng đọc trực tiếp từ assistant metadata trong vòng đầu. Ở vòng này, execution `scholarlens-synth-functional-vjvw9` qua `GET /api/threads/:id` và BFF → API `/api/v1/provenance` xác nhận ba ca. Thread synthetic tạm hiển thị citation khi exact index ref và document hợp lệ. Nó ẩn cả nội dung và nguồn khi digest sai hoặc document chưa được admit. Contract BFF chỉ hiện câu trả lời khi `index_ref` API trả về trùng khớp. Public response không phơi trường nội bộ. Đây là kiểm provenance trên revision hiện tại qua history, không phải metadata của một lượt generation Chat mới. Hai user canary và thread/message do smoke tạo đã được dọn.
+- **Gate fail closed.** Cả `gemini-api-key:1` và `openai-api-key:1` vẫn DISABLED. Không tìm thấy ref tới hai key trong 18 revision và 12 job. API dùng `test-double`, pipeline `smoke-hashing`, và không cấu hình cờ cho remote embedding hoặc publication index thật. Synthetic Ask xác nhận pipeline fingerprint `d18bb8e48d5b4c85701b5dab7126ae888f0a8fe556dbd5f453d2c3d022b398a1`. F3, F4, F5, INT-01, SEC9C-22 vẫn mở.
+
+### 10.4. Giới hạn còn lại
+
+- **NON-BLOCKING LIMITATION — L1.** Main CONNECT/TEMP qua PUBLIC vẫn tồn tại. Năm role synthetic không có quyền đọc hoặc ghi dữ liệu ứng dụng chính theo catalog. Xử lý quyền mặc định trước tích hợp corpus thật.
+- **NON-BLOCKING LIMITATION — L2.** Hai file `egress.mjs` và `body.mjs` vẫn thiếu cho operator scripts trong image Web có cùng digest. Shim của harness đã được kiểm và runtime Web bundle phục vụ bình thường. Sửa đóng gói thuộc **BACKLOG**.
+- **NON-BLOCKING LIMITATION — ELT runtime coverage.** Chưa có ma trận object-level `testIamPermissions` trực tiếp từ ELT SA. Live conditional policy, đối chứng legacy và hai ca đọc thực tế trong probe đủ để đóng B1. Các prefix/hash đường dẫn là allowlist tĩnh, cần đồng bộ khi thay bộ fixture hoặc chunk output theo runbook.
+- **NON-BLOCKING LIMITATION — Quota Chat.** Chưa có full harness độc lập trên revision serving 60000 trong lượt này. Bằng chứng gồm hai lượt 31/31 có cùng cấu hình runtime ngoài budget, cùng các phép thử trực tiếp không tiêu thụ quota trên revision phục vụ. Ngân sách hiện hành và ledger được bảo toàn.
+- **NON-BLOCKING LIMITATION — Billing.** Actual spend và alert hiện hành qua CLI vẫn chưa xác minh, theo mục 7. Giữ số liệu dưới dạng estimate.
+- **FUTURE GATE.** F3, F4, F5, INT-01, SEC9C-22 nằm ngoài việc đóng OPS-01. Không mở Phase 9D.
+
+Đóng lượt nghiệm thu GCP dev synthetic với `GCP_DEV_ACCEPTED_WITH_LIMITATIONS`. Giữ cấu hình live và recovery artifacts, gồm backup/export và cặp `pf-1b62122`. D8 chỉ là khuyến nghị. Hai revision Web B1 ở 0% có thể được xét cùng các revision cũ trong D8 sau phê duyệt, còn image Web hiện hành phải giữ vì vẫn được tham chiếu. Thay đổi duy nhất trong Git working tree của lượt này là phần bổ sung báo cáo.
 

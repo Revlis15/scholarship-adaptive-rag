@@ -4,6 +4,8 @@ Cập nhật 25/11/2026, branch `deploy/gcp-dev-v1.2`. Code tại commit `1b6212
 
 Cập nhật 07/12/2026: Phase 9C đóng ở trạng thái `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS`. Baseline code local được review độc lập chấp nhận là `e50dce2`; các mục schema (§6) và ingestion (§7) đã theo migration `0001`–`0008`. GCP dev không đổi trong Phase 9C (traffic vẫn ở revision `pf-1b62122`); corpus thật và deployment còn `BLOCKED` theo gate riêng (`docs/review/SCHOLARLENS_RELEASE_READINESS_CHECKPOINT.md`).
 
+Cập nhật 07/12/2026 (GCP dev): baseline `e50dce2` được triển khai synthetic lên GCP dev (OPS-01) và đóng băng ở `GCP_DEV_FROZEN_ACCEPTED_WITH_LIMITATIONS`. Đây là thay đổi về **định danh runtime**, không phải kiến trúc ứng dụng: workload synthetic chạy bằng service account riêng, `sl-synth-web-run` cho web và harness, `sl-synth-elt-job` cho ELT. Hai SA này tách khỏi `sl-web-run`/`sl-elt-job`, vốn giữ credential của DB chính cho rollback `pf-1b62122` và ELT chính. Chi tiết: `docs/review/SCHOLARLENS_GCP_DEV_FREEZE.md`, runbook §2 và §5.
+
 Tài liệu này là **nguồn tham chiếu chính** cho kiến trúc, cấu trúc module, biến môi trường, cấu hình provider, schema database và giao diện ingestion. Vận hành GCP dev nằm trong [SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md](SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md). Mục cuối liệt kê các tài liệu khác là tài liệu lịch sử hay tài liệu chuyên đề.
 
 ## 1. Thành phần

@@ -211,4 +211,6 @@ Nguồn: `SCHOLARLENS_GCP_DEV_OPS01_INDEPENDENT_ACCEPTANCE.md` (Codex) nêu hai 
 | Inventory sau | Chỉ thay đổi đúng phạm vi duyệt (2 SA, grant, 2 revision, 2 job, invoker); SA legacy, IAM của job, version secret không đổi | `ops01_gcp_b1_inventory_after.json` |
 | Quyền hiệu lực sau (19:42Z) | `ops01_permission_check.ps1` bản tích hợp: Policy Troubleshooter 256/256 (thêm `storage.buckets.setIamPolicy`, `objects.delete`, `objects.list` cấp bucket cho cả hai SA), policy evaluator object-level 278/278; tổng 534, `failed=0`. CAN_ACCESS đúng 11 dòng như trước cutover | `ops01_gcp_b1_permcheck_post.json` |
 
+**Kết quả nghiệm thu và freeze (07/12):** Codex nghiệm thu tập trung trên `09ba982` cho kết luận `GCP_DEV_ACCEPTED_WITH_LIMITATIONS`: B1, B2, F6/OPS-01 CLOSED trong phạm vi synthetic (báo cáo nghiệm thu mục 10). GCP dev đóng băng ở `GCP_DEV_FROZEN_ACCEPTED_WITH_LIMITATIONS`; baseline, giới hạn và D8 ở `SCHOLARLENS_GCP_DEV_FREEZE.md`.
+
 **Không làm (theo phê duyệt):** không thu hồi quyền synthetic secret của SA legacy; không sửa `sl-web-run`, `sl-elt-job`, `sl-api-run`, `sl-migrator`; không đổi API; không D8; không xóa revision.

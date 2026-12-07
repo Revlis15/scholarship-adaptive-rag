@@ -1,7 +1,8 @@
 # ScholarLens: bàn giao nghiệm thu độc lập GCP dev (OPS-01, synthetic)
 
 - Ngày: 07/12/2026. **Cập nhật cùng ngày (19:30Z): focused re-review B1/B2, xem mục 0.** Các mục 1–8 bên dưới là bàn giao vòng đầu, giữ nguyên làm lịch sử; chỗ nào khác mục 0 thì mục 0 đúng.
-- Trạng thái: **`GCP_DEV_BLOCKERS_FIXED_PENDING_FOCUSED_ACCEPTANCE`** (trước đó `GCP_DEV_DEPLOYED_PENDING_INDEPENDENT_ACCEPTANCE`; vòng nghiệm thu độc lập đầu: `SCHOLARLENS_GCP_DEV_OPS01_INDEPENDENT_ACCEPTANCE.md`, hai blocker B1, B2).
+- **Kết quả (07/12):** Codex nghiệm thu tập trung trên `09ba982`: `GCP_DEV_ACCEPTED_WITH_LIMITATIONS` (báo cáo nghiệm thu mục 10). GCP dev đóng băng: **`GCP_DEV_FROZEN_ACCEPTED_WITH_LIMITATIONS`** (`SCHOLARLENS_GCP_DEV_FREEZE.md`). Handoff này khép lại.
+- Trạng thái lúc bàn giao: `GCP_DEV_BLOCKERS_FIXED_PENDING_FOCUSED_ACCEPTANCE` (trước đó `GCP_DEV_DEPLOYED_PENDING_INDEPENDENT_ACCEPTANCE`; vòng nghiệm thu độc lập đầu: `SCHOLARLENS_GCP_DEV_OPS01_INDEPENDENT_ACCEPTANCE.md`, hai blocker B1, B2).
 - Phạm vi nghiệm thu: lần triển khai synthetic này trên GCP dev, chỉ một lượt. **Không** review lại Phase 9C (đã đóng: `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS`, Codex vòng 6).
 - Đây không phải phê duyệt real corpus hay production. F3, F4, F5, INT-01, SEC9C-22 vẫn mở. F6/OPS-01 chờ bạn nghiệm thu.
 
