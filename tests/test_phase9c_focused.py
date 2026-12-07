@@ -97,8 +97,33 @@ def _elt(db: dict[str, str], tmp: Path, index_id: str, *, approved: bool = True,
         )
 
 
-# The run a direct seal names: the store root of its manifest locates the members (0007).
-LAST_RUN = "(SELECT run_id FROM rag.ingestion_runs ORDER BY started_at DESC LIMIT 1)"
+def _rerun(db: dict[str, str], index_id: str, **change: Any) -> Any:
+    """The run a direct seal names (0008: RUNNING, of this index, the approved manifest and
+    configuration; the store root of its manifest locates the members, 0007): a new run of the
+    job, as a retry starts one, written by the ELT role with the manifest and configuration of the
+    first run and ``change`` applied."""
+    from sarag.storage.postgres import connect
+
+    with connect(db["rag"]) as conn:
+        uri, sha, cfg = conn.execute(
+            "SELECT manifest_uri, manifest_sha256, pipeline_config_hash FROM rag.ingestion_runs"
+            " ORDER BY started_at LIMIT 1"
+        ).fetchone()
+        row = {
+            "run_id": uuid.uuid4(),
+            "status": "RUNNING",
+            "manifest_uri": uri,
+            "manifest_sha256": sha,
+            "pipeline_config_hash": cfg,
+            "index_id": index_id,
+            **change,
+        }
+        conn.execute(
+            f"INSERT INTO rag.ingestion_runs ({', '.join(row)})"
+            f" VALUES ({', '.join(['%s'] * len(row))})",
+            tuple(row.values()),
+        )
+    return row["run_id"]
 
 
 def _try(url: str, sql: str, params: tuple[Any, ...] = ()) -> str:
@@ -304,12 +329,7 @@ def _seal(db: dict[str, str], index_id: str, sets: list[str], hook: Callable[[],
         binding = conn.execute(
             "SELECT binding_sha256 FROM rag.indexes WHERE index_id = %s", (index_id,)
         ).fetchone()[0]
-        run = conn.execute(
-            "SELECT run_id FROM rag.ingestion_runs WHERE index_id = %s"
-            " ORDER BY started_at DESC LIMIT 1",
-            (index_id,),
-        ).fetchone()[0]
-        return repo.commit_index(index_id, binding, sets, run, hook)
+        return repo.commit_index(index_id, binding, sets, _rerun(db, index_id), hook)
 
 
 @pytest.mark.parametrize("order", ["writer-first", "seal-first"])
@@ -427,9 +447,10 @@ def test_the_lifecycle_is_written_only_through_its_functions(
     assert {k: _try(db["rag"], v) for k, v in direct.items()} == dict.fromkeys(direct, "42501")
     seal = (
         "SELECT rag.seal_index('ix', (SELECT binding_sha256 FROM rag.indexes WHERE index_id='ix'),"
-        " %s, " + LAST_RUN + ")"
+        " %s, %s)"
     )
-    assert _try(db["reader"], seal, (sets,)) == "42501"
+    run = _rerun(db, "ix")
+    assert _try(db["reader"], seal, (sets, run)) == "42501"
     assert _try(db["reader"], "SELECT rag.quarantine_index('ix')") == "42501"
     # the owner too: never born SEALED, never sealed outside READ COMMITTED
     assert _try(db["admin"], direct["insert born sealed"]) == "23514"
@@ -438,7 +459,7 @@ def test_the_lifecycle_is_written_only_through_its_functions(
     with psycopg.connect(db["migrator"]) as conn:
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         with pytest.raises(psycopg.errors.CheckViolation, match="READ COMMITTED"):
-            conn.execute(seal, (sets,))
+            conn.execute(seal, (sets, run))
     with connect(db["admin"]) as conn:
         row = conn.execute(
             "SELECT state, member_digest, content_digest FROM rag.indexes WHERE index_id='ix'"
@@ -446,7 +467,7 @@ def test_the_lifecycle_is_written_only_through_its_functions(
         assert row == ("BUILDING", None, None)
         assert conn.execute("SELECT count(*) FROM rag.indexes").fetchone() == (1,)
     # the controlled path still seals, with the same checks
-    assert _try(db["rag"], seal, (sets,)) == "allowed"
+    assert _try(db["rag"], seal, (sets, run)) == "allowed"
     from sarag.app.pg_rag import PgRag
 
     assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
@@ -465,9 +486,10 @@ def test_a_direct_seal_call_waits_for_a_writer_and_checks_what_committed(
     sets = _building(db, tmp_path, "ix")
     seal = (
         "SELECT rag.seal_index('ix', (SELECT binding_sha256 FROM rag.indexes WHERE index_id='ix'),"
-        " %s, " + LAST_RUN + ")"
+        " %s, %s)"
     )
-    assert _try(db["rag"], "SELECT rag.seal_index('ix', repeat('0', 64), %s, NULL)", (sets,)) == (
+    run = _rerun(db, "ix")
+    assert _try(db["rag"], "SELECT rag.seal_index('ix', repeat('0', 64), %s, %s)", (sets, run)) == (
         "SL409"
     )
     writer = psycopg.connect(db["rag"])
@@ -478,7 +500,7 @@ def test_a_direct_seal_call_waits_for_a_writer_and_checks_what_committed(
         (sets[0],),
     )
     out: dict[str, str] = {}
-    t = threading.Thread(target=lambda: out.update(seal=_try(db["rag"], seal, (sets,))))
+    t = threading.Thread(target=lambda: out.update(seal=_try(db["rag"], seal, (sets, run))))
     t.start()
     time.sleep(1.0)
     assert t.is_alive(), "the direct seal must wait for the writer's lock"
@@ -495,7 +517,7 @@ def test_a_direct_seal_call_waits_for_a_writer_and_checks_what_committed(
         conn.execute(
             "INSERT INTO rag.approval_revocations (kind, value) VALUES ('EPOCH_FLOOR', '99')"
         )
-    assert _try(db["rag"], seal, (sets,)) == "SL403"
+    assert _try(db["rag"], seal, (sets, run)) == "SL403"
 
 
 def test_concurrent_seals_of_one_index_seal_once(
@@ -528,7 +550,7 @@ def test_concurrent_seals_of_one_index_seal_once(
 # ==== F1-A round 3: the seal approval authority ===================================================
 SEAL_IX = (
     "SELECT rag.seal_index(%s, (SELECT binding_sha256 FROM rag.indexes WHERE index_id = %s),"
-    " %s, " + LAST_RUN + ")"
+    " %s, %s)"
 )
 _B = {
     **dict.fromkeys(
@@ -674,11 +696,13 @@ def _approvals(db: dict[str, str]) -> int:
 
 
 def _seal_error(db: dict[str, str], index_id: str, sets: list[str]) -> str:
+    """A direct seal by the ELT role with a new run of the job for ``index_id``."""
     import psycopg
 
+    run = _rerun(db, index_id)
     try:
         with psycopg.connect(db["rag"]) as conn:
-            conn.execute(SEAL_IX, (index_id, index_id, sets))
+            conn.execute(SEAL_IX, (index_id, index_id, sets, run))
         return "SEALED"
     except psycopg.Error as error:
         return f"{error.sqlstate} {str(error).splitlines()[0]}"
@@ -727,7 +751,7 @@ def test_the_elt_role_cannot_create_or_change_an_approval(
         assert _try(db["approver"], sql) in {"42501", "23514"}, sql
     sets = _sets_of(db)
     for call, params in (
-        (SEAL_IX, ("ix", "ix", sets)),
+        (SEAL_IX, ("ix", "ix", sets, _rerun(db, "ix"))),
         ("SELECT rag.lock_index_for_seal('ix', %s)", (sets,)),
         ("SELECT rag.create_index('x', 'h', 'm', NULL, '{}', repeat('0', 64))", ()),
         ("SELECT rag.quarantine_index('ix')", ()),
@@ -922,6 +946,7 @@ def test_bootstrap_and_upgrade_keep_the_authority_separate(
         "0005_seal_approval_authority.sql",
         "0006_seal_binding_verification.sql",
         "0007_exact_object_key.sql",
+        "0008_seal_run_binding.sql",
     ]
     check = (
         "SELECT has_table_privilege(%(rag)s, 'rag.seal_approvals',"
@@ -1284,7 +1309,7 @@ def _seal_run(db: dict[str, str], index_id: str, sets: list[str], run: Any) -> s
 
 
 def _member_location(db: dict[str, str], index_id: str, member: str) -> tuple[str, str, str, Any]:
-    """(document ID, stored raw_uri, approved key, run) of a member, and the run that built it."""
+    """(document ID, stored raw_uri, approved key) of a member, and a new run of the job."""
     from sarag.storage.postgres import connect
 
     with connect(db["admin"]) as conn:
@@ -1299,12 +1324,7 @@ def _member_location(db: dict[str, str], index_id: str, member: str) -> tuple[st
             " WHERE a.index_id = %s AND e ->> 'document_id' = %s",
             (index_id, doc),
         ).fetchone()[0]
-        run = conn.execute(
-            "SELECT run_id FROM rag.ingestion_runs WHERE index_id = %s"
-            " ORDER BY started_at DESC LIMIT 1",
-            (index_id,),
-        ).fetchone()[0]
-    return doc, uri, key, run
+    return doc, uri, key, _rerun(db, index_id)
 
 
 def _forged_run(db: dict[str, str], manifest_uri: str, sha: str | None = None) -> Any:
@@ -1358,8 +1378,9 @@ def test_the_seal_compares_the_whole_object_key_with_the_approved_key(
     the job's locations are <root>/<approved key>. The ELT role rewrites a member's raw_uri so
     that it still ends with the approved key, or names a near one, and seals itself: each one is
     refused and nothing is sealed. The store root comes from the run that read the signed manifest:
-    no run, a run of other manifest bytes or a run whose manifest is not at the signed key leave no
-    root. The approved locations seal, with the run, and are served."""
+    no run, a run of other manifest bytes or a run whose manifest is not at the signed key is no
+    approved run (0008); a run whose manifest lies below a prefix gives a local root the members
+    are not under. The approved locations seal, with the run, and are served."""
     from sarag.app.pg_rag import PgRag
     from sarag.storage.postgres import connect
 
@@ -1379,17 +1400,27 @@ def test_the_seal_compares_the_whole_object_key_with_the_approved_key(
         assert _seal_run(db, "ix", sets, run) == "SL403 DENY_APPROVAL_SCOPE", name
         assert _state(db, "ix") == ("BUILDING", None, None, 0), name
     assert _relocate(db, doc, uri) == "allowed"
-    no_root = {
-        "no run": None,
-        "a run of other manifest bytes": _forged_run(db, manifest_uri, "f" * 64),
-        "a run whose manifest is not at the signed key": _forged_run(
-            db, f"{root}/raw/manifests/other.json"
+    no_root = {  # no approved run (0008), or a local root the members are not under
+        "no run": (None, "DENY_APPROVAL_RUN"),
+        "a run of other manifest bytes": (
+            _forged_run(db, manifest_uri, "f" * 64),
+            "DENY_APPROVAL_RUN",
         ),
-        "a run whose manifest is below the signed key": _forged_run(db, f"{root}/archive/{MK}"),
-        "a run outside any store": _forged_run(db, f"https://example.org/{MK}"),
+        "a run whose manifest is not at the signed key": (
+            _forged_run(db, f"{root}/raw/manifests/other.json"),
+            "DENY_APPROVAL_RUN",
+        ),
+        "a run whose manifest is below the signed key": (
+            _forged_run(db, f"{root}/archive/{MK}"),
+            "DENY_APPROVAL_SCOPE",
+        ),
+        "a run outside any store": (
+            _forged_run(db, f"https://example.org/{MK}"),
+            "DENY_APPROVAL_RUN",
+        ),
     }
-    for name, other in no_root.items():
-        assert _seal_run(db, "ix", sets, other) == "SL403 DENY_APPROVAL_SCOPE", name
+    for name, (other, code) in no_root.items():
+        assert _seal_run(db, "ix", sets, other) == f"SL403 {code}", name
         assert _state(db, "ix") == ("BUILDING", None, None, 0), name
     assert _seal_run(db, "ix", sets, run) == "SEALED"
     assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
@@ -1514,11 +1545,243 @@ def test_a_gcs_store_seals_exactly_the_approved_object_keys(
     # the same extra prefix on the run's manifest and the member: no store root, still refused
     assert _relocate(db, doc, f"gs://sl-raw-dev/archive/{key}") == "allowed"
     below = _forged_run(db, f"gs://sl-raw-dev/archive/{MK}")
-    assert _seal_run(db, "ix", sets, below) == "SL403 DENY_APPROVAL_SCOPE"
+    assert _seal_run(db, "ix", sets, below) == "SL403 DENY_APPROVAL_RUN"
     assert _state(db, "ix") == ("BUILDING", None, None, 0)
     assert _relocate(db, doc, uri) == "allowed"
     assert _seal_run(db, "ix", sets, run) == "SEALED"
     assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+
+
+# ==== F1-D round 6: every seal names the approved build's run, which keeps its identity ===========
+def _run_of(db: dict[str, str], index_id: str) -> Any:
+    """The first run of the job for ``index_id``."""
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        return conn.execute(
+            "SELECT run_id FROM rag.ingestion_runs WHERE index_id = %s ORDER BY started_at LIMIT 1",
+            (index_id,),
+        ).fetchone()[0]
+
+
+def _finish(db: dict[str, str], run: Any, status: str) -> str:
+    """The job's finish_run, by the ELT role (``_try`` outcome)."""
+    return _try(
+        db["rag"],
+        "UPDATE rag.ingestion_runs SET status = %s, finished_at = now() WHERE run_id = %s",
+        (status, run),
+    )
+
+
+def test_every_seal_names_a_running_run_of_the_approved_build(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The ELT role seals index ix itself (approved, its chunk sets built) naming a run that is not
+    the approved build of ix still in progress: none, an unknown ID, a run of another index with the
+    same manifest digest (also the run that sealed index ix-a) or of no index, of another pipeline
+    configuration, of other manifest bytes, with its manifest at another key or outside a store, or
+    a finished run. Each one is refused, with the members and with an empty member set, and leaves
+    ix BUILDING without members or digests. A new RUNNING run of the job seals the empty member set
+    of another approved index, and the members of ix, which are served and name that run."""
+    from sarag.app.pg_rag import PgRag
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    assert _elt(db, tmp_path, "ix-a").index_state == "SEALED"
+    sets = _building(db, tmp_path, "ix")
+    with connect(db["admin"]) as conn:
+        manifest_uri = conn.execute(
+            "SELECT manifest_uri FROM rag.ingestion_runs WHERE run_id = %s", (_run_of(db, "ix"),)
+        ).fetchone()[0]
+    succeeded = _rerun(db, "ix")
+    assert _finish(db, succeeded, "SUCCEEDED") == "allowed"
+    runs = {
+        "no run": None,
+        "a run ID nothing has": uuid.uuid4(),
+        "a run of another index, same manifest digest": _rerun(db, "ix-other"),
+        "the run that sealed index ix-a": _run_of(db, "ix-a"),
+        "a run of no index": _rerun(db, None),
+        "a run of another pipeline configuration": _rerun(db, "ix", pipeline_config_hash="d" * 64),
+        "a run of other manifest bytes": _rerun(db, "ix", manifest_sha256="f" * 64),
+        "a run whose manifest is at another key": _rerun(
+            db, "ix", manifest_uri=manifest_uri.replace(MK, "raw/manifests/other.json")
+        ),
+        "a run outside any store": _rerun(db, "ix", manifest_uri=f"https://example.org/{MK}"),
+        "the stopped job's run (FAILED)": _run_of(db, "ix"),
+        "a finished run (SUCCEEDED)": succeeded,
+    }
+    for name, run in runs.items():
+        for members in (sets, []):
+            outcome = _seal_run(db, "ix", members, run)
+            assert outcome == "SL403 DENY_APPROVAL_RUN", (name, len(members))
+            assert _state(db, "ix") == ("BUILDING", None, None, 0), (name, len(members))
+    # an empty member set: the approval and a running run of that index, nothing less
+    _authority(db, "ix-empty")
+    _create(db, "ix-empty", _index_row(db, "ix"))
+    assert _seal_run(db, "ix-empty", [], _rerun(db, "ix")) == "SL403 DENY_APPROVAL_RUN"
+    assert _seal_run(db, "ix-empty", [], _rerun(db, "ix-empty")) == "SEALED"
+    assert _state(db, "ix-empty")[0] == "SEALED"
+    run = _rerun(db, "ix")
+    assert _seal_run(db, "ix", sets, run) == "SEALED"
+    assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+    with connect(db["admin"]) as conn:
+        named = conn.execute(
+            "SELECT array_agg(DISTINCT added_run) FROM rag.index_members WHERE index_id = 'ix'"
+        ).fetchone()[0]
+    assert named == [run]
+
+
+def test_a_run_keeps_its_identity_and_finishes_once(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The ELT role writes runs (the job does), but a run starts RUNNING, never changes its index,
+    manifest, configuration, start or ID, finishes once with its time and then stays as it is, and
+    the run a sealed index names cannot be deleted: the run the seal compared is the run the ledger
+    names. The lifecycle is a trigger, so it holds for the owner as well."""
+    from sarag.app.pg_rag import PgRag
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    assert _elt(db, tmp_path, "ix").index_state == "SEALED"
+    sealed = _run_of(db, "ix")
+    with connect(db["admin"]) as conn:
+        assert conn.execute(
+            "SELECT status, (SELECT array_agg(DISTINCT added_run) FROM rag.index_members"
+            " WHERE index_id = 'ix') FROM rag.ingestion_runs WHERE run_id = %s",
+            (sealed,),
+        ).fetchone() == ("SUCCEEDED", [sealed])
+    identity = {
+        "index": "index_id = 'ix-other'",
+        "no index": "index_id = NULL",
+        "configuration": "pipeline_config_hash = repeat('d', 64)",
+        "manifest digest": "manifest_sha256 = repeat('f', 64)",
+        "manifest location": "manifest_uri = 'https://example.org/x.json'",
+        "start": "started_at = started_at - interval '1 day'",
+        "run ID": "run_id = gen_random_uuid()",
+    }
+    running = _rerun(db, "ix-b")
+    for run in (sealed, running):
+        for name, change in identity.items():
+            sql = f"UPDATE rag.ingestion_runs SET {change} WHERE run_id = %s"
+            assert _try(db["rag"], sql, (run,)) == "23514", name
+    finished = {
+        "reopened": "status = 'RUNNING', finished_at = NULL",
+        "another outcome": "status = 'FAILED'",
+        "another finish time": "finished_at = now()",
+        "other counts": "counts = '{}'",
+    }
+    for name, change in finished.items():
+        sql = f"UPDATE rag.ingestion_runs SET {change} WHERE run_id = %s"
+        assert _try(db["rag"], sql, (sealed,)) == "23514", name
+    assert _try(db["rag"], "DELETE FROM rag.ingestion_runs WHERE run_id = %s", (sealed,)) == "23514"
+    born_finished = (
+        "INSERT INTO rag.ingestion_runs (run_id, status, manifest_uri, manifest_sha256,"
+        " pipeline_config_hash, index_id, finished_at) SELECT gen_random_uuid(), 'SUCCEEDED',"
+        " manifest_uri, manifest_sha256, pipeline_config_hash, 'ix-b', now()"
+        " FROM rag.ingestion_runs WHERE run_id = %s"
+    )
+    assert _try(db["rag"], born_finished, (sealed,)) == "23514"
+    no_time = "UPDATE rag.ingestion_runs SET status = 'SUCCEEDED' WHERE run_id = %s"
+    assert _try(db["rag"], no_time, (running,)) == "23514"
+    assert _finish(db, running, "PARTIAL") == "allowed"
+    assert _finish(db, running, "SUCCEEDED") == "23514"
+    owner = "UPDATE rag.ingestion_runs SET index_id = 'ix-other' WHERE run_id = %s"
+    assert _try(db["admin"], owner, (sealed,)) == "23514"
+    assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+
+
+def test_the_seal_holds_the_run_it_names(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The seal locks the run with the content, before any check: the ELT role finishing the run in
+    a transaction open when the seal starts makes the seal wait, then refuse the finished run; an
+    approval that closes during that wait does not seal; deleting the run while the seal is not
+    committed waits and is refused once the sealed index names it. The job finishes its run after
+    the seal as before."""
+    import psycopg
+
+    db = _roles(synth_db)
+    sets = _building(db, tmp_path, "ix")
+    run = _rerun(db, "ix")
+    holder = psycopg.connect(db["rag"])
+    holder.execute(
+        "UPDATE rag.ingestion_runs SET status = 'FAILED', finished_at = now() WHERE run_id = %s",
+        (run,),
+    )
+    out: dict[str, str] = {}
+    t = threading.Thread(target=lambda: out.update(seal=_seal_run(db, "ix", sets, run)))
+    t.start()
+    time.sleep(1.0)
+    assert t.is_alive(), "the seal waits for the run"
+    holder.commit()
+    holder.close()
+    t.join(30)
+    assert out["seal"] == "SL403 DENY_APPROVAL_RUN"
+    assert _state(db, "ix") == ("BUILDING", None, None, 0)
+
+    run = _rerun(db, "ix")
+    sealer = psycopg.connect(db["rag"])
+    assert sealer.execute(SEAL_IX, ("ix", "ix", sets, run)).fetchone() == ("SEALED",)
+    delete = "DELETE FROM rag.ingestion_runs WHERE run_id = %s"
+    t = threading.Thread(target=lambda: out.update(delete=_try(db["rag"], delete, (run,))))
+    t.start()
+    time.sleep(1.0)
+    assert t.is_alive(), "the delete waits for the seal"
+    sealer.commit()
+    sealer.close()
+    t.join(30)
+    assert out["delete"] == "23514"
+    assert _state(db, "ix")[0] == "SEALED"
+    assert _finish(db, run, "SUCCEEDED") == "allowed"
+
+    _elt(db, tmp_path, "iy", approved=False)  # BUILDING, the approval recorded below
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        closes = conn.execute("SELECT clock_timestamp() + interval '2 s'").fetchone()[0]
+    row = _authority(db, "iy", capture=True)
+    assert _record(db["approver"], {**row, "not_after": closes}) == "allowed"
+    run = _rerun(db, "iy")
+    holder = psycopg.connect(db["rag"])
+    holder.execute("SELECT 1 FROM rag.ingestion_runs WHERE run_id = %s FOR UPDATE", (run,))
+    t = threading.Thread(target=lambda: out.update(seal=_seal_run(db, "iy", sets, run)))
+    t.start()
+    time.sleep(3.0)  # the window closes while the seal waits for the run
+    assert t.is_alive(), "the seal waits for the run"
+    holder.rollback()
+    holder.close()
+    t.join(30)
+    assert out["seal"] == "SL403 DENY_EXPIRED"
+    assert _state(db, "iy") == ("BUILDING", None, None, 0)
+
+
+def test_a_retry_seals_with_its_own_run_and_a_repeat_is_reused(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The job stopped before its seal (its run FAILED) is run again: the retry starts its own run,
+    seals with it (the members name it, not the stopped run) and finishes it SUCCEEDED; one more
+    retry of the same member set is REUSED."""
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    _building(db, tmp_path, "ix")
+    stopped = _run_of(db, "ix")
+    retry = _elt(db, tmp_path, "ix", approved=False)
+    assert retry.index_state == "SEALED"
+    with connect(db["admin"]) as conn:
+        named = conn.execute(
+            "SELECT array_agg(DISTINCT added_run) FROM rag.index_members WHERE index_id = 'ix'"
+        ).fetchone()[0]
+        status = dict(
+            conn.execute("SELECT run_id, status FROM rag.ingestion_runs WHERE index_id = 'ix'")
+        )
+    assert named == [uuid.UUID(retry.run_id)]
+    assert status == {stopped: "FAILED", uuid.UUID(retry.run_id): "SUCCEEDED"}
+    assert _elt(db, tmp_path, "ix", approved=False).index_state == "REUSED"
 
 
 def test_an_approval_record_holds_every_verified_field(
@@ -1672,6 +1935,7 @@ def test_approvals_recorded_before_0006_no_longer_seal(
     assert migrate(db["migrator"]) == [
         "0006_seal_binding_verification.sql",
         "0007_exact_object_key.sql",
+        "0008_seal_run_binding.sql",
     ]
     assert _seal_error(db, "ix", sets) == "SL403 DENY_APPROVAL_MISSING"
     with pytest.raises(AdmissionDenied) as denied:
