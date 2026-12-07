@@ -17,8 +17,12 @@ Before it records anything it verifies, independently of the job:
 * the index binding digest, computed exactly like the job (``binding_digest``).
 
 The row records the binding digest, allowlist ID, epoch, signed digest, key, the validity window
-and the approved documents (ID, bytes digest, edition). The database checks the window again at
-the seal, after its locks, so an approval that expired since it was recorded does not seal.
+and, since F1-D (migration 0006), what it verified, so the database can compare it with the data
+it seals instead of trusting a digest the ELT role stored: the binding record itself (the object
+the digest is computed from), the pipeline build (chunking and embedding configuration) and the
+approved documents (ID, bytes digest, edition, MIME type, input object key, approved parser,
+title, URL and metadata from the bound manifest). The database checks all of it and the window
+again at the seal, after its locks.
 """
 
 from __future__ import annotations
@@ -27,12 +31,15 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sarag.contracts.ids import sha256_hex
-from sarag.jobs.admission import AdmissionDenied, verify_allowlist
+from sarag.jobs.admission import AdmissionDenied, VerifiedAllowlist, verify_allowlist
 from sarag.pipeline.config import PipelineConfig
-from sarag.storage.postgres import binding_digest
+from sarag.storage.postgres import binding_digest, binding_record
+
+if TYPE_CHECKING:
+    from sarag.jobs.elt import SourceManifest
 
 
 @dataclass(frozen=True)
@@ -59,7 +66,9 @@ def approve_seal(
     now: datetime | None = None,
 ) -> SealApproval:
     """Verifies the owner's approval for one index and records it. ``AdmissionDenied`` (stable
-    code) when anything does not verify; nothing is written then."""
+    code) when anything does not verify; nothing is written then. ``DENY_APPROVAL_OUTDATED``: the
+    same signed approval was recorded before migration 0006 (without what was verified); it no
+    longer seals, so the owner re-signs (a new window gives a new record)."""
     from pydantic import ValidationError
 
     from sarag.jobs.elt import SourceManifest
@@ -68,6 +77,9 @@ def approve_seal(
         manifest = SourceManifest.model_validate_json(manifest_bytes)
     except (ValidationError, ValueError):
         raise AdmissionDenied("DENY_MANIFEST_FIELDS") from None
+    ids = [d.document_id for d in manifest.documents]
+    if len(set(ids)) != len(ids):  # one document row per ID: which listing would be served?
+        raise AdmissionDenied("DENY_MANIFEST_FIELDS")
     allowlist = verify_allowlist(
         allowlist_bytes, keys, corpus_label=manifest.corpus_label, min_epoch=min_epoch, now=now
     )
@@ -86,18 +98,19 @@ def approve_seal(
     floor = max((int(v) for k, v in rows if k == "EPOCH_FLOOR"), default=0)
     if p.approval_epoch < floor or any(k == "ALLOWLIST" and v == p.allowlist_id for k, v in rows):
         raise AdmissionDenied("DENY_REVOKED")
-    digest = binding_digest(
-        allowlist.binding_record(), config.chunking.config_hash, config.embedding.model_key
-    )
-    documents = [
-        {"document_id": e.document_id, "sha256": e.sha256, "edition": e.edition}
-        for e in sorted(p.entries, key=lambda e: e.document_id)
-        if e.admission == "ADMITTED" and e.privacy == "APPROVED"
-    ]
+    chunking_hash, model_key = config.chunking.config_hash, config.embedding.model_key
+    binding = binding_record(allowlist.binding_record(), chunking_hash, model_key)
+    digest = binding_digest(allowlist.binding_record(), chunking_hash, model_key)
+    build = {
+        "chunking": config.chunking.model_dump(mode="json"),
+        # what rag.embedding_models.config holds, without the batch size (not part of the model)
+        "embedding": config.embedding.model_dump(mode="json", exclude={"batch_size"}),
+    }
+    documents = approved_documents(allowlist, manifest)
     row = conn.execute(
         "INSERT INTO rag.seal_approvals (index_id, binding_sha256, allowlist_id, approval_epoch,"
-        " allowlist_sha256, key_id, not_before, not_after, documents)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " allowlist_sha256, key_id, not_before, not_after, documents, binding, build)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
         " ON CONFLICT (index_id, allowlist_sha256) DO NOTHING RETURNING approval_id",
         (
             index_id,
@@ -109,8 +122,18 @@ def approve_seal(
             p.issued_at,
             p.expires_at,
             json.dumps(documents),
+            json.dumps(binding),
+            json.dumps(build),
         ),
     ).fetchone()
+    if row is None:  # recorded before: only a record with the verified binding seals (0006)
+        held = conn.execute(
+            "SELECT binding IS NOT NULL FROM rag.seal_approvals"
+            " WHERE index_id = %s AND allowlist_sha256 = %s",
+            (index_id, allowlist.digest),
+        ).fetchone()
+        if not (held and held[0]):
+            raise AdmissionDenied("DENY_APPROVAL_OUTDATED")
     return SealApproval(
         index_id=index_id,
         binding_sha256=digest,
@@ -120,6 +143,45 @@ def approve_seal(
         documents=len(documents),
         recorded=row is not None,
     )
+
+
+def approved_documents(
+    allowlist: VerifiedAllowlist, manifest: SourceManifest
+) -> list[dict[str, Any]]:
+    """Per document the job may admit, what it stores for it (its ``rag.documents`` row and chunk
+    set): the signed entry (ID, bytes digest, edition, MIME type, input object key), the parser
+    approved for that MIME type, and title, URL and metadata as the manifest whose bytes the
+    approval binds lists them. A document the job would exclude (the same ``check`` the job runs)
+    is not listed, so nothing of it can be sealed."""
+    parsers = allowlist.payload.parsers
+    out: list[dict[str, Any]] = []
+    for doc in sorted(manifest.documents, key=lambda d: d.document_id):
+        try:
+            entry = allowlist.check(
+                document_id=doc.document_id,
+                input_ref=doc.raw_key,
+                sha256=doc.sha256,
+                mime=doc.mime,
+                admission=doc.admission,
+                edition=doc.metadata.edition,
+                parser=parsers.get(doc.mime),
+            )
+        except AdmissionDenied:
+            continue
+        out.append(
+            {
+                "document_id": entry.document_id,
+                "sha256": entry.sha256,
+                "edition": entry.edition,
+                "mime": entry.mime,
+                "input_ref": entry.input_ref,
+                "parser_key": parsers[entry.mime],
+                "title": doc.title,
+                "source_url": doc.url,
+                "metadata": doc.metadata.model_dump(mode="json", exclude_none=True),
+            }
+        )
+    return out
 
 
 def summary(approval: SealApproval) -> dict[str, Any]:

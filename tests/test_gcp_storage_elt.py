@@ -120,6 +120,7 @@ def test_migrations_apply_once_and_refuse_edited_files(db_url: str, tmp_path: Pa
         "0003_sealed_content_integrity.sql",
         "0004_index_lifecycle_boundary.sql",
         "0005_seal_approval_authority.sql",
+        "0006_seal_binding_verification.sql",
     ]
     assert migrate(db_url, dry_run=True) == names
     assert migrate(db_url) == names

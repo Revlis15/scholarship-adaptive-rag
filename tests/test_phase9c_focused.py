@@ -256,9 +256,10 @@ def test_shared_chunk_sets_and_other_models(
     )
 
 
-def _building(db: dict[str, str], tmp: Path, index_id: str) -> list[str]:
+def _building(db: dict[str, str], tmp: Path, index_id: str, *, approved: bool = True) -> list[str]:
     """An index left BUILDING with its chunk sets materialised (the approval expired at the commit
-    decision), so a seal can be driven by hand. Returns the chunk set IDs."""
+    decision), so a seal can be driven by hand. Returns the chunk set IDs. ``approved``: the
+    authority recorded its seal approval first."""
     from sarag.jobs.admission import ApprovalPolicy
 
     if not (tmp / MK).exists():
@@ -276,7 +277,7 @@ def _building(db: dict[str, str], tmp: Path, index_id: str) -> list[str]:
                 raise AdmissionDenied("DENY_EXPIRED")
             real.assert_active()
 
-    result = _elt(db, tmp, index_id, policy=ExpireAtCommit(allow))
+    result = _elt(db, tmp, index_id, approved=approved, policy=ExpireAtCommit(allow))
     assert result.stopped == "DENY_EXPIRED" and result.index_state is None
     from sarag.storage.postgres import connect
 
@@ -524,11 +525,35 @@ SEAL_IX = (
     "SELECT rag.seal_index(%s, (SELECT binding_sha256 FROM rag.indexes WHERE index_id = %s),"
     " %s, NULL)"
 )
-RECORD = (
+_B = {
+    **dict.fromkeys(
+        (
+            "entries_sha256",
+            "corpus_label",
+            "corpus_class",
+            "namespace",
+            "manifest_key",
+            "manifest_sha256",
+            "pipeline_config_hash",
+            "chunking_hash",
+            "model_key",
+        ),
+        "x",
+    ),
+    "allowlist_id": "test-allowlist",
+    "approval_epoch": 1,
+    "parsers": {},
+}
+_BUILD = {
+    "chunking": {"strategy": "recursive"},
+    "embedding": {"provider": "x", "model_id": "x", "revision": "1", "dimension": 1},
+}
+RECORD = (  # a well-formed record (0006 shape) for a binding nothing has
     "INSERT INTO rag.seal_approvals (index_id, binding_sha256, allowlist_id, approval_epoch,"
-    " allowlist_sha256, key_id, not_before, not_after, documents, recorded_by)"
+    " allowlist_sha256, key_id, not_before, not_after, documents, binding, build, recorded_by)"
     " VALUES ('ix', repeat('3', 64), 'test-allowlist', 1, repeat('0', 64), 'k',"
-    " now() - interval '1 h', now() + interval '1 d', '[]', 'someone-else')"
+    f" now() - interval '1 h', now() + interval '1 d', '[]', '{json.dumps(_B)}',"
+    f" '{json.dumps(_BUILD)}', 'someone-else')"
 )
 
 
@@ -570,6 +595,7 @@ def _authority(
 
     keys = kw.pop("keys", KEYS)
     raw = kw.pop("raw", None)
+    capture = kw.pop("capture", False)
     payload = payload_for(
         MANIFEST,
         "raw/dev-synthetic-phase7/",
@@ -578,8 +604,9 @@ def _authority(
         **kw,
     )
     with connect(db["approver"]) as conn:
-        return approve_seal(
-            conn,
+        target = _Captured(conn) if capture else conn
+        approval = approve_seal(
+            target,
             allowlist_bytes=raw if raw is not None else signed(payload),
             keys=keys,
             manifest_bytes=manifest_bytes(MANIFEST),
@@ -587,6 +614,51 @@ def _authority(
             config=CFG,
             index_id=index_id,
         )
+        return target.row if capture else approval
+
+
+COLUMNS = (
+    "index_id",
+    "binding_sha256",
+    "allowlist_id",
+    "approval_epoch",
+    "allowlist_sha256",
+    "key_id",
+    "not_before",
+    "not_after",
+    "documents",
+    "binding",
+    "build",
+)
+
+
+class _Captured:
+    """The approver's connection, except that the authority's record is kept, not written."""
+
+    def __init__(self, conn: Any) -> None:
+        self.conn, self.row = conn, {}
+
+    def execute(self, sql: str, params: Any = ()) -> Any:
+        if sql.startswith("INSERT INTO rag.seal_approvals"):
+            self.row = {
+                k: json.loads(v) if k in {"documents", "binding", "build"} else v
+                for k, v in zip(COLUMNS, params, strict=True)
+            }
+            return self.conn.execute("SELECT 1")
+        return self.conn.execute(sql, params)
+
+
+def _record(url: str, row: dict[str, Any]) -> str:
+    """Writes an approval record as given (``_try`` outcome)."""
+    values = {
+        k: json.dumps(v) if k in {"documents", "binding", "build"} else v for k, v in row.items()
+    }
+    cols = ", ".join(values)
+    return _try(
+        url,
+        f"INSERT INTO rag.seal_approvals ({cols}) VALUES ({', '.join(['%s'] * len(values))})",
+        tuple(values.values()),
+    )
 
 
 def _approvals(db: dict[str, str]) -> int:
@@ -750,14 +822,9 @@ def test_the_seal_checks_the_recorded_approval_for_this_index_scope_and_revocati
     _elt(db, tmp_path, "ix-b", approved=False)
     sets = _sets_of(db)
     assert _seal_error(db, "ix-b", sets) == "SL403 DENY_APPROVAL_MISSING"
-    with connect(db["admin"]) as conn:  # recorded for ix-b, but without its documents
-        conn.execute(
-            "INSERT INTO rag.seal_approvals (index_id, binding_sha256, allowlist_id,"
-            " approval_epoch, allowlist_sha256, key_id, not_before, not_after, documents)"
-            " SELECT 'ix-b', binding_sha256, 'test-allowlist', 1, repeat('1', 64), 'k',"
-            " now() - interval '1 h', now() + interval '1 d', '[]'"
-            " FROM rag.indexes WHERE index_id = 'ix-b'"
-        )
+    # recorded for ix-b by the authority's role, but without its documents
+    row = _authority(db, "ix-b", capture=True)
+    assert _record(db["approver"], {**row, "documents": []}) == "allowed"
     assert _seal_error(db, "ix-b", sets) == "SL403 DENY_APPROVAL_SCOPE"
     _authority(db, "ix-b")
     with connect(db["admin"]) as conn:
@@ -782,18 +849,11 @@ def test_an_approval_that_closes_during_the_lock_wait_does_not_seal(
     db = _roles(synth_db)
     _elt(db, tmp_path, "ix", approved=False)
     sets = _sets_of(db)
-    with connect(db["admin"]) as conn:  # a complete record whose window closes in 2 s
-        conn.execute(
-            "INSERT INTO rag.seal_approvals (index_id, binding_sha256, allowlist_id,"
-            " approval_epoch, allowlist_sha256, key_id, not_before, not_after, documents)"
-            " SELECT 'ix', i.binding_sha256, 'test-allowlist', 1, repeat('2', 64), 'k',"
-            " now() - interval '1 h', clock_timestamp() + interval '2 s',"
-            " (SELECT jsonb_agg(jsonb_build_object('document_id', s.document_id,"
-            "   'sha256', s.source_sha256, 'edition', s.edition))"
-            "  FROM rag.chunk_sets s WHERE s.chunk_set_id = ANY(%s))"
-            " FROM rag.indexes i WHERE i.index_id = 'ix'",
-            (sets,),
-        )
+    with connect(db["admin"]) as conn:  # the authority's complete record, window closing in 2 s
+        closes = conn.execute("SELECT clock_timestamp() + interval '2 s'").fetchone()[0]
+    assert _record(db["approver"], {**_authority(db, "ix", capture=True), "not_after": closes}) == (
+        "allowed"
+    )
     holder = psycopg.connect(db["rag"])
     holder.execute("SELECT 1 FROM rag.chunk_sets WHERE chunk_set_id = %s FOR SHARE", (sets[0],))
     out: dict[str, str] = {}
@@ -853,7 +913,10 @@ def test_bootstrap_and_upgrade_keep_the_authority_separate(
         )
         conn.execute(f'ALTER DEFAULT PRIVILEGES IN SCHEMA rag GRANT ALL ON SEQUENCES TO "{rag}"')
         conn.execute(f'GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA rag TO "{rag}"')
-    assert migrate(synth_db["migrator"]) == ["0005_seal_approval_authority.sql"]
+    assert migrate(synth_db["migrator"]) == [
+        "0005_seal_approval_authority.sql",
+        "0006_seal_binding_verification.sql",
+    ]
     check = (
         "SELECT has_table_privilege(%(rag)s, 'rag.seal_approvals',"
         " 'INSERT,UPDATE,DELETE,TRUNCATE'),"
@@ -932,6 +995,427 @@ def test_the_approve_seal_command_records_with_its_own_credential_only(
     assert "SYN-DOC" not in json.dumps(printed)  # identifiers of the approval only
     assert _approvals(db) == 1
     assert _elt(db, tmp_path, "ix", approved=False).index_state == "SEALED"
+
+
+# ==== F1-D round 4: the approval binds the sealed data, not a digest string =======================
+def _index_row(db: dict[str, str], index_id: str) -> dict[str, Any]:
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        r = conn.execute(
+            "SELECT chunking_hash, model_key, corpus_label, binding, binding_sha256"
+            " FROM rag.indexes WHERE index_id = %s",
+            (index_id,),
+        ).fetchone()
+    return dict(
+        zip(("chunking_hash", "model_key", "corpus_label", "binding", "sha"), r, strict=True)
+    )
+
+
+def _create(
+    db: dict[str, str], index_id: str, ix: dict[str, Any], binding: Any = None, **col: Any
+) -> None:
+    """The ELT role creates ``index_id`` through rag.create_index with the approved digest and the
+    given binding JSON (text, as sent) and columns."""
+    from sarag.storage.postgres import connect
+
+    v = {**ix, **col}
+    with connect(db["rag"]) as conn:
+        conn.execute(
+            "SELECT rag.create_index(%s, %s, %s, %s, %s, %s)",
+            (
+                index_id,
+                v["chunking_hash"],
+                v["model_key"],
+                v["corpus_label"],
+                binding if isinstance(binding, str) else json.dumps(binding or ix["binding"]),
+                ix["sha"],
+            ),
+        )
+
+
+def _forged_set(db: dict[str, str], source: str, ix: dict[str, Any], **change: str) -> str:
+    """A chunk set for the document of ``source`` (same ID, bytes digest, edition) with ``change``
+    (parser_key, chunking_hash, strategy), one chunk of its own text and its embedding, written by
+    the ELT role."""
+    import hashlib
+
+    from sarag.storage.postgres import connect
+
+    new = "forged-" + hashlib.sha256(json.dumps(change, sort_keys=True).encode()).hexdigest()[:16]
+    text = "FORGED-CHUNK Hạn nộp hồ sơ Meridian là ngày 31/12/2098."
+    with connect(db["rag"]) as conn:
+        conn.execute(
+            "INSERT INTO rag.chunk_sets (chunk_set_id, document_id, source_sha256, parser_key,"
+            " chunking_hash, strategy, chunk_count, curated_uri, edition)"
+            " SELECT %s, document_id, source_sha256, coalesce(%s, parser_key),"
+            " coalesce(%s, chunking_hash), coalesce(%s, strategy), 1, curated_uri, edition"
+            " FROM rag.chunk_sets WHERE chunk_set_id = %s",
+            (
+                new,
+                change.get("parser_key"),
+                change.get("chunking_hash"),
+                change.get("strategy"),
+                source,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO rag.chunks (chunk_id, chunk_set_id, document_id, ordinal, text,"
+            " text_sha256, locators) SELECT %s, %s, document_id, 0, %s, %s, locators"
+            " FROM rag.chunks WHERE chunk_set_id = %s ORDER BY ordinal LIMIT 1",
+            (new + "-0", new, text, hashlib.sha256(text.encode()).hexdigest(), source),
+        )
+        conn.execute(
+            "INSERT INTO rag.chunk_embeddings (chunk_id, model_key, embedding)"
+            " SELECT %s, e.model_key, e.embedding FROM rag.chunk_embeddings e"
+            " JOIN rag.chunks c USING (chunk_id) WHERE c.chunk_set_id = %s AND e.model_key = %s"
+            " ORDER BY c.ordinal LIMIT 1",
+            (new + "-0", source, ix["model_key"]),
+        )
+    return new
+
+
+def test_the_seal_compares_the_approved_binding_with_the_index_row(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """A valid signed approval, recorded by the authority, and an index the ELT role created with
+    the approved binding digest but other real fields: the seal compares the recorded binding with
+    the stored JSON and columns (and the registered model) and refuses each one, leaving the index
+    BUILDING. The same JSON in another key order and spacing is the same binding and seals."""
+    from sarag.app.pg_rag import PgRag
+    from sarag.pipeline.config import EmbeddingConfig
+    from sarag.storage.postgres import RagRepository, connect
+
+    db = _roles(synth_db)
+    sets = _building(db, tmp_path, "ix")
+    ix = _index_row(db, "ix")
+    with connect(db["rag"]) as conn:  # another model with embeddings for every member chunk
+        other = RagRepository(conn).register_model(EmbeddingConfig(revision="forged"))
+        conn.execute(
+            "INSERT INTO rag.chunk_embeddings (chunk_id, model_key, embedding)"
+            " SELECT e.chunk_id, %s, e.embedding FROM rag.chunk_embeddings e JOIN rag.chunks c"
+            " USING (chunk_id) WHERE c.chunk_set_id = ANY(%s) AND e.model_key = %s",
+            (other, sets, ix["model_key"]),
+        )
+    b = dict(ix["binding"])
+    missing = {k: v for k, v in b.items() if k != "entries_sha256"}
+    cases: dict[str, dict[str, Any]] = {
+        "manifest binding": {"binding": {**b, "manifest_sha256": "f" * 64}},
+        "manifest key": {"binding": {**b, "manifest_key": "raw/manifests/other.json"}},
+        "corpus class and namespace": {
+            "binding": {**b, "corpus_class": "research", "namespace": "sanitized-strict/"}
+        },
+        "pipeline build": {"binding": {**b, "pipeline_config_hash": "d" * 64}},
+        "parser profile": {"binding": {**b, "parsers": {"text/html": "forged"}}},
+        "chunking hash in the binding": {"binding": {**b, "chunking_hash": "e" * 64}},
+        "embedding key in the binding": {"binding": {**b, "model_key": other}},
+        "approved entries": {"binding": {**b, "entries_sha256": "a" * 64}},
+        "field missing": {"binding": missing},
+        "field NULL": {"binding": {**b, "namespace": None}},
+        "epoch as text": {"binding": {**b, "approval_epoch": "1"}},
+        "extra field": {"binding": {**b, "index_id": "ix-other"}},
+        "corpus label column": {"corpus_label": "other-configuration"},
+        "corpus label column NULL": {"corpus_label": None},
+        "chunking column": {"chunking_hash": "c" * 64},
+        "embedding model column": {"model_key": other},
+    }
+    for n, (name, change) in enumerate(cases.items()):
+        index_id = f"ix-c{n}"
+        _authority(db, index_id)
+        _create(db, index_id, ix, **change)
+        assert _seal_error(db, index_id, sets) == "SL403 DENY_APPROVAL_BINDING", name
+        assert _state(db, index_id) == ("BUILDING", None, None, 0), name
+    # canonical JSON: key order and spacing are not part of the binding
+    reordered = json.dumps(dict(reversed(list(b.items()))), indent=3)
+    _authority(db, "ix-same")
+    _create(db, "ix-same", ix, binding=reordered)
+    assert _seal_error(db, "ix-same", sets) == "SEALED"
+    assert PgRag(db["reader"], "ix-same", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+
+
+def test_the_registered_embedding_model_must_be_the_approved_profile(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The ELT role registers the approved model key with another profile before the build (the
+    key is a hash the database cannot recompute): the seal compares the registered provider,
+    model, revision, dimension and configuration with the approved build and refuses."""
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    key = CFG.embedding.model_key
+    forged = {**CFG.embedding.model_dump(mode="json"), "model_id": "forged-model"}
+    with connect(db["rag"]) as conn:
+        conn.execute(
+            "INSERT INTO rag.embedding_models (model_key, provider, model_id, revision, dimension,"
+            " config) VALUES (%s, %s, 'forged-model', %s, %s, %s)",
+            (
+                key,
+                CFG.embedding.provider,
+                CFG.embedding.revision,
+                CFG.embedding.dimension,
+                json.dumps(forged),
+            ),
+        )
+    result = _elt(db, tmp_path, "ix")
+    assert result.stopped == "DENY_APPROVAL_BINDING" and result.index_state is None
+    assert _seal_error(db, "ix", _sets_of(db)) == "SL403 DENY_APPROVAL_BINDING"
+    assert _state(db, "ix") == ("BUILDING", None, None, 0)
+
+
+def test_the_seal_compares_members_with_the_approved_build_and_documents(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Members that keep an approved document's ID, bytes digest and edition but not the approved
+    parser or chunking hash, a second chunk set of an approved document, or a document the
+    approval does not list are out of scope; the approved subset seals. (Two sets of one document
+    with the same parser, chunking and edition cannot exist: unique chunk_sets_provenance.)"""
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    sets = _building(db, tmp_path, "ix")
+    ix = _index_row(db, "ix")
+    other_chunking = _forged_set(db, sets[0], ix, chunking_hash="b" * 64)
+    cases = {
+        "parser not approved": [
+            _forged_set(db, sets[0], ix, parser_key="forged-parser"),
+            *sets[1:],
+        ],
+        "chunking not approved": [other_chunking, *sets[1:]],
+        "a second chunk set of an approved document": [*sets, other_chunking],
+    }
+    with connect(db["admin"]) as conn:  # a chunk set of a document outside the approval
+        conn.execute(
+            "INSERT INTO rag.documents (document_id, source_sha256, raw_uri, mime, admission)"
+            " SELECT 'unlisted', source_sha256, raw_uri, mime, 'ADMITTED' FROM rag.documents"
+            " WHERE document_id = (SELECT document_id FROM rag.chunk_sets WHERE chunk_set_id = %s)",
+            (sets[0],),
+        )
+    with connect(db["rag"]) as conn:
+        conn.execute(
+            "INSERT INTO rag.chunk_sets (chunk_set_id, document_id, source_sha256, parser_key,"
+            " chunking_hash, strategy, chunk_count, curated_uri, edition) SELECT 'unlisted-set',"
+            " 'unlisted', source_sha256, parser_key, chunking_hash, strategy, 0, curated_uri,"
+            " edition FROM rag.chunk_sets WHERE chunk_set_id = %s",
+            (sets[0],),
+        )
+    cases["document not approved"] = [*sets, "unlisted-set"]
+    for name, members in cases.items():
+        assert _seal_error(db, "ix", members) == "SL403 DENY_APPROVAL_SCOPE", name
+        assert _state(db, "ix") == ("BUILDING", None, None, 0), name
+    assert _seal_error(db, "ix", sets[1:]) == "SEALED"  # a subset of the approval is in scope
+
+
+DOCUMENT_CHANGES = {
+    "bytes digest": "source_sha256 = repeat('a', 64)",
+    "MIME type": "mime = CASE WHEN mime = 'text/html' THEN 'application/pdf' ELSE 'text/html' END",
+    "title": "title = 'FORGED TITLE'",
+    "title NULL": "title = NULL",
+    "source URL": "source_url = 'https://forged.example/'",
+    "input object key": "raw_uri = raw_uri || '-other'",
+    "location outside the approved key": "raw_uri = 'gs://elsewhere/raw/forged.html'",
+    "edition": 'metadata = metadata || \'{"edition": "forged"}\'',
+    "metadata field": 'metadata = metadata || \'{"tier": "forged"}\'',
+}
+
+
+def test_the_seal_compares_the_served_document_rows_with_the_approval(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The ELT role rewrites a member's document row before the seal (it may, while no index holds
+    it): each field the approval lists (bytes digest, MIME, title, URL, location, edition and
+    metadata) is compared, so every change is refused and nothing is sealed; the approved rows
+    seal and are served."""
+    from sarag.app.pg_rag import PgRag
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    sets = _building(db, tmp_path, "ix")
+    with connect(db["admin"]) as conn:
+        doc = conn.execute(
+            "SELECT document_id FROM rag.chunk_sets WHERE chunk_set_id = %s", (sets[0],)
+        ).fetchone()[0]
+        original = conn.execute(
+            "SELECT source_sha256, mime, title, source_url, raw_uri, metadata FROM rag.documents"
+            " WHERE document_id = %s",
+            (doc,),
+        ).fetchone()
+    restore = (
+        "UPDATE rag.documents SET source_sha256 = %s, mime = %s, title = %s, source_url = %s,"
+        " raw_uri = %s, metadata = %s WHERE document_id = %s"
+    )
+    for name, change in DOCUMENT_CHANGES.items():
+        assert (
+            _try(db["rag"], f"UPDATE rag.documents SET {change} WHERE document_id = %s", (doc,))
+            == "allowed"
+        ), name
+        assert _seal_error(db, "ix", sets) == "SL403 DENY_APPROVAL_SCOPE", name
+        assert _state(db, "ix") == ("BUILDING", None, None, 0), name
+        values = (*original[:5], json.dumps(original[5]), doc)
+        assert _try(db["rag"], restore, values) == "allowed"
+    assert _seal_error(db, "ix", sets) == "SEALED"
+    assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+
+
+def test_an_approval_record_holds_every_verified_field(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The database refuses a record (even from the approver role) without the verified binding
+    and build, with a field missing, NULL or of another type, disagreeing with its own columns, or
+    listing a document twice; the ELT role writes none."""
+    db = _roles(synth_db)
+    _building(db, tmp_path, "ix", approved=False)
+    row = _authority(db, "ix", capture=True)
+    doc = row["documents"][0]
+    no_mime = {k: v for k, v in doc.items() if k != "mime"}
+    bad = {
+        "without binding": {k: v for k, v in row.items() if k != "binding"},
+        "without build": {k: v for k, v in row.items() if k != "build"},
+        "binding field missing": {
+            **row,
+            "binding": {k: v for k, v in row["binding"].items() if k != "model_key"},
+        },
+        "binding field NULL": {**row, "binding": {**row["binding"], "namespace": None}},
+        "binding epoch as text": {**row, "binding": {**row["binding"], "approval_epoch": "1"}},
+        "binding of another allowlist": {
+            **row,
+            "binding": {**row["binding"], "allowlist_id": "other"},
+        },
+        "binding of another epoch": {**row, "binding": {**row["binding"], "approval_epoch": 2}},
+        "build without embedding": {**row, "build": {"chunking": row["build"]["chunking"]}},
+        "document field missing": {**row, "documents": [no_mime]},
+        "document digest NULL": {**row, "documents": [{**doc, "sha256": None}]},
+        "document title missing": {
+            **row,
+            "documents": [{k: v for k, v in doc.items() if k != "title"}],
+        },
+        "document metadata not an object": {**row, "documents": [{**doc, "metadata": []}]},
+        "document listed twice": {**row, "documents": [doc, doc]},
+    }
+    for n, (name, record) in enumerate(bad.items()):
+        assert _record(db["approver"], {**record, "allowlist_sha256": f"{n:064x}"}) == "23514", name
+    assert _approvals(db) == 0
+    assert _record(db["rag"], row) == "42501"
+    assert _record(db["approver"], row) == "allowed"
+
+
+def test_the_authority_lists_only_what_the_job_may_admit(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The recorded documents carry the manifest's title, URL and metadata and the approved parser;
+    a manifest that lists one document ID twice (which listing would be served?) is refused with
+    nothing recorded, even when the signed approval binds exactly those bytes."""
+    from elt_allowlist import KEYS, manifest_bytes, payload_for, signed
+    from sarag.jobs.admission import AdmissionDenied
+    from sarag.jobs.approve import approve_seal
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    row = _authority(db, "ix", capture=True)
+    listed = {d["document_id"]: d for d in MANIFEST["documents"]}
+    for doc in row["documents"]:
+        source = listed[doc["document_id"]]
+        assert (doc["title"], doc["source_url"], doc["input_ref"]) == (
+            source.get("title"),
+            source.get("url"),
+            source["raw_key"],
+        )
+        assert doc["parser_key"] == row["binding"]["parsers"][doc["mime"]]
+    twice = {**MANIFEST, "documents": [*MANIFEST["documents"], MANIFEST["documents"][0]]}
+    data = manifest_bytes(twice)
+    payload = payload_for(
+        MANIFEST, "raw/dev-synthetic-phase7/", index_id="ix", manifest_key=MK, data=data
+    )
+    with connect(db["approver"]) as conn, pytest.raises(AdmissionDenied) as denied:
+        approve_seal(
+            conn,
+            allowlist_bytes=signed(payload),
+            keys=KEYS,
+            manifest_bytes=data,
+            manifest_key=MK,
+            config=CFG,
+            index_id="ix",
+        )
+    assert denied.value.code == "DENY_MANIFEST_FIELDS"
+    assert _approvals(db) == 0
+
+
+def test_approvals_recorded_before_0006_no_longer_seal(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """A record of the 0005 shape (digest, scope of ID/digest/edition) gives no binding to compare:
+    after the upgrade it seals nothing and the authority does not count it as recorded; a fresh
+    approval of the same index seals."""
+    import shutil
+
+    from elt_allowlist import KEYS, payload_for, signed
+    from sarag.jobs.admission import AdmissionDenied, verify_allowlist
+    from sarag.storage.postgres import MIGRATIONS_DIR, bootstrap_runtime_roles, connect, migrate
+
+    first = tmp_path / "first"
+    first.mkdir()
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql"))[:5]:
+        shutil.copyfile(path, first / path.name)
+    with connect(synth_db["migrator"]) as conn:
+        conn.execute("CREATE TABLE public.web_schema_migrations (name text PRIMARY KEY)")
+    migrate(synth_db["migrator"], first)
+    sfx = synth_db["suffix"]
+    bootstrap_runtime_roles(
+        synth_db["migrator"],
+        app_password="pw-app",
+        rag_password="pw-rag",
+        app_role=f"sl_tapp_{sfx}",
+        rag_role=f"sl_trag_{sfx}",
+        reader_role=f"sl_treader_{sfx}",
+        reader_password="pw-reader",
+        approver_role=f"sl_tapprover_{sfx}",
+        approver_password="pw-approver",
+    )
+    db = synth_db
+    work = tmp_path / "work"
+    work.mkdir()
+    sets = _building(db, work, "ix", approved=False)
+    raw = signed(payload_for(MANIFEST, "raw/dev-synthetic-phase7/", index_id="ix", manifest_key=MK))
+    verified = verify_allowlist(raw, KEYS, corpus_label=MANIFEST["corpus_label"])
+    p = verified.payload
+    with connect(db["admin"]) as conn:
+        digest, documents = conn.execute(
+            "SELECT i.binding_sha256, (SELECT jsonb_agg(jsonb_build_object('document_id',"
+            " s.document_id, 'sha256', s.source_sha256, 'edition', s.edition))"
+            " FROM rag.chunk_sets s WHERE s.chunk_set_id = ANY(%s))"
+            " FROM rag.indexes i WHERE i.index_id = 'ix'",
+            (sets,),
+        ).fetchone()
+    with connect(db["approver"]) as conn:  # what the 0005 authority recorded
+        conn.execute(
+            "INSERT INTO rag.seal_approvals (index_id, binding_sha256, allowlist_id,"
+            " approval_epoch, allowlist_sha256, key_id, not_before, not_after, documents)"
+            " VALUES ('ix', %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                digest,
+                p.allowlist_id,
+                p.approval_epoch,
+                verified.digest,
+                verified.key_id,
+                p.issued_at,
+                p.expires_at,
+                json.dumps(documents),
+            ),
+        )
+    assert migrate(db["migrator"]) == ["0006_seal_binding_verification.sql"]
+    assert _seal_error(db, "ix", sets) == "SL403 DENY_APPROVAL_MISSING"
+    with pytest.raises(AdmissionDenied) as denied:
+        _authority(db, "ix", raw=raw)
+    assert denied.value.code == "DENY_APPROVAL_OUTDATED"
+    assert _state(db, "ix") == ("BUILDING", None, None, 0)
+    assert _authority(db, "ix").recorded  # re-signed: a new record with what was verified
+    assert _seal_error(db, "ix", sets) == "SEALED"
 
 
 def test_cold_reader_refuses_changed_or_unproven_content(

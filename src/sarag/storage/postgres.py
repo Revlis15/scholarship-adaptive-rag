@@ -663,7 +663,8 @@ class RagRepository:
                 ).fetchone()[0]
             except Exception as error:
                 code = getattr(error, "sqlstate", None)
-                if code == "SL403":  # DENY_REVOKED, DENY_APPROVAL_MISSING/_SCOPE, DENY_EXPIRED
+                # DENY_REVOKED, DENY_APPROVAL_MISSING/_BINDING/_SCOPE, DENY_EXPIRED (0005, 0006)
+                if code == "SL403":
                     raise IndexConflict(str(error).splitlines()[0][:40]) from None
                 if code == "SL409":
                     raise IndexConflict(str(error).splitlines()[0][:40]) from None
