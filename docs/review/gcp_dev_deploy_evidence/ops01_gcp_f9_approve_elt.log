@@ -1,0 +1,22 @@
+scholarlens-synth-approve-seal -> scholarlens-synth-approve-seal-nxnfv
+{"allowlist_id":"ops01-synthetic-v2-e50dce2","approval_epoch":1,"binding_sha256":"26c7980ad71c75713c0bbea508b29c22993f7ebb8af2648cff24cd1037e1d07a","documents":5,"index_id":"dev-synthetic-v2-e50dce2","message":"seal approval recorded"}
+Container called exit(0).
+scholarlens-synth-elt -> scholarlens-synth-elt-7j4bm
+{"documents":7,"index_id":"dev-synthetic-v2-e50dce2","message":"elt run started","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7"}
+{"bytes":1362,"document_id":"SYN-DOC-AURORA-CALL","message":"fetch DONE","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"DONE","step":"fetch"}
+{"document_id":"SYN-DOC-AURORA-CALL","message":"parse DONE","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","segments":14,"status":"DONE","step":"parse"}
+{"document_id":"SYN-DOC-AURORA-CALL","message":"qa DONE","problems":[],"qa":"PASS","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"DONE","step":"qa"}
+{"document_id":"SYN-DOC-AURORA-CALL","message":"chunk REUSED","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"REUSED","step":"chunk"}
+{"document_id":"SYN-DOC-AURORA-CALL","message":"embed REUSED","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"REUSED","step":"embed"}
+{"bytes":1251,"document_id":"SYN-DOC-BOREAL-PARTNER","message":"fetch DONE","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"DONE","step":"fetch"}
+{"document_id":"SYN-DOC-BOREAL-PARTNER","message":"parse DONE","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","segments":14,"status":"DONE","step":"parse"}
+{"document_id":"SYN-DOC-BOREAL-PARTNER","message":"qa DONE","problems":[],"qa":"PASS","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"DONE","step":"qa"}
+{"document_id":"SYN-DOC-BOREAL-PARTNER","message":"chunk REUSED","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"REUSED","step":"chunk"}
+{"document_id":"SYN-DOC-BOREAL-PARTNER","message":"embed REUSED","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"REUSED","step":"embed"}
+{"bytes":1187,"document_id":"SYN-DOC-MERIDIAN-GUIDE","message":"fetch DONE","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"DONE","step":"fetch"}
+{"document_id":"SYN-DOC-MERIDIAN-GUIDE","message":"parse DONE","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","segments":14,"status":"DONE","step":"parse"}
+{"document_id":"SYN-DOC-MERIDIAN-GUIDE","message":"qa DONE","problems":[],"qa":"PASS","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"DONE","step":"qa"}
+{"document_id":"SYN-DOC-MERIDIAN-GUIDE","message":"chunk REUSED","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"REUSED","step":"chunk"}
+{"document_id":"SYN-DOC-MERIDIAN-GUIDE","message":"embed REUSED","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"REUSED","step":"embed"}
+{"bytes":975,"document_id":"SYN-DOC-LANTERN-CALL","message":"fetch DONE","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","status":"DONE","step":"fetch"}
+{"document_id":"SYN-DOC-LANTERN-CALL","message":"parse DONE","run_id":"bdf1a514-3eaa-4209-8098-2a04d6a1ffa7","segments":12,"status":"DONE","step":"parse"}

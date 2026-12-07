@@ -1,0 +1,11 @@
+Backing up Cloud SQL instance...
+........done.
+[https://sqladmin.googleapis.com/sql/v1beta4/projects/scholarlens-dev/instances/sl-dev-pg] backed up.
+WARNING: Adding binding with condition to a policy without condition will change the behavior of add-iam-policy-binding and remove-iam-policy-binding commands.
+ERROR: (gcloud.sql.export.sql) HTTPError 412: The service account does not have the required permissions for the bucket.
+WARNING: Adding binding with condition to a policy without condition will change the behavior of add-iam-policy-binding and remove-iam-policy-binding commands.
+ERROR: (gcloud.sql.export.sql) HTTPError 412: The service account does not have the required permissions for the bucket.
+Exporting Cloud SQL instance...
+....done.
+Exported [https://sqladmin.googleapis.com/sql/v1beta4/projects/scholarlens-dev/instances/sl-dev-pg] to [gs://scholarlens-dev-799956999127-artifacts/backups/sql/scholarlens_synth-pre-ops01-20261207.sql].
+115775	r/t8GNzypIvrPbm6cAiM5A==	1796655616724172

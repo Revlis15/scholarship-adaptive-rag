@@ -5,3 +5,5 @@ $env:SL_GCP_PROJECT_NUMBER = '000000000000'           # numeric project number (
 $env:SL_GCP_REGION = 'asia-southeast1'
 $env:SL_OAUTH_CLIENT_ID = 'xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com'  # Google sign-in client ID
 $env:SL_ELT_TRUSTED_KEYS = 'owner-2026=<base64url public key>'  # ELT allowlist signer (public key only)
+# Optional: the keys the seal approval authority (approve-seal) trusts; defaults to SL_ELT_TRUSTED_KEYS.
+# $env:SL_APPROVER_TRUSTED_KEYS = 'owner-2026=<base64url public key>'

@@ -12,6 +12,21 @@
 - **Submission:** bản chính thức chưa sinh lại. `ScholarLens-Submission` (`ed3f4fb`) là **SUPERSEDED — DO NOT DISTRIBUTE**.
 - Checkpoint này không có nghĩa là production-ready, sẵn sàng cho corpus, hay đã hoàn thành nghiên cứu Adaptive RAG.
 
+## GCP dev: triển khai synthetic OPS-01 (07/12/2026)
+
+**Trạng thái:** `GCP_DEV_DEPLOYED_PENDING_INDEPENDENT_ACCEPTANCE`. Chỉ phạm vi synthetic; đây không phải phê duyệt real corpus hay production.
+
+| Mục | Giá trị |
+|---|---|
+| Code đang chạy | Accepted baseline **`e50dce2`**, không sửa application source. Commit triển khai (script và docs) là commit ghi trong handoff |
+| Traffic (100 %) | `scholarlens-web-ops01-e50dce2` (`web@sha256:265e2893…`), `scholarlens-api-ops01-e50dce2` (`api@sha256:a3230864…`). Cả hai private |
+| DB synth | RAG `0001`–`0008`, index `dev-synthetic-v2-e50dce2` SEALED (`identity.ok`), approval do `sl_synth_approver` ghi. DB chính vẫn ở `0001`, không bị chạm tới |
+| Kiểm thử | Harness 31/31 trên tag trước cutover và 31/31 qua URL chính sau cutover; xoay credential reader: v1 bị từ chối, v2 đăng nhập được |
+| Recovery | Rollback về cặp `pf-1b62122` (`Restore-Default`, đã kiểm cặp này vẫn sống); backup on-demand `1796655219727`; export synth đã thử import |
+| Gate | F6/OPS-01: đã triển khai, **chờ nghiệm thu độc lập** (chưa CLOSED). F3, F4, F5, INT-01, SEC9C-22 không đổi; version của hai key LLM đã disable |
+| Hạn chế mới | Image web `e50dce2` thiếu `egress.mjs`/`body.mjs` cho script operator; harness chạy qua shim (sửa gốc cần owner duyệt) |
+| Chi tiết | `SCHOLARLENS_GCP_DEV_OPS01_DEPLOYMENT_PLAN.md` (kết quả F0–F13), `SCHOLARLENS_GCP_DEV_OPS01_CODEX_HANDOFF.md` |
+
 ## Phase 9C: đóng local và bàn giao (07/12/2026)
 
 **Trạng thái:** `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS`. Phase 9C kết thúc trong phạm vi local. Không mở Phase 9D.
@@ -26,7 +41,7 @@
 | Chi tiết | `SCHOLARLENS_PHASE9C_FOCUSED_CLOSURE.md`, mục "Đóng Phase 9C": kết luận, bảng evidence độc lập/kế thừa, gate còn mở, OPS-01 hợp nhất |
 | Backup | `D:\VSC\ScholarLens-Backup-20261125`: bundle full và các bundle tăng dần đến commit freeze, đã thử khôi phục (`RESTORE.md`) |
 
-**Gate còn mở, không đóng trong lượt freeze:** F3, F4, F5 (gồm transformation verification, cùng INT-01), F6/OPS-01, INT-01, SEC9C-22. OPS-01 gồm 9 bước: migration `0002`–`0008`; role bootstrap và authority duyệt độc lập; credential approver riêng; xử lý stale `RUNNING` run; xác minh configured store; rebuild bằng index ID mới; xác minh danh tính index đang phục vụ; deploy Web/API theo cặp; rehearsal rollback hoặc forward recovery. Chưa triển khai bước nào.
+**Gate còn mở, không đóng trong lượt freeze:** F3, F4, F5 (gồm transformation verification, cùng INT-01), F6/OPS-01, INT-01, SEC9C-22. OPS-01 gồm 9 bước: migration `0002`–`0008`; role bootstrap và authority duyệt độc lập; credential approver riêng; xử lý stale `RUNNING` run; xác minh configured store; rebuild bằng index ID mới; xác minh danh tính index đang phục vụ; deploy Web/API theo cặp; rehearsal rollback hoặc forward recovery. Chưa triển khai bước nào tại thời điểm freeze. (Cập nhật 07/12: đã triển khai trên GCP dev, phạm vi synthetic; xem mục "GCP dev: triển khai synthetic OPS-01".)
 
 ### Bàn giao cho giai đoạn tiếp theo
 

@@ -1,0 +1,123 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 4.42kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:22-bookworm-slim
+#2 ...
+
+#3 [auth] library/node:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:22-bookworm-slim
+#2 DONE 3.3s
+
+#4 [build 1/9] FROM docker.io/library/node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 8.61kB 0.0s done
+#5 DONE 0.0s
+
+#6 [build 3/9] WORKDIR /src
+#6 CACHED
+
+#7 [build 2/9] RUN if [ -n "" ]; then       apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*;     fi
+#7 CACHED
+
+#8 [build 4/9] COPY scripts/check_repo_hygiene.py scripts/check_repo_hygiene.py
+#8 CACHED
+
+#9 [build 5/9] COPY docs/decisions docs/decisions
+#9 CACHED
+
+#10 [build 6/9] COPY web/package.json web/package-lock.json web/
+#10 CACHED
+
+#11 [build 7/9] RUN cd web && npm ci --no-audit --no-fund
+#11 CACHED
+
+#12 [build 8/9] COPY web web
+#12 CACHED
+
+#13 [build 9/9] RUN cd web     && SARAG_DEPLOY_CONTEXT="" node scripts/select-content-profile.mjs "dev-synthetic"     && if [ -n "" ]; then CONTEXT="" npm run build; else npm run build; fi     && npm prune --omit=dev --no-audit --no-fund     && node scripts/ops-modules.mjs /ops     && rm -rf .next/cache
+#13 0.546 content profile: dev-synthetic
+#13 0.772 
+#13 0.772 > sarag-web@0.1.0 build
+#13 0.772 > node scripts/check-r3-metadata.mjs && next build && node scripts/check-r3-metadata.mjs --build
+#13 0.772 
+#13 0.832 R3 metadata [dev-synthetic] DEV-SYNTHETIC-1 493c9753f012d869f8d2b2180ba37413b2e4c2f34445d8e5d426efe5790f5653: 0 problem(s)
+#13 1.453 ▲ Next.js 16.4.6 (Turbopack)
+#13 1.485 ✓ Running next.config.mjs took 32ms
+#13 1.571 
+#13 1.601   Creating an optimized production build ...
+#13 4.250 ✓ Compiled successfully in 2.6s
+#13 4.254   Running TypeScript ...
+#13 8.054   Finished TypeScript in 3.8s ...
+#13 8.056   Collecting page data using 12 workers ...
+#13 9.010   Generating static pages using 12 workers (0/2) ...
+#13 9.402 ✓ Generating static pages using 12 workers (2/2) in 393ms
+#13 9.408   Finalizing page optimization ...
+#13 9.632 
+#13 9.634 Route (app)
+#13 9.634 ┌ ƒ /
+#13 9.634 ├ ○ /_not-found
+#13 9.634 ├ ƒ /api/account
+#13 9.634 ├ ƒ /api/ask
+#13 9.634 ├ ƒ /api/auth/[...nextauth]
+#13 9.634 ├ ƒ /api/chat
+#13 9.634 ├ ƒ /api/health
+#13 9.634 ├ ƒ /api/saved
+#13 9.634 ├ ƒ /api/threads
+#13 9.634 └ ƒ /api/threads/[id]
+#13 9.634 
+#13 9.634 
+#13 9.634 ○  (Static)   prerendered as static content
+#13 9.634 ƒ  (Dynamic)  server-rendered on demand
+#13 9.634 
+#13 10.77 scanned 1658 build files for 10 needles
+#13 10.77 R3 metadata [dev-synthetic] DEV-SYNTHETIC-1 493c9753f012d869f8d2b2180ba37413b2e4c2f34445d8e5d426efe5790f5653: 0 problem(s)
+#13 11.46 
+#13 11.46 up to date in 626ms
+#13 11.89 ops modules: 29 packages
+#13 DONE 12.0s
+
+#14 [runtime  2/11] WORKDIR /app
+#14 CACHED
+
+#15 [runtime  3/11] COPY --from=build /src/web/.next/standalone ./
+#15 DONE 0.2s
+
+#16 [runtime  4/11] COPY --from=build /src/web/.next/static ./.next/static
+#16 DONE 0.0s
+
+#17 [runtime  5/11] COPY --from=build /src/web/public ./public
+#17 DONE 0.0s
+
+#18 [runtime  6/11] COPY --from=build /src/web/netlify/database/migrations ./netlify/database/migrations
+#18 DONE 0.0s
+
+#19 [runtime  7/11] COPY --from=build /ops/node_modules ./node_modules
+#19 DONE 0.2s
+
+#20 [runtime  8/11] COPY --from=build /src/web/scripts ./scripts
+#20 DONE 0.0s
+
+#21 [runtime  9/11] COPY --from=build /src/web/lib/chat ./lib/chat
+#21 DONE 0.0s
+
+#22 [runtime 10/11] COPY --from=build /src/web/lib/assertion.mjs ./lib/
+#22 DONE 0.0s
+
+#23 [runtime 11/11] COPY --from=build /src/web/lib/server/dispatch.mjs /src/web/lib/server/ratelimit.mjs /src/web/lib/server/gcp-id-token.mjs ./lib/server/
+#23 DONE 0.0s
+
+#24 exporting to image
+#24 exporting layers
+#24 exporting layers 0.3s done
+#24 writing image sha256:8f82162b202e8d218eb94aec503a6d94bb72cf93a3f08c84b88fa3e777f40c69 done
+#24 naming to asia-southeast1-docker.pkg.dev/scholarlens-dev/scholarlens/web:e50dce2-synthetic done
+#24 DONE 0.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/fg8qofpx3ajfc7s0mb6sgciel

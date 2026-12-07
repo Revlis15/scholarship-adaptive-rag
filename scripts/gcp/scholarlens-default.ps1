@@ -7,7 +7,7 @@
 #   . .\scripts\gcp\scholarlens-default.ps1
 #   Deploy-DefaultApi -ApiImage <api@sha256:...> -Suffix <s> -Commit <full sha>
 #   Deploy-DefaultWeb -WebImage <web@sha256:...> -Suffix <s>      # image built with the hust profile
-#   Restore-Baseline  (scripts/gcp/scholarlens-synthetic.ps1)      # back to b66e1d0 / 00001-wdn
+#   Restore-Default   (scripts/gcp/scholarlens-synthetic.ps1)      # traffic back to the pf-1b62122 pair
 
 $ErrorActionPreference = 'Stop'
 # Account, project, region, URLs and the OAuth client ID: scripts/gcp/config.ps1 (config.local.ps1).
