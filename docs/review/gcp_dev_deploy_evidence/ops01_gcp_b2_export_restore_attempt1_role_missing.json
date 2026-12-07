@@ -1,0 +1,306 @@
+{
+ "expected": {
+  "bucket": "scholarlens-dev-799956999127-artifacts",
+  "name": "backups/sql/scholarlens_synth-pre-ops01-20261207.sql",
+  "generation": "1796655616724172",
+  "size": 115775,
+  "md5_hash": "r/t8GNzypIvrPbm6cAiM5A=="
+ },
+ "gcs_object": {
+  "bucket": "scholarlens-dev-799956999127-artifacts",
+  "crc32c_hash": "oRFq2g==",
+  "creation_time": "2026-12-07T15:00:16+0000",
+  "generation": "1796655616724172",
+  "md5_hash": "r/t8GNzypIvrPbm6cAiM5A==",
+  "name": "backups/sql/scholarlens_synth-pre-ops01-20261207.sql",
+  "size": 115775,
+  "storage_class": "STANDARD",
+  "update_time": "2026-12-07T15:00:16+0000"
+ },
+ "local_file": {
+  "size": 115775,
+  "md5_b64": "r/t8GNzypIvrPbm6cAiM5A==",
+  "sha256": "a1f1d0db17f10bb479f53881c2c3215c1b70103e32f9d31389b59d93caf14db6"
+ },
+ "identity_ok": true,
+ "server_version": "17.12 (Debian 17.12-1.pgdg12+1)",
+ "import": {
+  "command": "psql -X -q -v ON_ERROR_STOP=1 -U postgres -d <new db> -f <export.sql>",
+  "exit_code": 3,
+  "stderr_lines": 1,
+  "error_lines": 1,
+  "stderr_kinds": [
+   "role \"sl_migrator\" does not exist"
+  ],
+  "seconds": 0.5
+ },
+ "row_counts": [
+  {
+   "table": "public.chat_budget_days",
+   "copy_rows_in_export": 2,
+   "rows_restored": 2,
+   "match": true
+  },
+  {
+   "table": "public.chat_global_slots",
+   "copy_rows_in_export": 64,
+   "rows_restored": 64,
+   "match": true
+  },
+  {
+   "table": "public.chat_leases",
+   "copy_rows_in_export": 0,
+   "rows_restored": 0,
+   "match": true
+  },
+  {
+   "table": "public.chat_messages",
+   "copy_rows_in_export": 4,
+   "rows_restored": 4,
+   "match": true
+  },
+  {
+   "table": "public.chat_reservations",
+   "copy_rows_in_export": 75,
+   "rows_restored": 75,
+   "match": true
+  },
+  {
+   "table": "public.chat_threads",
+   "copy_rows_in_export": 1,
+   "rows_restored": 1,
+   "match": true
+  },
+  {
+   "table": "public.rag_schema_migrations",
+   "copy_rows_in_export": 1,
+   "rows_restored": 1,
+   "match": true
+  },
+  {
+   "table": "public.rate_counters",
+   "copy_rows_in_export": 70,
+   "rows_restored": 70,
+   "match": true
+  },
+  {
+   "table": "public.saved_programmes",
+   "copy_rows_in_export": 1,
+   "rows_restored": 1,
+   "match": true
+  },
+  {
+   "table": "public.users",
+   "copy_rows_in_export": 2,
+   "rows_restored": 2,
+   "match": true
+  },
+  {
+   "table": "public.web_schema_migrations",
+   "copy_rows_in_export": 4,
+   "rows_restored": 4,
+   "match": true
+  },
+  {
+   "table": "rag.chunk_embeddings",
+   "copy_rows_in_export": 6,
+   "rows_restored": 6,
+   "match": true
+  },
+  {
+   "table": "rag.chunk_sets",
+   "copy_rows_in_export": 5,
+   "rows_restored": 5,
+   "match": true
+  },
+  {
+   "table": "rag.chunks",
+   "copy_rows_in_export": 6,
+   "rows_restored": 6,
+   "match": true
+  },
+  {
+   "table": "rag.document_steps",
+   "copy_rows_in_export": 38,
+   "rows_restored": 38,
+   "match": true
+  },
+  {
+   "table": "rag.documents",
+   "copy_rows_in_export": 7,
+   "rows_restored": 7,
+   "match": true
+  },
+  {
+   "table": "rag.embedding_models",
+   "copy_rows_in_export": 1,
+   "rows_restored": 1,
+   "match": true
+  },
+  {
+   "table": "rag.experiments",
+   "copy_rows_in_export": 0,
+   "rows_restored": 0,
+   "match": true
+  },
+  {
+   "table": "rag.index_members",
+   "copy_rows_in_export": 5,
+   "rows_restored": 5,
+   "match": true
+  },
+  {
+   "table": "rag.indexes",
+   "copy_rows_in_export": 1,
+   "rows_restored": 1,
+   "match": true
+  },
+  {
+   "table": "rag.ingestion_runs",
+   "copy_rows_in_export": 1,
+   "rows_restored": 1,
+   "match": true
+  },
+  {
+   "table": "rag.parsed_documents",
+   "copy_rows_in_export": 7,
+   "rows_restored": 7,
+   "match": true
+  }
+ ],
+ "tables_without_copy_block": [],
+ "schema_objects": {
+  "statements_in_export": {
+   "tables": 22,
+   "indexes": 6,
+   "triggers": 1,
+   "constraints": 40
+  },
+  "restored": {
+   "tables": 22,
+   "indexes": 6,
+   "triggers": 1,
+   "constraints": 63
+  }
+ },
+ "extensions": [
+  "plpgsql",
+  "vector"
+ ],
+ "state_vs_gcp_pre_migration_check": [
+  {
+   "item": "web_schema_migrations",
+   "restored": [
+    [
+     "20261106120000_v1_2_user_data.sql",
+     "9778989e67285da19bf7f5ef582980dfeac013a9f97f93db496bd88c1b1d3287"
+    ],
+    [
+     "20261115090000_v1_2_budget_reservations.sql",
+     "e954485e12e426d9fc50608de154a6241f65fa5b2813d9a27aaead6880f1549f"
+    ],
+    [
+     "20261116090000_v1_2_global_provider_slots.sql",
+     "ba014e77092b6867a2449d39b05e9d3506cbc0585752c6690e7c2aa220e1e2a9"
+    ],
+    [
+     "20261123090000_v1_2_dispatch_state.sql",
+     "df4979a3c5765ae68f557701ade74e7e6b8f6d831c58a28e3f648692635cf737"
+    ]
+   ],
+   "gcp_pre_check": [
+    [
+     "20261106120000_v1_2_user_data.sql",
+     "9778989e67285da19bf7f5ef582980dfeac013a9f97f93db496bd88c1b1d3287"
+    ],
+    [
+     "20261115090000_v1_2_budget_reservations.sql",
+     "e954485e12e426d9fc50608de154a6241f65fa5b2813d9a27aaead6880f1549f"
+    ],
+    [
+     "20261116090000_v1_2_global_provider_slots.sql",
+     "ba014e77092b6867a2449d39b05e9d3506cbc0585752c6690e7c2aa220e1e2a9"
+    ],
+    [
+     "20261123090000_v1_2_dispatch_state.sql",
+     "df4979a3c5765ae68f557701ade74e7e6b8f6d831c58a28e3f648692635cf737"
+    ]
+   ],
+   "match": true
+  },
+  {
+   "item": "rag_schema_migrations",
+   "restored": [
+    [
+     "0001_rag_foundation.sql",
+     "13423251a79f2e8585c8c2133346d68a5f2ef9974359884d47ffee3155ccafce"
+    ]
+   ],
+   "gcp_pre_check": [
+    [
+     "0001_rag_foundation.sql",
+     "13423251a79f2e8585c8c2133346d68a5f2ef9974359884d47ffee3155ccafce"
+    ]
+   ],
+   "match": true
+  },
+  {
+   "item": "indexes",
+   "restored": [
+    [
+     "dev-synthetic-phase7",
+     "dev-synthetic-phase7"
+    ]
+   ],
+   "gcp_pre_check": [
+    [
+     "dev-synthetic-phase7",
+     "dev-synthetic-phase7"
+    ]
+   ],
+   "match": true
+  },
+  {
+   "item": "members",
+   "restored": {
+    "dev-synthetic-phase7": "5"
+   },
+   "gcp_pre_check": {
+    "dev-synthetic-phase7": "5"
+   },
+   "match": true
+  },
+  {
+   "item": "runs",
+   "restored": [
+    [
+     "dev-synthetic-phase7",
+     "SUCCEEDED",
+     "1"
+    ]
+   ],
+   "gcp_pre_check": [
+    [
+     "dev-synthetic-phase7",
+     "SUCCEEDED",
+     "1"
+    ]
+   ],
+   "match": true
+  },
+  {
+   "item": "reservations_open",
+   "restored": 0,
+   "gcp_pre_check": 0,
+   "match": true
+  }
+ ],
+ "verdict": {
+  "import_clean": false,
+  "all_row_counts_match": true,
+  "no_table_without_copy_block": true,
+  "schema_objects_match": false,
+  "state_matches_pre_migration_check": true
+ },
+ "container_removed": true
+}

@@ -14,16 +14,22 @@
 
 ## GCP dev: triển khai synthetic OPS-01 (07/12/2026)
 
-**Trạng thái:** `GCP_DEV_DEPLOYED_PENDING_INDEPENDENT_ACCEPTANCE`. Chỉ phạm vi synthetic; đây không phải phê duyệt real corpus hay production.
+**Trạng thái:** `GCP_DEV_BLOCKERS_FIXED_PENDING_FOCUSED_ACCEPTANCE`. Chỉ phạm vi synthetic; đây không phải phê duyệt real corpus hay production.
+
+**Cập nhật 07/12, 19:30Z: đóng blocker của nghiệm thu độc lập (self-test đạt, chờ Codex focused acceptance).**
+- **B1:** web synthetic chuyển sang `scholarlens-web-ops01iso-e50dce2`, chạy bằng SA riêng `sl-synth-web-run`. Job `synth-functional` chạy `sl-synth-web-run`, job `synth-elt` chạy `sl-synth-elt-job`. Hai SA này không đọc được DSN chính, secret approver/migrator, key LLM, và không impersonate được SA nào. Quyền bucket chỉ theo đúng đường dẫn synthetic. Bằng chứng gồm Policy Troubleshooter, policy evaluator object-level, runtime `testIamPermissions`, ELT probe và catalog SQL. Harness 31/31 trước và sau cutover, chạy trên revision kiểm thử ngân sách. Tag web của SA legacy đã gỡ.
+- **B2:** đã import đúng export generation `1796655616724172` vào container local: exit 0, 22/22 bảng khớp số dòng.
+- **Ngoại lệ kiểm thử (owner duyệt):** giới hạn ngân sách chat được tạm nâng lên 120000 trên một revision riêng, chỉ trong hai lượt harness. Revision phục vụ cuối dùng lại 60000. Không sửa sổ token.
+- **Chi tiết:** kế hoạch triển khai mục 9; handoff mục 0.
 
 | Mục | Giá trị |
 |---|---|
 | Code đang chạy | Accepted baseline **`e50dce2`**, không sửa application source. Commit triển khai (script và docs) là commit ghi trong handoff |
-| Traffic (100 %) | `scholarlens-web-ops01-e50dce2` (`web@sha256:265e2893…`), `scholarlens-api-ops01-e50dce2` (`api@sha256:a3230864…`). Cả hai private |
+| Traffic (100 %) | `scholarlens-web-ops01iso-e50dce2` (`web@sha256:265e2893…`, SA `sl-synth-web-run`, từ B1), `scholarlens-api-ops01-e50dce2` (`api@sha256:a3230864…`). Cả hai private |
 | DB synth | RAG `0001`–`0008`, index `dev-synthetic-v2-e50dce2` SEALED (`identity.ok`), approval do `sl_synth_approver` ghi. DB chính vẫn ở `0001`, không bị chạm tới |
 | Kiểm thử | Harness 31/31 trên tag trước cutover và 31/31 qua URL chính sau cutover; xoay credential reader: v1 bị từ chối, v2 đăng nhập được |
 | Recovery | Rollback về cặp `pf-1b62122` (`Restore-Default`, đã kiểm cặp này vẫn sống); backup on-demand `1796655219727`; export synth đã thử import |
-| Gate | F6/OPS-01: đã triển khai, **chờ nghiệm thu độc lập** (chưa CLOSED). F3, F4, F5, INT-01, SEC9C-22 không đổi; version của hai key LLM đã disable |
+| Gate | F6/OPS-01: đã triển khai, B1/B2 đã sửa, **chờ Codex focused acceptance** (chưa CLOSED). F3, F4, F5, INT-01, SEC9C-22 không đổi; version của hai key LLM đã disable |
 | Hạn chế mới | Image web `e50dce2` thiếu `egress.mjs`/`body.mjs` cho script operator; harness chạy qua shim (sửa gốc cần owner duyệt) |
 | Chi tiết | `SCHOLARLENS_GCP_DEV_OPS01_DEPLOYMENT_PLAN.md` (kết quả F0–F13), `SCHOLARLENS_GCP_DEV_OPS01_CODEX_HANDOFF.md` |
 

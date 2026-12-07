@@ -3,6 +3,7 @@
 # PowerShell, not Git Bash (Git Bash rewrites "/app/..." arguments into Windows paths).
 #
 #   . .\scripts\gcp\scholarlens-synthetic.ps1
+#   New-SynthIdentities ; Grant-SynthIdentityIam   # B1: own SAs of the synthetic web/jobs (idempotent)
 #   Set-SynthJobs -WebImage <web@sha256:...> -ApiImage <api@sha256:...>
 #   Backup-SynthDb                            # on-demand instance backup + export of scholarlens_synth
 #   Invoke-SynthDbSetup                       # web + RAG migrations, runtime roles (incl. replay, approver)
@@ -14,6 +15,7 @@
 #   Set-Traffic scholarlens-api scholarlens-api-<s>       # API first (the default web never calls it)
 #   Invoke-SynthFunctional -Rag -Base <web tag URL>       # 31 checks on the new web revision, 0 % traffic
 #   Set-Traffic scholarlens-web scholarlens-web-<s>       # (or Switch-SynthPair -Suffix <s> for both)
+#   Remove-RevisionTag scholarlens-web t-<old>            # no tag may reach a synthetic revision on a legacy SA
 #   Invoke-SynthFunctional [-Rag] [-Budget]   # Cloud Run Job harness (Budget last: closes chat for the UTC day)
 #   Restore-Default                           # pair -> scholarlens-{web,api}-pf-1b62122 (no synthetic DB), private
 #
@@ -40,6 +42,26 @@ $script:ReaderVersion = '2'
 # synthetic revisions (*-p9-*, *-phase7-synth, image 9e3934a) are NOT recovery targets: they read
 # the pre-authority index; after the reader rotation they cannot reach the database.
 $script:Default = @{ web = 'scholarlens-web-pf-1b62122'; api = 'scholarlens-api-pf-1b62122' }
+# B1 (07/12 UTC): synthetic workloads run as their OWN identities. The legacy sl-web-run / sl-elt-job may
+# read the main database credentials (web-database-url, rag-database-url) because the rollback web
+# pf-1b62122 and the main ELT job need them; a synthetic web revision or job must never use them.
+$script:SynthWebSa = 'sl-synth-web-run'   # synthetic web revisions + job scholarlens-synth-functional
+$script:SynthEltSa = 'sl-synth-elt-job'   # job scholarlens-synth-elt
+# The bucket objects the synthetic ELT may read/create. parsed/ and curated/ are shared with the main
+# database's ELT (content-addressed keys), so the grant names the synthetic paths exactly; listed
+# from scholarlens_synth by scripts/gcp/ops01_storage_paths.py on 07/12 UTC. A rebuild that produces new
+# keys (other documents, other chunking) needs this list and Grant-SynthIdentityIam updated first.
+$script:SynthEltPaths = @{
+  read     = @('raw/manifests/dev-synthetic-phase7.json', "raw/manifests/$script:IndexId.allowlist.json")
+  readDirs = @('raw/dev-synthetic-phase7/')
+  docSha   = @('16edd714e8118677bf09d1bf9eac5c58b770a6eb2597213aff4875cbb3415b59', '2667d0e265cd8dd8bbf1e5da95961f2ed7ff344fc4ebfb1dffd818eaf94b8957',
+               '4261b9898dd1617a12a96c5c22335c47ef194666b66bf3098acf421115677c77', '6a29d01ae5402b10014b878ceca1beece3ecea27ce6ee2940d2bb6e4219d95bd',
+               'ab4e1b0f452488433bbc0e395157488a13312e31e9c1342db854083b2b782b48', 'cfcc18987e390d23bbe8e4e83c61457d1d02e5701719d0bf1fd95cab3d5a122e',
+               'e3b36dd7bbd17799262e3ec29b2d337734fae5f30637b93722403503b9e6a730')   # -> parsed/<sha>/
+  chunkSet = @('035c6a940e68e656aa0ff583e2999a47f9ae72fc8f7f8cbaf2ae62ce2d615593', '41fe49d137eea43c96f4d149ff9708a6d4873a0d453727aab3c1bb2142f84134',
+               'a048ac1d92981837a254ac9f16c4702181bd4162d889607d3634a4f2f2c7ef82', 'c815fbe08377355d4818f390e19b01427b0ab28aa0e644a7f52ea829ab9a3165',
+               'd31d0d673d84c2e2c8f099318f231d18e84c0d475a79c1ba662bd4382e3ce8d1')   # -> curated/chunks/<id>.jsonl
+}
 
 function Invoke-G { param([Parameter(ValueFromRemainingArguments)] $Rest)
   & gcloud @script:G @Rest
@@ -74,9 +96,9 @@ function Set-SynthJobs { param([Parameter(Mandatory)] $WebImage, [Parameter(Mand
   # as sl-migrator (outside the ELT trust boundary), reads only raw/manifests/ of the bucket.
   Set-Job scholarlens-synth-approve-seal $ApiImage sl-migrator @('/app/.venv/bin/sarag-job') (@('approve-seal') + $common) -Memory 512Mi `
     -Env @("SARAG_RAW_STORE=$script:Bucket", "SARAG_APPROVER_TRUSTED_KEYS=$approverKeys") -Secrets 'SARAG_APPROVER_DATABASE_URL=synth-approver-database-url:1'
-  Set-Job scholarlens-synth-elt $ApiImage sl-elt-job @('/app/.venv/bin/sarag-job') (@('elt') + $common) `
+  Set-Job scholarlens-synth-elt $ApiImage $script:SynthEltSa @('/app/.venv/bin/sarag-job') (@('elt') + $common) `
     -Env @("SARAG_ARTIFACT_STORE=$script:Bucket", "SARAG_ELT_TRUSTED_KEYS=$trusted") -Secrets 'SARAG_RAG_DATABASE_URL=synth-rag-database-url:1' -Timeout 1800
-  Set-Job scholarlens-synth-functional $WebImage sl-web-run @('node') @('scripts/phase7-functional.mjs') -Memory 512Mi `
+  Set-Job scholarlens-synth-functional $WebImage $script:SynthWebSa @('node') @('scripts/phase7-functional.mjs') -Memory 512Mi `
     -Env @("PHASE7_BASE=$script:WebUrl", 'PHASE7_IAM=1', 'PHASE7_ASK=1', 'PHASE7_USER_PER_MINUTE=4') `
     -Secrets 'SARAG_DATABASE_URL=synth-web-database-url:1,NEXTAUTH_SECRET=synth-nextauth-secret:1' -Timeout 900
 }
@@ -94,6 +116,56 @@ function Grant-Ops01Iam {
   $bucket = $script:Bucket.Substring(5)
   Invoke-G storage buckets add-iam-policy-binding $script:Bucket "--member=serviceAccount:$(SA 'sl-migrator')" '--role=roles/storage.objectViewer' `
     "--condition=expression=resource.name.startsWith('projects/_/buckets/$bucket/objects/raw/manifests/'),title=ops01-approver-manifests" '--format=none'
+}
+
+function New-SynthIdentities {
+  # B1: the synthetic identities. No user-managed key, no IAM policy on the accounts themselves
+  # (only the project owner may deploy as them).
+  foreach ($s in @(@($script:SynthWebSa, 'ScholarLens synthetic web runtime (no main DB credential)'),
+                   @($script:SynthEltSa, 'ScholarLens synthetic ELT job (no main DB credential)'))) {
+    $exists = & gcloud @script:G iam service-accounts list "--filter=email=$(SA $s[0])" '--format=value(email)'
+    if (-not $exists) { Invoke-G iam service-accounts create $s[0] "--display-name=$($s[1])" '--format=none' }
+  }
+}
+
+function Grant-SynthIdentityIam {
+  # B1 least privilege. Web: Cloud SQL client, the synthetic web secrets, the OAuth client secret the
+  # web revision references, invoker on the API (BFF) and on the web (harness job). ELT: Cloud SQL
+  # client, the synthetic ELT DSN, and only the synthetic objects of the bucket (exact paths).
+  # Nothing here touches the legacy identities.
+  $web = "serviceAccount:$(SA $script:SynthWebSa)"; $elt = "serviceAccount:$(SA $script:SynthEltSa)"
+  foreach ($m in $web, $elt) {
+    Invoke-G projects add-iam-policy-binding $script:SlProject "--member=$m" '--role=roles/cloudsql.client' '--condition=None' '--format=none'
+  }
+  foreach ($s in 'synth-web-database-url', 'synth-nextauth-secret', 'synth-api-assertion-key', 'google-client-secret') {
+    Invoke-G secrets add-iam-policy-binding $s "--member=$web" '--role=roles/secretmanager.secretAccessor' '--format=none'
+  }
+  Invoke-G secrets add-iam-policy-binding synth-rag-database-url "--member=$elt" '--role=roles/secretmanager.secretAccessor' '--format=none'
+  foreach ($svc in 'scholarlens-api', 'scholarlens-web') {
+    Invoke-G run services add-iam-policy-binding $svc $script:Region "--member=$web" '--role=roles/run.invoker' '--format=none'
+  }
+  $o = "projects/_/buckets/$($script:Bucket.Substring(5))/objects/"
+  $p = $script:SynthEltPaths
+  $created = @($p.docSha | ForEach-Object { "resource.name.startsWith('${o}parsed/$_/')" }) +
+             @($p.chunkSet | ForEach-Object { "resource.name == '${o}curated/chunks/$_.jsonl'" })
+  $read = @($p.read | ForEach-Object { "resource.name == '$o$_'" }) + @($p.readDirs | ForEach-Object { "resource.name.startsWith('$o$_')" }) + $created
+  # IAM allows at most 12 logical operators per condition: same role, several bindings of <= 10 terms.
+  foreach ($g in @(@('roles/storage.objectViewer', 'b1-synth-elt-read', $read), @('roles/storage.objectCreator', 'b1-synth-elt-create', $created))) {
+    for ($i = 0; $i -lt $g[2].Count; $i += 10) {
+      $part = $g[2][$i..([Math]::Min($i + 9, $g[2].Count - 1))]
+      $title = "$($g[1])-$([int]($i / 10) + 1)"
+      $file = Join-Path ([IO.Path]::GetTempPath()) "sl-cond-$title.json"
+      @{ title = $title; description = 'B1: synthetic ELT objects only (scholarlens-synthetic.ps1 SynthEltPaths)'
+         expression = ($part -join ' || ') } | ConvertTo-Json | Set-Content -Encoding utf8 $file
+      try { Invoke-G storage buckets add-iam-policy-binding $script:Bucket "--member=$elt" "--role=$($g[0])" "--condition-from-file=$file" '--format=none' }
+      finally { Remove-Item $file }
+    }
+  }
+}
+
+function Remove-RevisionTag($Service, $Tag) {
+  # A tagged revision stays reachable at its tag URL at 0 % traffic (B1: the pre-isolation web).
+  Invoke-G run services update-traffic $Service $script:Region "--remove-tags=$Tag" '--format=none'
 }
 
 function Invoke-Job($Name, [string[]]$Extra = @()) { Invoke-G run jobs execute $Name $script:Region '--wait' @Extra '--format=value(metadata.name)' }
@@ -178,17 +250,20 @@ function Deploy-SynthApi { param([Parameter(Mandatory)] $ApiImage, [Parameter(Ma
     "--set-secrets=SARAG_RAG_DATABASE_URL=synth-api-database-url:$script:ReaderVersion,SARAG_API_ASSERTION_KEY=synth-api-assertion-key:1,SARAG_REPLAY_DATABASE_URL=synth-api-replay-database-url:1" '--format=none'
 }
 
-function Deploy-SynthWeb { param([Parameter(Mandatory)] $WebImage, [Parameter(Mandatory)] $Suffix, [Parameter(Mandatory)] $Commit, [string]$Memory = '512Mi')
+function Deploy-SynthWeb { param([Parameter(Mandatory)] $WebImage, [Parameter(Mandatory)] $Suffix, [Parameter(Mandatory)] $Commit, [string]$Memory = '512Mi',
+                               [int]$DailyTokenBudget = 60000)
+  # -DailyTokenBudget: owner-approved test exception only (07/12 UTC: one test revision at 120000 for the B1
+  # harness runs); serving revisions keep 60000.
   # CHAT_PROVIDER=rag only (synthetic-double is a test build path); SARAG_RAG_GENERATION_LABEL must
   # equal the API's SARAG_GENERATION_PROVIDER (claim gen), otherwise chat fails closed (503).
   $vars = @("NEXTAUTH_URL=$script:WebUrl", 'CHAT_PROVIDER=rag', 'SARAG_CLIENT_IP_MODE=auto', 'SARAG_SHOW_DIAGNOSTICS=0',
             "SARAG_API_URL=$script:ApiUrl", "SARAG_API_IAM_AUDIENCE=$script:ApiUrl", "GOOGLE_CLIENT_ID=$script:SlOAuthClientId",
             'CHAT_USER_PER_MINUTE=4', 'CHAT_USER_PER_DAY=40', 'CHAT_GUEST_PER_MINUTE=4', 'CHAT_GUEST_PER_DAY=40',
-            'CHAT_GUEST_GLOBAL_PER_DAY=100', 'CHAT_GLOBAL_INFLIGHT=2', 'CHAT_DAILY_TOKEN_BUDGET=60000',
+            'CHAT_GUEST_GLOBAL_PER_DAY=100', 'CHAT_GLOBAL_INFLIGHT=2', "CHAT_DAILY_TOKEN_BUDGET=$DailyTokenBudget",
             "SARAG_ALLOWED_EMAILS=$script:Testers", "SARAG_RAG_PRINCIPAL=$script:RagPrincipal", 'SARAG_RAG_GENERATION_LABEL=test-double',
             "SARAG_GIT_COMMIT=$Commit")
   Invoke-G run deploy scholarlens-web $script:Region "--image=$WebImage" '--no-allow-unauthenticated' "--revision-suffix=$Suffix" '--no-traffic' "--tag=t-$Suffix" `
-    "--service-account=$(SA 'sl-web-run')" "--set-cloudsql-instances=$script:Sql" `
+    "--service-account=$(SA $script:SynthWebSa)" "--set-cloudsql-instances=$script:Sql" `
     "--memory=$Memory" '--cpu=1' '--concurrency=20' '--max-instances=2' '--timeout=60' '--cpu-boost' `
     '--startup-probe=httpGet.path=/api/health,httpGet.port=8080,periodSeconds=1,timeoutSeconds=1,failureThreshold=60' `
     "--set-env-vars=^;^$($vars -join ';')" `

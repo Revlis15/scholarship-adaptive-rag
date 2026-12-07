@@ -1,0 +1,799 @@
+{
+  "taken_at": "2026-12-07T19:31:10.8395125Z",
+  "traffic_scholarlens-web": [
+    "scholarlens-web-ops01iso-e50dce2=100 tag=t-ops01iso-e50dce2"
+  ],
+  "invokers_scholarlens-web": [
+    {
+      "members": [
+        "serviceAccount:sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+        "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/run.invoker"
+    }
+  ],
+  "traffic_scholarlens-api": [
+    "scholarlens-api-ops01-e50dce2=100 tag=t-ops01-e50dce2"
+  ],
+  "invokers_scholarlens-api": [
+    {
+      "members": [
+        "serviceAccount:sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+        "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/run.invoker"
+    }
+  ],
+  "revisions": [
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-ops01isotest-e50dce2",
+      "sa": "sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-ops01iso-e50dce2",
+      "sa": "sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-ops01-e50dce2",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-pf-1b62122",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-web-database-url:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-p9-double",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-p9-probe",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-p9-ab-old",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-p9-rag",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-phase7-synth",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-b66e1d0",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-web-database-url:1",
+        "GOOGLE_CLIENT_SECRET<-google-client-secret:3"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-phase6-f14c961",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-web-database-url:1"
+      ]
+    },
+    {
+      "service": "scholarlens-web",
+      "revision": "scholarlens-web-00001-8wd",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "NEXTAUTH_SECRET<-nextauth-secret:1",
+        "SARAG_DATABASE_URL<-web-database-url:1"
+      ]
+    },
+    {
+      "service": "scholarlens-api",
+      "revision": "scholarlens-api-ops01-e50dce2",
+      "sa": "sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-synth-api-database-url:2",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1",
+        "SARAG_REPLAY_DATABASE_URL<-synth-api-replay-database-url:1"
+      ]
+    },
+    {
+      "service": "scholarlens-api",
+      "revision": "scholarlens-api-pf-1b62122",
+      "sa": "sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": []
+    },
+    {
+      "service": "scholarlens-api",
+      "revision": "scholarlens-api-p9-probe",
+      "sa": "sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-synth-api-database-url:1",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1"
+      ]
+    },
+    {
+      "service": "scholarlens-api",
+      "revision": "scholarlens-api-p9-rag",
+      "sa": "sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-synth-api-database-url:1",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1"
+      ]
+    },
+    {
+      "service": "scholarlens-api",
+      "revision": "scholarlens-api-phase7-synth",
+      "sa": "sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-synth-api-database-url:1",
+        "SARAG_API_ASSERTION_KEY<-synth-api-assertion-key:1"
+      ]
+    },
+    {
+      "service": "scholarlens-api",
+      "revision": "scholarlens-api-00001-wdn",
+      "sa": "sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": []
+    }
+  ],
+  "jobs": [
+    {
+      "job": "scholarlens-db-check",
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-rag-migrate-database-url:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-db-roles",
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-rag-migrate-database-url:1",
+        "APP_PW<-sql-app-password:1",
+        "RAG_PW<-sql-rag-password:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-elt",
+      "sa": "sl-elt-job@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-rag-database-url:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-rag-migrate",
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-rag-migrate-database-url:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-s2s-check",
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-synth-approve-seal",
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_APPROVER_DATABASE_URL<-synth-approver-database-url:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-synth-db-roles",
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-synth-migrate-database-url:1",
+        "APP_PW<-synth-app-password:1",
+        "RAG_PW<-synth-rag-password:1",
+        "READER_PW<-synth-reader-password:2",
+        "REPLAY_PW<-synth-replay-password:1",
+        "APPROVER_PW<-synth-approver-password:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-synth-elt",
+      "sa": "sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-synth-rag-database-url:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-synth-functional",
+      "sa": "sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_DATABASE_URL<-synth-web-database-url:1",
+        "NEXTAUTH_SECRET<-synth-nextauth-secret:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-synth-rag-migrate",
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_RAG_DATABASE_URL<-synth-migrate-database-url:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-synth-web-migrate",
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_DATABASE_URL<-synth-migrate-database-url:1"
+      ],
+      "iam": null
+    },
+    {
+      "job": "scholarlens-web-migrate",
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "secrets": [
+        "SARAG_DATABASE_URL<-web-migrate-database-url:1"
+      ],
+      "iam": null
+    }
+  ],
+  "secrets": [
+    {
+      "secret": "gemini-api-key",
+      "versions": [
+        "1:DISABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "google-client-secret",
+      "versions": [
+        "3:ENABLED",
+        "2:DISABLED",
+        "1:DISABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+            "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "nextauth-secret",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "openai-api-key",
+      "versions": [
+        "1:DISABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "rag-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-elt-job@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "rag-migrate-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "sql-app-password",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "sql-migrator-password",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": null
+    },
+    {
+      "secret": "sql-rag-password",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-api-assertion-key",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+            "serviceAccount:sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+            "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-api-database-url",
+      "versions": [
+        "2:ENABLED",
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-api-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-api-replay-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-api-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-app-password",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-approver-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-approver-password",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-migrate-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-nextauth-secret",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+            "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-rag-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-elt-job@scholarlens-dev.iam.gserviceaccount.com",
+            "serviceAccount:sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-rag-password",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-reader-password",
+      "versions": [
+        "2:ENABLED",
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-replay-password",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "synth-web-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+            "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "web-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    },
+    {
+      "secret": "web-migrate-database-url",
+      "versions": [
+        "1:ENABLED"
+      ],
+      "bindings": [
+        {
+          "members": [
+            "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+          ],
+          "role": "roles/secretmanager.secretAccessor"
+        }
+      ]
+    }
+  ],
+  "project_bindings_sa": [
+    "roles/artifactregistry.serviceAgent serviceAccount:service-799956999127@gcp-sa-artifactregistry.iam.gserviceaccount.com",
+    "roles/cloudsql.client serviceAccount:sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+    "roles/cloudsql.client serviceAccount:sl-elt-job@scholarlens-dev.iam.gserviceaccount.com",
+    "roles/cloudsql.client serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+    "roles/cloudsql.client serviceAccount:sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com",
+    "roles/cloudsql.client serviceAccount:sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+    "roles/cloudsql.client serviceAccount:sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+    "roles/containerregistry.ServiceAgent serviceAccount:service-799956999127@containerregistry.iam.gserviceaccount.com",
+    "roles/pubsub.serviceAgent serviceAccount:service-799956999127@gcp-sa-pubsub.iam.gserviceaccount.com",
+    "roles/run.serviceAgent serviceAccount:service-799956999127@serverless-robot-prod.iam.gserviceaccount.com"
+  ],
+  "service_accounts": [
+    {
+      "sa": "799956999127-compute@developer.gserviceaccount.com",
+      "disabled": false,
+      "policy": null,
+      "user_keys": 0
+    },
+    {
+      "sa": "sl-migrator@scholarlens-dev.iam.gserviceaccount.com",
+      "disabled": false,
+      "policy": null,
+      "user_keys": 0
+    },
+    {
+      "sa": "sl-elt-job@scholarlens-dev.iam.gserviceaccount.com",
+      "disabled": false,
+      "policy": null,
+      "user_keys": 0
+    },
+    {
+      "sa": "sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com",
+      "disabled": false,
+      "policy": null,
+      "user_keys": 0
+    },
+    {
+      "sa": "sl-api-run@scholarlens-dev.iam.gserviceaccount.com",
+      "disabled": false,
+      "policy": null,
+      "user_keys": 0
+    },
+    {
+      "sa": "sl-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "disabled": false,
+      "policy": null,
+      "user_keys": 0
+    },
+    {
+      "sa": "sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com",
+      "disabled": false,
+      "policy": null,
+      "user_keys": 0
+    }
+  ],
+  "bucket_artifacts": [
+    {
+      "members": [
+        "projectEditor:scholarlens-dev",
+        "projectOwner:scholarlens-dev"
+      ],
+      "role": "roles/storage.legacyBucketOwner"
+    },
+    {
+      "members": [
+        "projectViewer:scholarlens-dev"
+      ],
+      "role": "roles/storage.legacyBucketReader"
+    },
+    {
+      "members": [
+        "projectEditor:scholarlens-dev",
+        "projectOwner:scholarlens-dev"
+      ],
+      "role": "roles/storage.legacyObjectOwner"
+    },
+    {
+      "members": [
+        "projectViewer:scholarlens-dev"
+      ],
+      "role": "roles/storage.legacyObjectReader"
+    },
+    {
+      "members": [
+        "serviceAccount:sl-elt-job@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/storage.objectCreator"
+    },
+    {
+      "condition": {
+        "description": "B1: synthetic ELT objects only (scholarlens-synthetic.ps1 SynthEltPaths)",
+        "expression": "resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/16edd714e8118677bf09d1bf9eac5c58b770a6eb2597213aff4875cbb3415b59/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/2667d0e265cd8dd8bbf1e5da95961f2ed7ff344fc4ebfb1dffd818eaf94b8957/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/4261b9898dd1617a12a96c5c22335c47ef194666b66bf3098acf421115677c77/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/6a29d01ae5402b10014b878ceca1beece3ecea27ce6ee2940d2bb6e4219d95bd/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/ab4e1b0f452488433bbc0e395157488a13312e31e9c1342db854083b2b782b48/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/cfcc18987e390d23bbe8e4e83c61457d1d02e5701719d0bf1fd95cab3d5a122e/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/e3b36dd7bbd17799262e3ec29b2d337734fae5f30637b93722403503b9e6a730/') || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/035c6a940e68e656aa0ff583e2999a47f9ae72fc8f7f8cbaf2ae62ce2d615593.jsonl' || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/41fe49d137eea43c96f4d149ff9708a6d4873a0d453727aab3c1bb2142f84134.jsonl' || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/a048ac1d92981837a254ac9f16c4702181bd4162d889607d3634a4f2f2c7ef82.jsonl'",
+        "title": "b1-synth-elt-create-1"
+      },
+      "members": [
+        "serviceAccount:sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/storage.objectCreator"
+    },
+    {
+      "condition": {
+        "description": "B1: synthetic ELT objects only (scholarlens-synthetic.ps1 SynthEltPaths)",
+        "expression": "resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/c815fbe08377355d4818f390e19b01427b0ab28aa0e644a7f52ea829ab9a3165.jsonl' || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/d31d0d673d84c2e2c8f099318f231d18e84c0d475a79c1ba662bd4382e3ce8d1.jsonl'",
+        "title": "b1-synth-elt-create-2"
+      },
+      "members": [
+        "serviceAccount:sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/storage.objectCreator"
+    },
+    {
+      "members": [
+        "serviceAccount:sl-elt-job@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/storage.objectViewer"
+    },
+    {
+      "condition": {
+        "expression": "resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/raw/manifests/')",
+        "title": "ops01-approver-manifests"
+      },
+      "members": [
+        "serviceAccount:sl-migrator@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/storage.objectViewer"
+    },
+    {
+      "condition": {
+        "description": "B1: synthetic ELT objects only (scholarlens-synthetic.ps1 SynthEltPaths)",
+        "expression": "resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/raw/manifests/dev-synthetic-phase7.json' || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/raw/manifests/dev-synthetic-v2-e50dce2.allowlist.json' || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/raw/dev-synthetic-phase7/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/16edd714e8118677bf09d1bf9eac5c58b770a6eb2597213aff4875cbb3415b59/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/2667d0e265cd8dd8bbf1e5da95961f2ed7ff344fc4ebfb1dffd818eaf94b8957/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/4261b9898dd1617a12a96c5c22335c47ef194666b66bf3098acf421115677c77/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/6a29d01ae5402b10014b878ceca1beece3ecea27ce6ee2940d2bb6e4219d95bd/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/ab4e1b0f452488433bbc0e395157488a13312e31e9c1342db854083b2b782b48/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/cfcc18987e390d23bbe8e4e83c61457d1d02e5701719d0bf1fd95cab3d5a122e/') || resource.name.startsWith('projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/parsed/e3b36dd7bbd17799262e3ec29b2d337734fae5f30637b93722403503b9e6a730/')",
+        "title": "b1-synth-elt-read-1"
+      },
+      "members": [
+        "serviceAccount:sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/storage.objectViewer"
+    },
+    {
+      "condition": {
+        "description": "B1: synthetic ELT objects only (scholarlens-synthetic.ps1 SynthEltPaths)",
+        "expression": "resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/035c6a940e68e656aa0ff583e2999a47f9ae72fc8f7f8cbaf2ae62ce2d615593.jsonl' || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/41fe49d137eea43c96f4d149ff9708a6d4873a0d453727aab3c1bb2142f84134.jsonl' || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/a048ac1d92981837a254ac9f16c4702181bd4162d889607d3634a4f2f2c7ef82.jsonl' || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/c815fbe08377355d4818f390e19b01427b0ab28aa0e644a7f52ea829ab9a3165.jsonl' || resource.name == 'projects/_/buckets/scholarlens-dev-799956999127-artifacts/objects/curated/chunks/d31d0d673d84c2e2c8f099318f231d18e84c0d475a79c1ba662bd4382e3ce8d1.jsonl'",
+        "title": "b1-synth-elt-read-2"
+      },
+      "members": [
+        "serviceAccount:sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com"
+      ],
+      "role": "roles/storage.objectViewer"
+    }
+  ]
+}

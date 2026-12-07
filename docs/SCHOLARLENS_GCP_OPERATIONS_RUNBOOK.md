@@ -1,6 +1,6 @@
 # ScholarLens: runbook vận hành GCP dev (tài liệu tham chiếu chính)
 
-Cập nhật 07/12/2026 (OPS-01: cặp synthetic `e50dce2` đang phục vụ; xem mục 2 và 3a). Project `scholarlens-dev`, region `asia-southeast1`.
+Cập nhật 07/12/2026 (OPS-01: cặp synthetic `e50dce2` đang phục vụ; B1: web synthetic chạy bằng `sl-synth-web-run`; xem mục 2, 3a, 5). Project `scholarlens-dev`, region `asia-southeast1`.
 
 Mọi lệnh `gcloud` phải ghi rõ `--account=nguyenxnghia151@gmail.com --project=scholarlens-dev`. Script trong `scripts/gcp/` lấy hai giá trị này (cùng số project và OAuth client ID) từ `scripts/gcp/config.local.ps1` (git-ignored; mẫu `config.example.ps1`). Trên Windows, dùng PowerShell cho các lệnh có đối số `/app/...`, vì Git Bash tự đổi các đường dẫn này thành đường dẫn Windows.
 
@@ -13,24 +13,25 @@ Mọi lệnh `gcloud` phải ghi rõ `--account=nguyenxnghia151@gmail.com --proj
 | Cloud SQL | `sl-dev-pg` (PG17, db-f1-micro, 10 GB) | DB `scholarlens` (chính) và `scholarlens_synth` (synthetic) |
 | GCS | `…-artifacts` (raw/, parsed/, curated/), `…-raw` (corpus, **không đụng tới**) | RAW là write-once |
 | Artifact Registry | `asia-southeast1-docker.pkg.dev/scholarlens-dev/scholarlens/{web,api}` | Deploy bằng digest |
-| Jobs | `scholarlens-{web-migrate,rag-migrate,db-roles,elt,db-check,s2s-check}`, `scholarlens-synth-{web-migrate,rag-migrate,db-roles,approve-seal,elt,functional}` | Job synth dùng image `e50dce2` từ 07/12. `synth-approve-seal` (07/12) là approval authority: chạy bằng `sl-migrator`, chỉ nhận DSN của role `sl_synth_approver`. Job `db-check` nhận script read-only qua args lúc thực thi. `s2s-check` là job duy nhất được phép chạy live LLM smoke (`gcp-llm-smoke.mjs`), nên phải giữ. `rag-check` đã xóa ngày 25/11; cấu hình lưu tại `pf_deleted_job_rag_check.yaml` |
+| Jobs | `scholarlens-{web-migrate,rag-migrate,db-roles,elt,db-check,s2s-check}`, `scholarlens-synth-{web-migrate,rag-migrate,db-roles,approve-seal,elt,functional}` | Job synth dùng image `e50dce2` từ 07/12. Từ B1 (07/12, 17:49Z), `synth-elt` chạy bằng `sl-synth-elt-job` và `synth-functional` chạy bằng `sl-synth-web-run`. `synth-approve-seal` (07/12) là approval authority: chạy bằng `sl-migrator`, chỉ nhận DSN của role `sl_synth_approver`. Job `db-check` nhận script read-only qua args lúc thực thi. `s2s-check` là job duy nhất được phép chạy live LLM smoke (`gcp-llm-smoke.mjs`), nên phải giữ. `rag-check` đã xóa ngày 25/11; cấu hình lưu tại `pf_deleted_job_rag_check.yaml` |
 | Cleanup policy (Artifact Registry) | `scripts/gcp/artifact-cleanup-policy.json`, **dry-run** | Giữ: `1b62122`, `b66e1d0`, `2b376b08b272`, `9e3934a*`, `02bf7b6-synthetic`, api `c5214be`, 3 bản mới nhất. Xóa phần còn lại khi quá 30 ngày. Chỉ tắt dry-run khi owner đồng ý |
-| Service account | `sl-web-run`, `sl-api-run`, `sl-migrator`, `sl-elt-job` | Xem mục 5 |
+| Service account | `sl-web-run`, `sl-api-run`, `sl-migrator`, `sl-elt-job` (legacy: web rollback `pf-1b62122` và các job của DB chính); `sl-synth-web-run`, `sl-synth-elt-job` (B1: chỉ workload synthetic) | Xem mục 5 |
 | Secret | `google-client-secret` (v3 đang dùng; v1, v2 đã disable), `sql-*`, `*-database-url`, `api-assertion-key`, `nextauth-secret`, `gemini-api-key`, `openai-api-key` (v1 của cả hai **disabled** từ 07/12, gate F4; không destroy), 13 secret `synth-*` (07/12 thêm `synth-{replay,approver}-password`, `synth-api-replay-database-url`, `synth-approver-database-url`; `synth-reader-password` và `synth-api-database-url` có v2, revision mới dùng `:2`) | Chỉ tham chiếu theo tên, ghim version |
 | Backup / export | Backup on-demand `1796655219727` (07/12, trước OPS-01); export `gs://…-artifacts/backups/sql/scholarlens_synth-pre-ops01-20261207.sql` | Giữ tới khi nghiệm thu độc lập xong |
 | Logging | Exclusion `web-oauth-callback-request-query` trên sink `_Default` | Không lưu request log của `/api/auth/callback/` |
 
-## 2. Trạng thái triển khai (cập nhật 07/12/2026, 15:55Z)
+## 2. Trạng thái triển khai (cập nhật 07/12/2026, 19:29Z, sau B1)
 
 | Service | Revision nhận 100 % traffic | Image | Rollback |
 |---|---|---|---|
-| web | `scholarlens-web-ops01-e50dce2` (synthetic, `CHAT_PROVIDER=rag`, label `test-double`, DB `scholarlens_synth`) | `web@sha256:265e2893ab21507716fd7c37fd045f21d6da890803d106cb55691d27afe2a6a0` (tag `e50dce2-synthetic`) | `scholarlens-web-pf-1b62122` |
-| API | `scholarlens-api-ops01-e50dce2` (postgres, index `dev-synthetic-v2-e50dce2`, `test-double`) | `api@sha256:a32308642561f173ae4626ab8061ec86e919533f0e1f39c7fa5f5b1df59b1c43` (tag `e50dce2`) | `scholarlens-api-pf-1b62122` |
+| web | `scholarlens-web-ops01iso-e50dce2` (synthetic, SA `sl-synth-web-run`, `CHAT_PROVIDER=rag`, label `test-double`, DB `scholarlens_synth`, ngân sách 60000; tag `t-ops01iso-e50dce2`) | `web@sha256:265e2893ab21507716fd7c37fd045f21d6da890803d106cb55691d27afe2a6a0` (tag `e50dce2-synthetic`) | `scholarlens-web-pf-1b62122` |
+| API | `scholarlens-api-ops01-e50dce2` (SA `sl-api-run`, postgres, index `dev-synthetic-v2-e50dce2`, `test-double`) | `api@sha256:a32308642561f173ae4626ab8061ec86e919533f0e1f39c7fa5f5b1df59b1c43` (tag `e50dce2`) | `scholarlens-api-pf-1b62122` |
 
 - **Code:** cả hai image build từ `git archive e50dce2` (accepted baseline), label `org.opencontainers.image.revision=e50dce2a727238264709f01ae4d14320ada18127`, `SARAG_GIT_COMMIT` bằng giá trị đó.
-- **Truy cập:** cả hai private (invoker chỉ `sl-web-run`). Truy cập ẩn danh nhận 403.
+- **Truy cập:** cả hai private (invoker: `sl-web-run` cho web rollback `pf-1b62122`, `sl-synth-web-run` cho web synthetic và harness). Truy cập ẩn danh nhận 403.
 - **Rollback (duy nhất được phép):** `Restore-Default` chuyển cả hai về cặp `pf-1b62122` (HUST-pending, API chỉ health, không dùng DB synth), không mất dữ liệu. Cấu hình cặp này: `scripts/gcp/scholarlens-default.ps1`.
-- **Không** đưa traffic về các revision synthetic cũ (`*-p9-*`, `*-phase7-synth`, image `9e3934a`). Chúng đọc index cũ (nay `LEGACY`) và ghim `synth-api-database-url:1`, mật khẩu đã bị xoay nên chúng không còn đăng nhập DB được. Các revision này và `b66e1d0` / `00001-wdn` còn được giữ ở 0 % (D8: dọn sau nghiệm thu độc lập).
+- **Không** đưa traffic về `scholarlens-web-ops01-e50dce2` (chạy bằng `sl-web-run`, đọc được DSN chính; B1) hay `scholarlens-web-ops01isotest-e50dce2` (ngân sách kiểm thử 120000). Cả hai ở 0 %, không có tag. **Không** đưa traffic về các revision synthetic cũ (`*-p9-*`, `*-phase7-synth`, image `9e3934a`). Chúng đọc index cũ (nay `LEGACY`) và ghim `synth-api-database-url:1`, mật khẩu đã bị xoay nên chúng không còn đăng nhập DB được. Các revision này và `b66e1d0` / `00001-wdn` còn được giữ ở 0 % (D8: dọn sau nghiệm thu độc lập).
+- **Ngân sách chat:** `CHAT_DAILY_TOKEN_BUDGET=60000` trên revision phục vụ. Ngoại lệ kiểm thử 07/12 (owner duyệt): revision riêng 120000 chỉ trong hai lượt harness B1, đã chuyển traffic về 60000 và gỡ tag. Muốn kiểm thử thêm trong ngày khi sổ đã đầy: chờ ngày UTC mới, hoặc owner duyệt lại ngoại lệ (`Deploy-SynthWeb -DailyTokenBudget <n>` với suffix mới, không sửa sổ).
 - Traffic được ghim theo tên revision.
 - **Kiểm nhanh:**
   ```
@@ -69,6 +70,11 @@ Kế hoạch và quyết định của owner: `docs/review/SCHOLARLENS_GCP_DEV_O
 5. `Invoke-SynthApprove`, rồi `Invoke-SynthElt`, rồi `Invoke-SynthDbCheck`: `identity.ok` phải là `true`.
 6. Deploy hai revision (khối lệnh ở trên), harness trên tag, chuyển traffic, harness qua URL chính.
 7. Kiểm tra xoay credential: `scripts/gcp/ops01_reader_rotation_probe.py` qua job `scholarlens-db-check`. Kết quả đúng: v1 bị từ chối, v2 đăng nhập được, reader không ghi được, mọi session reader đều mở sau mốc rotation.
+8. **B1, định danh riêng cho synthetic** (sau nghiệm thu độc lập; kế hoạch mục 9):
+   1. `New-SynthIdentities; Grant-SynthIdentityIam` (idempotent). Đường dẫn bucket mà ELT synthetic được đọc/tạo nằm trong `$script:SynthEltPaths`, lấy từ `scholarlens_synth` bằng `scripts/gcp/ops01_storage_paths.py`. Một lần build lại sinh key mới (tài liệu khác, chunking khác) thì phải cập nhật danh sách này và chạy lại grant **trước** khi chạy ELT.
+   2. `Set-SynthJobs` (job `synth-elt`, `synth-functional` nhận SA mới), `Deploy-SynthWeb` (revision web mới chạy bằng `sl-synth-web-run`).
+   3. Kiểm quyền: `scripts/gcp/ops01_permission_check.ps1 -Out <file>` (Policy Troubleshooter cộng `ops01_storage_condition_check.py` cho object-level; `failed` phải là 0) và `scripts/gcp/ops01_runtime_permissions.ps1 -Out <file>` (`testIamPermissions` từ trong job, không đọc payload).
+   4. Harness trên tag, `Set-Traffic`, harness qua URL chính, rồi `Remove-RevisionTag` cho mọi tag còn trỏ tới revision synthetic chạy bằng SA legacy.
 
 - **Build image:**
   1. Build từ một commit đã có, bung bằng `git archive <sha>` vào thư mục tạm.
@@ -106,13 +112,15 @@ Kế hoạch và quyết định của owner: `docs/review/SCHOLARLENS_GCP_DEV_O
 | Principal | Quyền | Vì sao |
 |---|---|---|
 | `sl-web-run` | `run.invoker` trên `scholarlens-api` | BFF gọi API private |
-| `sl-web-run` | `run.invoker` trên `scholarlens-web` (thêm ở Phase 7) | **Giữ**: job `scholarlens-synth-functional` chạy bằng `sl-web-run` và gọi web private qua IAM. Gỡ thì harness không chạy được |
+| `sl-web-run` | `run.invoker` trên `scholarlens-web` (thêm ở Phase 7) | Từ B1, job `synth-functional` chạy bằng `sl-synth-web-run`, nên grant này không còn cần cho harness. Giữ nguyên trong lượt B1 (không sửa SA legacy); gỡ khi owner duyệt |
 | `sl-web-run` | `roles/cloudsql.client` (project); secret accessor trên từng secret runtime, ví dụ `web-database-url`, `google-client-secret`, `gemini-api-key`, `synth-web-database-url` | Runtime web |
 | `sl-api-run` | `roles/cloudsql.client` (project, thêm ở Phase 7); secret accessor `synth-api-database-url`, `synth-api-assertion-key` | **Giữ**: FastAPI cần Cloud SQL ở cấu hình synthetic và RAG (cũng như khi tích hợp corpus). Revision mặc định `pf-1b62122` (chỉ có health) không gắn Cloud SQL |
 | `sl-migrator` | `roles/cloudsql.client`; secret accessor cho DSN migrator, mật khẩu role và `synth-approver-database-url`; `storage.objectViewer` trên bucket artifacts, có điều kiện prefix `raw/manifests/` (07/12) | Migration, role, approval authority (`synth-approve-seal`). `sl-elt-job` không đọc được secret approver |
 | `sl-api-run` (bổ sung 07/12) | secret accessor `synth-api-replay-database-url` | Replay role (C2) của `/api/v1/answer` |
 | SA của instance Cloud SQL | Không có quyền thường trực trên bucket. Chỉ được cấp `objectCreator` tạm thời trong `Backup-SynthDb` | Export SQL |
-| `sl-elt-job` | `roles/cloudsql.client`; `storage.objectViewer` và `storage.objectCreator` trên bucket artifacts (không có quyền xóa hay ghi đè) | ELT |
+| `sl-elt-job` | `roles/cloudsql.client`; `storage.objectViewer` và `storage.objectCreator` trên bucket artifacts (không có quyền xóa hay ghi đè); secret accessor `rag-database-url` và `synth-rag-database-url` (quyền synth giữ nguyên trong lượt B1, theo phê duyệt) | ELT của DB chính. **Không** còn chạy job synthetic nào từ B1 |
+| `sl-synth-web-run` (B1) | `roles/cloudsql.client`; secret accessor `synth-web-database-url`, `synth-nextauth-secret`, `synth-api-assertion-key`, `google-client-secret`; `run.invoker` trên `scholarlens-web` và `scholarlens-api` | Revision web synthetic và job `synth-functional`. Không đọc được DSN chính, secret approver/migrator, key LLM; không có quyền trên SA, job hay bucket nào |
+| `sl-synth-elt-job` (B1) | `roles/cloudsql.client`; secret accessor `synth-rag-database-url`; trên bucket artifacts: `objectViewer` và `objectCreator` có điều kiện `resource.name` theo đúng đường dẫn synthetic (4 binding `b1-synth-elt-{read,create}-N`, mỗi điều kiện ≤ 10 vế) | Job `synth-elt`. Không list, không xóa/ghi đè, không đọc object của DB chính hay backup |
 | Default compute SA | `roles/editor` (mặc định của project) | **Giữ nguyên** (chưa đủ bằng chứng để gỡ). Không service hay job nào dùng SA này; mọi service và job đều chạy bằng SA riêng (đã kiểm 25/11). Trước khi gỡ cần kiểm thêm các dịch vụ GCP có thể dùng ngầm SA này (Cloud Build, các API sau này) |
 
 ## 6. Cấu hình Cloud Run (Phase 9)
@@ -128,7 +136,7 @@ Kế hoạch và quyết định của owner: `docs/review/SCHOLARLENS_GCP_DEV_O
 `min-instances` giữ 0 để không phát sinh chi phí khi rảnh. Cold start đo được: web khoảng 2,4–2,5 s, API khoảng 4,2–4,5 s (revision `pf-1b62122`: web 2,35 s, API 4,21 s).
 
 **Nghiệm thu giao diện RAG trên trình duyệt (khi owner cần).**
-1. Cặp synthetic `ops01-e50dce2` đang phục vụ (từ 07/12). Không dùng `*-p9-probe`: revision này đọc index `LEGACY` và không còn đăng nhập DB được sau khi mật khẩu reader bị xoay.
+1. Cặp synthetic đang phục vụ: web `ops01iso-e50dce2` (từ B1), API `ops01-e50dce2`. Không dùng `*-p9-probe`: revision này đọc index `LEGACY` và không còn đăng nhập DB được sau khi mật khẩu reader bị xoay.
 2. Mở `allUsers` trên web (cần owner duyệt; hiện đang private).
 3. Thử trên trình duyệt.
 4. Gỡ `allUsers`, rồi kiểm lại xem có trả 403 không.
@@ -149,3 +157,6 @@ Kế hoạch và quyết định của owner: `docs/review/SCHOLARLENS_GCP_DEV_O
 | Harness vào tag URL: 401 ở mọi check | Cloud Run không nhận audience là tag URL. Dùng `-Base`, khi đó audience là URL chính của service |
 | `gcloud sql export sql` trả 412 | SA của instance chưa có quyền tạo object trên bucket. Grant có điều kiện theo prefix không đủ (xem mục 3a) |
 | API `RETRIEVER_UNAVAILABLE` sau khi API trỏ về index cũ | Index cũ là `LEGACY` từ `0002`: reader từ chối (`INDEX_PROVENANCE_MISSING`). Chỉ dùng `dev-synthetic-v2-e50dce2` |
+| IAM trả 400 `ConditionComplexityCheck: Logical operators count must not be more than 12` | Một điều kiện có quá 12 toán tử. Tách thành nhiều binding cùng role, mỗi điều kiện ≤ 10 vế (`Grant-SynthIdentityIam` đã làm vậy) |
+| Policy Troubleshooter báo lỗi `accessTuple.fullResourceName` với object GCS, hoặc báo `CANNOT_ACCESS` cho grant theo `resource.name` vẫn chạy được | Troubleshooter không đánh giá điều kiện object của storage. Dùng `ops01_storage_condition_check.py` (đánh giá policy live; đã có đối chứng với grant không điều kiện) |
+| `objects/.../iam/testPermissions` trả 400 `Invalid argument` | `storage.objects.create` là quyền cấp bucket, không hỏi được ở cấp object. Chỉ hỏi `get`, `update`, `delete` |

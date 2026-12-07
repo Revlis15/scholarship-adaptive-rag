@@ -1,0 +1,53 @@
+deploy web 2026-12-07T17:48:20.9693406Z
+Deploying container to Cloud Run service [scholarlens-web] in project [scholarlens-dev] region [asia-southeast1]
+Deploying...
+Setting IAM Policy...................done
+Creating Revision......................................................done
+Done.
+Service [scholarlens-web] revision [scholarlens-web-ops01iso-e50dce2] has been deployed and is serving 0 percent of traffic.
+The revision can be reached directly at https://t-ops01iso-e50dce2---scholarlens-web-ymldt56cyq-as.a.run.app
+Proxy locally with: gcloud run services proxy scholarlens-web --region asia-southeast1 --project scholarlens-dev
+jobs 2026-12-07T17:48:38.2532665Z
+Updating Cloud Run job [scholarlens-synth-web-migrate] in project [scholarlens-dev] region [asia-southeast1]
+Updating job...
+Done.
+Job [scholarlens-synth-web-migrate] has successfully been updated.
+
+To execute this job, use:
+gcloud run jobs execute scholarlens-synth-web-migrate
+Updating Cloud Run job [scholarlens-synth-rag-migrate] in project [scholarlens-dev] region [asia-southeast1]
+Updating job...
+Done.
+Job [scholarlens-synth-rag-migrate] has successfully been updated.
+
+To execute this job, use:
+gcloud run jobs execute scholarlens-synth-rag-migrate
+Updating Cloud Run job [scholarlens-synth-db-roles] in project [scholarlens-dev] region [asia-southeast1]
+Updating job...
+Done.
+Job [scholarlens-synth-db-roles] has successfully been updated.
+
+To execute this job, use:
+gcloud run jobs execute scholarlens-synth-db-roles
+Updating Cloud Run job [scholarlens-synth-approve-seal] in project [scholarlens-dev] region [asia-southeast1]
+Updating job...
+Done.
+Job [scholarlens-synth-approve-seal] has successfully been updated.
+
+To execute this job, use:
+gcloud run jobs execute scholarlens-synth-approve-seal
+Updating Cloud Run job [scholarlens-synth-elt] in project [scholarlens-dev] region [asia-southeast1]
+Updating job...
+Done.
+Job [scholarlens-synth-elt] has successfully been updated.
+
+To execute this job, use:
+gcloud run jobs execute scholarlens-synth-elt
+Updating Cloud Run job [scholarlens-synth-functional] in project [scholarlens-dev] region [asia-southeast1]
+Updating job...
+Done.
+Job [scholarlens-synth-functional] has successfully been updated.
+
+To execute this job, use:
+gcloud run jobs execute scholarlens-synth-functional
+done 2026-12-07T17:49:52.8862840Z

@@ -1,0 +1,9 @@
+start 2026-12-07T19:19:14.3938833Z
+Deploying container to Cloud Run service [scholarlens-web] in project [scholarlens-dev] region [asia-southeast1]
+Deploying...
+Setting IAM Policy...................done
+Creating Revision..............................................................................done
+Done.
+Service [scholarlens-web] revision [scholarlens-web-ops01isotest-e50dce2] has been deployed and is serving 0 percent of traffic.
+The revision can be reached directly at https://t-ops01isotest-e50dce2---scholarlens-web-ymldt56cyq-as.a.run.app
+Proxy locally with: gcloud run services proxy scholarlens-web --region asia-southeast1 --project scholarlens-dev

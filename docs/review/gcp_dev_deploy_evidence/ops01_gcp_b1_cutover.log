@@ -1,0 +1,18 @@
+cutover start 2026-12-07T19:21:31.6302922Z
+Updating traffic...
+Routing traffic........................done
+Done.
+traffic set 2026-12-07T19:21:38.6169361Z
+Updating traffic...
+Routing traffic...........done
+Done.
+tag removed 2026-12-07T19:21:43.8613847Z
+web traffic/tags:
+  scholarlens-web-ops01iso-e50dce2 % tag=t-ops01iso-e50dce2 sa=sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com
+  scholarlens-web-ops01isotest-e50dce2 100% tag=t-ops01isotest-e50dce2 sa=sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com
+legacy-SA revisions with a tag: 0
+restore start 2026-12-07T19:28:33.3946320Z
+traffic -> ops01iso 2026-12-07T19:28:41.5006291Z
+tag t-ops01isotest-e50dce2 removed 2026-12-07T19:28:47.4140858Z
+  scholarlens-web-ops01iso-e50dce2 100% tag=t-ops01iso-e50dce2 sa=sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com budget=60000
+anon test-tag URL: 404

@@ -1,10 +1,69 @@
 # ScholarLens: bàn giao nghiệm thu độc lập GCP dev (OPS-01, synthetic)
 
-- Ngày: 07/12/2026.
-- Trạng thái: **`GCP_DEV_DEPLOYED_PENDING_INDEPENDENT_ACCEPTANCE`**.
+- Ngày: 07/12/2026. **Cập nhật cùng ngày (19:30Z): focused re-review B1/B2, xem mục 0.** Các mục 1–8 bên dưới là bàn giao vòng đầu, giữ nguyên làm lịch sử; chỗ nào khác mục 0 thì mục 0 đúng.
+- Trạng thái: **`GCP_DEV_BLOCKERS_FIXED_PENDING_FOCUSED_ACCEPTANCE`** (trước đó `GCP_DEV_DEPLOYED_PENDING_INDEPENDENT_ACCEPTANCE`; vòng nghiệm thu độc lập đầu: `SCHOLARLENS_GCP_DEV_OPS01_INDEPENDENT_ACCEPTANCE.md`, hai blocker B1, B2).
 - Phạm vi nghiệm thu: lần triển khai synthetic này trên GCP dev, chỉ một lượt. **Không** review lại Phase 9C (đã đóng: `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS`, Codex vòng 6).
 - Đây không phải phê duyệt real corpus hay production. F3, F4, F5, INT-01, SEC9C-22 vẫn mở. F6/OPS-01 chờ bạn nghiệm thu.
 
+## 0. Focused re-review B1/B2 (07/12/2026)
+
+**Phạm vi đề nghị:** chỉ B1, B2 và regression trực tiếp liên quan (cutover web, harness, rollback). Không review lại Phase 9C hay các mục OPS-01 đã đạt ở vòng đầu. Chi tiết từng bước: kế hoạch triển khai mục 9. Commit: commit "ops(gcp): OPS-01 B1/B2 closure…" ngay sau `e3e33f1` (chỉ `scripts/gcp/`, docs, evidence; `git diff e50dce2 <commit> -- src web/app web/lib web/Dockerfile Dockerfile` phải rỗng).
+
+### 0.1. B2: import đúng artifact
+
+| Mục | Giá trị | Evidence |
+|---|---|---|
+| Object | `backups/sql/scholarlens_synth-pre-ops01-20261207.sql`, generation `1796655616724172`, 115.775 B, md5 `r/t8GNzypIvrPbm6cAiM5A==` (khớp GCS), SHA-256 `a1f1d0db…af14db6` | `ops01_gcp_b2_export_restore.json` |
+| Import | Container local tạm `pgvector/pgvector:pg17`, `psql -X -q -v ON_ERROR_STOP=1`: exit 0, 0 lỗi; không đụng DB GCP | như trên |
+| Đối chiếu | 22/22 bảng: số dòng `COPY` trong file = số dòng sau import; schema 22 bảng, 6 index, 1 trigger, 63 constraint; migration, index, run khớp `ops01_gcp_f6_pre_dbcheck.json` | như trên |
+| Lần 1 (thất bại, giữ lại) | `role "sl_migrator" does not exist` (`ALTER DEFAULT PRIVILEGES FOR ROLE`), đếm constraint thiếu inline. Sửa script, chạy lại sạch | `ops01_gcp_b2_export_restore_attempt1_role_missing.json` |
+| Tái lập | `python docs/review/gcp_dev_deploy_evidence/ops01_b2_export_restore.py` (cần Docker, quyền đọc object; tự xóa container và file tạm) | — |
+
+### 0.2. B1: định danh riêng cho workload synthetic
+
+| Workload | Trước | Sau |
+|---|---|---|
+| Web synthetic phục vụ | `scholarlens-web-ops01-e50dce2` / `sl-web-run` | `scholarlens-web-ops01iso-e50dce2` / **`sl-synth-web-run`** (cùng digest `265e2893…`; diff runtime chỉ SA) |
+| Job `scholarlens-synth-functional` | `sl-web-run` | **`sl-synth-web-run`** |
+| Job `scholarlens-synth-elt` | `sl-elt-job` | **`sl-synth-elt-job`** |
+| API | `scholarlens-api-ops01-e50dce2` / `sl-api-run` | không đổi (`sl-api-run` không có quyền DSN chính) |
+| Rollback | `pf-1b62122` / `sl-web-run` | không đổi, Ready; `sl-web-run` vẫn đọc được `web-database-url` (cần cho rollback) |
+
+Bằng chứng tách theo **nguồn**, mỗi nguồn có giới hạn riêng:
+
+| Nguồn | Phạm vi | Kết quả | Giới hạn | Evidence |
+|---|---|---|---|---|
+| (1) Policy Troubleshooter (`gcloud policy-intelligence troubleshoot-policy iam`) | Secret (mọi secret × 2 SA mới, `versions.access`/`add`/`setIamPolicy`), impersonation (6 quyền × mọi SA), 12 job (`run`, `runWithOverrides`, `update`), 2 service (`invoke`, `update`), project (`setIamPolicy`, Cloud SQL user/export/import/connect), 4 bucket khác, bucket artifacts ở cấp bucket | Trước cutover 252/252; sau cutover (19:42Z) 256/256 (thêm 3 quyền cấp bucket × 2 SA). CAN_ACCESS đúng 11 dòng: 5 secret được duyệt, 2 dòng đối chứng legacy, 2 invoke, 2 `cloudsql.instances.connect` | Không xử lý object GCS: v1 từ chối tên object (`accessTuple.fullResourceName`), v3 alpha đánh giá điều kiện `resource.name` của storage là false kể cả binding đang chạy được. 32 dòng object của lần chạy đầu là ERROR công cụ, giữ nguyên trong file | `ops01_gcp_b1_permcheck_pre_troubleshooter.json`, `ops01_gcp_b1_permcheck_post.json` |
+| (2) Policy evaluator (`scripts/gcp/ops01_storage_condition_check.py`) | Object-level trên bucket artifacts: policy **live** × mọi object (35) × 11 tên giả mạo/trùng tiền tố, `get`/`create`/`delete` + `list` cấp bucket, cho 2 SA mới. Phạm vi kỳ vọng lấy từ `scholarlens_synth`, không lấy từ grant | Trước 278/278; sau 278/278. ELT: đọc đúng 21 object synth, tạo đúng 12 đường dẫn synth; 0 quyền trên 14 object của DB chính/backup; 0 list, 0 delete. Web: 0 | Đánh giá tĩnh, chỉ nhận CEL `==`/`startsWith`/`||` (dạng khác → fail). Đối chứng âm: `sl-elt-job` (grant không điều kiện) bị bắt 93 vi phạm | `ops01_gcp_b1_storage_conditions_pre.json`, `…_control_legacy_elt.json`, phần `storage_objects` của `ops01_gcp_b1_permcheck_post.json` |
+| (3) Runtime `testIamPermissions` từ trong job (`scripts/gcp/ops01_runtime_permissions.ps1`) | Danh tính thật của `sl-synth-web-run`: 24 secret, 7 SA, 12 job, 5 bucket, 36 object (`get`/`update`/`delete`) | Trước và sau cutover: `versions.access` đúng 4 secret (`synth-web-database-url`, `synth-nextauth-secret`, `synth-api-assertion-key`, `google-client-secret`); 0 quyền khác | Chỉ web SA (job ELT có command cố định `sarag-job`, không đổi command ngoài phạm vi duyệt). `storage.objects.create` không hỏi được ở cấp object (API trả 400) | `ops01_gcp_b1_runtime_permissions_web.json`, `…_web_objects.json`, `…_web_post.json` |
+| (4) Runtime ELT probe | `sl-synth-elt-job`, index id sai | `DENY_APPROVAL_BINDING`, exit 2, sau khi đọc manifest + allowlist (tức đọc được dưới điều kiện object) và connect DB synth (audit `cloudsql.instances.connect` principal `sl-synth-elt-job`). Không index, member, chunk, run, object mới; index active không đổi | Không chạy ELT thật (không ghi) | `ops01_gcp_b1_elt_probe.json` |
+| (5) SQL catalog DB chính | 5 role `sl_synth_*` | CONNECT/TEMP (PUBLIC, = L1 cũ), không CREATE, 0 bảng có DML, 0 object sở hữu, 0 SECURITY DEFINER thực thi được, không membership; RAG chính `0001` | Catalog, không thử đăng nhập | `ops01_gcp_b1_main_acl.json` |
+
+Inventory trước/sau (`ops01_gcp_b1_inventory_before.json`, `…_after.json`, script `scripts/gcp/ops01_iam_inventory.ps1`): thay đổi đúng phạm vi duyệt. SA legacy không đổi; IAM ở cấp job không đổi; version secret không đổi; hai SA mới không có key, không có policy ở cấp SA.
+
+### 0.3. Cutover và regression
+
+| Bước (UTC 07/12) | Kết quả | Evidence |
+|---|---|---|
+| Ngoại lệ ngân sách (owner duyệt) | Revision `ops01isotest-e50dce2` = `ops01iso` + `CHAT_DAILY_TOKEN_BUDGET` 120000 (diff chỉ một biến) | `ops01_gcp_b1_budget_test_config_diff.txt` |
+| Harness trước cutover 19:19Z | Tag `t-ops01isotest-e50dce2`, job SA `sl-synth-web-run`: **31/31** | `ops01_gcp_b1_harness_pre_cutover.log` |
+| Cutover 19:21Z | Web 100 % → `ops01isotest`; gỡ tag `t-ops01-e50dce2` (404) | `ops01_gcp_b1_cutover.log` |
+| Harness sau cutover 19:22Z | URL chính: **31/31** | `ops01_gcp_b1_harness_post_cutover.log` |
+| Kiểm sau cutover | Ẩn danh 403 (web, API, tag); digest web `265e2893…`, API `a3230864…`; DB synth `0008`, `identity.ok`, binding `26c7980a…`, member `64dd797e…`; DB chính `0001`; `pf-1b62122` Ready, image còn | `ops01_gcp_b1_post_checks.txt`, `…_dbcheck_post.json` |
+| Khôi phục ngân sách 19:28Z | Web 100 % → `ops01iso` (60000); gỡ tag `t-ops01isotest-e50dce2` (404); probe `/api/health` 200, `/` 200 trên `ops01iso` | `ops01_gcp_b1_budget_restore_probe.txt` |
+
+**Trạng thái cuối:** web `scholarlens-web-ops01iso-e50dce2` 100 % (tag `t-ops01iso-e50dce2`, SA `sl-synth-web-run`, 60000); API `scholarlens-api-ops01-e50dce2` 100 % (tag `t-ops01-e50dce2` trên **API**, SA `sl-api-run`, giữ vì không phải B1). Không tag nào của web trỏ tới revision chạy SA legacy. `ops01-e50dce2` (web) và `ops01isotest` ở 0 %, không tag, không xóa (D8).
+
+**Recovery:** chỉ `Restore-Default` (cặp `pf-1b62122`). Không dùng `scholarlens-web-ops01-e50dce2` hay revision synthetic nào chạy `sl-web-run` làm rollback; không đưa job synthetic về SA legacy.
+
+### 0.4. Hạn chế và điểm cần bạn lưu ý
+
+1. Revision phục vụ cuối `ops01iso` chưa tự chạy harness 31 check: hai lượt 31/31 chạy trên `ops01isotest`, giống hệt `ops01iso` trừ `CHAT_DAILY_TOKEN_BUDGET`. `ops01iso` đã qua probe health/home và kiểm quyền runtime (cùng SA). Sổ ngày 07/12 đang 92.344 > 60.000, nên chat trên `ops01iso` trả `BUDGET_EXHAUSTED` tới 00:00Z 08/12 (đúng hành vi; không sửa sổ). Có thể chạy lại `Invoke-SynthFunctional -Rag` sau mốc này nếu cần bằng chứng trực tiếp.
+2. `index_ref` vẫn **suy ra** (như vòng đầu): API không đổi revision, `identity.ok`, digest khớp, harness trả ANSWER/ABSTAIN đúng; chưa đọc trực tiếp từ response.
+3. Quyền object-level của ELT dựa trên evaluator (2) và probe (4), không có runtime `testIamPermissions` cho ELT SA.
+4. Không thu hồi quyền synthetic secret của `sl-web-run`, `sl-elt-job` (theo phê duyệt); hai SA này không còn chạy workload synthetic nào đang dùng. `sl-web-run` vẫn có `run.invoker` trên web (không còn cần cho harness).
+5. L1 (role `sl_synth_*` CONNECT vào DB chính qua PUBLIC) và L2 (thiếu `egress.mjs`/`body.mjs` trong image web) không đổi.
+6. Danh sách đường dẫn synthetic trong grant là tĩnh (`$script:SynthEltPaths`); ELT tạo key mới thì phải cập nhật grant trước (runbook 3a mục 8).
 ## 1. Danh tính
 
 | Mục | Giá trị |
@@ -103,6 +162,8 @@ Hóa đơn thực tế: Billing console (CLI không đọc được).
 |---|---|
 | Revision 0 % (web) | `p9-double`, `p9-probe`, `p9-ab-old`, `p9-rag`, `phase7-synth`, `b66e1d0`, `phase6-f14c961`, `00001-8wd` |
 | Revision 0 % (API) | `p9-probe`, `p9-rag`, `phase7-synth`, `00001-wdn` |
+| Revision 0 % (web, từ B1) | `ops01-e50dce2` (SA legacy `sl-web-run`, không tag), `ops01isotest-e50dce2` (ngân sách kiểm thử 120000, không tag) |
+| IAM legacy (từ B1, cần owner duyệt) | Quyền synthetic secret của `sl-web-run`, `sl-elt-job`; `run.invoker` của `sl-web-run` trên web (không còn cần cho harness) |
 | Giữ lại | `pf-1b62122` (rollback) |
 | Secret version cũ | Disable `synth-reader-password:1` và `synth-api-database-url:1` (sau khi đã dọn revision dùng chúng) |
 | Image AR | Image synthetic cũ (`9e3934a-synthetic`, `02bf7b6-synthetic`, …) theo cleanup policy; giữ `e50dce2*` và `1b62122` |
