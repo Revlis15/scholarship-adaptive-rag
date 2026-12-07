@@ -1,6 +1,6 @@
 # ScholarLens — Phase 9C Focused Closure (F1, F2)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 07/12/2026 (vòng 6)
+**Trạng thái:** `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS` · 07/12/2026. Phase 9C kết thúc trong phạm vi local; xem mục [Đóng Phase 9C](#đóng-phase-9c-local-accepted-with-limitations)
 
 | Mục | Giá trị |
 |---|---|
@@ -15,12 +15,13 @@
 | Focused review vòng 4 | `CHANGES_REQUIRED`: mục "Vòng 4" của cùng báo cáo Codex. Chỉ còn F1-D, Medium: so object key chính xác thay vì so đuôi `raw_uri` |
 | Vòng 5 (exact object key) | Code **`5506d65`**, tài liệu `22737ff`. Xem mục [Vòng 5](#vòng-5-so-khớp-chính-xác-object-key-5506d65) |
 | Focused review vòng 5 | `CHANGES_REQUIRED`: mục "Vòng 5" của cùng báo cáo Codex. Exact object key đạt; F2 `CLOSED`. F1-D còn ràng buộc ingestion run và seal tập member rỗng không cần run hợp lệ |
-| Vòng 6 (ingestion run binding) | Code **`e50dce2`**; tài liệu ở commit ngay sau. Xem mục [Vòng 6](#vòng-6-ràng-buộc-ingestion-run-khi-seal-e50dce2) |
-| Phạm vi cần re-review | **`22737ff..e50dce2`**, chỉ ràng buộc ingestion run, tính đầy đủ của contract seal và hồi quy trực tiếp liên quan |
+| Vòng 6 (ingestion run binding) | Code **`e50dce2`**, tài liệu `1fd4a05`. Xem mục [Vòng 6](#vòng-6-ràng-buộc-ingestion-run-khi-seal-e50dce2) |
+| Focused review vòng 6 | **`PASS_WITH_LIMITATIONS`** cho local codebase: mục "Vòng 6" của cùng báo cáo Codex. F1-D **CLOSED**, F2 **CLOSED**. Real corpus integration và deployment **BLOCKED** |
+| Baseline code local được chấp nhận | **`e50dce2`**. Không còn re-review nào mở cho Phase 9C |
 
 Lượt này chỉ sửa hai blocker local F1 và F2. Các gate F3, F4, F5, F6 và INT-01 giữ nguyên trạng thái và **không** được đánh dấu là đạt. Ngoại lệ duy nhất là một điểm F5 nằm trong phần khóa của F1, xem bên dưới.
 
-Đây là kết quả người thực hiện tự kiểm, chưa phải review độc lập.
+Các mục từ "Tái hiện" đến "Vòng 6" là kết quả người thực hiện tự kiểm. Kết luận độc lập nằm trong báo cáo Codex và được tóm tắt ở mục [Đóng Phase 9C](#đóng-phase-9c-local-accepted-with-limitations).
 
 **Giới hạn đã giữ đúng:**
 - Không push, không deploy, không CI/CD, không sửa GCP hay IAM.
@@ -767,6 +768,65 @@ Các kiểm soát Codex đã xác nhận được giữ nguyên: authority độ
 - **Seal thủ công**, nếu có, phải truyền một run `RUNNING` của chính index, đúng manifest và cấu hình đã duyệt. Với job đã dừng, cách đúng là chạy lại job.
 - **Rehearsal:** kiểm run build ở trạng thái `RUNNING` khi seal và `SUCCEEDED` sau đó; mọi member ghi `added_run` là run đó.
 - **Store root local:** giới hạn đã biết, vẫn thuộc OPS-01. Rehearsal vẫn phải kiểm `manifest_uri` và mọi `raw_uri` nằm dưới raw store đã cấu hình.
+
+## Đóng Phase 9C (local, accepted with limitations)
+
+07/12/2026. Kết luận của independent review vòng 6 (Codex), lấy từ mục "Vòng 6 — Independent rereview ingestion run binding" trong `SCHOLARLENS_PHASE9C_FOCUSED_CODEX_REVIEW.md`:
+
+| Hạng mục | Kết luận |
+|---|---|
+| Local codebase | **`PASS_WITH_LIMITATIONS`** |
+| F1-D | **`CLOSED`** |
+| F2 | **`CLOSED`** (từ vòng 3, vẫn giữ qua vòng 4–6) |
+| Real corpus integration | **`BLOCKED`** |
+| Deployment | **`BLOCKED`** |
+
+- **Baseline code local được chấp nhận:** `e50dce2` (`e50dce2a727238264709f01ae4d14320ada18127`). Tài liệu tự kiểm của vòng 6 là `1fd4a05`.
+- **Kiểm lúc freeze:** sau `e50dce2` chỉ có commit tài liệu (`git diff e50dce2 HEAD` trên `src`, `tests`, `web`, `scripts`, `pyproject.toml` rỗng); `git fsck` của repository không lỗi. Checksum của bundle full và 10 bundle tăng dần trong backup đều khớp.
+- Lượt freeze không sửa source, không thêm remediation, refactor hay tối ưu.
+
+### Evidence độc lập và evidence kế thừa
+
+| Loại | Nội dung | Vị trí trong báo cáo Codex |
+|---|---|---|
+| **Độc lập.** Codex tự chạy trên worktree sạch `e50dce2`, PostgreSQL local, role runtime thật | Python **619/619**, 0 skip; focused **47/47**; sanitized PostgreSQL **11/11**; Web unit **238/238**; E2E **63/63**, 0 skip; typecheck, production build, HUST metadata gate | Regression và hiệu năng |
+| Độc lập | Harness ingestion run **23/23** items trên candidate; **24/24** kết quả khớp archive candidate (`check-archive.py`, bỏ UUID, giữ trạng thái, mã lỗi, digest, `added_run`, kết quả reader) | Baseline và candidate evidence |
+| Độc lập | **19** lần seal bị từ chối đều giữ `BUILDING`, 0 membership, member digest và content digest NULL | Baseline và candidate evidence |
+| Độc lập | Probe `pg_blocking_pids`: finisher bị seal chặn, giao dịch khác vẫn thấy `BUILDING`, sau rollback reader trả `INDEX_NOT_SEALED` | Baseline và candidate evidence |
+| Độc lập | Catalog quyền của các role; nâng DB thật từ `0007` lên `0008` giữ row cũ, bootstrap lại hai lần, migrate idempotent | Quyền DB và upgrade |
+| Độc lập | Retrieval parity không đổi giữa hai tree; SQL `ask` 3,6 → 3,6, `answer` có/không history 5 → 5; 1 provider mock call mỗi `answer`; seal p50 (median) 4,60 → 4,88 ms, đo local, không phải SLO | Regression và hiệu năng |
+| Độc lập | Ruff, Ruff format, mypy, hygiene, `git diff --check`, Gitleaks trên patch | Regression và hiệu năng |
+| **Kế thừa.** Codex không chạy lại | Các kết quả seal sai trên baseline `5506d65`: lấy từ `r6-baseline.jsonl` trong archive của người thực hiện, Codex đối chiếu với migration `0007`. Đối chứng hợp lệ và benchmark baseline thì Codex tự chạy | Phạm vi và phương pháp |
+| **Tự kiểm** của người thực hiện | Toàn bộ mục "Vòng 6" ở trên: 23 probe trên hai tree, quyền, hồi quy, độ trễ | Archive `phase9c-runbinding-e50dce2` |
+
+Digest parity của Codex (`d60a6d12…`) khác digest của người thực hiện (`27ec3aa7…`) vì mỗi bên dùng capture path riêng; mỗi bên đều thấy digest giống nhau giữa hai tree.
+
+### Gate còn mở (không đóng trong lượt freeze)
+
+| Gate | Trạng thái | Phải đóng trước |
+|---|---|---|
+| F3: giới hạn outbound theo từng đường gọi | Mở | Kích hoạt đường outbound tương ứng (ask có cap, deadline Python generation, quota remote embedding theo approval) |
+| F4: hạn thực thi BFF/API/provider, retention replay | Mở | Live generation |
+| F5: policy check sát outbound; **transformation verification** (text chunk và vector đúng với bytes nguồn, parser và embedder thực sự chạy đúng profile) | Mở. Riêng quyết định seal sau khi chờ khóa đã xử lý trong F1 | Ingestion thật. Transformation verification thuộc F5/INT-01 |
+| F6 / OPS-01 | Mở | Cutover |
+| INT-01 | `BLOCKED`, workstream dataset | Merge tích hợp corpus |
+| SEC9C-22 | `BLOCKED`, chờ owner | Corpus thật, OAuth thật, model thật, cloud |
+
+### OPS-01 hợp nhất (trước cutover; chưa triển khai)
+
+Gộp từ các mục OPS-01 của vòng 3–6, checkpoint remediation và residual của Codex vòng 6:
+
+1. **Migration** `0002`–`0008` theo thứ tự, chạy cùng `sarag-job bootstrap-roles` (bắt buộc từ `0004`).
+2. **Role bootstrap và authority duyệt độc lập:** role approver và bước `sarag-job approve-seal` trước ELT. Script GCP hiện chưa có role và bước này.
+3. **Credential approver riêng:** `SARAG_APPROVER_DATABASE_URL` và `SARAG_APPROVER_TRUSTED_KEYS` quản lý tách khỏi secret ELT. Approval phải còn hiệu lực; approval ghi trước `0006` phải ký lại.
+4. **Stale `RUNNING` runs:** chỉ đánh dấu `FAILED` sau khi xác nhận không còn job nào chạy. Retry dùng run mới. Seal thủ công, nếu có, chỉ với run `RUNNING` của đúng index.
+5. **Xác minh configured store:** `manifest_uri` và mọi `raw_uri` của index mới nằm dưới raw store đã cấu hình (giới hạn store root local).
+6. **Rebuild bằng index ID mới có version** (F6): index seal theo `0002`, index `LEGACY` và index seal trước `0005` không được dùng; chỉ đưa traffic khi index mới đã `SEALED`.
+7. **Xác minh danh tính index đang phục vụ:** API trỏ đúng index mới (`SARAG_RAG_INDEX_ID`, `SARAG_RAG_PIPELINE`), publication approval dạng `<index>@<identity>`, kiểm cấu hình trỏ nhầm sang index cũ.
+8. **Deploy Web/API theo cặp**, gồm `SARAG_RAG_GENERATION_LABEL` khớp `SARAG_GENERATION_PROVIDER`.
+9. **Rehearsal rollback hoặc forward recovery** đủ Web/API/DB: rollback image không đảo DDL và dữ liệu sau migration, nên cần snapshot/schema tương thích hoặc phương án forward recovery.
+
+Kế thừa từ remediation (`ce1984b`), vẫn thuộc cutover: role và secret replay (`SARAG_REPLAY_DATABASE_URL`), allowlist v2 do owner ký.
 
 ## Rủi ro còn lại
 

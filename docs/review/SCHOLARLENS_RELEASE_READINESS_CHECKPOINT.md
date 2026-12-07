@@ -12,16 +12,47 @@
 - **Submission:** bản chính thức chưa sinh lại. `ScholarLens-Submission` (`ed3f4fb`) là **SUPERSEDED — DO NOT DISTRIBUTE**.
 - Checkpoint này không có nghĩa là production-ready, sẵn sàng cho corpus, hay đã hoàn thành nghiên cứu Adaptive RAG.
 
+## Phase 9C: đóng local và bàn giao (07/12/2026)
+
+**Trạng thái:** `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS`. Phase 9C kết thúc trong phạm vi local. Không mở Phase 9D.
+
+| Mục | Giá trị |
+|---|---|
+| Baseline code local được chấp nhận | **`e50dce2`** (`e50dce2a727238264709f01ae4d14320ada18127`) |
+| Tài liệu | `1fd4a05` (tự kiểm vòng 6) và commit freeze này |
+| Review độc lập (Codex vòng 6) | Local codebase **`PASS_WITH_LIMITATIONS`**; F1-D **`CLOSED`**; F2 **`CLOSED`**; real corpus integration **`BLOCKED`**; deployment **`BLOCKED`** (`SCHOLARLENS_PHASE9C_FOCUSED_CODEX_REVIEW.md`, mục "Vòng 6") |
+| Bằng chứng độc lập | Python 619, focused 47, sanitized 11/11, Web unit 238, E2E 63, harness ingestion run 23/23, 24/24 kết quả khớp archive, 19 ca từ chối không để lại trạng thái dở dang; retrieval parity, số câu SQL và số mock provider call không đổi |
+| Bằng chứng kế thừa | Các kết quả seal sai trên baseline `5506d65` lấy từ archive của người thực hiện; Codex không chạy lại |
+| Chi tiết | `SCHOLARLENS_PHASE9C_FOCUSED_CLOSURE.md`, mục "Đóng Phase 9C": kết luận, bảng evidence độc lập/kế thừa, gate còn mở, OPS-01 hợp nhất |
+| Backup | `D:\VSC\ScholarLens-Backup-20261125`: bundle full và các bundle tăng dần đến commit freeze, đã thử khôi phục (`RESTORE.md`) |
+
+**Gate còn mở, không đóng trong lượt freeze:** F3, F4, F5 (gồm transformation verification, cùng INT-01), F6/OPS-01, INT-01, SEC9C-22. OPS-01 gồm 9 bước: migration `0002`–`0008`; role bootstrap và authority duyệt độc lập; credential approver riêng; xử lý stale `RUNNING` run; xác minh configured store; rebuild bằng index ID mới; xác minh danh tính index đang phục vụ; deploy Web/API theo cặp; rehearsal rollback hoặc forward recovery. Chưa triển khai bước nào.
+
+### Bàn giao cho giai đoạn tiếp theo
+
+Chỉ tổng hợp từ tài liệu và bằng chứng hiện có. Không mục nào dưới đây được đánh dấu là đạt.
+
+| Việc | Hiện trạng | Cần gì để tiến tiếp | Nguồn |
+|---|---|---|---|
+| Owner nghiệm thu UI | Chưa nghiệm thu (UI vòng 2) | Owner duyệt thiết kế | UI report §7.3; mục Phase 9B ở trên |
+| Chính sách history | Đề xuất "ẩn, không xoá", và bỏ câu trả lời RAG khỏi prompt của direct provider; đã cài và test, chưa được owner duyệt | Owner chọn ẩn hay xoá và chốt thời gian lưu giữ | Closure, "Rủi ro còn lại / F2"; Codex SEC9C-22 |
+| D1 | Worktree `scholarship-adaptive-rag-r3` chưa gỡ | Owner xử lý `web/.env.local` | Mục Phase 9B ở trên |
+| Đóng gói Submission | `ScholarLens-Submission` (`ed3f4fb`) **SUPERSEDED — DO NOT DISTRIBUTE**; script `make-submission.ps1` đã có, gói thử đạt môi trường sạch | Sau khi owner nghiệm thu UI và phê duyệt: chạy script với commit đã nghiệm thu; owner quyết định có kèm snapshot HUST và project ID trong tài liệu hay không | Mục "Submission Candidate" bên dưới |
+| Corpus và Golden Dataset | Corpus thật, Golden Dataset và QREL không nằm trong repo này; manifest HUST PENDING; không đụng tới trong Phase 9C | Workstream dataset hoàn thiện; owner phê duyệt manifest và admission | Kiến trúc §7; checkpoint trước tích hợp corpus |
+| Tương thích artifact sanitized thật | 11/11 case sanitized là fixture synthetic. Corpus thật chỉ được duyệt từ namespace `sanitized-strict/` hoặc `sanitized-extended/`; import sanitized JSON giữ lineage và locator. Chưa thử với artifact thật | Artifact thật đặt đúng namespace, allowlist v2 do owner ký, `approve-seal`, ELT trên môi trường được phép; kiểm `raw_uri` đúng object key đã ký | Kiến trúc §7 |
+| Yêu cầu INT-01 | `BLOCKED`, workstream dataset. 28 lỗi gold pilot (untracked) là số liệu handoff, chưa chạy lại | Cập nhật contract sang allowlist v2 có signed binding, chữ ký mới của `ensure_index`, sealed lifecycle của `run_elt`; approval của authority độc lập trước seal; seal cần run `RUNNING` của đúng index (`0008`). Chạy lại ít nhất 28 ca với fixture mới và derivative profile được duyệt. Transformation verification (F5) | Codex rereview, dòng INT-01; closure vòng 3–6 |
+| Nghiên cứu và đánh giá Adaptive RAG | Chất lượng RAG chưa được đánh giá. Live LLM `BLOCKED` (Gemini chờ RPM/TPM/RPD; OpenAI chờ Project ID và spend limit). Embedding cloud chặn cho tới khi triển khai kiến trúc §9 và owner chọn model. Hai stack retrieval cùng tồn tại, việc gộp đã hoãn | Golden Dataset và QREL sẵn sàng; F3 trước outbound, F4 trước live generation; owner cung cấp thông số provider và chọn embedding model | Checkpoint trước tích hợp corpus §5–6; kiến trúc §9 |
+
 ## Phase 9C: focused closure F1/F2 (03/12/2026)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`e50dce2`** (vòng 6, 07/12/2026, thay `5506d65`; trước đó `349acb9`, `2dd8b0b`, `2681071`, `75c63e3`, `ce1984b`).
+**Trạng thái:** `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS` (trước đó `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`). Commit code được chấp nhận là **`e50dce2`** (vòng 6, 07/12/2026, thay `5506d65`; trước đó `349acb9`, `2dd8b0b`, `2681071`, `75c63e3`, `ce1984b`).
 
 - **Vòng 6:**
   - **F1-D, ingestion run binding:** Codex vòng 5 xác nhận exact object key đạt và F2 vẫn `CLOSED`. Còn hai điểm (Medium): seal không ràng buộc run với index và cấu hình đã duyệt, và tập member rỗng seal được mà không cần run hợp lệ. Trên `5506d65`, run của index khác, run của cấu hình khác, run đã kết thúc, run bị ELT sửa, và seal tập rỗng không có run đều seal được.
   - **Sửa:** migration `0008`. Mọi seal, kể cả tập rỗng, cần một run `RUNNING` của đúng index, đúng manifest và cấu hình đã duyệt; nếu không thì `DENY_APPROVAL_RUN`. Run được khóa trước mọi bước kiểm. Định danh của run bất biến và run kết thúc đúng một lần. Trên `e50dce2`, mọi ca đều bị từ chối; đường hợp lệ, retry và exact object key vẫn đạt.
   - **Kiểm thử:** Python 619 (47 focused), 11/11 case sanitized trên PostgreSQL với kết quả giống baseline, web 238, e2e 63. Parity, số câu SQL và provider call giữ nguyên.
   - **OPS-01:** migrate `0002`–`0008`. Đánh dấu `FAILED` các run `RUNNING` còn sót trước cutover. Seal thủ công phải truyền run `RUNNING` của chính index. Giới hạn local store root vẫn thuộc OPS-01. Chưa triển khai.
-  - **Nếu Codex kết luận đạt:** đề nghị đóng F1-D và kết thúc Phase 9C trong phạm vi local. Corpus thật và deployment vẫn `BLOCKED` theo các gate riêng.
+  - **Kết quả Codex vòng 6:** local codebase `PASS_WITH_LIMITATIONS`; F1-D và F2 `CLOSED`. Xem mục "Phase 9C: đóng local và bàn giao" ở trên.
 
 - **Vòng 5:**
   - **F1-D, exact object key:** Codex vòng 4 còn đúng một điểm (Medium): `0006` chỉ so đuôi `raw_uri`. Trên `349acb9`, 6 biến thể thêm prefix hoặc segment trước key (local và `gs://`) đều seal được. Migration `0007` lấy store root từ run đã đọc manifest đã ký và yêu cầu `raw_uri = root/key đã duyệt` chính xác. Trên `5506d65`, mọi biến thể đều bị từ chối, còn vị trí đúng vẫn seal, cả với store local lẫn adapter GCS mock.

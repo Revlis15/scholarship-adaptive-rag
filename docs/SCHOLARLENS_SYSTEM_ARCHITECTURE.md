@@ -2,6 +2,8 @@
 
 Cập nhật 25/11/2026, branch `deploy/gcp-dev-v1.2`. Code tại commit `1b62122` (code giống `9e3934a`). **Kiến trúc đã đóng băng**: chỉ thay đổi khi có vấn đề thực tế hoặc khi tích hợp dataset. Trạng thái triển khai đang chạy nằm trong runbook §2.
 
+Cập nhật 07/12/2026: Phase 9C đóng ở trạng thái `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS`. Baseline code local được review độc lập chấp nhận là `e50dce2`; các mục schema (§6) và ingestion (§7) đã theo migration `0001`–`0008`. GCP dev không đổi trong Phase 9C (traffic vẫn ở revision `pf-1b62122`); corpus thật và deployment còn `BLOCKED` theo gate riêng (`docs/review/SCHOLARLENS_RELEASE_READINESS_CHECKPOINT.md`).
+
 Tài liệu này là **nguồn tham chiếu chính** cho kiến trúc, cấu trúc module, biến môi trường, cấu hình provider, schema database và giao diện ingestion. Vận hành GCP dev nằm trong [SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md](SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md). Mục cuối liệt kê các tài liệu khác là tài liệu lịch sử hay tài liệu chuyên đề.
 
 ## 1. Thành phần

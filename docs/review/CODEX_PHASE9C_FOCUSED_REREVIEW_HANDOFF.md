@@ -1,5 +1,7 @@
 # Bàn giao cho Codex: re-review có trọng tâm ingestion run binding (Phase 9C, vòng 6)
 
+> **Đã hoàn tất (07/12/2026).** Codex đã review vòng 6 (mục "Vòng 6" của `SCHOLARLENS_PHASE9C_FOCUSED_CODEX_REVIEW.md`): local codebase **`PASS_WITH_LIMITATIONS`**, F1-D **`CLOSED`**, F2 **`CLOSED`**, real corpus integration và deployment **`BLOCKED`**. Baseline code local được chấp nhận là `e50dce2`. Phase 9C kết thúc ở trạng thái `PHASE9C_LOCAL_ACCEPTED_WITH_LIMITATIONS`. Không còn re-review nào mở. Tóm tắt kết luận, evidence độc lập/kế thừa và OPS-01 hợp nhất: mục "Đóng Phase 9C" của `SCHOLARLENS_PHASE9C_FOCUSED_CLOSURE.md`. Việc tiếp theo: mục "Phase 9C: đóng local và bàn giao" của `SCHOLARLENS_RELEASE_READINESS_CHECKPOINT.md`. Phần dưới giữ nguyên làm hồ sơ.
+
 Bạn là reviewer độc lập. Thay đổi và các kết quả tự kiểm do một agent khác (Claude) thực hiện. Hãy tự kiểm lại.
 
 | Mục | Giá trị |
