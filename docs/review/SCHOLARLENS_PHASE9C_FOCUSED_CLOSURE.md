@@ -1,6 +1,6 @@
 # ScholarLens — Phase 9C Focused Closure (F1, F2)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 07/12/2026 (vòng 5)
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 07/12/2026 (vòng 6)
 
 | Mục | Giá trị |
 |---|---|
@@ -13,8 +13,10 @@
 | Focused review vòng 3 | `CHANGES_REQUIRED`: mục "Vòng 3" của cùng báo cáo Codex. F2 **CLOSED**; F1-D (High): approval chưa ràng buộc dữ liệu thật của index |
 | Vòng 4 (final F1 binding) | Code **`349acb9`**, tài liệu `9a25251`. Xem mục [Vòng 4](#vòng-4-approval-ràng-buộc-dữ-liệu-được-seal-349acb9) |
 | Focused review vòng 4 | `CHANGES_REQUIRED`: mục "Vòng 4" của cùng báo cáo Codex. Chỉ còn F1-D, Medium: so object key chính xác thay vì so đuôi `raw_uri` |
-| Vòng 5 (exact object key) | Code **`5506d65`**; tài liệu ở commit ngay sau. Xem mục [Vòng 5](#vòng-5-so-khớp-chính-xác-object-key-5506d65) |
-| Phạm vi cần re-review | **`9a25251..5506d65`**, chỉ exact object key và các hồi quy trực tiếp liên quan |
+| Vòng 5 (exact object key) | Code **`5506d65`**, tài liệu `22737ff`. Xem mục [Vòng 5](#vòng-5-so-khớp-chính-xác-object-key-5506d65) |
+| Focused review vòng 5 | `CHANGES_REQUIRED`: mục "Vòng 5" của cùng báo cáo Codex. Exact object key đạt; F2 `CLOSED`. F1-D còn ràng buộc ingestion run và seal tập member rỗng không cần run hợp lệ |
+| Vòng 6 (ingestion run binding) | Code **`e50dce2`**; tài liệu ở commit ngay sau. Xem mục [Vòng 6](#vòng-6-ràng-buộc-ingestion-run-khi-seal-e50dce2) |
+| Phạm vi cần re-review | **`22737ff..e50dce2`**, chỉ ràng buộc ingestion run, tính đầy đủ của contract seal và hồi quy trực tiếp liên quan |
 
 Lượt này chỉ sửa hai blocker local F1 và F2. Các gate F3, F4, F5, F6 và INT-01 giữ nguyên trạng thái và **không** được đánh dấu là đạt. Ngoại lệ duy nhất là một điểm F5 nằm trong phần khóa của F1, xem bên dưới.
 
@@ -613,6 +615,159 @@ Như Codex đã ghi, reader không dùng `raw_uri` để lấy bytes nguồn. V�
 - **Rehearsal:** xác minh `manifest_uri` của run build là `<raw store>/<manifest_key đã ký>`, và mọi `raw_uri` của index mới là `<raw store>/<input_ref>`, với raw store đúng bucket đã cấu hình.
 - **Seal thủ công**, nếu có, phải truyền run đã build index.
 
+## Vòng 6: ràng buộc ingestion run khi seal (`e50dce2`)
+
+Codex vòng 5 kết luận `CHANGES_REQUIRED`. Exact object key đã đạt kiểm thử độc lập; F2 vẫn `CLOSED`. F1-D còn hai điểm:
+- Seal tra run chỉ theo `run_id` và `manifest_sha256`, không đối chiếu index, cấu hình pipeline hay trạng thái của run.
+- Với tập member rỗng, seal không cần run hợp lệ nào: `NOT EXISTS` trên tập rỗng trả true, kể cả khi root là NULL.
+
+Vòng này đối chiếu toàn bộ chuỗi contract **một lần**, rồi chỉ sửa ở ranh giới seal.
+
+### Nguyên nhân
+
+- **`0007` dùng run chỉ để lấy store root.** Run được tra bằng `run_id` và `manifest_sha256`. `index_id`, `pipeline_config_hash` và `status` của run không được kiểm, dù job vẫn ghi chúng.
+- **Không có run hợp lệ vẫn seal được tập rỗng.** Bước so member là bước duy nhất dùng root.
+- **Row run không được bảo vệ.** Role ELT có INSERT/UPDATE/DELETE trên `rag.ingestion_runs`, và không trigger nào giữ định danh của run. ELT đổi được index, cấu hình, manifest của một run, kể cả run mà ledger đã seal tham chiếu qua `index_members.added_run`. Run đã kết thúc cũng mở lại được (`FAILED` → `RUNNING`).
+- **Seal không khóa run.** Writer của row run không phải chờ seal. Trên baseline, seal chỉ chờ run ở bước `INSERT` member (khóa khóa ngoại), tức là **sau** khi đã kiểm cửa sổ hiệu lực. Approval có thể hết hạn trong lúc chờ mà index vẫn được seal.
+
+### Bảng đối chiếu contract (lập trước khi sửa)
+
+Chuỗi: signed approval → verified approval → ingestion run → index → membership → seal.
+
+| Bước | Trường | Nguồn tin cậy | Ai được ghi/đổi | Validation tại `5506d65` | Validation tại `e50dce2` |
+|---|---|---|---|---|---|
+| Signed approval (allowlist) | index, allowlist ID, epoch, manifest key + digest, `pipeline_config_hash`, corpus, namespace, parser theo MIME, danh sách tài liệu, cửa sổ hiệu lực | Chữ ký Ed25519 của owner key | Owner (ngoài hệ thống) | Authority (`approve.py`) và job (`admission.check_run`, `allowlist.check`) xác minh chữ ký, trusted key, manifest bytes, cấu hình, index | Không đổi |
+| Verified approval (`rag.seal_approvals`) | `index_id`, `binding_sha256`, allowlist, epoch, cửa sổ, `binding`, `build`, `documents` | Authority sau khi xác minh | Chỉ role approver, append-only; `recorded_by` do DB đặt | Trigger insert kiểm cấu trúc (`0006`) | Không đổi. Là mốc so sánh cho run |
+| Ingestion run (`rag.ingestion_runs`) | `run_id` | Job (`start_run`) | ELT: INSERT/UPDATE/DELETE | Phải tồn tại để có root, chỉ khi có member | Phải tồn tại cho **mọi** seal; khóa `FOR SHARE` trước mọi bước kiểm |
+| | `index_id` | Job ghi `index_id` đã kiểm bằng `check_run` | ELT; trước đây đổi được | **Không kiểm** | `= a.index_id` (= `p_index_id`); bất biến |
+| | `manifest_sha256` | Digest của manifest bytes job đã đọc | ELT; trước đây đổi được | `= binding.manifest_sha256` | Như trước; bất biến |
+| | `manifest_uri` | `raw.uri(manifest_key)` | ELT; trước đây đổi được | Tách root (`0007`), chỉ có tác dụng khi có member | `= <root>/binding.manifest_key`, root hợp lệ, cho mọi seal; bất biến |
+| | `pipeline_config_hash` | `config.config_hash` đã kiểm bằng `check_run` | ELT; trước đây đổi được | **Không kiểm** | `= binding.pipeline_config_hash`; bất biến |
+| | `status`, `finished_at` | Job: `RUNNING` khi bắt đầu, kết thúc sau seal | ELT; trước đây mở lại được | **Không kiểm** | `RUNNING`, `finished_at` NULL; kết thúc đúng một lần; run đã kết thúc không đổi |
+| | `started_at` | DB (`now()`) | ELT | Không kiểm | Bất biến (không dùng để quyết định) |
+| Index (`rag.indexes`) | `index_id`, JSON binding, `binding_sha256`, chunking, model, corpus label | Job qua `rag.create_index` | ELT chỉ qua hàm SECURITY DEFINER; định danh bất biến (`0004`) | `approval_binds_index`: JSON binding và các cột bằng approval, model đã đăng ký đúng profile (`0006`) | Không đổi |
+| Membership (`rag.index_members`) | `chunk_set_id`, `added_run` | Chỉ `rag.seal_index` ghi | Không role runtime nào ghi trực tiếp; đóng băng sau seal (`0003`) | Member khớp approval, vị trí chính xác (`0006`/`0007`); `added_run = p_run` chưa kiểm | Như trước; `added_run` giờ là run đã kiểm. Xóa run mà ledger tham chiếu bị từ chối |
+| Seal (`rag.seal_index`) | `p_index_id`, `p_binding_sha256`, `p_members`, `p_run` | Do caller khai | ELT gọi trực tiếp hoặc qua job | Digest chỉ để chọn; giá trị thật được so với approval. Revocation và cửa sổ kiểm sau khóa | Thêm: khóa run, rồi `DENY_APPROVAL_RUN` trước `DENY_APPROVAL_SCOPE`, kể cả tập member rỗng |
+
+Đối chiếu này không tìm thấy trường nào khác của chuỗi được dùng khi seal mà chưa có kiểm tra. Các giá trị caller khai (`p_binding_sha256`, `p_run`) chỉ dùng để tìm row, rồi so với bản ghi của authority.
+
+### Tái hiện trên `5506d65` và kết quả trên `e50dce2`
+
+**Kịch bản** (`test_repro_r6.py`, PostgreSQL 17, role runtime thật):
+1. Authority ghi approval hợp lệ cho `ix`.
+2. Job build các chunk set rồi dừng trước khi seal. Run của job khi đó là `FAILED`.
+3. Role ELT tự ghi hoặc sửa row run, rồi tự gọi `rag.seal_index`.
+
+Tôi đã tái hiện trực tiếp end-to-end, gồm cả việc reader phục vụ index đã seal sai.
+
+| Ca (5 member, trừ khi ghi "rỗng") | `5506d65` | `e50dce2` |
+|---|---|---|
+| Đối chứng: run `RUNNING` đúng index, cấu hình, manifest | SEALED, reader `ANSWER` | SEALED, reader `ANSWER` |
+| Đối chứng, tập member rỗng | SEALED | SEALED |
+| 1. Không có run (`NULL`), rỗng | **SEALED** | `SL403 DENY_APPROVAL_RUN`, `BUILDING`, 0 member, không digest |
+| 1. Không có run, có member | `DENY_APPROVAL_SCOPE` | `DENY_APPROVAL_RUN` |
+| 2. Run ID không tồn tại, rỗng / có member | **SEALED** / `DENY_APPROVAL_SCOPE` | `DENY_APPROVAL_RUN` / `DENY_APPROVAL_RUN` |
+| 3. Run của index khác, cùng manifest digest | **SEALED**, reader `ANSWER`, ledger trỏ run của `ix-other` | `DENY_APPROVAL_RUN` |
+| 3. Như trên, rỗng | **SEALED** | `DENY_APPROVAL_RUN` |
+| Run không gắn index (`index_id` NULL) | **SEALED** | `DENY_APPROVAL_RUN` |
+| 4. Run của cấu hình pipeline khác (có member / rỗng) | **SEALED** / **SEALED** | `DENY_APPROVAL_RUN` / `DENY_APPROVAL_RUN` |
+| 5. Run của manifest bytes khác (có member / rỗng) | `DENY_APPROVAL_SCOPE` / **SEALED** | `DENY_APPROVAL_RUN` / `DENY_APPROVAL_RUN` |
+| 5. Manifest ở key khác, hoặc ngoài store (rỗng) | **SEALED** | `DENY_APPROVAL_RUN` |
+| 6. ELT đổi `index_id`, `pipeline_config_hash` của run hợp lệ rồi seal | UPDATE được, **SEALED**, ledger trỏ run đã đổi | UPDATE bị từ chối (`23514`); run giữ nguyên nên seal hợp lệ |
+| 6. ELT đổi run mà index đã seal tham chiếu (index, cấu hình, digest, URI, mở lại) | Cả 5 UPDATE được | Cả 5 bị từ chối (`23514`). DELETE bị từ chối ở cả hai tree |
+| 6. ELT kết thúc run trong transaction mở lúc seal bắt đầu | Seal không chờ, **SEALED**; sau đó run là `FAILED` | Seal chờ run, rồi `DENY_APPROVAL_RUN` |
+| 7. Run đã kết thúc: run `FAILED` của job đã dừng | **SEALED** | `DENY_APPROVAL_RUN` |
+| 7. Run `SUCCEEDED` | **SEALED** | `DENY_APPROVAL_RUN` |
+| 7. Mở lại run đã kết thúc (`FAILED` → `RUNNING`) | UPDATE được | `23514` |
+| 8. Tập rỗng và không có run hợp lệ | Xem ca 1–5: **SEALED** | `DENY_APPROVAL_RUN` |
+| 9. Approval hết hạn trong lúc seal chờ khóa run | Seal chờ ở bước `INSERT` member, **sau** khi đã kiểm cửa sổ: **SEALED** | Seal chờ khóa run **trước** mọi bước kiểm: `DENY_EXPIRED` |
+| 9. Revocation commit trong lúc seal chờ | `DENY_REVOKED` | `DENY_REVOKED` |
+| 10. Dùng lại run `SUCCEEDED` đã seal index `ix-a` | **SEALED** | `DENY_APPROVAL_RUN` |
+
+Với mọi ca bị từ chối trên candidate, index vẫn `BUILDING`, không có member, không có member digest hay content digest. Reader không mở được index chưa seal. Index rỗng đã seal (ở cả hai tree) bị reader synthetic từ chối phục vụ với `INDEX_NOT_APPROVED_FOR_SERVING`.
+
+### Thay đổi source
+
+- **`src/sarag/storage/migrations/0008_seal_run_binding.sql`** (mới; `0001`–`0007` không sửa):
+  - **Trigger `rag.ingestion_runs_lifecycle`** áp cho mọi writer, kể cả owner:
+    - run mới phải `RUNNING`, chưa có `finished_at`;
+    - `run_id`, `started_at`, `manifest_uri`, `manifest_sha256`, `pipeline_config_hash` và `index_id` không bao giờ đổi;
+    - run kết thúc đúng một lần, sang `SUCCEEDED`, `PARTIAL` hoặc `FAILED` kèm `finished_at`;
+    - run đã kết thúc không đổi gì nữa.
+  - **`rag.approved_run_root(approval, run)`** (SQL, `STABLE`, không SECURITY DEFINER, đã thu `EXECUTE` khỏi `PUBLIC`): trả store root của run khi run thuộc index của approval, có manifest digest, cấu hình pipeline đã duyệt, manifest ở đúng key đã ký trong một store root hợp lệ, và đang `RUNNING`. Mọi trường hợp khác trả NULL.
+  - **`rag.seal_index`:**
+    - khóa run `FOR SHARE` ngay sau `lock_index_for_seal` (revocation, index, chunk set, document), trước mọi bước kiểm;
+    - trong nhánh `BUILDING`, sau binding và cửa sổ hiệu lực, thêm bước `DENY_APPROVAL_RUN`, áp cho mọi tập member;
+    - member được định vị dưới root của chính run đó (`0007`);
+    - các bước khác giữ nguyên. Nhánh `REUSED` không đổi gì, nên vẫn không cần run.
+- **`src/sarag/storage/postgres.py`:** chỉ sửa comment liệt kê mã lỗi.
+- **Test:**
+  - Các lần seal trực tiếp trong test giờ truyền một run mới của job (`_rerun`), giống một lần retry.
+  - Trong test vòng 5, các run không hợp lệ giờ nhận `DENY_APPROVAL_RUN`. Riêng ca "manifest dưới một prefix" trên store local vẫn là `DENY_APPROVAL_SCOPE`: `<root>/archive` là một root local hợp lệ, member không nằm dưới nó (giới hạn local root đã biết).
+  - Danh sách migration được cập nhật; thêm 4 test, xem bảng dưới.
+
+**Hành vi thay đổi có chủ đích:**
+- Seal cần run `RUNNING` của đúng index cho mọi tập member, kể cả tập rỗng.
+- Khi job đã dừng (run của nó đã kết thúc), muốn seal phải chạy lại job. Lần chạy lại tạo run mới; nếu index đã seal với cùng tập member thì kết quả là `REUSED`.
+- Row run giữ định danh và kết thúc một lần.
+- Seal chờ writer đang giữ row run.
+
+### Database enforcement và quyền
+
+Probe catalog (`test_priv_r6.py`) sau `migrate` và `bootstrap_runtime_roles`:
+
+| Role | `rag.ingestion_runs` | EXECUTE `seal_index` / `approved_run_root` / `store_root` | Sở hữu bảng `rag` |
+|---|---|---|---|
+| ELT | SELECT, INSERT, UPDATE, DELETE; không TRUNCATE, không TRIGGER | có / có / có | không |
+| Approver | không quyền nào | không / không / không | không |
+| Reader (API) | SELECT | không / không / không | không |
+| App (Web) | không quyền nào | không / không / không | không |
+
+- **Chủ sở hữu:** `rag.ingestion_runs` thuộc `sl_migrator`. Trigger lifecycle đang bật (`O`). Role ELT không phải owner, nên không tắt được trigger.
+- **Loại hàm:** `seal_index` là SECURITY DEFINER duy nhất trong các hàm liên quan. `approved_run_root`, `store_root`, `approval_covers_members` và hàm trigger thì không.
+- **Định nghĩa `seal_index` trên DB:**
+  - khóa run `FOR SHARE` sau `lock_index_for_seal` và trước bước kiểm revocation;
+  - `clock_timestamp()` được lấy sau khóa run;
+  - `DENY_APPROVAL_RUN` đứng trước `DENY_APPROVAL_SCOPE`.
+- **Transaction:** mọi bước kiểm chạy trong transaction của seal. Bước nào thất bại thì rollback toàn bộ.
+
+### Acceptance test
+
+| Yêu cầu của brief | Test (`tests/test_phase9c_focused.py`, role runtime thật, đường seal thật) |
+|---|---|
+| Ca 1–5, 7, 8, 10 | `test_every_seal_names_a_running_run_of_the_approved_build`. Mỗi ca chạy với 5 member và với tập rỗng; mỗi ca cho `DENY_APPROVAL_RUN` và `("BUILDING", None, None, 0)`. Các ca: không run; ID không tồn tại; run của index khác cùng manifest digest; run đã seal `ix-a`; run không gắn index; cấu hình khác; manifest bytes khác; manifest ở key khác; ngoài store; run `FAILED` của job đã dừng; run `SUCCEEDED` |
+| Tập rỗng hợp lệ | Cùng test: index `ix-empty` có approval. Seal tập rỗng với run của `ix` thì bị từ chối; với run `RUNNING` của chính nó thì SEALED |
+| Đường hợp lệ | Cùng test: run mới của job seal `ix`, reader `ANSWER`, mọi member ghi `added_run` là run đó |
+| Ca 6 trước và sau seal | `test_a_run_keeps_its_identity_and_finishes_once`: 7 thay đổi định danh, trên run đã seal và trên run đang chạy, đều `23514`; run đã kết thúc không mở lại, không đổi kết quả, thời điểm hay counts; DELETE run đã seal bị từ chối; run sinh ra đã kết thúc bị từ chối; kết thúc thiếu `finished_at` bị từ chối; owner cũng bị trigger chặn |
+| Ca 6 trong lúc seal, ca 9 | `test_the_seal_holds_the_run_it_names`: ELT kết thúc run trong transaction đang mở thì seal chờ rồi `DENY_APPROVAL_RUN`; DELETE run khi seal chưa commit thì chờ rồi bị từ chối; approval đóng trong lúc chờ khóa run thì `DENY_EXPIRED`. Revocation commit trong lúc seal chờ chỉ có trong probe (`DENY_REVOKED` ở cả hai tree); test tracked có sẵn kiểm revocation ghi trước khi seal |
+| Retry theo lifecycle | `test_a_retry_seals_with_its_own_run_and_a_repeat_is_reused`: job dừng rồi chạy lại; lần chạy lại seal với run mới (`SUCCEEDED`), không dùng run `FAILED`; chạy thêm lần nữa thì `REUSED` |
+| Exact object key | Hai test vòng 5 vẫn đạt (16 biến thể location, adapter GCS) |
+| Test phát hiện được lỗi | Chạy 4 test mới với source `5506d65`: 3 test phòng thủ fail (`DENY_APPROVAL_SCOPE` thay vì `DENY_APPROVAL_RUN`; UPDATE định danh được phép; seal không chờ run). Test retry đạt trên cả hai tree, đúng vai trò hồi quy |
+
+### Hồi quy vòng 6
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Python `pytest` (PostgreSQL tạm; bỏ qua hai file gold chưa track) | **619 passed**, 0 skipped; focused **47** (thêm 4) |
+| 11 case sanitized trên PostgreSQL với hai role thật | 11/11, kết quả **giống hệt** `5506d65` |
+| ruff, ruff format, mypy, repo hygiene, `git diff --check` | Sạch: 115 file đã format; mypy 81 file; 505 file tracked, 0 vấn đề |
+| Web `npm test`, `npm run test:e2e`, `tsc`, build | **238/238**, **63/63**, sạch, sạch (Web không đổi) |
+| SQL và model call | `ask` 3,6 → 3,6; `answer` 5 → 5; có history 5 → 5; 1 provider call mỗi lần `answer` ở cả hai tree |
+| Parity (5 câu cố định) | Digest `27ec3aa7…a07` giống hệt trên `5506d65` và `e50dce2` |
+| `seal_index` (5 member, 3 cặp xen kẽ, p50) | 4,90 / 5,07 / 5,15 → 5,02 / 5,94 / 4,53 ms (median 5,07 → 5,02); không thấy chênh lệch đáng kể |
+| Độ trễ local (3 vòng xen kẽ, p50) | `ask` 5,79 / 5,43 / 5,39 → 6,52 / 5,50 / 5,53 ms; `answer` 8,80 / 8,43 / 7,35 → 9,11 / 8,57 / 7,49 ms; ELT 340 / 338 / 357 → 328 / 367 / 309 ms |
+| gitleaks (patch `22737ff..e50dce2`, `--redact`) | 0 phát hiện |
+
+Các kiểm soát Codex đã xác nhận được giữ nguyên: authority độc lập, binding authoritative, exact object key, membership và content digest bất biến, phân quyền DB, F2, parity, số câu SQL, số provider call.
+
+### OPS-01 bổ sung từ vòng 6 (chưa triển khai)
+
+- **Thứ tự migrate:** `0002`–`0008`. `0008` chỉ thêm trigger và hàm, không đổi dữ liệu hay quyền; approval dạng `0006` không cần ký lại.
+- **Run cũ:** trigger chỉ áp cho thay đổi từ sau khi migrate. Run `RUNNING` còn sót lại từ job bị ngắt nên được đánh dấu `FAILED` trước cutover, để không seal nào dùng nhầm chúng.
+- **Seal thủ công**, nếu có, phải truyền một run `RUNNING` của chính index, đúng manifest và cấu hình đã duyệt. Với job đã dừng, cách đúng là chạy lại job.
+- **Rehearsal:** kiểm run build ở trạng thái `RUNNING` khi seal và `SUCCEEDED` sau đó; mọi member ghi `added_run` là run đó.
+- **Store root local:** giới hạn đã biết, vẫn thuộc OPS-01. Rehearsal vẫn phải kiểm `manifest_uri` và mọi `raw_uri` nằm dưới raw store đã cấu hình.
+
 ## Rủi ro còn lại
 
 **F1:**
@@ -630,6 +785,14 @@ Như Codex đã ghi, reader không dùng `raw_uri` để lấy bytes nguồn. V�
   - Với GCS, key được so toàn bộ theo cấu trúc: tên bucket không chứa `/`, nên không thể đưa thêm prefix vào key, kể cả khi role ELT tự ghi run. Bucket là cấu hình deployment, nằm ngoài contract ký; member phải nằm cùng bucket với manifest của run.
   - Với store local, ranh giới giữa root và key **không** suy ra được từ URI. Root lấy từ `manifest_uri` của run, và row đó do chính role ELT ghi. Nếu ELT ghi cả run lẫn document dưới một thư mục con (`<root>/x/<manifest_key>` và `<root>/x/<key>`), DB coi `<root>/x` là một store root khác và chấp nhận. Trường hợp này tương đương với việc chọn một bucket khác: thư mục store là cấu hình. Store local chỉ dùng cho test và máy cá nhân, không phải đích triển khai.
   - Phần còn lại như Codex đã ghi: reader không đọc nguồn qua `raw_uri`; bytes nguồn được job kiểm digest khi đọc (C3).
+- **Vòng 6 (ingestion run):**
+  - Row run do role ELT ghi. DB so giá trị của run với approval và giữ định danh run bất biến, nhưng không chứng minh được rằng ELT thật sự đã chạy run đó với cấu hình đã khai. Tác dụng thật của cấu hình vẫn được kiểm ở index và member: chunking, strategy, parser, profile embedding. Đây là trust boundary của builder (F5).
+  - Run `RUNNING` còn sót từ một job bị ngắt vẫn là build đã duyệt của chính index đó (cùng index, manifest, cấu hình), nên một lần seal sau của index đó dùng được nó. Nó không dùng được cho index khác hay cấu hình khác. OPS-01 nên đánh dấu các run này `FAILED` trước cutover.
+  - Index rỗng đã seal không có row member nào, nên ledger không ghi run của nó. Seal vẫn đòi run hợp lệ; run đó chỉ còn trong `rag.ingestion_runs` (theo `index_id`).
+  - Sau khi seal, ELT vẫn kết thúc run với kết quả bất kỳ (`SUCCEEDED`, `PARTIAL` hoặc `FAILED`). Kết quả này là báo cáo của job; định danh của run không đổi.
+  - Nhánh `REUSED` không cần run, vì không thay đổi gì.
+  - Run và index seal trước `0008` không được kiểm lại hồi tố; OPS-01 vẫn yêu cầu index ID mới.
+  - Với store local, run có manifest nằm dưới một prefix vẫn là run hợp lệ, với một root khác (giới hạn local root của vòng 5). Member không nằm dưới root đó thì bị từ chối ở bước location.
 - Superuser, migrator hoặc chủ bảng có thể vượt trigger. Reader cold phát hiện qua digest; reader **warm** thì không cho tới lần mở lại.
 - Thứ tự khóa (index → chunk set → document) giống nhau ở mọi đường seal. Writer giữ document rồi mới chạm chunk set (ELT ghi lại một document trong lúc một ELT khác seal) có thể deadlock với seal. PostgreSQL hủy một bên: không có trạng thái nửa vời và seal thất bại an toàn, nhưng cần chạy lại.
 - Index đã seal theo 0002 không có digest nên bị giữ lại, phải build lại (thuộc F6). Migration `0004` cần chạy cùng `bootstrap_runtime_roles` khi cutover.
@@ -651,6 +814,18 @@ Như Codex đã ghi, reader không dùng `raw_uri` để lấy bytes nguồn. V�
 - SEC9C-22, OAuth thật, model thật, cloud.
 
 ## Evidence
+
+**Vòng 6:** `D:\VSC\ScholarLens-Archive\phase9c-runbinding-e50dce2\`.
+
+| File | Nội dung |
+|---|---|
+| `test_repro_r6.py`, `run6.ps1`, `r6-baseline.jsonl`, `r6-candidate.jsonl` | Tái hiện ràng buộc ingestion run trên `5506d65` và kết quả trên `e50dce2` (23 probe) |
+| `test_priv_r6.py`, `priv-r6-candidate.jsonl` | Quyền của các role runtime, trigger, hàm và định nghĩa `seal_index` trên DB |
+| `test_sanitized_pg.py`, `runpg.ps1`, `sanitized-pg-r6-{baseline,candidate}.jsonl` | 11 case sanitized trên PostgreSQL với hai role thật |
+| `test_seal_timing6.py`, `seal6-*.jsonl` | Thời gian `seal_index` (3 cặp xen kẽ) |
+| `perf_r6.ps1`, `perf.py`, `parity.py`, `perf-r6-*.json` | Số câu SQL, provider call, độ trễ, `approve-seal`, parity |
+| `pt.ps1`, `web_all_r6.ps1`, `web_all_r6.log` | Lệnh chạy suite Python và Web |
+| `gitleaks-r6.json` | gitleaks trên patch |
 
 **Vòng 5:** `D:\VSC\ScholarLens-Archive\phase9c-objectkey-5506d65\`.
 
