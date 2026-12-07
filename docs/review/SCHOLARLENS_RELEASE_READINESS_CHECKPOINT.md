@@ -14,7 +14,12 @@
 
 ## Phase 9C: focused closure F1/F2 (03/12/2026)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`2dd8b0b`** (vòng 3, thay `2681071`; trước đó `75c63e3`, `ce1984b`).
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`349acb9`** (vòng 4, 07/12/2026, thay `2dd8b0b`; trước đó `2681071`, `75c63e3`, `ce1984b`).
+
+- **Vòng 4:**
+  - **F1-D:** Codex vòng 3 xác nhận F2 CLOSED và còn một blocker High: approval chỉ ràng buộc một chuỗi digest. Migration `0006` lưu những gì authority đã xác minh (binding, cấu hình, embedding profile, metadata từng tài liệu). `seal_index` đối chiếu chúng với dữ liệu thật của index, member và row document sau khi khóa. Trên `2dd8b0b`, 9/9 biến thể giả mạo đều seal được; trên `349acb9` đều bị từ chối.
+  - **Kiểm thử:** Python 613 (41 focused), 11/11 case sanitized trên PostgreSQL với hai role thật, web 238, e2e 63. Parity, số câu SQL và provider call giữ nguyên.
+  - **OPS-01:** thêm migration `0006`; ký lại approval ghi trước đó; rehearsal với index ID mới, xác minh API phục vụ đúng index đã được duyệt, kiểm cấu hình trỏ nhầm, deployment Web/API theo cặp và rollback. Chưa triển khai.
 
 - **Vòng 3:**
   - **F1-A:** seal cần bản ghi của authority độc lập (`sarag-job approve-seal`, role approver riêng, migration `0005`). DB kiểm lại cửa sổ hiệu lực và phạm vi tài liệu lúc seal; credential ELT không ghi được bản ghi đó.

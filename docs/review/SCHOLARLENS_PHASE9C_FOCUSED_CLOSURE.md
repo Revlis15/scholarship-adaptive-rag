@@ -1,6 +1,6 @@
 # ScholarLens — Phase 9C Focused Closure (F1, F2)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 03/12/2026 (vòng 3)
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 07/12/2026 (vòng 4)
 
 | Mục | Giá trị |
 |---|---|
@@ -9,8 +9,10 @@
 | Focused review vòng 1 | `CHANGES_REQUIRED`: `docs/review/SCHOLARLENS_PHASE9C_FOCUSED_CODEX_REVIEW.md` (F1-A, F2-A, F2-B), checklist tab `87_Phase9C_Focused_Closure` |
 | Vòng 2 (remaining F1/F2) | Code **`2681071`**, tài liệu `b3f2bfe`. Xem mục [Vòng 2](#vòng-2-remaining-f1f2-closure-2681071) |
 | Focused review vòng 2 | `CHANGES_REQUIRED`: mục "Vòng 2" của cùng báo cáo Codex (F1-A authority, High; F2-C, Low) |
-| Vòng 3 (approval boundary & provenance) | Code **`2dd8b0b`**; tài liệu ở commit ngay sau. Xem mục [Vòng 3](#vòng-3-approval-authority-và-empty-evidence-provenance-2dd8b0b) |
-| Phạm vi cần re-review | **`2681071..2dd8b0b`** (các vòng trước đã được review) |
+| Vòng 3 (approval boundary & provenance) | Code **`2dd8b0b`**, tài liệu `36e093e`. Xem mục [Vòng 3](#vòng-3-approval-authority-và-empty-evidence-provenance-2dd8b0b) |
+| Focused review vòng 3 | `CHANGES_REQUIRED`: mục "Vòng 3" của cùng báo cáo Codex. F2 **CLOSED**; F1-D (High): approval chưa ràng buộc dữ liệu thật của index |
+| Vòng 4 (final F1 binding) | Code **`349acb9`**; tài liệu ở commit ngay sau. Xem mục [Vòng 4](#vòng-4-approval-ràng-buộc-dữ-liệu-được-seal-349acb9) |
+| Phạm vi cần re-review | **`2dd8b0b..349acb9`**, chỉ F1 (các vòng trước đã được review) |
 
 Lượt này chỉ sửa hai blocker local F1 và F2. Các gate F3, F4, F5, F6 và INT-01 giữ nguyên trạng thái và **không** được đánh dấu là đạt. Ngoại lệ duy nhất là một điểm F5 nằm trong phần khóa của F1, xem bên dưới.
 
@@ -377,6 +379,139 @@ Script `test_repro_r3.py` và `probe_f2c.mjs` (evidence `phase9c-authority-2dd8b
 4. Với mỗi index ID mới có version: owner ký allowlist → operator chạy `approve-seal` → chạy ELT → kiểm content digest → smoke Web/API theo contract mới → chuẩn bị rollback hoặc forward recovery. Index cũ không có approval sẽ không seal được.
 5. `scripts/gcp/scholarlens-synthetic.ps1` **chưa** có approver role hay bước `approve-seal`. Cần bổ sung khi cutover (F6). Vòng này không sửa GCP hay IAM.
 
+Vòng 4 bổ sung các yêu cầu này, xem [mục OPS-01 của Vòng 4](#ops-01-bổ-sung-từ-vòng-4-chưa-triển-khai).
+
+## Vòng 4: approval ràng buộc dữ liệu được seal (`349acb9`)
+
+Codex vòng 3 kết luận `CHANGES_REQUIRED`. F2 đã **CLOSED**. Blocker duy nhất còn lại là **F1-D (High)**: approval chỉ ràng buộc một chuỗi digest.
+- `rag.create_index` lưu JSON binding, digest và các cột build theo tham số của role ELT mà không đối chiếu chúng với nhau.
+- `seal_index` (0005) chỉ so digest đã lưu, allowlist ID và epoch.
+- Kiểm scope chỉ xét `document_id`/`source_sha256`/`edition` của chunk set. Hàm không xét parser, chunking hay row `rag.documents` mà reader phục vụ.
+
+Vòng này chỉ sửa F1-D. F2 không đổi; không mở hạng mục tối ưu nào khác.
+
+### Tái hiện trên `2dd8b0b` và kết quả trên `349acb9`
+
+**Kịch bản** (`test_repro_r4.py`, role runtime thật trên PostgreSQL 17):
+1. Authority (role approver) ghi một approval **hợp lệ, ký đúng** cho mỗi index.
+2. Role ELT giữ nguyên binding digest đã duyệt, nhưng đổi từng trường thật của index, member hoặc document.
+3. Role ELT tự gọi `rag.seal_index`.
+
+Lỗi được tái hiện đầy đủ trên baseline: không cần suy luận từ SQL.
+
+| Biến thể (digest đã duyệt giữ nguyên) | `2dd8b0b` | `349acb9` |
+|---|---|---|
+| JSON binding: đổi corpus class, namespace, manifest digest | **SEALED** | `SL403 DENY_APPROVAL_BINDING` |
+| JSON binding: đổi `chunking_hash`, `pipeline_config_hash` bên trong | **SEALED** | `DENY_APPROVAL_BINDING` |
+| Cột `corpus_label` | **SEALED** | `DENY_APPROVAL_BINDING` |
+| Cột `chunking_hash` | **SEALED** | `DENY_APPROVAL_BINDING` |
+| Cột `model_key` trỏ sang model khác, đã có embedding | **SEALED** | `DENY_APPROVAL_BINDING` |
+| Member có parser không được duyệt | **SEALED** | `DENY_APPROVAL_SCOPE` |
+| Member có chunking không được duyệt | **SEALED** | `DENY_APPROVAL_SCOPE` |
+| Hai chunk set cho cùng một document | **SEALED** | `DENY_APPROVAL_SCOPE` |
+| Row document: đổi digest, MIME, title, URL, vị trí, edition | **SEALED**; reader trả `ANSWER` với title `FORGED TITLE` và URL giả | `DENY_APPROVAL_SCOPE` |
+| Đối chứng: index đúng như đã duyệt | SEALED | SEALED |
+
+### Bảng đối chiếu contract (lập trước khi sửa)
+
+| Trường trong allowlist đã ký | Authority xác minh và lưu | Dữ liệu thật trong DB | Đối chiếu khi seal (sau khóa) | Ai đổi được trước seal | Negative test |
+|---|---|---|---|---|---|
+| `binding.index_id` | `check_run`; cột `index_id` | `indexes.index_id` | bằng nhau | ELT (khi tạo; bất biến sau đó) | authority "approval of another index"; "A không seal B" |
+| `allowlist_id`, `approval_epoch` | `binding` + hai cột; trigger buộc khớp | `indexes.binding` | jsonb bằng nhau; revocation | ELT khi tạo | "epoch as text"; record "another allowlist/epoch" |
+| Danh sách `entries` | `binding.entries_sha256` | `indexes.binding` | jsonb bằng nhau | ELT khi tạo | "approved entries" |
+| `corpus_label` (= label của manifest) | `binding.corpus_label` | cột `indexes.corpus_label` + JSON | bằng nhau; NULL là sai | ELT khi tạo | "corpus label column", "… NULL" |
+| `corpus_class`, `namespace` | `binding` | `indexes.binding`; `documents.raw_uri` | jsonb bằng nhau; `input_ref` nằm trong namespace | ELT | "corpus class and namespace" |
+| `manifest_key`, `manifest_sha256` | `check_run` trên bytes manifest; `binding` | `indexes.binding` | jsonb bằng nhau | ELT | "manifest binding", "manifest key" |
+| `pipeline_config_hash` | `check_run` với `config_hash`; `binding` | `indexes.binding` | jsonb bằng nhau | ELT | "pipeline build" |
+| Chunking (thuộc pipeline đã duyệt) | `binding.chunking_hash`, `build.chunking` | `indexes.chunking_hash`, `chunk_sets.chunking_hash`/`strategy` | bằng nhau | ELT (chunk set append-only khi đã giữ) | "chunking column/in the binding"; member "chunking not approved" |
+| Embedding profile | `binding.model_key`, `build.embedding` | `indexes.model_key`; `embedding_models` (provider, model, revision, dimension, config) | bằng nhau (config bỏ `batch_size`) | ELT (đăng ký model; append-only) | "embedding model column"; "registered … profile" |
+| `parsers` theo MIME | `binding.parsers`; `parser_key` mỗi document | `chunk_sets.parser_key` | `= parsers[mime]` | ELT | "parser profile"; member "parser not approved" |
+| `document_id` | `documents[]` (chỉ những gì job sẽ admit) | `chunk_sets`, `documents` | tra cứu theo ID; một chunk set mỗi document | ELT | "document not approved"; "second chunk set" |
+| `sha256` | `documents[].sha256` | `chunk_sets.source_sha256` **và** `documents.source_sha256` | bằng nhau | ELT (document đóng băng khi đã giữ) | "bytes digest" |
+| `edition` | `documents[].edition` | `chunk_sets.edition`, `documents.metadata.edition` | bằng nhau | ELT | "edition" |
+| `mime` | `documents[].mime` | `documents.mime` | bằng nhau | ELT | "MIME type" |
+| `input_ref` | `documents[].input_ref` | `documents.raw_uri` | đuôi `'/' + input_ref` | ELT | "input object key", "location outside" |
+| Title, URL, metadata (manifest, ràng buộc qua digest) | `documents[]` | `documents.title/source_url/metadata` | bằng nhau (NULL là giá trị) | ELT | "title", "title NULL", "source URL", "metadata field" |
+| `admission`, `privacy` | chỉ ghi ADMITTED + APPROVED | `documents.admission` | `= ADMITTED` (cùng trigger 0001) | policy (thu hồi) | test revocation sẵn có |
+| Cửa sổ hiệu lực | `not_before`, `not_after` | — | `clock_timestamp()` | không ai | sẵn có (expiry sau lock wait) |
+
+Ngoài contract đã ký, giữ nguyên là trust boundary của builder và F5:
+- text chunk và vector có đúng với bytes nguồn hay không;
+- store (bucket hoặc thư mục) chứa key;
+- ngân sách remote embedding (C5, kiểm phía job).
+
+### Cách enforcement hoạt động
+
+- **Migration `0006_seal_binding_verification.sql`** (không sửa `0001`–`0005`):
+  - **`rag.seal_approvals`:**
+    - thêm `binding` (chính bản ghi mà `binding_sha256` được tính từ đó) và `build` (cấu hình chunking và embedding của pipeline đã duyệt);
+    - mỗi tài liệu được duyệt có thêm MIME, `input_ref`, `parser_key`, title, URL và metadata.
+  - **Trigger insert từ chối** (áp dụng cả với role approver):
+    - bản ghi thiếu các phần trên;
+    - trường thiếu, NULL hoặc sai kiểu;
+    - `binding` không khớp với cột allowlist hoặc epoch của chính bản ghi;
+    - một tài liệu được liệt kê hai lần.
+  - **Bản ghi dạng 0005** không còn seal được gì nữa (`DENY_APPROVAL_MISSING`).
+  - **`rag.seal_index`:** sau khi khóa xong và kiểm revocation, lọc dần cùng một tập ứng viên:
+    1. `DENY_APPROVAL_MISSING`: không có bản ghi dạng mới cho index, digest, allowlist và epoch;
+    2. `DENY_APPROVAL_BINDING`: `rag.approval_binds_index` so JSON binding (bằng nhau theo cấu trúc jsonb, nên thứ tự khóa và khoảng trắng không ảnh hưởng), cột chunking, model, corpus label và row `embedding_models`;
+    3. `DENY_EXPIRED`: cửa sổ không mở tại `clock_timestamp()`;
+    4. `DENY_APPROVAL_SCOPE`: `rag.approval_covers_members` kiểm mỗi member và row document theo bảng trên, một chunk set mỗi document. Giá trị NULL bị coi là không khớp (fail closed). Tập member là tập con của approval thì vẫn hợp lệ.
+  - **Tính nhất quán:** mọi kiểm tra chạy trong transaction của seal, dưới các khóa sẵn có (index, chunk set và document `FOR UPDATE`; model và approval là append-only). Dữ liệu được so sánh chính là dữ liệu được seal.
+  - **Không dùng state của session** (như temp table) trong hàm SECURITY DEFINER, để caller không thể chuẩn bị trước. `search_path` của `seal_index` có `pg_temp` ở cuối.
+- **Authority (`src/sarag/jobs/approve.py`):**
+  - tính `binding`/`build` từ allowlist và pipeline đã xác minh;
+  - chỉ liệt kê những tài liệu mà chính hàm `check` của job sẽ admit, kèm title, URL và metadata của manifest đã ràng buộc. Ở 3/11 ca sanitized (MIME sai, edition sai, prefix RAW), phạm vi được duyệt vì thế hẹp hơn baseline;
+  - từ chối manifest có trùng `document_id` (`DENY_MANIFEST_FIELDS`);
+  - trả `DENY_APPROVAL_OUTDATED` khi cùng approval đã được ghi theo dạng 0005: owner phải ký lại.
+- **Không đổi:** quyền và vai trò (ma trận vòng 3 vẫn đúng; hai hàm helper không phải SECURITY DEFINER và đã thu `EXECUTE` khỏi `PUBLIC`), expiry, revocation, membership bất biến, content digest, publication gate, luồng job.
+- **Chi phí:**
+  - Kiểm scope tuyến tính theo số member (map theo ID tính một lần):
+    - 1.000 / 5.000 / 20.000 tài liệu: 15 / 63 / 269 ms;
+    - kiểm 3 trường của 0005: 5 / 20 / 85 ms.
+  - Bản viết đầu tiên phụ thuộc plan: ở 5.000 tài liệu mất 2,5 s. Đã sửa trước khi commit.
+
+**Acceptance test mới** (`tests/test_phase9c_focused.py`, role runtime thật; mỗi ca từ chối đều kiểm lại index `("BUILDING", None, None, 0)`):
+
+| Yêu cầu | Test |
+|---|---|
+| Index identity, manifest, corpus class và namespace, config/pipeline, parser, embedding; trường thiếu, NULL, sai kiểu, thừa | `test_the_seal_compares_the_approved_binding_with_the_index_row`: 16 biến thể, đều `DENY_APPROVAL_BINDING`. JSON cùng nội dung nhưng khác thứ tự khóa và khoảng trắng vẫn seal, reader trả `ANSWER` |
+| Embedding profile đăng ký sai dưới key đã duyệt | `test_the_registered_embedding_model_must_be_the_approved_profile`: job và seal trực tiếp đều `DENY_APPROVAL_BINDING` |
+| Member không được duyệt | `test_the_seal_compares_members_with_the_approved_build_and_documents`: parser, chunking, chunk set thứ hai, document ngoài approval đều `DENY_APPROVAL_SCOPE`; tập con được duyệt vẫn seal |
+| Document identity, edition, metadata nguồn | `test_the_seal_compares_the_served_document_rows_with_the_approval`: 9 thay đổi row (digest, MIME, title, title NULL, URL, key, vị trí, edition, metadata), đều `DENY_APPROVAL_SCOPE`; khôi phục thì seal và phục vụ được |
+| Bản ghi thiếu, NULL, trùng | `test_an_approval_record_holds_every_verified_field`: 13 dạng sai bị từ chối (`23514`), kể cả từ approver; ELT `42501` |
+| Authority và canonicalization | `test_the_authority_lists_only_what_the_job_may_admit`: title/URL/key/parser khớp manifest; manifest trùng ID bị từ chối, không ghi gì |
+| Nâng cấp từ bản ghi 0005 | `test_approvals_recorded_before_0006_no_longer_seal`: sau migrate thì `DENY_APPROVAL_MISSING`; cùng allowlist cho `DENY_APPROVAL_OUTDATED`; ký lại thì seal |
+| Ca hợp lệ được giữ | Synthetic ký đúng; build, seal, `REUSED`; hết hạn hoặc thu hồi; concurrency writer/seal; rollback; role và bootstrap: các test vòng 1–3 vẫn đạt. Ba bản ghi viết tay trong test cũ được chuyển sang dạng 0006 |
+
+### Hồi quy vòng 4
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Python `pytest` (PostgreSQL tạm; bỏ qua hai file gold chưa track) trên commit `349acb9` | **613 passed**, 0 skipped. Gồm 41 test tập trung (thêm 7) và **11/11** case sanitized |
+| 11 case sanitized trên PostgreSQL với hai role thật (authority và ELT) | 11/11 đúng outcome trên cả `2dd8b0b` và `349acb9`, kết quả giống nhau: ca hợp lệ seal 1 member với locator nguyên vẹn, 10 ca từ chối không thêm member, 0 lần đọc RAW |
+| ruff, ruff format, mypy, repo hygiene, `git diff --check` | Sạch: mypy 81 file; 503 file tracked, 0 vấn đề; không có CRLF |
+| Web `npm test`, `npm run test:e2e`, `tsc`, build | **238/238**, **63/63**, sạch, sạch (Web không đổi trong vòng này) |
+| Số câu SQL và model call (cùng fixture) | `ask` 3,6 → 3,6; `answer` 5 → 5; có history 5 → 5; 1 provider call mỗi lần `answer` ở cả hai tree. Mọi kiểm tra nằm trong lời gọi `seal_index` sẵn có |
+| Độ trễ local (3 vòng xen kẽ) | `ask` p50 5,60/5,13/5,14 → 4,94/5,45/6,11 ms; `answer` p50 7,30/10,17/7,27 → 9,22/6,61/9,64 ms; ELT 379/376/373 → 360/391/364 ms; `approve-seal` 51/27/28 → 52/42/43 ms. `seal_index` (5 member) p50 3,6/3,6 → 4,0–4,4 ms |
+| Parity (5 câu cố định) | Digest `27ec3aa7…a07` giống hệt trên `2dd8b0b` và `349acb9` |
+| gitleaks (patch `2dd8b0b..349acb9`, `--redact`) | 0 phát hiện |
+
+### OPS-01 bổ sung từ vòng 4 (chưa triển khai)
+
+- **Kết quả upgrade probe của Codex (vòng 3):** một index synthetic seal hợp lệ trước `0005` vẫn `SEALED` và vẫn được phục vụ sau khi migrate, dù không có bản ghi authority nào. Migration không thu hồi seal cũ, và điều này vẫn đúng sau `0006`. Hệ quả: không được trỏ API mới vào index seal trước authority.
+- **Thứ tự migrate:** `0002`–`0006`. Approval ghi trước `0006` phải được owner ký lại rồi chạy lại `approve-seal`.
+- **Rehearsal bắt buộc trước cutover:**
+  1. Rebuild bằng **index ID mới** có version. Không tái sử dụng ID của index pre-authority.
+  2. Xác minh API phục vụ đúng index mới:
+     - `index_ref` trả về khớp `<index_id>@<identity>`;
+     - trong `rag.seal_approvals` có bản ghi dạng 0006 cho chính index đó, ghi bởi role approver;
+     - `content_digest` khớp.
+  3. Kiểm cấu hình trỏ nhầm: biến index của API, publication approval và cấu hình Web phải cùng nêu index mới. Một cấu hình còn trỏ index cũ phải bị phát hiện trong rehearsal, không được để lọt qua.
+  4. Deployment Web/API theo cặp và rollback: xác minh cặp mới hoạt động với contract provenance hiện hành, rồi rehearsal rollback về cặp cũ (hoặc forward recovery) mà không trộn Web mới với API cũ.
+- **Ghi chú của Codex về quyền revoke:** role ELT không có `USAGE` trên sequence `approval_revocations_revocation_id_seq`, nên không tự ghi revocation qua CLI. Lỗi này có từ baseline, không phải regression của `0005`/`0006`. OPS-01 cần xác định principal thực sự chạy thao tác revoke.
+- Vòng này **không** triển khai OPS-01 và không sửa GCP, IAM hay `scripts/gcp/`.
+
 ## Rủi ro còn lại
 
 **F1:**
@@ -386,6 +521,11 @@ Script `test_repro_r3.py` và `probe_f2c.mjs` (evidence `phase9c-authority-2dd8b
   - Ai giữ credential approver cộng với một allowlist hợp lệ thì có thể duyệt. Ranh giới tin cậy là owner key, credential approver và owner DB, nên phải quản lý secret approver tách khỏi ELT.
   - DB không tự xác minh chữ ký Ed25519 mà tin bản ghi do authority ghi; đây là lựa chọn có chủ đích, để không thêm crypto vào PostgreSQL.
   - Một approval còn hiệu lực cho phép seal lại cùng index/binding sau khi job thất bại. Đây là hành vi mong muốn (retry).
+- **Vòng 4:**
+  - Approval giờ ràng buộc dữ liệu được seal: binding, cấu hình, embedding profile, parser, chunking, và mỗi row document (digest, edition, MIME, key, title, URL, metadata). Role ELT không còn đổi được các trường này mà vẫn seal.
+  - Vẫn thuộc trust boundary của builder (F5): text chunk và vector có đúng với bytes nguồn hay không, cùng việc parser và embedder thực sự chạy đúng profile đã khai. DB kiểm được profile đã khai, không kiểm được phép tính.
+  - Kiểm vị trí chỉ so object key đã ký. Bucket hoặc thư mục chứa key là cấu hình deployment.
+  - Index seal trước `0005` vẫn được phục vụ nếu API trỏ tới nó. Đây là yêu cầu OPS-01 (index ID mới), không phải lỗi của DB.
 - Superuser, migrator hoặc chủ bảng có thể vượt trigger. Reader cold phát hiện qua digest; reader **warm** thì không cho tới lần mở lại.
 - Thứ tự khóa (index → chunk set → document) giống nhau ở mọi đường seal. Writer giữ document rồi mới chạm chunk set (ELT ghi lại một document trong lúc một ELT khác seal) có thể deadlock với seal. PostgreSQL hủy một bên: không có trạng thái nửa vời và seal thất bại an toàn, nhưng cần chạy lại.
 - Index đã seal theo 0002 không có digest nên bị giữ lại, phải build lại (thuộc F6). Migration `0004` cần chạy cùng `bootstrap_runtime_roles` khi cutover.
@@ -407,6 +547,16 @@ Script `test_repro_r3.py` và `probe_f2c.mjs` (evidence `phase9c-authority-2dd8b
 - SEC9C-22, OAuth thật, model thật, cloud.
 
 ## Evidence
+
+**Vòng 4:** `D:\VSC\ScholarLens-Archive\phase9c-binding-349acb9\`.
+
+| File | Nội dung |
+|---|---|
+| `test_repro_r4.py`, `run4.ps1`, `r4-baseline.jsonl`, `r4-candidate.jsonl` | Tái hiện F1-D trên `2dd8b0b` và kết quả trên `349acb9` |
+| `test_sanitized_pg.py`, `runpg.ps1`, `sanitized-pg-{baseline,candidate}.jsonl` | 11 case sanitized trên PostgreSQL với hai role thật |
+| `test_seal_timing.py`, `seal*-*.jsonl`, `test_scope_scale.py`, `scope-scale4.jsonl` | Thời gian `seal_index`; quy mô kiểm scope |
+| `perf_r4.ps1`, `perf.py`, `parity.py`, `perf-r4-*.json` | Số câu SQL, provider call, độ trễ (3 vòng xen kẽ), `approve-seal`, parity |
+| `gitleaks-r4.json` | gitleaks trên patch |
 
 **Vòng 3:** `D:\VSC\ScholarLens-Archive\phase9c-authority-2dd8b0b\`.
 
