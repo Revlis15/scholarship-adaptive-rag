@@ -1,6 +1,6 @@
 # ScholarLens — Phase 9C Focused Closure (F1, F2)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 07/12/2026 (vòng 4)
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW` · 07/12/2026 (vòng 5)
 
 | Mục | Giá trị |
 |---|---|
@@ -11,8 +11,10 @@
 | Focused review vòng 2 | `CHANGES_REQUIRED`: mục "Vòng 2" của cùng báo cáo Codex (F1-A authority, High; F2-C, Low) |
 | Vòng 3 (approval boundary & provenance) | Code **`2dd8b0b`**, tài liệu `36e093e`. Xem mục [Vòng 3](#vòng-3-approval-authority-và-empty-evidence-provenance-2dd8b0b) |
 | Focused review vòng 3 | `CHANGES_REQUIRED`: mục "Vòng 3" của cùng báo cáo Codex. F2 **CLOSED**; F1-D (High): approval chưa ràng buộc dữ liệu thật của index |
-| Vòng 4 (final F1 binding) | Code **`349acb9`**; tài liệu ở commit ngay sau. Xem mục [Vòng 4](#vòng-4-approval-ràng-buộc-dữ-liệu-được-seal-349acb9) |
-| Phạm vi cần re-review | **`2dd8b0b..349acb9`**, chỉ F1 (các vòng trước đã được review) |
+| Vòng 4 (final F1 binding) | Code **`349acb9`**, tài liệu `9a25251`. Xem mục [Vòng 4](#vòng-4-approval-ràng-buộc-dữ-liệu-được-seal-349acb9) |
+| Focused review vòng 4 | `CHANGES_REQUIRED`: mục "Vòng 4" của cùng báo cáo Codex. Chỉ còn F1-D, Medium: so object key chính xác thay vì so đuôi `raw_uri` |
+| Vòng 5 (exact object key) | Code **`5506d65`**; tài liệu ở commit ngay sau. Xem mục [Vòng 5](#vòng-5-so-khớp-chính-xác-object-key-5506d65) |
+| Phạm vi cần re-review | **`9a25251..5506d65`**, chỉ exact object key và các hồi quy trực tiếp liên quan |
 
 Lượt này chỉ sửa hai blocker local F1 và F2. Các gate F3, F4, F5, F6 và INT-01 giữ nguyên trạng thái và **không** được đánh dấu là đạt. Ngoại lệ duy nhất là một điểm F5 nằm trong phần khóa của F1, xem bên dưới.
 
@@ -512,6 +514,105 @@ Ngoài contract đã ký, giữ nguyên là trust boundary của builder và F5:
 - **Ghi chú của Codex về quyền revoke:** role ELT không có `USAGE` trên sequence `approval_revocations_revocation_id_seq`, nên không tự ghi revocation qua CLI. Lỗi này có từ baseline, không phải regression của `0005`/`0006`. OPS-01 cần xác định principal thực sự chạy thao tác revoke.
 - Vòng này **không** triển khai OPS-01 và không sửa GCP, IAM hay `scripts/gcp/`.
 
+## Vòng 5: so khớp chính xác object key (`5506d65`)
+
+Codex vòng 4 kết luận `CHANGES_REQUIRED` với đúng một điểm của F1-D (Medium):
+- `0006` chỉ so **đuôi** của `raw_uri` với key đã ký: `right(raw_uri, len + 1) = '/' || input_ref`.
+- Với GCS, object key là **toàn bộ** đường dẫn sau tên bucket. Vì vậy một key có thêm tiền tố trong cùng bucket vẫn qua được kiểm tra.
+
+Các kiểm soát khác đã được nghiệm thu và giữ nguyên. Vòng này chỉ sửa điểm này.
+
+### Nguyên nhân
+
+- **Hai bên lưu cùng một key:** authority lưu `input_ref` đúng như allowlist đã ký (grammar `OBJECT_KEY`). Job lưu `raw_uri = store.uri(raw_key)`: với GCS là `gs://<bucket>/<key>`, với local là file URI của `<thư mục store>/<key>`.
+- **DB không xác định được key:** DB không biết store root, nên `0006` không tách được key ra khỏi URI mà chỉ so hậu tố.
+- **Kẽ hở:** mọi URI kết thúc bằng `/<key đã ký>` đều được chấp nhận, gồm thêm thư mục, segment rỗng hay segment percent-encoded đứng trước key.
+- **Ai khai thác được:** role ELT được UPDATE row document trước khi seal, nên ghi được một `raw_uri` như vậy.
+
+### Tái hiện trên `349acb9` và kết quả trên `5506d65`
+
+**Kịch bản** (`test_repro_r5.py`, role runtime thật, PostgreSQL 17):
+1. Authority ghi một approval ký hợp lệ.
+2. Role ELT đổi `raw_uri` của một member.
+3. Role ELT tự gọi `rag.seal_index` với run đã build index.
+
+Tôi đã tái hiện được trực tiếp, không cần suy luận từ SQL.
+
+| `raw_uri` mới (key đã duyệt `raw/dev-synthetic-phase7/SYN-DOC-REGULATION.html`) | `349acb9` | `5506d65` |
+|---|---|---|
+| Không đổi (đối chứng) | SEALED, reader `ANSWER` | SEALED, reader `ANSWER` |
+| `<root>/evil/<key>` | **SEALED**, ledger giữ URI giả, reader `ANSWER` | `SL403 DENY_APPROVAL_SCOPE`, `BUILDING`, 0 member, không digest |
+| `<root>//<key>` (segment rỗng) | **SEALED** | `DENY_APPROVAL_SCOPE` |
+| `<root>/%2E%2E/<key>` | **SEALED** | `DENY_APPROVAL_SCOPE` |
+| `gs://sl-raw/<key>` (store khác store của manifest) | **SEALED** | `DENY_APPROVAL_SCOPE` |
+| `gs://sl-raw/archive/<key>` | **SEALED** | `DENY_APPROVAL_SCOPE` |
+| `gs://sl-raw/a/b/c/<key>` | **SEALED** | `DENY_APPROVAL_SCOPE` |
+| `<root>/raw/other/<basename>` | `DENY_APPROVAL_SCOPE` | `DENY_APPROVAL_SCOPE` |
+| `<root>/…/SYN-DOC-REGULATION-html` (gần giống) | `DENY_APPROVAL_SCOPE` | `DENY_APPROVAL_SCOPE` |
+
+Như Codex đã ghi, reader không dùng `raw_uri` để lấy bytes nguồn. Vì vậy lỗi này làm ledger SEALED gắn sai locator đã ký, nhưng không làm reader trả bytes khác.
+
+### Contract object key
+
+| Thành phần | Contract |
+|---|---|
+| Object key | `input_ref` đã ký của tài liệu (và `manifest_key` đã ký của manifest). Gồm các segment `[A-Za-z0-9][A-Za-z0-9._-]*` nối bằng `/`, tối đa 400 ký tự. So sánh từng byte, không decode, không chuẩn hóa. Grammar không có ký tự nào bị store encode, nên mỗi key chỉ ứng với một object. |
+| Authority | Chỉ ghi tài liệu qua `allowlist.check`: `input_ref` khớp grammar, bằng đúng entry đã ký và nằm trong namespace. Mới thêm: `check_run` từ chối `manifest_key` sai grammar. Hàm này dùng chung cho authority và job. |
+| ELT | `raw_key` của manifest có cùng grammar và phải bằng `input_ref` đã ký. Job lưu `raw_uri = store.uri(raw_key)` và `manifest_uri = store.uri(manifest_key)`, đều từ cùng raw store. |
+| Location | `<store root>/<key>`. GCS: `gs://<bucket>/<key>`; tên bucket không chứa `/`, nên toàn bộ phần sau bucket là key. Local: file URI của thư mục store rồi đến key; root có thể chứa ký tự đã percent-encode, giữ nguyên đúng chuỗi mà store sinh ra. |
+| Store root | Cấu hình deployment (bucket hoặc thư mục), nằm ngoài contract đã ký như đã thống nhất. DB lấy root từ run được truyền cho seal: `manifest_uri` của run, bỏ đi `'/' || manifest_key` đã ký. Run phải có `manifest_sha256` bằng digest đã ký, và root phải đúng dạng `gs://<bucket>` hoặc một URI `file:///`. Nếu không thỏa, không có root. |
+| PostgreSQL | Với mỗi member, `raw_uri = root || '/' || key đã duyệt`, so bằng nhau chính xác. Key phải đúng grammar và nằm trong namespace. Sai bất kỳ điều nào là `DENY_APPROVAL_SCOPE`. Kiểm tra chạy trong transaction của seal, sau các khóa sẵn có: document của member đã bị khóa `FOR UPDATE`. |
+
+### Thay đổi source
+
+- **`src/sarag/storage/migrations/0007_exact_object_key.sql`** (mới; `0001`–`0006` không sửa):
+  - `rag.is_object_key` và `rag.store_root` là hai hàm SQL `IMMUTABLE` dùng regex với collation `C`.
+  - `rag.approval_covers_members(a, members, root)` giữ nguyên các so sánh của `0006`, chỉ thay điều kiện hậu tố bằng phép so bằng chính xác.
+  - `rag.seal_index` lấy root từ `p_run`; các bước khác không đổi.
+  - Hàm 2 tham số cũ của `0006` bị drop.
+  - Cả ba hàm mới đều không phải SECURITY DEFINER và đã thu `EXECUTE` khỏi `PUBLIC`.
+- **`src/sarag/jobs/admission.py`:** `check_run` yêu cầu `manifest_key` đúng grammar `OBJECT_KEY`.
+- **Test:**
+  - Các lời gọi seal trực tiếp giờ truyền một run. Trước đây chúng truyền `NULL`; đường Python (`commit_index`) vốn luôn truyền run.
+  - Danh sách migration được cập nhật.
+  - Thêm hai test mới, xem bảng dưới.
+
+**Hành vi thay đổi có chủ đích:**
+- Seal với `p_run` là NULL, hoặc với một run không đọc manifest đã ký, sẽ không có root. Tập member không rỗng khi đó nhận `DENY_APPROVAL_SCOPE`. Index không có member vẫn seal được như baseline.
+- Member nằm ở store khác store của manifest cũng bị từ chối.
+
+### Acceptance test
+
+| Yêu cầu của brief | Test (`tests/test_phase9c_focused.py`, role runtime thật, đường seal thật) |
+|---|---|
+| Key khớp hoàn toàn | Cả hai test: vị trí đúng thì seal, reader trả `ANSWER`. Kiểm thêm `raw_uri = root/key` cho mọi member trong ledger |
+| Cùng basename khác thư mục; thêm prefix cùng suffix; chuỗi gần giống; nhiều cấp thư mục | `test_the_seal_compares_the_whole_object_key_with_the_approved_key`: 16 biến thể, gồm thêm thư mục, nhiều thư mục, segment rỗng, segment `%2E%2E`, cùng basename, bỏ thư mục đầu, gần giống, `/` ở cuối, `%2F`, đổi hoa thường, ký tự Unicode trông giống, root viết ở dạng decode, store khác, URI tương đối, URI rỗng, chuỗi không phải URI. Mỗi biến thể đều cho `DENY_APPROVAL_SCOPE` và `("BUILDING", None, None, 0)` |
+| URI thiếu hoặc sai cấu trúc; Unicode và percent-encoding | Store local có thư mục `kho Đồ án %41 #1`: store encode root đúng một lần (`%C4%90`, `%2541`, `%23`) và vẫn seal. Root viết ở dạng decode thì bị từ chối, vì không chuẩn hóa |
+| Không tin key do caller khai | Không có run; run của manifest khác; run có manifest không nằm ở key đã ký; run có manifest nằm dưới một prefix; run ngoài store. Tất cả đều `DENY_APPROVAL_SCOPE` |
+| Adapter GCS | `test_a_gcs_store_seals_exactly_the_approved_object_keys` dùng `GcsBlobStore` thật với client mock, key sâu (`raw/dev-synthetic-phase7/x/y-2/…`). Bị từ chối: thêm thư mục trong cùng bucket, segment rỗng, key ngắn hơn, bucket khác, tên bucket viết hoa, và cả khi ELT tự ghi run có manifest dưới prefix (`gs://<bucket>/archive` không phải store root). Key đúng thì seal và được phục vụ |
+| Test phát hiện được lỗi | Chạy hai test mới với source `349acb9`: cả hai fail ở biến thể thêm prefix (`SEALED` thay vì `DENY_APPROVAL_SCOPE`) |
+| Các kiểm soát khác giữ nguyên | Toàn bộ test vòng 1–4 vẫn đạt: authority, binding, record, revocation, expiry sau chờ khóa, concurrency, rollback, bootstrap, upgrade, F2 |
+
+### Hồi quy vòng 5
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Python `pytest` (PostgreSQL tạm; bỏ qua hai file gold chưa track) | **615 passed**, 0 skipped; focused **43** (thêm 2) |
+| 11 case sanitized trên PostgreSQL với hai role thật | 11/11, kết quả **giống hệt** `349acb9`: ca hợp lệ seal 1 member, 10 ca từ chối không có member, 0 lần đọc RAW |
+| ruff, ruff format, mypy, repo hygiene, `git diff --check` | Sạch: 115 file đã format; mypy 81 file; 504 file tracked, 0 vấn đề |
+| Web `npm test`, `npm run test:e2e`, `tsc`, build | **238/238**, **63/63**, sạch, sạch (Web không đổi) |
+| SQL và model call | `ask` 3,6 → 3,6; `answer` 5 → 5; có history 5 → 5; 1 provider call mỗi lần `answer` ở cả hai tree |
+| Parity (5 câu cố định) | Digest `27ec3aa7…a07` giống hệt trên `349acb9` và `5506d65` |
+| `seal_index` (5 member, 3 cặp xen kẽ, p50) | 5,73 / 4,50 / 3,95 → 5,46 / 4,19 / 4,38 ms; không thấy chênh lệch đáng kể |
+| Độ trễ local (3 vòng xen kẽ, p50) | `ask` 6,29 / 6,49 / 6,49 → 6,52 / 5,92 / 5,92 ms; `answer` 9,74 / 8,49 / 11,13 → 10,04 / 9,96 / 10,82 ms; ELT 429 / 339 / 330 → 338 / 344 / 351 ms |
+| gitleaks (patch `9a25251..5506d65`, `--redact`) | 0 phát hiện |
+
+### OPS-01 bổ sung từ vòng 5 (chưa triển khai)
+
+- **Thứ tự migrate:** `0002`–`0007`. Migration `0007` không đổi bảng hay quyền, và không cần ký lại approval dạng `0006`.
+- **Rehearsal:** xác minh `manifest_uri` của run build là `<raw store>/<manifest_key đã ký>`, và mọi `raw_uri` của index mới là `<raw store>/<input_ref>`, với raw store đúng bucket đã cấu hình.
+- **Seal thủ công**, nếu có, phải truyền run đã build index.
+
 ## Rủi ro còn lại
 
 **F1:**
@@ -524,8 +625,11 @@ Ngoài contract đã ký, giữ nguyên là trust boundary của builder và F5:
 - **Vòng 4:**
   - Approval giờ ràng buộc dữ liệu được seal: binding, cấu hình, embedding profile, parser, chunking, và mỗi row document (digest, edition, MIME, key, title, URL, metadata). Role ELT không còn đổi được các trường này mà vẫn seal.
   - Vẫn thuộc trust boundary của builder (F5): text chunk và vector có đúng với bytes nguồn hay không, cùng việc parser và embedder thực sự chạy đúng profile đã khai. DB kiểm được profile đã khai, không kiểm được phép tính.
-  - Kiểm vị trí chỉ so object key đã ký. Bucket hoặc thư mục chứa key là cấu hình deployment.
   - Index seal trước `0005` vẫn được phục vụ nếu API trỏ tới nó. Đây là yêu cầu OPS-01 (index ID mới), không phải lỗi của DB.
+- **Vòng 5 (object key):**
+  - Với GCS, key được so toàn bộ theo cấu trúc: tên bucket không chứa `/`, nên không thể đưa thêm prefix vào key, kể cả khi role ELT tự ghi run. Bucket là cấu hình deployment, nằm ngoài contract ký; member phải nằm cùng bucket với manifest của run.
+  - Với store local, ranh giới giữa root và key **không** suy ra được từ URI. Root lấy từ `manifest_uri` của run, và row đó do chính role ELT ghi. Nếu ELT ghi cả run lẫn document dưới một thư mục con (`<root>/x/<manifest_key>` và `<root>/x/<key>`), DB coi `<root>/x` là một store root khác và chấp nhận. Trường hợp này tương đương với việc chọn một bucket khác: thư mục store là cấu hình. Store local chỉ dùng cho test và máy cá nhân, không phải đích triển khai.
+  - Phần còn lại như Codex đã ghi: reader không đọc nguồn qua `raw_uri`; bytes nguồn được job kiểm digest khi đọc (C3).
 - Superuser, migrator hoặc chủ bảng có thể vượt trigger. Reader cold phát hiện qua digest; reader **warm** thì không cho tới lần mở lại.
 - Thứ tự khóa (index → chunk set → document) giống nhau ở mọi đường seal. Writer giữ document rồi mới chạm chunk set (ELT ghi lại một document trong lúc một ELT khác seal) có thể deadlock với seal. PostgreSQL hủy một bên: không có trạng thái nửa vời và seal thất bại an toàn, nhưng cần chạy lại.
 - Index đã seal theo 0002 không có digest nên bị giữ lại, phải build lại (thuộc F6). Migration `0004` cần chạy cùng `bootstrap_runtime_roles` khi cutover.
@@ -547,6 +651,16 @@ Ngoài contract đã ký, giữ nguyên là trust boundary của builder và F5:
 - SEC9C-22, OAuth thật, model thật, cloud.
 
 ## Evidence
+
+**Vòng 5:** `D:\VSC\ScholarLens-Archive\phase9c-objectkey-5506d65\`.
+
+| File | Nội dung |
+|---|---|
+| `test_repro_r5.py`, `run5.ps1`, `r5-baseline.jsonl`, `r5-candidate.jsonl` | Tái hiện exact object key trên `349acb9` và kết quả trên `5506d65` |
+| `test_sanitized_pg.py`, `runpg.ps1`, `sanitized-pg-r5-{baseline,candidate}.jsonl` | 11 case sanitized trên PostgreSQL với hai role thật |
+| `test_seal_timing.py`, `seal5-*.jsonl` | Thời gian `seal_index` (3 cặp xen kẽ) |
+| `perf_r5.ps1`, `perf.py`, `parity.py`, `perf-r5-*.json` | Số câu SQL, provider call, độ trễ, `approve-seal`, parity |
+| `gitleaks-r5.json` | gitleaks trên patch |
 
 **Vòng 4:** `D:\VSC\ScholarLens-Archive\phase9c-binding-349acb9\`.
 

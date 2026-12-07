@@ -14,7 +14,13 @@
 
 ## Phase 9C: focused closure F1/F2 (03/12/2026)
 
-**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`349acb9`** (vòng 4, 07/12/2026, thay `2dd8b0b`; trước đó `2681071`, `75c63e3`, `ce1984b`).
+**Trạng thái:** `PHASE9C_LOCAL_BLOCKERS_FIXED_PENDING_REREVIEW`. Commit candidate code là **`5506d65`** (vòng 5, 07/12/2026, thay `349acb9`; trước đó `2dd8b0b`, `2681071`, `75c63e3`, `ce1984b`).
+
+- **Vòng 5:**
+  - **F1-D, exact object key:** Codex vòng 4 còn đúng một điểm (Medium): `0006` chỉ so đuôi `raw_uri`. Trên `349acb9`, 6 biến thể thêm prefix hoặc segment trước key (local và `gs://`) đều seal được. Migration `0007` lấy store root từ run đã đọc manifest đã ký và yêu cầu `raw_uri = root/key đã duyệt` chính xác. Trên `5506d65`, mọi biến thể đều bị từ chối, còn vị trí đúng vẫn seal, cả với store local lẫn adapter GCS mock.
+  - **Kiểm thử:** Python 615 (43 focused), 11/11 case sanitized trên PostgreSQL với kết quả giống baseline, web 238, e2e 63. Parity, số câu SQL và provider call giữ nguyên.
+  - **OPS-01:** migrate `0002`–`0007`. Rehearsal kiểm `manifest_uri` và `raw_uri` của index mới nằm dưới raw store đã cấu hình. Chưa triển khai.
+  - **Nếu Codex kết luận đạt:** đề nghị kết thúc Phase 9C trong phạm vi local. Corpus thật và deployment vẫn `BLOCKED` theo các gate riêng.
 
 - **Vòng 4:**
   - **F1-D:** Codex vòng 3 xác nhận F2 CLOSED và còn một blocker High: approval chỉ ràng buộc một chuỗi digest. Migration `0006` lưu những gì authority đã xác minh (binding, cấu hình, embedding profile, metadata từng tài liệu). `seal_index` đối chiếu chúng với dữ liệu thật của index, member và row document sau khi khóa. Trên `2dd8b0b`, 9/9 biến thể giả mạo đều seal được; trên `349acb9` đều bị từ chối.
