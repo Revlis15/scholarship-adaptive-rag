@@ -210,12 +210,14 @@ class VerifiedAllowlist:
         index_id: str,
     ) -> None:
         """The run must be exactly the one approved: configuration, manifest bytes, pipeline build
-        and target index. Pure; raises before the job writes any state."""
+        and target index. Pure; raises before the job writes any state. The manifest key is an
+        object key like every input key: the seal finds the store root from it (0007)."""
         if corpus_label != self.payload.corpus_label:
             raise AdmissionDenied("DENY_CONFIG")
         binding = self.payload.binding
         if (
-            manifest_key != binding.manifest_key
+            not OBJECT_KEY.fullmatch(manifest_key)
+            or manifest_key != binding.manifest_key
             or manifest_sha256 != binding.manifest_sha256
             or pipeline_config_hash != binding.pipeline_config_hash
             or index_id != binding.index_id

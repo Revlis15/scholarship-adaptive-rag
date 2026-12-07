@@ -16,12 +16,13 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
+from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
 
 import test_phase7_synthetic as p7
-from elt_allowlist import allowlist_for, approve
+from elt_allowlist import allowlist_for, approve, manifest_bytes
 from sarag.app.auth import sign
 from sarag.app.generation import GroundedGenerator
 from sarag.app.http import ApiSettings, create_app
@@ -94,6 +95,10 @@ def _elt(db: dict[str, str], tmp: Path, index_id: str, *, approved: bool = True,
             log=lambda *a, **k: None,
             **kw,
         )
+
+
+# The run a direct seal names: the store root of its manifest locates the members (0007).
+LAST_RUN = "(SELECT run_id FROM rag.ingestion_runs ORDER BY started_at DESC LIMIT 1)"
 
 
 def _try(url: str, sql: str, params: tuple[Any, ...] = ()) -> str:
@@ -422,7 +427,7 @@ def test_the_lifecycle_is_written_only_through_its_functions(
     assert {k: _try(db["rag"], v) for k, v in direct.items()} == dict.fromkeys(direct, "42501")
     seal = (
         "SELECT rag.seal_index('ix', (SELECT binding_sha256 FROM rag.indexes WHERE index_id='ix'),"
-        " %s, NULL)"
+        " %s, " + LAST_RUN + ")"
     )
     assert _try(db["reader"], seal, (sets,)) == "42501"
     assert _try(db["reader"], "SELECT rag.quarantine_index('ix')") == "42501"
@@ -460,7 +465,7 @@ def test_a_direct_seal_call_waits_for_a_writer_and_checks_what_committed(
     sets = _building(db, tmp_path, "ix")
     seal = (
         "SELECT rag.seal_index('ix', (SELECT binding_sha256 FROM rag.indexes WHERE index_id='ix'),"
-        " %s, NULL)"
+        " %s, " + LAST_RUN + ")"
     )
     assert _try(db["rag"], "SELECT rag.seal_index('ix', repeat('0', 64), %s, NULL)", (sets,)) == (
         "SL409"
@@ -523,7 +528,7 @@ def test_concurrent_seals_of_one_index_seal_once(
 # ==== F1-A round 3: the seal approval authority ===================================================
 SEAL_IX = (
     "SELECT rag.seal_index(%s, (SELECT binding_sha256 FROM rag.indexes WHERE index_id = %s),"
-    " %s, NULL)"
+    " %s, " + LAST_RUN + ")"
 )
 _B = {
     **dict.fromkeys(
@@ -916,6 +921,7 @@ def test_bootstrap_and_upgrade_keep_the_authority_separate(
     assert migrate(synth_db["migrator"]) == [
         "0005_seal_approval_authority.sql",
         "0006_seal_binding_verification.sql",
+        "0007_exact_object_key.sql",
     ]
     check = (
         "SELECT has_table_privilege(%(rag)s, 'rag.seal_approvals',"
@@ -1260,6 +1266,261 @@ def test_the_seal_compares_the_served_document_rows_with_the_approval(
     assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
 
 
+# ==== F1-D round 5: the whole object key, not the tail of raw_uri ================================
+def _seal_run(db: dict[str, str], index_id: str, sets: list[str], run: Any) -> str:
+    """A direct seal by the ELT role naming ``run`` (outcome as in ``_seal_error``)."""
+    import psycopg
+
+    try:
+        with psycopg.connect(db["rag"]) as conn:
+            conn.execute(
+                "SELECT rag.seal_index(%s, (SELECT binding_sha256 FROM rag.indexes"
+                " WHERE index_id = %s), %s, %s)",
+                (index_id, index_id, sets, run),
+            )
+        return "SEALED"
+    except psycopg.Error as error:
+        return f"{error.sqlstate} {str(error).splitlines()[0]}"
+
+
+def _member_location(db: dict[str, str], index_id: str, member: str) -> tuple[str, str, str, Any]:
+    """(document ID, stored raw_uri, approved key, run) of a member, and the run that built it."""
+    from sarag.storage.postgres import connect
+
+    with connect(db["admin"]) as conn:
+        doc, uri = conn.execute(
+            "SELECT d.document_id, d.raw_uri FROM rag.chunk_sets s JOIN rag.documents d"
+            " USING (document_id) WHERE s.chunk_set_id = %s",
+            (member,),
+        ).fetchone()
+        key = conn.execute(
+            "SELECT e ->> 'input_ref' FROM rag.seal_approvals a,"
+            " jsonb_array_elements(a.documents) e"
+            " WHERE a.index_id = %s AND e ->> 'document_id' = %s",
+            (index_id, doc),
+        ).fetchone()[0]
+        run = conn.execute(
+            "SELECT run_id FROM rag.ingestion_runs WHERE index_id = %s"
+            " ORDER BY started_at DESC LIMIT 1",
+            (index_id,),
+        ).fetchone()[0]
+    return doc, uri, key, run
+
+
+def _forged_run(db: dict[str, str], manifest_uri: str, sha: str | None = None) -> Any:
+    """A run row the ELT role writes itself (it may), naming ``manifest_uri``."""
+    from sarag.storage.postgres import connect
+
+    run = uuid.uuid4()
+    with connect(db["rag"]) as conn:
+        conn.execute(
+            "INSERT INTO rag.ingestion_runs (run_id, status, manifest_uri, manifest_sha256,"
+            " pipeline_config_hash, index_id) SELECT %s, 'RUNNING', %s, coalesce(%s,"
+            " manifest_sha256), pipeline_config_hash, index_id FROM rag.ingestion_runs"
+            " ORDER BY started_at LIMIT 1",
+            (run, manifest_uri, sha),
+        )
+    return run
+
+
+def _relocate(db: dict[str, str], doc: str, uri: str) -> str:
+    return _try(
+        db["rag"], "UPDATE rag.documents SET raw_uri = %s WHERE document_id = %s", (uri, doc)
+    )
+
+
+# new raw_uri of a member from (store root, approved key); each one names another object
+LOCATION_CHANGES: dict[str, Callable[[str, str], str]] = {
+    "extra directory before the key": lambda root, key: f"{root}/archive/{key}",
+    "several extra directories": lambda root, key: f"{root}/a/b/c/{key}",
+    "empty segment before the key": lambda root, key: f"{root}//{key}",
+    "percent-encoded segment before the key": lambda root, key: f"{root}/%2E%2E/{key}",
+    "same basename, other directory": lambda root, key: f"{root}/raw/other/{key.rsplit('/', 1)[1]}",
+    "key without its first directory": lambda root, key: f"{root}/{key.split('/', 1)[1]}",
+    "near-identical key": lambda root, key: f"{root}/{key.replace('.', '-', 1)}",
+    "key with a trailing slash": lambda root, key: f"{root}/{key}/",
+    "key with its slashes percent-encoded": lambda root, key: f"{root}/{key.replace('/', '%2F')}",
+    "key in another case": lambda root, key: f"{root}/{key.swapcase()}",
+    "key with a Unicode look-alike": lambda root, key: f"{root}/{key.replace('a', 'а', 1)}",
+    "same key, root spelled decoded": lambda root, key: f"{unquote(root)}/{key}",
+    "same key in another store": lambda root, key: f"gs://sl-raw/{key}",
+    "relative location": lambda root, key: key,
+    "empty location": lambda root, key: "",
+    "not a URI": lambda root, key: "no uri at all",
+}
+
+
+def test_the_seal_compares_the_whole_object_key_with_the_approved_key(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """A local store whose directory has Unicode, a space, '%' and '#' (the file: URI encodes them):
+    the job's locations are <root>/<approved key>. The ELT role rewrites a member's raw_uri so
+    that it still ends with the approved key, or names a near one, and seals itself: each one is
+    refused and nothing is sealed. The store root comes from the run that read the signed manifest:
+    no run, a run of other manifest bytes or a run whose manifest is not at the signed key leave no
+    root. The approved locations seal, with the run, and are served."""
+    from sarag.app.pg_rag import PgRag
+    from sarag.storage.postgres import connect
+
+    db = _roles(synth_db)
+    store = tmp_path / "kho Đồ án %41 #1"
+    sets = _building(db, store, "ix")
+    doc, uri, key, run = _member_location(db, "ix", sets[0])
+    with connect(db["admin"]) as conn:
+        manifest_uri = conn.execute(
+            "SELECT manifest_uri FROM rag.ingestion_runs WHERE run_id = %s", (run,)
+        ).fetchone()[0]
+    root = manifest_uri[: -len(MK) - 1]
+    assert manifest_uri == f"{root}/{MK}" and uri == f"{root}/{key}"
+    assert "%25" in root and "%23" in root and "%C4%90" in root  # encoded by the store, once
+    for name, change in LOCATION_CHANGES.items():
+        assert _relocate(db, doc, change(root, key)) == "allowed", name
+        assert _seal_run(db, "ix", sets, run) == "SL403 DENY_APPROVAL_SCOPE", name
+        assert _state(db, "ix") == ("BUILDING", None, None, 0), name
+    assert _relocate(db, doc, uri) == "allowed"
+    no_root = {
+        "no run": None,
+        "a run of other manifest bytes": _forged_run(db, manifest_uri, "f" * 64),
+        "a run whose manifest is not at the signed key": _forged_run(
+            db, f"{root}/raw/manifests/other.json"
+        ),
+        "a run whose manifest is below the signed key": _forged_run(db, f"{root}/archive/{MK}"),
+        "a run outside any store": _forged_run(db, f"https://example.org/{MK}"),
+    }
+    for name, other in no_root.items():
+        assert _seal_run(db, "ix", sets, other) == "SL403 DENY_APPROVAL_SCOPE", name
+        assert _state(db, "ix") == ("BUILDING", None, None, 0), name
+    assert _seal_run(db, "ix", sets, run) == "SEALED"
+    assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+    with connect(db["admin"]) as conn:
+        assert conn.execute(
+            "SELECT bool_and(d.raw_uri = %s::text || '/' || (e ->> 'input_ref'))"
+            " FROM rag.index_members m"
+            " JOIN rag.chunk_sets s USING (chunk_set_id) JOIN rag.documents d USING (document_id)"
+            " JOIN rag.seal_approvals a ON a.index_id = m.index_id"
+            " CROSS JOIN LATERAL jsonb_array_elements(a.documents) e"
+            " WHERE m.index_id = 'ix' AND e ->> 'document_id' = d.document_id",
+            (root,),
+        ).fetchone() == (True,)
+
+
+class _GcsObject:
+    """The parts of google.cloud.storage.Blob the GCS blob store uses."""
+
+    def __init__(self, objects: dict[str, bytes], key: str) -> None:
+        self.objects, self.key = objects, key
+        self.generation = 1
+
+    @property
+    def size(self) -> int:
+        return len(self.objects[self.key])
+
+    def download_as_bytes(self, if_generation_match: int | None = None) -> bytes:
+        return self.objects[self.key]
+
+    def exists(self) -> bool:
+        return self.key in self.objects
+
+
+class _GcsBucket:
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+
+    def blob(self, key: str) -> _GcsObject:
+        return _GcsObject(self.objects, key)
+
+    def get_blob(self, key: str) -> _GcsObject | None:
+        return _GcsObject(self.objects, key) if key in self.objects else None
+
+
+class _GcsClient:
+    def __init__(self) -> None:
+        self.buckets: dict[str, _GcsBucket] = {}
+
+    def bucket(self, name: str) -> _GcsBucket:
+        return self.buckets.setdefault(name, _GcsBucket())
+
+
+def test_a_gcs_store_seals_exactly_the_approved_object_keys(
+    synth_db: dict[str, str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The input in a GCS bucket (a mocked client behind the real GcsBlobStore), with keys several
+    directories deep: the job's locations are gs://<bucket>/<approved key>. A key with another
+    prefix in the same bucket, an empty segment, a shorter key or another bucket is refused, also
+    with a run the ELT role writes for a manifest below a prefix (a bucket name has no '/', so
+    gs://<bucket>/<prefix> is no store root). The approved keys seal and are served."""
+    from sarag.adapters.blobstore import GcsBlobStore, LocalBlobStore
+    from sarag.app.pg_rag import PgRag
+    from sarag.jobs.admission import AdmissionDenied, ApprovalPolicy
+    from sarag.jobs.elt import run_elt
+    from sarag.pipeline.embedding import make_embedder
+    from sarag.storage.postgres import RagRepository, connect
+
+    db = _roles(synth_db)
+    ns = "raw/dev-synthetic-phase7/"
+    deep = {
+        **MANIFEST,
+        "documents": [
+            {**d, "raw_key": d["raw_key"].replace(ns, ns + "x/y-2/")} for d in MANIFEST["documents"]
+        ],
+    }
+    client = _GcsClient()
+    bucket = client.bucket("sl-raw-dev")
+    for d in deep["documents"]:
+        bucket.objects[d["raw_key"]] = (SYN / "html" / f"{d['document_id']}.html").read_bytes()
+    bucket.objects[MK] = manifest_bytes(deep)
+    approve(db["approver"], deep, ns, index_id="ix", manifest_key=MK)
+    allow = allowlist_for(deep, ns, index_id="ix", manifest_key=MK)
+    calls = {"n": 0}
+    real = ApprovalPolicy(allow)
+
+    class ExpireAtCommit(ApprovalPolicy):  # leaves the index BUILDING, as _building does
+        def assert_active(self) -> None:
+            calls["n"] += 1
+            if calls["n"] > 1 + len(deep["documents"]):
+                raise AdmissionDenied("DENY_EXPIRED")
+            real.assert_active()
+
+    with connect(db["rag"]) as conn:
+        result = run_elt(
+            store=LocalBlobStore(tmp_path),
+            raw_store=GcsBlobStore("sl-raw-dev", client=client),
+            repo=RagRepository(conn),
+            manifest_key=MK,
+            config=CFG,
+            embedder=make_embedder(CFG.embedding, {}),
+            index_id="ix",
+            allowlist=allow,
+            policy=ExpireAtCommit(allow),
+            log=lambda *a, **k: None,
+        )
+    assert result.stopped == "DENY_EXPIRED" and result.index_state is None
+    sets = _sets_of(db)
+    doc, uri, key, run = _member_location(db, "ix", sets[0])
+    assert key.startswith(ns + "x/y-2/") and uri == f"gs://sl-raw-dev/{key}"
+    changes = {
+        "extra directory in the same bucket": f"gs://sl-raw-dev/archive/{key}",
+        "empty segment": f"gs://sl-raw-dev//{key}",
+        "key without its deepest directory": f"gs://sl-raw-dev/{key.replace('x/y-2/', 'x/')}",
+        "another bucket": f"gs://sl-raw-other/{key}",
+        "bucket name in another case": f"gs://SL-RAW-DEV/{key}",
+    }
+    for name, new in changes.items():
+        assert _relocate(db, doc, new) == "allowed", name
+        assert _seal_run(db, "ix", sets, run) == "SL403 DENY_APPROVAL_SCOPE", name
+        assert _state(db, "ix") == ("BUILDING", None, None, 0), name
+    # the same extra prefix on the run's manifest and the member: no store root, still refused
+    assert _relocate(db, doc, f"gs://sl-raw-dev/archive/{key}") == "allowed"
+    below = _forged_run(db, f"gs://sl-raw-dev/archive/{MK}")
+    assert _seal_run(db, "ix", sets, below) == "SL403 DENY_APPROVAL_SCOPE"
+    assert _state(db, "ix") == ("BUILDING", None, None, 0)
+    assert _relocate(db, doc, uri) == "allowed"
+    assert _seal_run(db, "ix", sets, run) == "SEALED"
+    assert PgRag(db["reader"], "ix", CFG).ask(Q_ONE, uuid.uuid4())["action"] == "ANSWER"
+
+
 def test_an_approval_record_holds_every_verified_field(
     synth_db: dict[str, str],  # noqa: F811
     tmp_path: Path,
@@ -1408,7 +1669,10 @@ def test_approvals_recorded_before_0006_no_longer_seal(
                 json.dumps(documents),
             ),
         )
-    assert migrate(db["migrator"]) == ["0006_seal_binding_verification.sql"]
+    assert migrate(db["migrator"]) == [
+        "0006_seal_binding_verification.sql",
+        "0007_exact_object_key.sql",
+    ]
     assert _seal_error(db, "ix", sets) == "SL403 DENY_APPROVAL_MISSING"
     with pytest.raises(AdmissionDenied) as denied:
         _authority(db, "ix", raw=raw)
