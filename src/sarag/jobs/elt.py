@@ -58,7 +58,7 @@ from sarag.domain.knowledge.ports import ParserAdapter, TransientExtractionError
 from sarag.jobs.admission import AdmissionDenied, ApprovalPolicy, VerifiedAllowlist
 from sarag.pipeline.chunkers import Segment, make_chunker
 from sarag.pipeline.config import PipelineConfig
-from sarag.pipeline.embedding import HashingEmbedder, TextEmbedder
+from sarag.pipeline.embedding import HashingEmbedder, LocalModelEmbedder, TextEmbedder
 from sarag.storage.postgres import DocumentConflict, IndexConflict, RagRepository
 
 
@@ -282,10 +282,13 @@ def run_elt(
     )
     if isinstance(gold, GoldJsonImporter):
         catalog = gold.catalog
+        expected_embedder = {
+            "hashing_test": HashingEmbedder,
+            "sentence_transformers": LocalModelEmbedder,
+        }.get(config.embedding.provider)
         if (
-            type(embedder) is not HashingEmbedder
+            type(embedder) is not expected_embedder
             or embedder.config != config.embedding
-            or config.embedding.provider != "hashing_test"
             or config.generation.provider != "none"
             or allowlist.payload.remote_embedding is not None
             or allowlist.payload.corpus_class != "research"

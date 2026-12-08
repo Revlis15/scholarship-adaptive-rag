@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 from sarag.adapters.egress import fetch
+from sarag.adapters.embeddings import SentenceTransformerEmbedder
 from sarag.domain.retrieval.dense import HashingTestEmbedder
 from sarag.pipeline.config import EmbeddingConfig
 
@@ -88,12 +90,25 @@ class LocalModelEmbedder(_Batched):
     """A pinned sentence-transformers model (BGE-M3, Qwen3-Embedding, ...) from the local cache."""
 
     def __init__(self, config: EmbeddingConfig) -> None:
-        from sarag.adapters.embeddings import SentenceTransformerEmbedder
-
+        if (
+            config.provider != "sentence_transformers"
+            or not re.fullmatch(r"[0-9a-f]{40}", config.revision)
+            or config.max_seq_length is None
+            or config.document_task_type is not None
+            or config.query_task_type is not None
+        ):
+            raise EmbeddingError(
+                "local semantic embedding requires a pinned revision and token limit; "
+                "use text prefixes for encoding"
+            )
         self.config = config
-        self._inner = SentenceTransformerEmbedder(config.spec(), batch_size=config.batch_size)
+        self._inner: SentenceTransformerEmbedder | None = None
 
     def _raw(self, texts: list[str], task_type: str | None) -> list[list[float]]:
+        if self._inner is None:
+            self._inner = SentenceTransformerEmbedder(
+                self.config.spec(), local_files_only=True, batch_size=self.config.batch_size
+            )
         return self._inner.embed(texts)
 
 
