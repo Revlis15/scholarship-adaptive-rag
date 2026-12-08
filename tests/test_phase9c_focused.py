@@ -16,6 +16,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
+from unittest.mock import patch
 from urllib.parse import unquote
 
 import pytest
@@ -290,24 +291,10 @@ def _building(db: dict[str, str], tmp: Path, index_id: str, *, approved: bool = 
     """An index left BUILDING with its chunk sets materialised (the approval expired at the commit
     decision), so a seal can be driven by hand. Returns the chunk set IDs. ``approved``: the
     authority recorded its seal approval first."""
-    from sarag.jobs.admission import ApprovalPolicy
-
     if not (tmp / MK).exists():
         p7._stage(tmp)
-    allow = allowlist_for(MANIFEST, "raw/dev-synthetic-phase7/", index_id=index_id, manifest_key=MK)
-    calls = {"n": 0}
-    real = ApprovalPolicy(allow)
-
-    class ExpireAtCommit(ApprovalPolicy):
-        def assert_active(self) -> None:
-            calls["n"] += 1
-            if calls["n"] > 1 + len(MANIFEST["documents"]):  # start + one per document
-                from sarag.jobs.admission import AdmissionDenied
-
-                raise AdmissionDenied("DENY_EXPIRED")
-            real.assert_active()
-
-    result = _elt(db, tmp, index_id, approved=approved, policy=ExpireAtCommit(allow))
+    with _expire_at_commit():
+        result = _elt(db, tmp, index_id, approved=approved)
     assert result.stopped == "DENY_EXPIRED" and result.index_state is None
     from sarag.storage.postgres import connect
 
@@ -319,6 +306,29 @@ def _building(db: dict[str, str], tmp: Path, index_id: str, *, approved: bool = 
                 " JOIN rag.documents d USING (document_id) WHERE d.admission = 'ADMITTED'"
             ).fetchall()
         ]
+
+
+def _expire_at_commit() -> Any:
+    """Expire at the seal callback even when earlier I/O checks are added."""
+    from sarag.jobs.admission import AdmissionDenied
+    from sarag.storage.postgres import RagRepository
+
+    original = RagRepository.commit_index
+
+    def expired() -> None:
+        raise AdmissionDenied("DENY_EXPIRED")
+
+    def commit(
+        repo: RagRepository,
+        index: str,
+        digest: str,
+        members: list[str],
+        run: Any,
+        check_active: Callable[[], None],
+    ) -> str:
+        return original(repo, index, digest, members, run, expired)
+
+    return patch.object(RagRepository, "commit_index", commit)
 
 
 def _seal(db: dict[str, str], index_id: str, sets: list[str], hook: Callable[[], None]) -> Any:
@@ -1484,7 +1494,6 @@ def test_a_gcs_store_seals_exactly_the_approved_object_keys(
     gs://<bucket>/<prefix> is no store root). The approved keys seal and are served."""
     from sarag.adapters.blobstore import GcsBlobStore, LocalBlobStore
     from sarag.app.pg_rag import PgRag
-    from sarag.jobs.admission import AdmissionDenied, ApprovalPolicy
     from sarag.jobs.elt import run_elt
     from sarag.pipeline.embedding import make_embedder
     from sarag.storage.postgres import RagRepository, connect
@@ -1504,17 +1513,7 @@ def test_a_gcs_store_seals_exactly_the_approved_object_keys(
     bucket.objects[MK] = manifest_bytes(deep)
     approve(db["approver"], deep, ns, index_id="ix", manifest_key=MK)
     allow = allowlist_for(deep, ns, index_id="ix", manifest_key=MK)
-    calls = {"n": 0}
-    real = ApprovalPolicy(allow)
-
-    class ExpireAtCommit(ApprovalPolicy):  # leaves the index BUILDING, as _building does
-        def assert_active(self) -> None:
-            calls["n"] += 1
-            if calls["n"] > 1 + len(deep["documents"]):
-                raise AdmissionDenied("DENY_EXPIRED")
-            real.assert_active()
-
-    with connect(db["rag"]) as conn:
+    with _expire_at_commit(), connect(db["rag"]) as conn:
         result = run_elt(
             store=LocalBlobStore(tmp_path),
             raw_store=GcsBlobStore("sl-raw-dev", client=client),
@@ -1524,7 +1523,6 @@ def test_a_gcs_store_seals_exactly_the_approved_object_keys(
             embedder=make_embedder(CFG.embedding, {}),
             index_id="ix",
             allowlist=allow,
-            policy=ExpireAtCommit(allow),
             log=lambda *a, **k: None,
         )
     assert result.stopped == "DENY_EXPIRED" and result.index_state is None

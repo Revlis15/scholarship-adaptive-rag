@@ -298,9 +298,6 @@ class ApprovalPolicy:
 
     def assert_active(self) -> None:
         p = self.allowlist.payload
-        now = self.clock()
-        if not p.issued_at <= now < p.expires_at:
-            raise AdmissionDenied("DENY_EXPIRED")
         revoked: frozenset[str] = frozenset()
         if self.source is not None:
             try:
@@ -308,6 +305,9 @@ class ApprovalPolicy:
             except Exception:  # any read failure: the policy is unknown, so nothing proceeds
                 raise AdmissionDenied("DENY_POLICY_UNAVAILABLE") from None
             self.min_epoch = max(self.min_epoch, floor)
+        # The revocation lookup can block, so use the time at the decision.
+        if not p.issued_at <= self.clock() < p.expires_at:
+            raise AdmissionDenied("DENY_EXPIRED")
         if p.approval_epoch < self.min_epoch or p.allowlist_id in revoked:
             raise AdmissionDenied("DENY_REVOKED")
 

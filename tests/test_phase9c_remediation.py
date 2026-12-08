@@ -26,7 +26,7 @@ import time
 import urllib.request
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -143,7 +143,8 @@ def test_allowlist_v1_and_wrong_run_binding_are_refused(tmp_path: Path) -> None:
         store, repo = sec.SpyStore(tmp_path), sec.SpyRepo()
         with pytest.raises(AdmissionDenied, match="DENY_APPROVAL_BINDING"):
             _elt(tmp_path, allowlist, store=store, repo=repo)
-        assert repo.runs == 0 and store.reads == [MK] and store.writes == [], field
+        expected_reads = [MK] if field == "manifest_sha256" else []
+        assert repo.runs == 0 and store.reads == expected_reads and store.writes == [], field
 
 
 def _elt(root: Path, allowlist: Any, *, store: Any = None, repo: Any = None, **kw: Any) -> Any:
@@ -172,16 +173,16 @@ THREE = [
 
 
 def test_expiry_during_a_job_stops_before_the_next_read(tmp_path: Path) -> None:
-    """Fake clock: valid at start and for the first document, expired before the second."""
+    """A document read can outlive approval. Its bytes must not become a parsed artifact."""
     manifest = sec._stage(tmp_path, THREE)
     allowlist = sec._al(manifest)
-    ticks = iter([0, 0])
-    expired = allowlist.payload.expires_at + timedelta(seconds=1)
+    store, repo = sec.SpyStore(tmp_path), sec.SpyRepo()
 
     def clock() -> datetime:
-        return datetime.now(UTC) if next(ticks, None) is not None else expired
+        if THREE[0]["key"] in store.reads:
+            return allowlist.payload.expires_at
+        return allowlist.payload.issued_at
 
-    store, repo = sec.SpyStore(tmp_path), sec.SpyRepo()
     result = _elt(
         tmp_path,
         allowlist,
@@ -191,6 +192,7 @@ def test_expiry_during_a_job_stops_before_the_next_read(tmp_path: Path) -> None:
     )
     assert result.stopped == "DENY_EXPIRED" and result.status == "FAILED"
     assert [k for k in store.reads if k != MK] == [THREE[0]["key"]]  # no read after expiry
+    assert store.writes == []
     assert not repo.members and result.index_state is None  # nothing committed
     assert ("quarantine", "idx") not in repo.calls  # expiry stops; it does not revoke
 
@@ -212,7 +214,43 @@ def test_unreadable_policy_fails_closed_before_any_read(tmp_path: Path) -> None:
             repo=repo,
             policy=ApprovalPolicy(allowlist, source=_Unavailable()),
         )
-    assert store.reads == [MK] and repo.runs == 0 and repo.calls == []
+    assert store.reads == [] and repo.runs == 0 and repo.calls == []
+
+
+def test_policy_expiry_during_revocation_lookup(tmp_path: Path) -> None:
+    allowlist = sec._al(sec._stage(tmp_path, THREE))
+    now = allowlist.payload.issued_at
+
+    class SlowRevocations:
+        def revocations(self) -> tuple[int, frozenset[str]]:
+            nonlocal now
+            now = allowlist.payload.expires_at
+            return 1, frozenset()
+
+    with pytest.raises(AdmissionDenied, match="DENY_EXPIRED"):
+        ApprovalPolicy(allowlist, source=SlowRevocations(), clock=lambda: now).assert_active()
+
+
+def test_expiry_while_waiting_for_missing_embeddings_prevents_call(tmp_path: Path) -> None:
+    allowlist = sec._al(sec._stage(tmp_path, THREE))
+    now = allowlist.payload.issued_at
+
+    class SlowRepo(sec.SpyRepo):
+        def missing_embeddings(self, *args: Any) -> Any:
+            nonlocal now
+            now = allowlist.payload.expires_at
+            return super().missing_embeddings(*args)
+
+    repo, embedder = SlowRepo(), sec.SpyEmbedder()
+    result = _elt(
+        tmp_path,
+        allowlist,
+        repo=repo,
+        embedder=embedder,
+        policy=ApprovalPolicy(allowlist, source=repo, clock=lambda: now),
+    )
+    assert result.stopped == "DENY_EXPIRED"
+    assert not embedder.texts and not repo.members
 
 
 # ==== C3: the 11 acceptance cases through the sanitized adapter ================================

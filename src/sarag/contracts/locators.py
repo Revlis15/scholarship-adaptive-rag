@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
+from sarag.contracts.gold_locators import GoldCitationLocator
 from sarag.contracts.ids import canonical_json
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
@@ -75,7 +76,10 @@ class XlsxLocator(BaseModel):
     col: PositiveInt
 
 
-TypedLocator = Annotated[PdfLocator | HtmlLocator | XlsxLocator, Field(discriminator="kind")]
+TypedLocator = Annotated[
+    PdfLocator | HtmlLocator | XlsxLocator | GoldCitationLocator,
+    Field(discriminator="kind"),
+]
 
 
 def locator_within(inner: TypedLocator, outer: TypedLocator) -> bool:
@@ -87,7 +91,7 @@ def locator_within(inner: TypedLocator, outer: TypedLocator) -> bool:
             inner.element_path == outer.element_path
             or inner.element_path.startswith(outer.element_path + "/")
         )
-    if isinstance(inner, XlsxLocator) and isinstance(outer, XlsxLocator):
+    if isinstance(inner, (XlsxLocator, GoldCitationLocator)):
         return inner == outer
     return False
 

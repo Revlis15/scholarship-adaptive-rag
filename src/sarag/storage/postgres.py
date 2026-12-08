@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from sarag.contracts.gold_locators import check_gold_citation
 from sarag.pipeline.chunkers import PipelineChunk
 from sarag.pipeline.config import EmbeddingConfig
 from sarag.pipeline.experiments import ExperimentRecord
@@ -848,13 +849,38 @@ class PgIndexSearch:
         rows = self._c.execute(
             "SELECT "
             + _CHUNK_COLUMNS
+            + ", d.metadata, d.source_sha256, d.metadata->>'edition'"
             + " FROM rag.chunks c JOIN rag.chunk_sets s USING (chunk_set_id)"
             " JOIN rag.index_members m ON m.chunk_set_id = c.chunk_set_id AND m.index_id = %s"
             " JOIN rag.documents d ON d.document_id = c.document_id AND d.admission = 'ADMITTED'"
             " WHERE c.chunk_id = ANY(%s)",
             (self._index, list(chunk_ids)),
         ).fetchall()
-        return {r[0]: _chunk(r) for r in rows}
+        result = {}
+        for row in rows:
+            chunk = _chunk(row)
+            identity = row[9].get("gold")
+            namespace = self.binding.get("namespace")
+            configuration = {
+                "sanitized-strict/": "STRICT_VERIFIED",
+                "sanitized-extended/": "EXTENDED_INTERNAL",
+            }.get(str(namespace), "")
+            if identity is not None and (
+                not isinstance(identity, dict)
+                or not chunk.locators
+                or identity.get("sanitized_sha256") != row[10]
+                or identity.get("edition") != row[11]
+            ):
+                raise IndexConflict("GOLD_CITATION_LINEAGE")
+            for locator in chunk.locators:
+                if identity is None and locator.get("kind") != "gold_sanitized":
+                    continue
+                try:
+                    check_gold_citation(locator, chunk.document_id, configuration, identity)
+                except ValueError:
+                    raise IndexConflict("GOLD_CITATION_LINEAGE") from None
+            result[chunk.chunk_id] = chunk
+        return result
 
     def chunk(self, chunk_id: str) -> PipelineChunk | None:
         return self.hydrate([chunk_id]).get(chunk_id)

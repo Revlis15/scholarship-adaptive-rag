@@ -107,6 +107,12 @@
       "sha256": "bb506eceb9cf465275675ee80a4c94da11bff4a6c8b40f25f2abf8d4ce40dd01",
       "byte_length": 38686,
       "mime": "application/json"
+    },
+    {
+      "path": "gold_adapter_cases.jsonl",
+      "sha256": "b6ed1f25ed30d6bc80222c46e8b59e736e2bd94c406ef5f9bd8612ed33f06b20",
+      "byte_length": 9681,
+      "mime": "application/x-ndjson"
     }
   ]
 }

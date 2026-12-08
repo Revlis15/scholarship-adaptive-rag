@@ -47,15 +47,18 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sarag.adapters.blobstore import BlobConflict, BlobStore, ObjectTooLarge
+from sarag.adapters.gold import GOLD_MIME, NAMESPACES, GoldDenied
+from sarag.adapters.parsers.gold_json import GoldEltInputStore, GoldJsonImporter
 from sarag.adapters.parsers.html import HtmlParserAdapter
 from sarag.adapters.parsers.pdf import PdfParserAdapter
 from sarag.adapters.parsers.sanitized_json import SanitizedJsonImporter, SanitizedRejected
+from sarag.contracts.gold_locators import GoldCitationIdentity
 from sarag.contracts.ids import content_id, sha256_hex
 from sarag.domain.knowledge.ports import ParserAdapter, TransientExtractionError
 from sarag.jobs.admission import AdmissionDenied, ApprovalPolicy, VerifiedAllowlist
 from sarag.pipeline.chunkers import Segment, make_chunker
 from sarag.pipeline.config import PipelineConfig
-from sarag.pipeline.embedding import TextEmbedder
+from sarag.pipeline.embedding import HashingEmbedder, TextEmbedder
 from sarag.storage.postgres import DocumentConflict, IndexConflict, RagRepository
 
 
@@ -74,6 +77,7 @@ class DocumentMetadata(BaseModel):
     raw_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     generation: str | None = Field(default=None, max_length=40)
     configurations: list[str] | None = Field(default=None, max_length=10)
+    gold: GoldCitationIdentity | None = None
 
 
 class SourceDocument(BaseModel):
@@ -127,7 +131,7 @@ def default_parsers() -> dict[str, Any]:
     }
 
 
-def parser_key(adapter: ParserAdapter | SanitizedJsonImporter) -> str:
+def parser_key(adapter: ParserAdapter | SanitizedJsonImporter | GoldJsonImporter) -> str:
     return content_id(
         "pipeline_parser",
         {
@@ -213,6 +217,15 @@ def _admit_run(
     allowlist: VerifiedAllowlist,
 ) -> tuple[SourceManifest, str, _EmbeddingLedger | None]:
     """Stage 1: everything about the run that can be refused before any state is written."""
+    # Check the requested object key and build before opening the manifest. The
+    # actual manifest bytes and corpus label are checked separately after read.
+    allowlist.check_run(
+        manifest_key=manifest_key,
+        manifest_sha256=allowlist.payload.binding.manifest_sha256,
+        corpus_label=allowlist.corpus_label,
+        pipeline_config_hash=config.config_hash,
+        index_id=index_id,
+    )
     try:
         manifest_bytes = read_bounded(raw, manifest_key, MAX_MANIFEST_BYTES)
         manifest = SourceManifest.model_validate_json(manifest_bytes)
@@ -257,10 +270,54 @@ def run_elt(
 ) -> EltResult:
     parsers = parsers or default_parsers()
     raw = raw_store or store  # the input may live in its own bucket; the job only reads it
+    gold = parsers.get(GOLD_MIME)
+    if isinstance(gold, GoldJsonImporter) and (
+        not isinstance(raw, GoldEltInputStore) or raw is store or raw.catalog != gold.catalog
+    ):
+        raise AdmissionDenied("DENY_GOLD_STORE")
     policy = policy or ApprovalPolicy(allowlist, source=repo)
+    policy.assert_active()
     manifest, manifest_sha, ledger = _admit_run(
         raw, manifest_key, config, embedder, index_id, allowlist
     )
+    if isinstance(gold, GoldJsonImporter):
+        catalog = gold.catalog
+        if (
+            type(embedder) is not HashingEmbedder
+            or embedder.config != config.embedding
+            or config.embedding.provider != "hashing_test"
+            or config.generation.provider != "none"
+            or allowlist.payload.remote_embedding is not None
+            or allowlist.payload.corpus_class != "research"
+            or allowlist.corpus_label != catalog.elt_corpus_label
+            or allowlist.payload.namespace != NAMESPACES[catalog.configuration] + "/"
+            or len(manifest.documents) != len(catalog.bindings)
+            or {doc.document_id for doc in manifest.documents} != set(catalog.bindings)
+            or {entry.document_id for entry in allowlist.payload.entries} != set(catalog.bindings)
+        ):
+            raise AdmissionDenied("DENY_GOLD_RUN")
+        for doc in manifest.documents:
+            allowlist.check(
+                document_id=doc.document_id,
+                input_ref=doc.raw_key,
+                sha256=doc.sha256,
+                mime=doc.mime,
+                admission=doc.admission,
+                edition=doc.metadata.edition,
+                parser=parser_key(gold),
+            )
+            if doc.mime != GOLD_MIME or doc.metadata.gold is None:
+                raise AdmissionDenied("DENY_GOLD_RUN")
+            try:
+                gold.check_document(
+                    doc.document_id,
+                    doc.metadata.edition,
+                    doc.sha256,
+                    doc.raw_key,
+                    doc.metadata.gold.model_dump(mode="json"),
+                )
+            except GoldDenied as denied:
+                raise AdmissionDenied(denied.code) from None
     policy.assert_active()
     chunker = make_chunker(config.chunking)
     chunking_hash = config.chunking.config_hash
@@ -321,12 +378,14 @@ def run_elt(
         current = "fetch"
         try:
             data = _fetch(raw, doc, max_document_bytes)
+            policy.assert_active()  # the store read may have outlived approval
             step(doc, "fetch", "DONE", bytes=len(data))
             current = "parse"
             pkey = parser_key(adapter)
             segments, problems, reused = _parse(
-                store, repo, doc, adapter, pkey, data, raw.uri(doc.raw_key)
+                store, repo, doc, adapter, pkey, data, raw.uri(doc.raw_key), policy
             )
+            policy.assert_active()
             # Only validated bytes create or refresh the document row (C3).
             repo.upsert_document(
                 {
@@ -407,8 +466,10 @@ def run_elt(
                 texts = [c.text for c in missing]
                 if ledger is not None:
                     ledger.spend(texts)  # before the call: an exhausted budget sends nothing
+                policy.assert_active()  # an approval check before fetch does not cover embedding
                 started = time.perf_counter()
                 vectors = embedder.embed_documents(texts)
+                policy.assert_active()
                 repo.save_embeddings(
                     model_key, zip((c.chunk_id for c in missing), vectors, strict=True)
                 )
@@ -487,12 +548,21 @@ def _parse(
     pkey: str,
     data: bytes,
     capture_ref: str,
+    policy: ApprovalPolicy,
 ) -> tuple[list[dict[str, Any]], list[str], bool]:
     """Segments of the validated bytes, their QA problems, and whether a verified cached parse
     was reused. A cached artifact is reused only if its own digest and its lineage match;
     otherwise the document fails (a tampered cache is reported, never repaired silently)."""
     parsed_key = f"parsed/{doc.sha256}/{pkey}.json"
-    if isinstance(adapter, SanitizedJsonImporter):
+    if isinstance(adapter, GoldJsonImporter):
+        try:
+            segments = adapter.import_segments(data, doc.document_id)
+        except GoldDenied as denied:
+            raise _DocFailure("parse", denied.code) from None
+        except ValidationError:
+            raise _DocFailure("parse", "DENY_LOCATOR") from None
+        findings: list[dict[str, Any]] = []
+    elif isinstance(adapter, SanitizedJsonImporter):
         try:
             segments = adapter.import_segments(
                 data,
@@ -502,7 +572,7 @@ def _parse(
             )
         except SanitizedRejected as rejected:
             raise _DocFailure("parse", rejected.code) from None
-        findings: list[dict[str, Any]] = []
+        findings = []
     else:
         prior = repo.parsed(doc.sha256, pkey)
         if prior is not None and prior[2] is not None:
@@ -534,6 +604,7 @@ def _parse(
                 for b in extraction.blocks
             ]
             findings = [{"code": f.code, "severity": f.severity.value} for f in extraction.findings]
+    policy.assert_active()  # do not materialize a parse that completed after approval
     artifact = {
         "source_sha256": doc.sha256,
         "parser": {

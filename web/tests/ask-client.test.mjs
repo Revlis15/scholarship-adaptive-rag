@@ -63,6 +63,31 @@ test("positive controls: every locator kind, several citations, a citation that 
   assert.equal(classifyResponse(200, { ...answer, action: "CLARIFY", answer: null, citations: [] }).kind, "answer");
 });
 
+test("Gold citations bind the exact evidence, source and cohort and render its actual address", () => {
+  const loc = {
+    kind: "gold_sanitized",
+    identity: { document_id: "s", edition: "1", sanitized_sha256: "a".repeat(64),
+      snapshot_version: "test-snapshot", configuration: "STRICT_VERIFIED",
+      approval_digest: "b".repeat(64) },
+    block_ordinal: 0,
+    locator: { page: 2, bbox: null, table: "p2-t0", row: 0, column: 1 },
+  };
+  const response = (refs, primary = loc, source = "s") => withCitation({
+    span_refs: refs, anchor: { ...anchor(), locator: primary, source_variant_id: source },
+  });
+  assert.equal(classifyResponse(200, response([loc])).kind, "answer");
+  assert.match(locatorText(loc), /Trang 2.*bảng p2-t0.*hàng 0, cột 1/);
+  refused(response([loc], loc, "foreign"));
+  refused(response([{ ...loc, block_ordinal: 1 }]));
+  refused(response([loc, { ...loc, identity: { ...loc.identity, configuration: "EXTENDED_INTERNAL" } }]));
+  for (const bad of [
+    { ...loc, locator: { ...loc.locator, page: 0 } },
+    { ...loc, locator: { ...loc.locator, row: -1 } },
+    { ...loc, locator: "https://example.invalid/" },
+    { ...loc, cells: [{ locator: "/html/body/p", text: "unexpected" }] },
+  ]) refused(response([bad], bad));
+});
+
 test("error envelopes stay errors and keep code, trace and Retry-After", () => {
   const out = classifyResponse(503, { error: { code: "BACKEND_WAKING", message: "m", trace_id: "t" } }, "30");
   assert.deepEqual(out, { kind: "error", code: "BACKEND_WAKING", message: "m", traceId: "t", status: 503, retryAfter: "30" });
