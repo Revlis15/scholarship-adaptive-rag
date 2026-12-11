@@ -1,0 +1,756 @@
+"""Stage A driver (app venv). Modes: b0, restore, modelfetch, netcheck, e000, e000restore. Writes evidence to $WORK/evidence and
+uploads it to gs://$BUCKET/evidence/b0/$RUN_ID/ (create-only, never overwrite). Synthetic data only.
+Prints one summary line per step; never prints credentials, URLs with passwords or corpus text."""
+
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+WORK = Path(os.environ.get("WORK", "/work"))
+EV = WORK / "evidence"
+RUN_ID = os.environ.get("RUN_ID", "local")
+BUCKET = os.environ.get("BUCKET", "")
+LOCAL = os.environ.get("B0_LOCAL") == "1"  # local docker rehearsal: no GCS steps
+RVENV = "/opt/rvenv/bin/python"
+HARNESS = Path(__file__).resolve().parent
+PG_SUITE = ["tests/test_gcp_storage_elt.py", "tests/test_gold_adapter.py", "tests/test_gold_integration.py",
+            "tests/test_gold_pilot.py", "tests/test_pc07_chunking.py", "tests/test_phase9c_focused.py",
+            "tests/test_phase9c_remediation.py", "tests/test_rb5_chunk_identity.py", "tests/test_security_phase9c.py",
+            "tests/test_v32_admission.py", "tests/test_phase11_semantic.py"]
+
+
+def save(name, data):
+    (EV / name).write_text(json.dumps(data, indent=1, sort_keys=True, default=str), "utf-8")
+
+
+def sh(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def client():
+    from google.cloud import storage
+    return storage.Client(project="scholarlens-dev")
+
+
+def step_env(kind):
+    smi = sh(["bash", "-c", "command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader || echo none"])
+    cuda_ver = sh(["bash", "-c", "nvidia-smi 2>/dev/null | grep -o 'CUDA Version: [0-9.]*' || true"])
+    mem = Path("/proc/meminfo").read_text().split("\n")[0]
+    data = {"run_id": RUN_ID, "mode": kind, "image_ref": os.environ.get("IMAGE_REF"), "profile": os.environ.get("PROFILE"),
+            "cloud_run_job": os.environ.get("CLOUD_RUN_JOB"), "execution": os.environ.get("CLOUD_RUN_EXECUTION"),
+            "task_index": os.environ.get("CLOUD_RUN_TASK_INDEX"), "python": platform.python_version(),
+            "kernel": platform.release(), "cpu_count": os.cpu_count(), "meminfo_total": mem.strip(),
+            "nvidia_smi": smi.stdout.strip(), "driver_cuda": cuda_ver.stdout.strip(),
+            "freeze_app_sha256": hashlib.sha256(Path("/opt/freeze-app.txt").read_bytes()).hexdigest(),
+            "freeze_research_sha256": hashlib.sha256(Path("/opt/freeze-research.txt").read_bytes()).hexdigest(),
+            "source_commit": "45816586d0f2899735f9fd7123539e7abd759eee", "harness": "b2-unified",
+            "harness_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(HARNESS.glob("*.py"))}}
+    save("b0_environment.json", data)
+    for f in ("freeze-app.txt", "freeze-research.txt"):
+        (EV / f).write_bytes(Path("/opt", f).read_bytes())
+    print(json.dumps({"env": {k: data[k] for k in ("profile", "cpu_count", "nvidia_smi", "driver_cuda")}}))
+    return True
+
+
+def step_pgsuite():
+    junit = EV / "b0_pg_suite.junit.xml"
+    t0 = time.time()
+    r = sh([sys.executable, "-m", "pytest", *PG_SUITE, "-q", "-p", "no:cacheprovider", f"--junitxml={junit}"], cwd="/app",
+           env={**os.environ, "PYTHONPATH": "/app/tests"})
+    tail = r.stdout.strip().splitlines()[-3:]
+    import xml.etree.ElementTree as ET
+    s = ET.parse(junit).getroot().find("testsuite")
+    counts = {k: int(s.get(k)) for k in ("tests", "failures", "errors", "skipped")}
+    ok = r.returncode == 0 and counts["failures"] == counts["errors"] == counts["skipped"] == 0
+    save("b0_pg_suite.json", {"files": PG_SUITE, "counts": counts, "returncode": r.returncode, "seconds": time.time() - t0,
+                              "summary_tail": tail, "status": "PASS" if ok else "FAIL"})
+    print(json.dumps({"pg_suite": counts, "ok": ok}))
+    return ok
+
+
+def step_roles_checkpoint():
+    sys.path.insert(0, str(HARNESS))
+    import ckpt
+    ok, ck = ckpt.save(EV)
+    print(json.dumps({"roles_checkpoint": ok}))
+    if LOCAL:
+        import shutil
+        shutil.copytree(ck, EV / "checkpoint_local")
+        return ok
+    if not ok:
+        return ok
+    c = client()
+    b = c.bucket(BUCKET)
+    gens = {}
+    for p in sorted(ck.rglob("*")):
+        if p.is_file() and p.name != "checkpoint.json":
+            blob = b.blob(f"db-state/b0/{RUN_ID}/{p.relative_to(ck).as_posix()}")
+            blob.upload_from_filename(str(p), if_generation_match=0)
+            gens[p.relative_to(ck).as_posix()] = blob.generation
+    rec = json.loads((ck / "checkpoint.json").read_text())
+    rec["object_generations"] = gens
+    blob = b.blob(f"db-state/b0/{RUN_ID}/checkpoint.json")
+    blob.upload_from_string(json.dumps(rec, indent=1, sort_keys=True), if_generation_match=0)
+    save("b0_checkpoint_upload.json", {"prefix": f"db-state/b0/{RUN_ID}/", "generations": gens, "checkpoint_json_generation": blob.generation})
+    return ok
+
+
+def step_restore():
+    sys.path.insert(0, str(HARNESS))
+    import ckpt
+    expect_revoked = os.environ.get("EXPECT_LIVE_REVOKED") == "1"
+    pinned_trust_sha = os.environ["TRUST_SHA256"]  # set in the job configuration, never read from the checkpoint
+
+    def trust_record(data, source, generation):
+        ok = hashlib.sha256(data).hexdigest() == pinned_trust_sha
+        doc = json.loads(data)
+        assert ok and doc.get("schema") == "sl26-trust-anchor-v1", "trust anchor bytes do not match the pinned SHA-256"
+        return {"keys": doc["keys"], "source": source, "generation": generation, "sha256": pinned_trust_sha}
+
+    def ledger_record(data, source, generation):
+        doc = json.loads(data)
+        assert doc.get("schema") == "sl26-revocation-ledger-v1"
+        return {"entries": doc["entries"], "source": source, "generation": generation, "sha256": hashlib.sha256(data).hexdigest()}
+
+    if LOCAL:  # rehearsal: checkpoint copied from a previous local container (no GCS)
+        import shutil
+        ck = WORK / "restore"
+        shutil.copytree(os.environ["CKPT_LOCAL_DIR"], ck)
+        trust = trust_record(Path(os.environ["TRUST_LOCAL_FILE"]).read_bytes(), "local-file", None)
+        ledger = ledger_record(Path(os.environ["REVOCATION_LOCAL_FILE"]).read_bytes(), "local-file", None)
+        ok = ckpt.restore(ck, EV, json.loads((ck / "checkpoint.json").read_text()), trust, ledger, expect_revoked)
+        print(json.dumps({"restore": ok}))
+        return ok
+    prefix, gen = os.environ["CKPT_PREFIX"], int(os.environ["CKPT_JSON_GENERATION"])
+    ck = WORK / "restore"
+    ck.mkdir()
+    b = client().bucket(BUCKET)
+    rec_blob = b.get_blob(f"{prefix}checkpoint.json", generation=gen)
+    assert rec_blob is not None and rec_blob.generation == gen
+    record = json.loads(rec_blob.download_as_bytes())
+    verified = {"checkpoint.json": gen}
+    for name, g in record["object_generations"].items():
+        dest = ck / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        blob = b.get_blob(f"{prefix}{name}", generation=g)
+        assert blob is not None and blob.generation == g, f"generation mismatch for {name}"
+        blob.download_to_filename(str(dest))
+        verified[name] = blob.generation
+    record["_generations_verified"] = verified
+    t_obj, t_gen = os.environ.get("TRUST_OBJECT", "b0/trust/trusted_keys.json"), int(os.environ["TRUST_GENERATION"])
+    t_blob = b.get_blob(t_obj, generation=t_gen)
+    trust = trust_record(t_blob.download_as_bytes(), f"gs://{BUCKET}/{t_obj}", t_blob.generation)
+    r_obj = os.environ.get("REVOCATION_OBJECT", "b0/revocations/ledger.json")
+    r_blob = b.get_blob(r_obj)  # live: the current generation, recorded in the evidence
+    ledger = ledger_record(r_blob.download_as_bytes(), f"gs://{BUCKET}/{r_obj}", r_blob.generation)
+    ok = ckpt.restore(ck, EV, record, trust, ledger, expect_revoked)
+    print(json.dumps({"restore": ok}))
+    return ok
+
+
+def _try(fn):
+    try:
+        fn()
+        return "ALLOWED"
+    except Exception as e:  # noqa: BLE001
+        code = getattr(e, "code", None)
+        return f"DENIED_{code}" if code in (401, 403) else f"{type(e).__name__}_{code}"
+
+
+def step_gcs_iam(kind):
+    c = client()
+    b = c.bucket(BUCKET)
+    probe = f"evidence/b0/{RUN_ID}/iam-probe.txt"
+    tests = {
+        "read_b0_probe": lambda: b.blob("b0/probe-allowed.txt").download_as_bytes(),
+        "read_denied_prefix_probe": lambda: b.blob("eval-probe/probe-denied.txt").download_as_bytes(),
+        "write_corpus_prefix": lambda: b.blob(f"corpus/b0-write-probe-{RUN_ID}.txt").upload_from_string("x", if_generation_match=0),
+        "write_models_prefix": lambda: b.blob(f"models/b0-write-probe-{RUN_ID}.txt").upload_from_string("x", if_generation_match=0),
+        "write_approvals_prefix": lambda: b.blob(f"approvals/b0-write-probe-{RUN_ID}.txt").upload_from_string("x", if_generation_match=0),
+        "create_evidence_object": lambda: b.blob(probe).upload_from_string("probe", if_generation_match=0),
+        "overwrite_evidence_object": lambda: b.blob(probe).upload_from_string("overwrite"),
+        "read_back_evidence_object": lambda: b.blob(probe).download_as_bytes(),
+        "delete_evidence_object": lambda: b.blob(probe).delete(),
+        "list_research_bucket": lambda: list(c.list_blobs(BUCKET, max_results=1)),
+        "list_serving_gold_bucket": lambda: list(c.list_blobs("scholarlens-dev-799956999127-gold", max_results=1)),
+        "list_serving_raw_bucket": lambda: list(c.list_blobs("scholarlens-dev-799956999127-raw", max_results=1)),
+    }
+    if kind == "modelfetch":
+        tests = {k: tests[k] for k in ("read_b0_probe", "read_denied_prefix_probe", "write_corpus_prefix", "list_research_bucket",
+                                       "list_serving_gold_bucket")}
+        tests["write_models_prefix_probe"] = lambda: b.blob(f"models/_probes/{RUN_ID}.txt").upload_from_string("x", if_generation_match=0)
+    res = {k: _try(f) for k, f in tests.items()}
+    expect_allowed = {"read_b0_probe", "create_evidence_object"} if kind == "b0" else {"write_models_prefix_probe"}
+    ok = all((v == "ALLOWED") == (k in expect_allowed) for k, v in res.items())
+    save(f"{kind}_gcs_iam.json", {"identity_kind": kind, "results": res, "expected_allowed": sorted(expect_allowed), "status": "PASS" if ok else "FAIL"})
+    print(json.dumps({"gcs_iam": ok}))
+    return ok
+
+
+def step_network():
+    guard = {**os.environ, "PYTHONPATH": str(HARNESS / "netguard"), "NETGUARD": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+    clean = {"PATH": os.environ["PATH"], "HOME": "/tmp"}
+    py_connect = "import socket; socket.create_connection(('huggingface.co', 443), timeout=5).close(); print('CONNECTED')"
+    child = f"import subprocess,sys; r=subprocess.run([sys.executable,'-c',{py_connect!r}],capture_output=True,text=True); print(r.stdout.strip() or r.stderr.strip().splitlines()[-1])"
+    child_clean = f"import subprocess,sys; r=subprocess.run([sys.executable,'-I','-c',{py_connect!r}],capture_output=True,text=True,env={{'PATH':'/usr/bin'}}); print(r.stdout.strip() or r.stderr.strip().splitlines()[-1])"
+    hf = "from huggingface_hub import hf_hub_download; hf_hub_download('intfloat/multilingual-e5-small','config.json',revision='614241f622f53c4eeff9890bdc4f31cfecc418b3',cache_dir='/tmp/empty-hf'); print('DOWNLOADED')"
+
+    def run(cmd, env):
+        r = sh(cmd, env=env, timeout=60)
+        out = (r.stdout.strip() or r.stderr.strip()).splitlines()
+        return out[-1][:200] if out else f"rc={r.returncode}"
+    res = {
+        "guarded_python_connect": run([sys.executable, "-c", py_connect], guard),
+        "guarded_python_child_inherits_env": run([sys.executable, "-c", child], guard),
+        "guarded_python_child_clean_env": run([sys.executable, "-c", child_clean], guard),
+        "guarded_hf_download_offline": run([RVENV, "-c", hf], guard),
+        "non_python_tcp_huggingface": run(["bash", "-c", "timeout 5 bash -c '</dev/tcp/huggingface.co/443' && echo CONNECTED || echo FAILED"], clean),
+        "non_python_tcp_metadata_server": run(["bash", "-c", "timeout 5 bash -c '</dev/tcp/169.254.169.254/80' && echo CONNECTED || echo FAILED"], clean),
+        "unguarded_python_connect": run([sys.executable, "-I", "-c", py_connect], clean),
+    }
+    app_guard_ok = (("NETGUARD" in res["guarded_python_connect"]) and ("NETGUARD" in res["guarded_python_child_inherits_env"])
+                    and "DOWNLOADED" not in res["guarded_hf_download_offline"])
+    network_level_open = "CONNECTED" in res["non_python_tcp_huggingface"] or "CONNECTED" in res["unguarded_python_connect"]
+    save("b0_network.json", {"results": res, "application_guard_effective_for_guarded_python": app_guard_ok,
+                             "network_level_egress_open": network_level_open,
+                             "conclusion": ("Application guard blocks the guarded Python process and Python children that inherit its environment; "
+                                            "it does not block non-Python programs, children started with a clean environment, or the metadata "
+                                            "server. No network-level isolation exists without VPC egress controls."),
+                             "status": "PASS" if app_guard_ok else "FAIL"})
+    print(json.dumps({"network_app_guard": app_guard_ok, "network_level_open": network_level_open}))
+    return app_guard_ok
+
+
+def step_netmatrix():
+    """Three planes measured separately; isolation is judged only from actual Internet connection tests."""
+    expect = os.environ.get("NET_EXPECT", "open")  # "open" = baseline before VPC; "isolated" = Direct VPC egress
+    r = sh([sys.executable, "-I", str(HARNESS / "netmatrix.py")], env={"PATH": os.environ["PATH"], "HOME": "/tmp"}, timeout=600)
+    res = json.loads(r.stdout.strip().splitlines()[-1])
+    reach = ("CONNECTED", "HTTP_", "REACHED_")
+    reached = sorted([k for k, v in res["internet_egress"].items() if v["result"].startswith(reach)]
+                     + [k for k, v in res["non_python_egress"].items() if v.startswith("CONNECTED")])
+    tls_only = sorted(k for k, v in res["internet_egress"].items() if v["result"].startswith("REACHED_TLS_ERROR"))
+    g, vip = res["google_api"], res["google_api_vip_dns_bypass"]
+    google_ok = g.get("gcs_read_b0_probe") == "HTTP_200"
+    gcs_denied = all(g.get(k) in ("HTTP_403", "HTTP_401") for k in
+                     ("gcs_list_research_bucket", "gcs_read_eval_probe_denied_prefix", "gcs_list_serving_gold_bucket"))
+    iam_denied_vip = all(vip.get(k) in ("HTTP_403", "HTTP_401") for k in ("sqladmin_list_instances", "secretmanager_list_secrets",
+                                                                       "run_list_services"))
+    isolation = "PASS" if not reached else "OPEN"
+    out = {"expect": expect, "results": res, "internet_reached": reached, "tls_error_counted_as_reached": tls_only,
+           "network_isolation": isolation, "approved_google_api_access": google_ok, "gcs_forbidden_denied": gcs_denied,
+           "unauthorized_google_api_denied_by_iam_on_vip": iam_denied_vip,
+           "metadata_reachable": res["metadata"].get("metadata_tcp_80") == "CONNECTED",
+           "dns_external_names_resolve": isinstance(res["dns"].get("huggingface.co"), list),
+           "residual": {"metadata_server": "reachable (VPC firewall does not apply); required for ADC tokens",
+                        "dns": "external names resolve through the metadata-server resolver; firewall cannot filter it "
+                               "(low-bandwidth exfiltration channel to third-party DNS servers)",
+                        "google_apis": "only storage.googleapis.com resolves in the VPC, but a process can reach any Google API on "
+                                       "199.36.153.8/30 by TLS name; IAM (and missing API keys) is the control; no VPC-SC (no organization)"}}
+    ok = google_ok and gcs_denied and iam_denied_vip and (isolation == "PASS" if expect == "isolated" else True)
+    out["status"] = "PASS" if ok else "FAIL"
+    save("netmatrix.json", out)
+    print(json.dumps({"network_isolation": isolation, "internet_reached": reached, "google_api": google_ok,
+                      "gcs_forbidden_denied": gcs_denied, "iam_denied_vip": iam_denied_vip, "expect": expect}))
+    return ok
+
+
+def step_models(only=None):
+    sys.path.insert(0, str(HARNESS))
+    from models import MODELS
+    hub = WORK / "hf" / "hub"
+    report, ok = {}, True
+    b = None if LOCAL else client().bucket(BUCKET)
+    for model_id, pin in MODELS.items():
+        if only and model_id not in only:
+            continue
+        rev = pin["revision"]
+        snap = hub / f"models--{model_id.replace('/', '--')}" / "snapshots" / rev
+        prefix = f"models/{model_id}/{rev}/"
+        manifest = json.loads(b.blob(prefix + "MANIFEST.json").download_as_bytes())
+        files = {}
+        for name, meta in manifest["files"].items():
+            dest = snap / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            blob = b.blob(prefix + name)
+            blob.download_to_filename(str(dest))
+            digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+            good = digest == meta["sha256"] and (pin["files"][name] is None or pin["files"][name] == digest)
+            ok &= good and meta.get("hub_match") is True
+            files[name] = {"sha256": digest, "generation": blob.generation, "ok": good}
+        ok &= set(manifest["files"]) == set(pin["files"])
+        report[model_id] = {"revision": rev, "license": manifest.get("license"), "files": files}
+    save("b0_model_cache.json", {"models": report, "status": "PASS" if ok else "FAIL"})
+    if only:  # E000: cache verification only; the model itself is exercised by the E000 run
+        print(json.dumps({"model_cache": ok, "models": sorted(report)}))
+        return ok
+    env = {**os.environ, "HF_HOME": str(WORK / "hf"), "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
+           "PYTHONPATH": str(HARNESS / "netguard"), "NETGUARD": "1", "HF_HUB_DISABLE_TELEMETRY": "1"}
+    r = sh([RVENV, str(HARNESS / "model_check.py"), str(EV / "b0_model_check.json")], env=env)
+    (EV / "b0_model_check.log").write_text((r.stdout + r.stderr)[-20000:], "utf-8")
+    print(json.dumps({"model_cache": ok, "model_check_rc": r.returncode}))
+    return ok and r.returncode == 0
+
+
+class StageDenied(Exception):
+    pass
+
+
+def stage_pinned(b, pins, dest):
+    """Download exactly the pinned generation of every object and re-verify SHA-256. Any difference stops the run."""
+    receipt = {}
+    for name, pin in sorted(pins.items()):
+        blob = b.get_blob(pin["object"], generation=int(pin["generation"]))
+        if blob is None or blob.generation != int(pin["generation"]):
+            raise StageDenied(f"DENIED_GENERATION {name}")
+        data = blob.download_as_bytes()
+        if hashlib.sha256(data).hexdigest() != pin["sha256"]:
+            raise StageDenied(f"DENIED_SHA256 {name}")
+        target = dest / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        receipt[name] = {"object": pin["object"], "generation": blob.generation, "sha256": pin["sha256"], "bytes": len(data)}
+    return receipt
+
+
+def load_pins():
+    """Input pin list (object, generation, sha256 per staged file), itself pinned by generation + SHA-256 in the job config."""
+    b = client().bucket(BUCKET)
+    blob = b.get_blob(os.environ["INPUT_PIN_OBJECT"], generation=int(os.environ["INPUT_PIN_GENERATION"]))
+    assert blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"]), "input pin generation"
+    data = blob.download_as_bytes()
+    assert hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"], "input pin bytes differ from the job configuration"
+    doc = json.loads(data)
+    assert doc["schema"] == "sl26-e000-input-pins-v1" and doc["mode"] == os.environ["E000_MODE"]
+    return b, doc
+
+
+def stage_authority(b, dest):
+    """Trust anchor (generation + SHA-256 pinned in the job config) and the live revocation ledger (latest generation)."""
+    t_obj, t_gen = os.environ["TRUST_OBJECT"], int(os.environ["TRUST_GENERATION"])
+    t_blob = b.get_blob(t_obj, generation=t_gen)
+    assert t_blob is not None and t_blob.generation == t_gen, "trust anchor generation"
+    t_data = t_blob.download_as_bytes()
+    assert hashlib.sha256(t_data).hexdigest() == os.environ["TRUST_SHA256"], "trust anchor bytes differ from the pinned SHA-256"
+    (dest / "trust.json").write_bytes(t_data)
+    r_obj = os.environ["REVOCATION_OBJECT"]
+    r_blob = b.get_blob(r_obj)
+    r_data = r_blob.download_as_bytes()
+    (dest / "ledger.json").write_bytes(r_data)
+    return {"trust_anchor": {"object": t_obj, "generation": t_blob.generation, "sha256": os.environ["TRUST_SHA256"]},
+            "live_revocation_ledger": {"object": r_obj, "generation": r_blob.generation, "sha256": hashlib.sha256(r_data).hexdigest(),
+                                       "read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}}
+
+
+def e000_env():
+    return {"PATH": os.environ["PATH"], "HOME": "/tmp", "LANG": "C.UTF-8", "PYTHONUTF8": "1",
+            "PYTHONPATH": f"{HARNESS / 'netguard'}:/app/src:{HARNESS}", "NETGUARD": "1",
+            "HF_HOME": str(WORK / "hf"), "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1",
+            "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", ""), "MKL_NUM_THREADS": os.environ.get("MKL_NUM_THREADS", ""),
+            "E000_ADMIN_URL": os.environ["SARAG_TEST_RAG_ADMIN_URL"], "PGPASSWORD": os.environ.get("PGPASSWORD", "")}
+
+
+def legacy_env():
+    """D-4C: the legacy checkpoint policy is passed only when explicitly selected; the runtime re-checks the exact pin."""
+    p = os.environ.get("LEGACY_INTEGRITY_POLICY")
+    return {"LEGACY_INTEGRITY_POLICY": p} if p else {}
+
+
+class RetiredPath(Exception):
+    """SA-01: Stage A E000 paths staged protected objects before admission; they are disabled in the remediated harness."""
+
+
+def step_e000():
+    raise RetiredPath("E000 staging path has no pre-download admission; use the experiment path (step_exp) instead")
+    mode = os.environ["E000_MODE"]
+    # B2: E000@GCP official is complete (sl-research-e000-nhm6k, Tolerance V2 PASS) and is never executed again.
+    assert mode == "synthetic", "E000 real mode is retired in image B2"
+    b, pins = load_pins()
+    inputs, work = WORK / "e000_inputs", WORK / "e000_work"
+    inputs.mkdir()
+    work.mkdir()
+    stage = {"mode": mode, "pin_object": {"object": os.environ["INPUT_PIN_OBJECT"], "generation": int(os.environ["INPUT_PIN_GENERATION"]),
+                                         "sha256": os.environ["INPUT_PIN_SHA256"]}}
+    if mode == "synthetic":  # staging negatives against real GCS objects: wrong generation, wrong bytes
+        name, pin = sorted(pins["objects"].items())[0]
+        neg = {}
+        for label, bad in (("wrong_generation", {**pin, "generation": int(pin["generation"]) + 1}), ("wrong_sha256", {**pin, "sha256": "0" * 64})):
+            try:
+                stage_pinned(b, {name: bad}, WORK / f"neg_{label}")
+                neg[label] = "ALLOWED"
+            except StageDenied as e:
+                neg[label] = str(e).split()[0]
+        stage["staging_negatives"] = neg
+    stage["objects"] = stage_pinned(b, pins["objects"], inputs)
+    stage.update(stage_authority(b, inputs))
+    save("e000_staging.json", stage)
+    print(json.dumps({"staged": len(stage["objects"]), "staging_negatives": stage.get("staging_negatives")}))
+    if mode == "synthetic" and any(v != "DENIED_GENERATION" and v != "DENIED_SHA256" for v in stage["staging_negatives"].values()):
+        return False
+    t0 = time.time()
+    r = sh([RVENV, str(HARNESS / "e000_gcp.py"), "--mode", mode, "--inputs", str(inputs), "--out", str(EV), "--work", str(work)],
+           env=e000_env(), timeout=int(os.environ.get("E000_TIMEOUT", "5400")))
+    (EV / "e000_run.log").write_text((r.stdout + r.stderr)[-20000:], "utf-8")
+    print(r.stdout.strip()[-400:])
+    for f in ("rankings.jsonl", "chunk_vectors.jsonl", "query_vectors.jsonl"):
+        if (work / f).exists():
+            (EV / f).write_bytes((work / f).read_bytes())
+    receipt = json.loads((EV / "e000_receipt.json").read_text()) if (EV / "e000_receipt.json").exists() else {}
+    ck = work / "checkpoint"
+    if receipt.get("status") == "E000_INFERENCE_COMPLETED" and ck.exists():
+        gens = {}
+        for p in sorted(ck.iterdir()):
+            if p.is_file() and p.name != "checkpoint.json":
+                blob = b.blob(f"db-state/e000/{RUN_ID}/{p.name}")
+                blob.upload_from_filename(str(p), if_generation_match=0)
+                gens[p.name] = blob.generation
+        rec = json.loads((ck / "checkpoint.json").read_text())
+        rec["object_generations"] = gens
+        blob = b.blob(f"db-state/e000/{RUN_ID}/checkpoint.json")
+        blob.upload_from_string(json.dumps(rec, indent=1, sort_keys=True), if_generation_match=0)
+        save("e000_checkpoint_upload.json", {"prefix": f"db-state/e000/{RUN_ID}/", "generations": gens,
+                                             "checkpoint_json_generation": blob.generation})
+    save("e000_wall.json", {"seconds": time.time() - t0, "returncode": r.returncode})
+    return r.returncode == 0
+
+
+def step_e000_restore():
+    raise RetiredPath("E000 restore path has no pre-download admission; restore through step_exp_restore instead")
+    b, pins = load_pins()
+    inputs = WORK / "e000_inputs"
+    inputs.mkdir()
+    keep = {k: v for k, v in pins["objects"].items() if k in ("pipeline.json", "synthetic_expect.json")}
+    stage = {"objects": stage_pinned(b, keep, inputs)}
+    stage.update(stage_authority(b, inputs))
+    prefix, gen = os.environ["CKPT_PREFIX"], int(os.environ["CKPT_JSON_GENERATION"])
+    ck = WORK / "e000_ck"
+    ck.mkdir()
+    rec_blob = b.get_blob(f"{prefix}checkpoint.json", generation=gen)
+    assert rec_blob is not None and rec_blob.generation == gen
+    rec_bytes = rec_blob.download_as_bytes()
+    (ck / "checkpoint.json").write_bytes(rec_bytes)
+    verified = {"checkpoint.json": gen}
+    for name, g in json.loads(rec_bytes)["object_generations"].items():
+        blob = b.get_blob(f"{prefix}{name}", generation=g)
+        assert blob is not None and blob.generation == g, f"generation mismatch {name}"
+        blob.download_to_filename(str(ck / name))
+        verified[name] = g
+    stage["checkpoint_generations_verified"] = verified
+    save("e000_restore_staging.json", stage)
+    r = sh([RVENV, str(HARNESS / "e000_gcp.py"), "--mode", os.environ["E000_MODE"], "--phase", "restore", "--inputs", str(inputs),
+            "--checkpoint", str(ck), "--out", str(EV), "--work", str(WORK)], env=e000_env(), timeout=1800)
+    (EV / "e000_restore.log").write_text((r.stdout + r.stderr)[-20000:], "utf-8")
+    print(r.stdout.strip()[-300:])
+    return r.returncode == 0
+
+
+EXP_IDS = ("E011S", "E011O", "E001", "E001L", "E002R", "E004M", "E004Q", "E021O", "E021H", "E021T")
+EXP_MODEL = {"E011S": "intfloat/multilingual-e5-small", "E011O": "intfloat/multilingual-e5-small", "E001": "intfloat/multilingual-e5-small",
+             "E001L": None, "E002R": "intfloat/multilingual-e5-small", "E004M": "BAAI/bge-m3", "E004Q": "Qwen/Qwen3-Embedding-0.6B",
+             "E021O": "BAAI/bge-m3", "E021H": "BAAI/bge-m3", "E021T": "BAAI/bge-m3"}
+EXP_PARENT = {"E001L": "E000", "E002R": "E000", "E021H": "E004M"}
+
+
+def exp_id():
+    eid = os.environ["EXP_ID"]
+    assert eid in EXP_IDS, "unknown experiment"
+    return eid, os.environ["EXP_MODE"]
+
+
+def load_exp_pins(eid, mode):
+    """Input pin list for one experiment (schema sl26-exp-input-pins-v1), pinned by generation + SHA-256 in the job config.
+    Parent checkpoint objects (E001L, E002R, E021H) are pinned here like every other input."""
+    b = client().bucket(BUCKET)
+    blob = b.get_blob(os.environ["INPUT_PIN_OBJECT"], generation=int(os.environ["INPUT_PIN_GENERATION"]))
+    assert blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"]), "input pin generation"
+    data = blob.download_as_bytes()
+    assert hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"], "input pin bytes differ from the job configuration"
+    doc = json.loads(data)
+    assert doc["schema"] == "sl26-exp-input-pins-v1" and doc["mode"] == mode and doc["experiment"] == eid
+    return b, doc
+
+
+def exp_models():
+    eid, _ = exp_id()
+    return True if EXP_MODEL[eid] is None else step_models({EXP_MODEL[eid]})
+
+
+# ---------------------------------------------------------------- SA-01 / SA-02: admission before any protected read
+def exp_expectation(b, pins, eid, mode):
+    """Constants of the experiment (real) or the labelled synthetic expectation (a control object, read pinned)."""
+    sys.path.insert(0, str(HARNESS))
+    import exp_config as C
+    from admission_gate import Expectation, read_pinned
+    spec = C.EXPERIMENTS[eid]
+    parent = C.PARENTS.get(spec["parent"]) if spec["parent"] else None
+    if mode == "real":
+        return Expectation(eid, mode, spec["payload_sha256"], spec["allowlist_id"], spec["index_id"], spec["pipeline_config_hash"],
+                           C.MANIFEST_SHA256, C.CORPUS_LABEL, C.EPOCH, C.DOCUMENTS, parent=parent, owner_key_id=C.OWNER_KEY_ID,
+                           owner_fingerprint=C.OWNER_FINGERPRINT, queries_sha256=os.environ.get("QUERIES_SHA256") or None,
+                           legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY") or None)
+    syn = json.loads(read_pinned(b, pins["synthetic_expect.json"], "synthetic expectation"))
+    assert syn["experiment"] == eid and syn["synthetic"] is True
+    return Expectation(eid, mode, syn["payload_sha256"], syn["allowlist_id"], syn["index_id"], spec["pipeline_config_hash"],
+                       syn["manifest_sha256"], syn["corpus_label"], syn["epoch"], syn["documents"],
+                       parent=syn.get("parent_pins") if spec["parent"] else None, owner_fingerprint=C.OWNER_FINGERPRINT,
+                       legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY") or None)
+
+
+def admission_gate(b_raw, pins, eid, mode, restore=None):
+    """Returns (observed bucket, authoritative ledger, decision); writes exp_admission.json either way."""
+    sys.path.insert(0, str(HARNESS))
+    from admission_gate import ObservedBucket, admit, classify_pins, gcs_ledger_source
+    from ledger_freshness import AuthoritativeLedger
+    t_obj, r_obj = os.environ["TRUST_OBJECT"], os.environ["REVOCATION_OBJECT"]
+    classes = classify_pins(pins, {t_obj: "authority", r_obj: "authority"})
+    if restore is not None:
+        for name, cls in (("checkpoint.json", "control"), ("allowlist.signed.json", "control"), ("db.dump", "protected"),
+                          ("roles.sql", "protected"), ("manifest.json", "protected")):
+            classes[restore["prefix"] + name] = cls
+    ob = ObservedBucket(b_raw, classes)
+    ledger = AuthoritativeLedger(gcs_ledger_source(ob, r_obj), max_staleness=float(os.environ.get("LEDGER_MAX_STALENESS_S", "60")),
+                                 min_generation=int(os.environ.get("LEDGER_MIN_GENERATION", "0")))
+    trust_pin = {"object": t_obj, "generation": int(os.environ["TRUST_GENERATION"]), "sha256": os.environ["TRUST_SHA256"]}
+    try:
+        expect = exp_expectation(ob, pins, eid, mode)
+        decision = admit(ob, pins, expect, trust_pin=trust_pin, ledger=ledger, restore_checkpoint=restore)
+    except Exception as e:  # noqa: BLE001  expectation unreadable: deny
+        from admission_gate import AdmissionDecision
+        decision = AdmissionDecision("DENIED", "DENY_ADMISSION_ERROR", type(e).__name__)
+    save("exp_admission.json", {"experiment": eid, "mode": mode, "decision": decision.record(), "reads": ob.summary(),
+                                "ledger_checks": ledger.history})
+    print(json.dumps({"admission": decision.status, "code": decision.code, "protected_reads": len(ob.protected_reads())}))
+    return ob, ledger, decision
+
+
+def write_authority(ob, inputs, ledger):
+    """trust.json (pinned bytes) and ledger.json (the authoritative snapshot) for the subprocess."""
+    from admission_gate import read_pinned
+    (inputs / "trust.json").write_bytes(read_pinned(ob, {"object": os.environ["TRUST_OBJECT"],
+                                                         "generation": int(os.environ["TRUST_GENERATION"]),
+                                                         "sha256": os.environ["TRUST_SHA256"]}, "trust"))
+    snap = ledger.current()
+    (inputs / "ledger.json").write_text(json.dumps({"schema": "sl26-revocation-ledger-v1", "entries": [
+        {"kind": k, "value": v} for k, v in snap.entries]}, sort_keys=True), "utf-8")
+    return {"live_revocation_ledger": {"object": os.environ["REVOCATION_OBJECT"], **snap.record()}}
+
+
+def start_monitor(ledger):
+    from ledger_freshness import LedgerMonitor
+    mon = LedgerMonitor(ledger, WORK / "ledger_state.json", interval=float(os.environ.get("LEDGER_REFRESH_S", "15")))
+    mon.start()
+    return mon
+
+
+def publication_gate(ledger, decision):
+    """Fresh authoritative read just before anything new is published (checkpoint, rankings, vectors)."""
+    from ledger_freshness import LedgerDenied, chain_decision
+    try:
+        snap = ledger.refresh()
+        chain_decision(decision.node, snap)
+        return {"status": "ALLOWED", "generation": snap.generation, "checked_utc": snap.checked_utc}
+    except LedgerDenied as e:
+        return {"status": "DENIED", "code": e.code}
+
+
+def step_exp():
+    eid, mode = exp_id()
+    b, pins = load_exp_pins(eid, mode)
+    # A parent's document rows keep the raw_uri of the run that built them (file:///work/<dir>/input/<key>; frozen by the
+    # rag.documents_identity_frozen trigger), so a reuse run stages under its parent's work directory name.
+    inputs, work = WORK / "exp_inputs", WORK / ("e000_work" if EXP_PARENT.get(eid) == "E000" else "exp_work")
+    inputs.mkdir()
+    work.mkdir()
+    stage = {"experiment": eid, "mode": mode, "work_dir": str(work),
+             "pin_object": {"object": os.environ["INPUT_PIN_OBJECT"], "generation": int(os.environ["INPUT_PIN_GENERATION"]),
+                            "sha256": os.environ["INPUT_PIN_SHA256"]}}
+    ob, ledger, decision = admission_gate(b, pins["objects"], eid, mode)
+    if decision.status != "ALLOWED":  # nothing protected was read; no staging, no subprocess
+        save("exp_staging.json", {**stage, "status": "DENIED_BEFORE_DOWNLOAD", "code": decision.code})
+        return False
+    from admission_gate import stage_after_admission
+    if mode == "synthetic":
+        name, pin = sorted(pins["objects"].items())[0]
+        neg = {}
+        for label, bad in (("wrong_generation", {**pin, "generation": int(pin["generation"]) + 1}), ("wrong_sha256", {**pin, "sha256": "0" * 64})):
+            try:
+                stage_pinned(ob, {name: bad}, WORK / f"neg_{label}")
+                neg[label] = "ALLOWED"
+            except StageDenied as e:
+                neg[label] = str(e).split()[0]
+        stage["staging_negatives"] = neg
+    stage["objects"] = stage_after_admission(ob, pins["objects"], inputs, decision)
+    stage.update(write_authority(ob, inputs, ledger))
+    stage["reads"] = ob.summary()
+    save("exp_staging.json", stage)
+    print(json.dumps({"experiment": eid, "staged": len(stage["objects"]), "staging_negatives": stage.get("staging_negatives")}))
+    if mode == "synthetic" and any(v not in ("DENIED_GENERATION", "DENIED_SHA256") for v in stage["staging_negatives"].values()):
+        return False
+    monitor = start_monitor(ledger)
+    t0 = time.time()
+    try:
+        r = sh([RVENV, str(HARNESS / "exp_gcp.py"), "--exp", eid, "--mode", mode, "--inputs", str(inputs), "--out", str(EV),
+                "--work", str(work)], env={**e000_env(), "LEDGER_STATE": str(WORK / "ledger_state.json"),
+                                           "LEDGER_MAX_STALENESS_S": os.environ.get("LEDGER_MAX_STALENESS_S", "60"),
+                                           **legacy_env()},
+               timeout=int(os.environ.get("EXP_TIMEOUT", "10800")))
+    finally:
+        monitor.stop()
+    (EV / "exp_run.log").write_text((r.stdout + r.stderr)[-20000:], "utf-8")
+    print(r.stdout.strip()[-400:])
+    publish = publication_gate(ledger, decision)
+    save("exp_publication.json", {**publish, "ledger_checks": ledger.history[-50:]})
+    if publish["status"] != "ALLOWED":  # approval no longer valid: no new results leave the container
+        save("exp_wall.json", {"seconds": time.time() - t0, "returncode": r.returncode, "published": False})
+        return False
+    for f in ("rankings.jsonl", "chunk_vectors.jsonl", "query_vectors.jsonl"):
+        if (work / f).exists():
+            (EV / f).write_bytes((work / f).read_bytes())
+    receipt = json.loads((EV / "exp_receipt.json").read_text()) if (EV / "exp_receipt.json").exists() else {}
+    ck = work / "checkpoint"
+    if receipt.get("status") == "EXP_INFERENCE_COMPLETED" and ck.exists():
+        prefix = f"db-state/exp/{eid.lower()}/{RUN_ID}/"
+        gens = {}
+        for p in sorted(ck.iterdir()):
+            if p.is_file() and p.name != "checkpoint.json":
+                blob = b.blob(prefix + p.name)
+                blob.upload_from_filename(str(p), if_generation_match=0)
+                gens[p.name] = blob.generation
+        rec = json.loads((ck / "checkpoint.json").read_text())
+        rec["object_generations"] = gens
+        data = json.dumps(rec, indent=1, sort_keys=True).encode()
+        blob = b.blob(prefix + "checkpoint.json")
+        blob.upload_from_string(data, if_generation_match=0)
+        save("exp_checkpoint_upload.json", {"prefix": prefix, "generations": gens, "checkpoint_json_generation": blob.generation,
+                                            "checkpoint_json_sha256": hashlib.sha256(data).hexdigest()})
+    save("exp_wall.json", {"seconds": time.time() - t0, "returncode": r.returncode})
+    return r.returncode == 0
+
+
+def step_exp_restore():
+    eid, mode = exp_id()
+    b, pins = load_exp_pins(eid, mode)
+    inputs = WORK / "exp_inputs"
+    inputs.mkdir()
+    keep = {k: v for k, v in pins["objects"].items() if k in ("pipeline.json", "synthetic_expect.json", "parent/allowlist.signed.json")}
+    prefix, gen = os.environ["CKPT_PREFIX"], int(os.environ["CKPT_JSON_GENERATION"])
+    assert prefix.startswith(f"db-state/exp/{eid.lower()}/"), "checkpoint prefix of another experiment"
+    record_pin = {"object": f"{prefix}checkpoint.json", "generation": gen, "sha256": os.environ["CKPT_JSON_SHA256"]}  # now mandatory
+    ob, ledger, decision = admission_gate(b, keep, eid, mode, restore={"record_pin": record_pin, "prefix": prefix})
+    if decision.status != "ALLOWED":  # revoked/expired/invalid: the dump is never downloaded
+        save("exp_restore_staging.json", {"experiment": eid, "status": "DENIED_BEFORE_DOWNLOAD", "code": decision.code})
+        save("exp_restore.json", {"experiment": eid, "mode": mode, "status": "DENIED_BEFORE_DOWNLOAD", "code": decision.code,
+                                  "protected_reads": len(ob.protected_reads())})
+        return os.environ.get("EXPECT_DENIED_BEFORE_DOWNLOAD") == "1" and not ob.protected_reads()
+    from admission_gate import read_pinned, stage_after_admission
+    stage = {"experiment": eid, "objects": stage_after_admission(ob, keep, inputs, decision)}
+    stage.update(write_authority(ob, inputs, ledger))
+    ck = WORK / "exp_ck"
+    ck.mkdir()
+    rec_bytes = read_pinned(ob, record_pin, "checkpoint.json")
+    rec = json.loads(rec_bytes)
+    (ck / "checkpoint.json").write_bytes(rec_bytes)
+    verified = {"checkpoint.json": gen}
+    for name, g in rec["object_generations"].items():
+        (ck / name).write_bytes(read_pinned(ob, {"object": f"{prefix}{name}", "generation": g, "sha256": rec["files"][name]}, name))
+        verified[name] = g
+    stage["checkpoint_generations_verified"] = verified
+    stage["reads"] = ob.summary()
+    save("exp_restore_staging.json", stage)
+    r = sh([RVENV, str(HARNESS / "exp_gcp.py"), "--exp", eid, "--mode", mode, "--phase", "restore", "--inputs", str(inputs),
+            "--checkpoint", str(ck), "--out", str(EV), "--work", str(WORK)], env={**e000_env(), **legacy_env()}, timeout=1800)
+    (EV / "exp_restore.log").write_text((r.stdout + r.stderr)[-20000:], "utf-8")
+    print(r.stdout.strip()[-300:])
+    return r.returncode == 0
+
+
+def upload_evidence(prefix_root):
+    if LOCAL:
+        return
+    b = client().bucket(BUCKET)
+    receipt = {}
+    for p in sorted(EV.iterdir()):
+        if p.is_file():
+            blob = b.blob(f"{prefix_root}{RUN_ID}/{p.name}")
+            blob.upload_from_filename(str(p), if_generation_match=0)
+            receipt[p.name] = {"sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "generation": blob.generation}
+    b.blob(f"{prefix_root}{RUN_ID}/UPLOAD_RECEIPT.json").upload_from_string(json.dumps(receipt, indent=1, sort_keys=True), if_generation_match=0)
+    print(json.dumps({"evidence_prefix": f"{prefix_root}{RUN_ID}/", "files": len(receipt)}))
+
+
+def modelfetch():
+    step_env("modelfetch")
+    iam_ok = step_gcs_iam("modelfetch")
+    out = WORK / "fetch_out"
+    r = sh([RVENV, str(HARNESS / "model_fetch.py"), str(out), str(EV / "model_fetch_receipt.json")],
+           env={**os.environ, "HF_HUB_DISABLE_TELEMETRY": "1",
+                # The research venv has no CA bundle (local runs used truststore on Windows); use the
+                # app venv's pinned certifi bundle for this public-download step only.
+                "SSL_CERT_FILE": "/app/.venv/lib/python3.12/site-packages/certifi/cacert.pem"})
+    (EV / "model_fetch.log").write_text((r.stdout + r.stderr)[-20000:], "utf-8")
+    print(r.stdout.strip()[-500:])
+    if r.returncode != 0:
+        print(json.dumps({"model_fetch_stderr_tail": r.stderr.strip().splitlines()[-3:]}))
+    if r.returncode != 0:
+        return False
+    b = client().bucket(BUCKET)
+    gens = {}
+    for p in sorted(out.rglob("*")):
+        if p.is_file():
+            blob = b.blob(f"models/{p.relative_to(out).as_posix()}")
+            blob.upload_from_filename(str(p), if_generation_match=0)
+            gens[p.relative_to(out).as_posix()] = blob.generation
+    save("model_upload_generations.json", gens)
+    b.blob(f"models/_receipts/{RUN_ID}/model_fetch_receipt.json").upload_from_filename(str(EV / "model_fetch_receipt.json"), if_generation_match=0)
+    b.blob(f"models/_receipts/{RUN_ID}/model_upload_generations.json").upload_from_filename(str(EV / "model_upload_generations.json"), if_generation_match=0)
+    b.blob(f"models/_receipts/{RUN_ID}/modelfetch_gcs_iam.json").upload_from_filename(str(EV / "modelfetch_gcs_iam.json"), if_generation_match=0)
+    return iam_ok
+
+
+def main():
+    mode = sys.argv[1]
+    EV.mkdir(parents=True, exist_ok=True)
+    if mode == "modelfetch":
+        ok = modelfetch()
+        print(json.dumps({"MODE": mode, "STATUS": "PASS" if ok else "FAIL"}))
+        return 0 if ok else 1
+    results = {}
+    steps = ([("environment", lambda: step_env(mode)), ("pg_suite", step_pgsuite), ("roles_checkpoint", step_roles_checkpoint)]
+             + ([] if LOCAL else [("gcs_iam", lambda: step_gcs_iam("b0")), ("network", step_network), ("models", step_models)])
+             if mode == "b0" else
+             [("environment", lambda: step_env(mode)), ("network", step_network), ("netmatrix", step_netmatrix),
+              ("gcs_iam", lambda: step_gcs_iam("b0")), ("roles_checkpoint", step_roles_checkpoint)]
+             if mode == "netcheck" else
+             [("environment", lambda: step_env(mode)), ("models", lambda: step_models({"intfloat/multilingual-e5-small"})), ("e000", step_e000)]
+             if mode == "e000" else
+             [("environment", lambda: step_env(mode)), ("e000_restore", step_e000_restore)]
+             if mode == "e000restore" else
+             [("environment", lambda: step_env(mode)), ("models", exp_models), ("exp", step_exp)]
+             if mode == "exp" else
+             [("environment", lambda: step_env(mode)), ("exp_restore", step_exp_restore)]
+             if mode == "exprestore" else [("environment", lambda: step_env(mode)), ("restore", step_restore)])
+    for name, fn in steps:
+        try:
+            results[name] = "PASS" if fn() else "FAIL"
+        except Exception as e:  # noqa: BLE001
+            results[name] = f"ERROR {type(e).__name__}: {str(e)[:300]}"
+        if mode.startswith(("e000", "exp")) and results[name] != "PASS":
+            break  # bounded execution: stop at the first failed gate
+    status = "PASS" if all(v == "PASS" for v in results.values()) else "FAIL"
+    save(f"{mode}_summary.json", {"mode": mode, "run_id": RUN_ID, "steps": results, "status": status,
+                                  "experiment": os.environ.get("EXP_ID") if mode.startswith("exp") else None})
+    print(json.dumps({"MODE": mode, "STATUS": status, "steps": results}))
+    if mode.startswith("exp"):
+        upload_evidence(f"evidence/exp/{exp_id()[0].lower()}/")
+    else:
+        upload_evidence("evidence/e000/" if mode.startswith("e000") else "evidence/b0/")
+    return 0 if status == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
