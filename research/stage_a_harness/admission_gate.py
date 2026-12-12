@@ -161,6 +161,10 @@ class Expectation:
     owner_fingerprint: str | None = None
     queries_sha256: str | None = None  # Stage B: pre-registered runtime query object
     legacy_policy: str | None = None  # D-4C: metadata_guard.LEGACY_POLICY to admit an exact pinned Stage A checkpoint
+    # Stage B-R1 (RA-02/RA-03): pinned root checkpoints (root-only parent, chain depth <= 1) and the exact runtime query
+    # object. None outside the B-R1 scope (Stage A behaviour unchanged).
+    root_checkpoints: dict | None = None
+    queries_object: str | None = None
 
 
 @dataclass
@@ -214,6 +218,8 @@ def admit(b: ObservedBucket, pins: dict[str, dict], expect: Expectation, *, trus
     when = now or datetime.now(UTC)
     checks: dict[str, Any] = {}
     try:
+        if restore_checkpoint is not None and expect.root_checkpoints is not None:
+            raise AdmissionStop("DENY_ROUTE_EXCLUDED", "B-R1 excludes the standalone restore route")  # RA-01, before any read
         # 1. authority
         keys, fps = _trust_keys(read_pinned(b, trust_pin, "trust"), expect)
         checks["trust_anchor"] = {"keys": fps, "generation": int(trust_pin["generation"])}
@@ -266,6 +272,12 @@ def admit(b: ObservedBucket, pins: dict[str, dict], expect: Expectation, *, trus
         if expect.parent is not None:
             parent_node = _admit_parent(b, pins, expect, keys, when, checks, restore=restore_checkpoint is not None)
         node = ApprovalNode.from_verified(owner, parent_node)
+        if expect.root_checkpoints is not None:  # B-R1 (RA-02): child alone or child + one approved root
+            from stage_b_r1 import ScopeDenied, check_chain_depth
+            try:
+                checks["chain_depth"] = check_chain_depth(node, expect.root_checkpoints)
+            except ScopeDenied as e:
+                raise AdmissionStop(e.code, e.detail) from None
         # live ledger on the whole chain (self + ancestors)
         try:
             chain_decision(node, snap, when)
@@ -304,6 +316,13 @@ def _admit_parent(b, pins, expect, keys, when, checks, *, restore: bool) -> Appr
     if want.get("checkpoint_json_sha256") and hashlib.sha256(raw).hexdigest() != want["checkpoint_json_sha256"]:
         raise AdmissionStop("DENY_PARENT", "parent checkpoint record pin")
     rec = json.loads(raw)
+    if expect.root_checkpoints is not None:  # B-R1 (RA-02): exactly a pinned root with explicit verified lineage
+        from stage_b_r1 import ScopeDenied, check_root_parent
+        try:
+            checks["root_parent"] = check_root_parent(pins["parent/checkpoint.json"], rec, parent_spec=want,
+                                                      legacy_policy=expect.legacy_policy, roots=expect.root_checkpoints)
+        except ScopeDenied as e:
+            raise AdmissionStop(e.code, e.detail) from None
     if rec.get("approval_digest") != want["payload_sha256"] or rec.get("index", {}).get("index_id") != want["index_id"]:
         raise AdmissionStop("DENY_PARENT", "parent checkpoint record")
     for key in ("binding_sha256", "member_digest", "content_digest", "index_identity"):
@@ -363,6 +382,11 @@ def _inventory(pins: dict[str, dict], owner, expect: Expectation) -> dict:
         elif name.startswith("catalog/") and name[len("catalog/"):] in catalog:
             counts["catalog"] += 1
         elif name == RUNTIME_QUERIES:
+            if expect.root_checkpoints is not None:  # B-R1 (RA-03): digest and exact object are mandatory
+                if not expect.queries_sha256 or len(expect.queries_sha256) != 64 or not expect.queries_object:
+                    raise AdmissionStop("DENY_QUERY_DIGEST_MISSING", "runtime queries not pinned")
+                if pin["object"] != expect.queries_object:
+                    raise AdmissionStop("DENY_INVENTORY", "runtime queries object differs from the approved object")
             if expect.queries_sha256 is not None and pin["sha256"] != expect.queries_sha256:
                 raise AdmissionStop("DENY_INVENTORY", "runtime queries differ from the registered object")
             counts["queries"] += 1
@@ -377,13 +401,32 @@ def _inventory(pins: dict[str, dict], owner, expect: Expectation) -> dict:
     return counts
 
 
-def stage_after_admission(b: ObservedBucket, pins: dict[str, dict], dest: Path, decision: AdmissionDecision) -> dict:
-    """Stage protected objects only with an ALLOWED decision (defence in depth against a caller bug)."""
+def stage_after_admission(b: ObservedBucket, pins: dict[str, dict], dest: Path, decision: AdmissionDecision, *,
+                          authorize=None, deadline_s: float | None = None, clock=time.monotonic) -> dict:
+    """Stage protected objects only with an ALLOWED decision (defence in depth against a caller bug).
+
+    RA-01: ``authorize(step)`` (driver: ``LiveAuthority.check`` on the monitored authoritative ledger) runs before every
+    object read and again after it; bytes of a read during which authority lapsed are discarded unwritten. ``deadline_s``
+    bounds the whole staging; the per-object read is bounded by the storage client's own timeout."""
     if decision.status != "ALLOWED":
         raise AdmissionStop("DENY_NOT_ADMITTED", decision.code)
+    started = clock()
+
+    def gate(step):
+        if authorize is None:
+            return
+        try:
+            authorize(step)
+        except LedgerDenied as e:
+            raise AdmissionStop(e.code, step) from None
+
     receipt = {}
     for name, pin in sorted(pins.items()):
+        gate("stage_pre_read")
         data = read_pinned(b, pin, name)
+        if deadline_s is not None and clock() - started > deadline_s:
+            raise AdmissionStop("DENY_STAGING_DEADLINE", "staging exceeded its bound")
+        gate("stage_post_read")
         target = dest / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)

@@ -59,6 +59,44 @@ def load_runtime_queries(path: Path, expected_count: int, expected_sha256: str |
     return rows
 
 
+def _is_digest(value) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def load_runtime_queries_strict(path: Path, *, expected_count: int, expected_sha256: str | None,
+                                expected_qids_sha256: str | None) -> list[dict]:
+    """Stage B (RA-03): mandatory strict contract, no fallback. The digest and the qid set are required; the bytes must be
+    the canonical serialization (``project_runtime_queries``). Order of checks gives the most specific code:
+    digest present -> labels/fields -> count/duplicates -> qid set (split) -> canonical bytes -> SHA-256 (text)."""
+    if not _is_digest(expected_sha256) or not _is_digest(expected_qids_sha256):
+        raise RuntimeInputDenied("DENY_QUERY_DIGEST_MISSING", "pinned digest")
+    data = Path(path).read_bytes()
+    try:
+        rows = [json.loads(line) for line in data.decode("utf-8").split("\n") if line]
+    except (ValueError, UnicodeDecodeError):
+        raise RuntimeInputDenied("DENY_QUERY_FIELDS", "not JSONL") from None
+    for r in rows:
+        if not isinstance(r, dict):
+            raise RuntimeInputDenied("DENY_QUERY_FIELDS", "row")
+        keys = set(r)
+        if keys != RUNTIME_QUERY_KEYS:
+            leaked = sorted(keys & EVALUATOR_ONLY)
+            raise RuntimeInputDenied("DENY_EVALUATOR_LABEL_IN_RUNTIME" if leaked else "DENY_QUERY_FIELDS",
+                                     ",".join(leaked) or "fields")
+        if not isinstance(r["qid"], str) or not r["qid"] or not isinstance(r["question"], str) or not r["question"].strip():
+            raise RuntimeInputDenied("DENY_QUERY_FIELDS", "qid/question")
+    qids = [r["qid"] for r in rows]
+    if len(rows) != expected_count or len(set(qids)) != len(qids):
+        raise RuntimeInputDenied("DENY_QUERY_FIELDS", "count/duplicates")
+    if hashlib.sha256("\n".join(sorted(qids)).encode("utf-8")).hexdigest() != expected_qids_sha256:
+        raise RuntimeInputDenied("DENY_QUERY_SPLIT", "qid set differs from the approved Development set")
+    if data != project_runtime_queries(rows):
+        raise RuntimeInputDenied("DENY_QUERY_OBJECT", "non-canonical serialization")
+    if hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise RuntimeInputDenied("DENY_QUERY_DIGEST", "query object differs from the approved digest")
+    return rows
+
+
 def ranking_row_is_label_free(row: dict) -> bool:
     """Regression check for published rankings: no evaluator-only field anywhere at the top level."""
     return not (set(row) & EVALUATOR_ONLY)

@@ -294,6 +294,28 @@ class FreshnessGate:
         return snap
 
 
+class LiveAuthority:
+    """Driver side (RA-01): the approval chain against the bounded-freshness authoritative ledger that the monitor thread
+    keeps refreshing. Used before and after every protected read while staging: an in-flight read may complete, but its
+    bytes are kept only if this check passes after the read (otherwise they are discarded unwritten)."""
+
+    def __init__(self, ledger: AuthoritativeLedger, node: ApprovalNode, *,
+                 clock: Callable[[], datetime] | None = None) -> None:
+        self.ledger, self.node = ledger, node
+        self.clock = clock or (lambda: datetime.now(UTC))
+        self.checks: list[dict] = []
+
+    def check(self, step: str) -> LedgerSnapshot:
+        try:
+            snap = self.ledger.current()
+            chain_decision(self.node, snap, self.clock())
+        except LedgerDenied as e:
+            self.checks.append({"step": step, "outcome": e.code, "at_utc": _utc()})
+            raise
+        self.checks.append({"step": step, "outcome": "ALLOWED", "generation": snap.generation, "at_utc": _utc()})
+        return snap
+
+
 class FreshRevocationSource:
     """A ``sarag.jobs.admission.RevocationSource`` for ``ApprovalPolicy``: every call first passes the freshness gate
     (any denial raises, which ``ApprovalPolicy`` turns into DENY_POLICY_UNAVAILABLE: fail closed), then merges the

@@ -486,19 +486,31 @@ def exp_expectation(b, pins, eid, mode):
     sys.path.insert(0, str(HARNESS))
     import exp_config as C
     from admission_gate import Expectation, read_pinned
+    import stage_b_r1 as R1
     spec = C.EXPERIMENTS[eid]
     parent = C.PARENTS.get(spec["parent"]) if spec["parent"] else None
+    scoped = R1.in_scope(eid)
     if mode == "real":
+        # B-R1 (RA-02/RA-03): root-only parent and the label-free query object are image constants, never job variables
+        scope = dict(root_checkpoints=R1.ROOT_CHECKPOINTS, queries_sha256=R1.DEV_QUERIES["sha256"],
+                     queries_object=R1.DEV_QUERIES["object"]) if scoped else dict(
+            queries_sha256=os.environ.get("QUERIES_SHA256") or None)
         return Expectation(eid, mode, spec["payload_sha256"], spec["allowlist_id"], spec["index_id"], spec["pipeline_config_hash"],
                            C.MANIFEST_SHA256, C.CORPUS_LABEL, C.EPOCH, C.DOCUMENTS, parent=parent, owner_key_id=C.OWNER_KEY_ID,
-                           owner_fingerprint=C.OWNER_FINGERPRINT, queries_sha256=os.environ.get("QUERIES_SHA256") or None,
-                           legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY") or None)
+                           owner_fingerprint=C.OWNER_FINGERPRINT, legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY") or None,
+                           **scope)
     syn = json.loads(read_pinned(b, pins["synthetic_expect.json"], "synthetic expectation"))
     assert syn["experiment"] == eid and syn["synthetic"] is True
+    scope = {}
+    if scoped:  # synthetic B-R1 fixtures carry their own synthetic root; never a real root or the real query object
+        assert not set(syn["root_checkpoints"]) & set(R1.ROOT_CHECKPOINTS)
+        assert syn["queries_object"] != R1.DEV_QUERIES["object"]
+        scope = dict(root_checkpoints=syn["root_checkpoints"], queries_sha256=syn["queries_sha256"],
+                     queries_object=syn["queries_object"])
     return Expectation(eid, mode, syn["payload_sha256"], syn["allowlist_id"], syn["index_id"], spec["pipeline_config_hash"],
                        syn["manifest_sha256"], syn["corpus_label"], syn["epoch"], syn["documents"],
                        parent=syn.get("parent_pins") if spec["parent"] else None, owner_fingerprint=C.OWNER_FINGERPRINT,
-                       legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY") or None)
+                       legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY") or None, **scope)
 
 
 def admission_gate(b_raw, pins, eid, mode, restore=None):
@@ -573,31 +585,46 @@ def step_exp():
     if decision.status != "ALLOWED":  # nothing protected was read; no staging, no subprocess
         save("exp_staging.json", {**stage, "status": "DENIED_BEFORE_DOWNLOAD", "code": decision.code})
         return False
-    from admission_gate import stage_after_admission
-    if mode == "synthetic":
-        name, pin = sorted(pins["objects"].items())[0]
-        neg = {}
-        for label, bad in (("wrong_generation", {**pin, "generation": int(pin["generation"]) + 1}), ("wrong_sha256", {**pin, "sha256": "0" * 64})):
-            try:
-                stage_pinned(ob, {name: bad}, WORK / f"neg_{label}")
-                neg[label] = "ALLOWED"
-            except StageDenied as e:
-                neg[label] = str(e).split()[0]
-        stage["staging_negatives"] = neg
-    stage["objects"] = stage_after_admission(ob, pins["objects"], inputs, decision)
-    stage.update(write_authority(ob, inputs, ledger))
-    stage["reads"] = ob.summary()
-    save("exp_staging.json", stage)
-    print(json.dumps({"experiment": eid, "staged": len(stage["objects"]), "staging_negatives": stage.get("staging_negatives")}))
-    if mode == "synthetic" and any(v not in ("DENIED_GENERATION", "DENIED_SHA256") for v in stage["staging_negatives"].values()):
-        return False
+    from admission_gate import AdmissionStop, stage_after_admission
+    from ledger_freshness import LedgerDenied, LiveAuthority
+    # RA-01: the authority monitor runs from the admission decision on, before any protected byte, and every protected
+    # read is checked before and after against the live chain (bounded staleness), not only the startup decision.
     monitor = start_monitor(ledger)
+    authority = LiveAuthority(ledger, decision.node)
     t0 = time.time()
     try:
+        try:
+            authority.check("staging_start")
+            if mode == "synthetic":
+                name, pin = sorted(pins["objects"].items())[0]
+                neg = {}
+                for label, bad in (("wrong_generation", {**pin, "generation": int(pin["generation"]) + 1}), ("wrong_sha256", {**pin, "sha256": "0" * 64})):
+                    try:
+                        stage_pinned(ob, {name: bad}, WORK / f"neg_{label}")
+                        neg[label] = "ALLOWED"
+                    except StageDenied as e:
+                        neg[label] = str(e).split()[0]
+                stage["staging_negatives"] = neg
+            stage["objects"] = stage_after_admission(ob, pins["objects"], inputs, decision, authorize=authority.check,
+                                                     deadline_s=float(os.environ.get("STAGE_DEADLINE_S", "900")))
+            authority.check("staging_complete")
+            stage.update(write_authority(ob, inputs, ledger))
+        except (AdmissionStop, LedgerDenied) as e:  # authority lapsed while staging: discard everything staged
+            import shutil
+            shutil.rmtree(inputs, ignore_errors=True)
+            save("exp_staging.json", {**stage, "status": "DENIED_DURING_STAGING", "code": e.code, "reads": ob.summary(),
+                                      "authority_checks": authority.checks, "staged_inputs_discarded": True})
+            return False
+        stage["reads"] = ob.summary()
+        stage["authority_checks"] = authority.checks
+        save("exp_staging.json", stage)
+        print(json.dumps({"experiment": eid, "staged": len(stage["objects"]), "staging_negatives": stage.get("staging_negatives")}))
+        if mode == "synthetic" and any(v not in ("DENIED_GENERATION", "DENIED_SHA256") for v in stage["staging_negatives"].values()):
+            return False
         r = sh([RVENV, str(HARNESS / "exp_gcp.py"), "--exp", eid, "--mode", mode, "--inputs", str(inputs), "--out", str(EV),
                 "--work", str(work)], env={**e000_env(), "LEDGER_STATE": str(WORK / "ledger_state.json"),
                                            "LEDGER_MAX_STALENESS_S": os.environ.get("LEDGER_MAX_STALENESS_S", "60"),
-                                           **legacy_env()},
+                                           **legacy_env(), **scope_env()},
                timeout=int(os.environ.get("EXP_TIMEOUT", "10800")))
     finally:
         monitor.stop()
@@ -613,18 +640,22 @@ def step_exp():
             (EV / f).write_bytes((work / f).read_bytes())
     receipt = json.loads((EV / "exp_receipt.json").read_text()) if (EV / "exp_receipt.json").exists() else {}
     ck = work / "checkpoint"
-    if receipt.get("status") == "EXP_INFERENCE_COMPLETED" and ck.exists():
+    import stage_b_r1 as R1
+    if R1.in_scope(eid):  # B-R1 publishes rankings/evidence only: no checkpoint, so no output can become a parent (RA-02)
+        save("exp_checkpoint_upload.json", {"status": "NOT_PUBLISHED_BY_SCOPE", "scope": R1.SCOPE})
+    elif receipt.get("status") == "EXP_INFERENCE_COMPLETED" and ck.exists():
         prefix = f"db-state/exp/{eid.lower()}/{RUN_ID}/"
+        out = destination_bucket(b, eid)
         gens = {}
         for p in sorted(ck.iterdir()):
             if p.is_file() and p.name != "checkpoint.json":
-                blob = b.blob(prefix + p.name)
+                blob = out.blob(prefix + p.name)
                 blob.upload_from_filename(str(p), if_generation_match=0)
                 gens[p.name] = blob.generation
         rec = json.loads((ck / "checkpoint.json").read_text())
         rec["object_generations"] = gens
         data = json.dumps(rec, indent=1, sort_keys=True).encode()
-        blob = b.blob(prefix + "checkpoint.json")
+        blob = out.blob(prefix + "checkpoint.json")
         blob.upload_from_string(data, if_generation_match=0)
         save("exp_checkpoint_upload.json", {"prefix": prefix, "generations": gens, "checkpoint_json_generation": blob.generation,
                                             "checkpoint_json_sha256": hashlib.sha256(data).hexdigest()})
@@ -632,8 +663,23 @@ def step_exp():
     return r.returncode == 0
 
 
+def scope_env():
+    """The declared runtime scope is passed to the experiment subprocess unchanged (it re-checks it)."""
+    import stage_b_r1 as R1
+    v = R1.declared_scope()
+    return {R1.SCOPE_ENV: v} if v else {}
+
+
+def destination_bucket(b, eid):
+    """RA-04: runtime writes of an experiment job only under its own approved prefixes (checked before the write)."""
+    import stage_b_r1 as R1
+    return R1.GuardedBucket(b, R1.runtime_destinations(eid, RUN_ID, scoped=R1.in_scope(eid)))
+
+
 def step_exp_restore():
     eid, mode = exp_id()
+    import stage_b_r1 as R1
+    R1.assert_route("exprestore", eid)  # RA-01: the standalone restore route never runs in the B-R1 scope
     b, pins = load_exp_pins(eid, mode)
     inputs = WORK / "exp_inputs"
     inputs.mkdir()
@@ -673,6 +719,8 @@ def upload_evidence(prefix_root):
     if LOCAL:
         return
     b = client().bucket(BUCKET)
+    if prefix_root.startswith("evidence/exp/"):  # RA-04: checked against the approved destinations before any write
+        b = destination_bucket(b, exp_id()[0])
     receipt = {}
     for p in sorted(EV.iterdir()):
         if p.is_file():
@@ -715,6 +763,13 @@ def modelfetch():
 def main():
     mode = sys.argv[1]
     EV.mkdir(parents=True, exist_ok=True)
+    import stage_b_r1 as R1
+    try:  # RA-01: a B-R1 experiment or a job declaring the B-R1 scope runs only the reviewed ``exp`` route
+        R1.assert_route(mode, os.environ.get("EXP_ID"))
+    except R1.ScopeDenied as e:
+        save(f"{mode}_summary.json", {"mode": mode, "run_id": RUN_ID, "status": "FAIL", "steps": {}, "route_denied": e.code})
+        print(json.dumps({"MODE": mode, "STATUS": "FAIL", "route_denied": e.code}))
+        return 1
     if mode == "modelfetch":
         ok = modelfetch()
         print(json.dumps({"MODE": mode, "STATUS": "PASS" if ok else "FAIL"}))

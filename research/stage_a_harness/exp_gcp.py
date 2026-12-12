@@ -50,7 +50,8 @@ from sarag.storage.postgres import PgIndexSearch, RagRepository, connect, index_
 import measurement  # noqa: E402  SA-06
 import metadata_guard  # noqa: E402  SA-03
 import runtime_inputs  # noqa: E402  SA-10
-from ledger_freshness import ApprovalNode, FreshnessGate, FreshRevocationSource  # noqa: E402  SA-02
+import stage_b_r1 as R1  # noqa: E402  Stage B-R1 gates (RA-01/RA-02/RA-03)
+from ledger_freshness import ApprovalNode, FreshnessGate, FreshRevocationSource, LedgerDenied  # noqa: E402  SA-02
 
 HARNESS = Path(__file__).resolve().parent
 GATE: FreshnessGate | None = None  # set in main(); every protected step passes it
@@ -88,7 +89,8 @@ def expectation(eid, mode, inputs):
     common = {"corpus_label": CORPUS_LABEL, "manifest_sha256": MANIFEST_SHA256, "epoch": EPOCH, "documents": DOCUMENTS,
               "queries": QUERIES}
     if mode == "real":
-        return spec | common | {"parent_pins": PARENTS.get(spec["parent"])}
+        scope = {"root_checkpoints": R1.ROOT_CHECKPOINTS, "dev_queries": R1.DEV_QUERIES} if R1.in_scope(eid) else {}
+        return spec | common | {"parent_pins": PARENTS.get(spec["parent"])} | scope
     syn = json.loads((inputs / "synthetic_expect.json").read_bytes())
     real = spec
     assert syn["experiment"] == eid and syn["synthetic"] is True
@@ -101,6 +103,9 @@ def expectation(eid, mode, inputs):
         assert pins["index_id"] not in {p["index_id"] for p in PARENTS.values()}
     keep = {k: syn[k] for k in ("payload_sha256", "allowlist_id", "index_id", "manifest_sha256", "corpus_label", "epoch",
                                 "documents", "queries")}
+    if R1.in_scope(eid):  # synthetic B-R1 fixture: its own synthetic root and query pins, never the real ones
+        assert not set(syn["root_checkpoints"]) & set(R1.ROOT_CHECKPOINTS)
+        keep |= {"root_checkpoints": syn["root_checkpoints"], "dev_queries": syn["dev_queries"]}
     return spec | keep | {"expected_chunks": None, "parent_pins": syn.get("parent_pins")}
 
 
@@ -153,12 +158,25 @@ def controls(inputs, mode, keys, expect, eid):
 
 
 # ---------------------------------------------------------------- parent checkpoint (pinned) -> verified database
-def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt):
+def drop_restored(admin):
+    """RA-01 discard: a parent database restored while authority lapsed is dropped before any reader sees it."""
+    try:
+        with psycopg.connect(admin, autocommit=True) as c:
+            c.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(DB)))
+        return "DROPPED"
+    except Exception as e:  # noqa: BLE001  the container is discarded anyway; nothing is published (publication gate)
+        return f"DROP_FAILED_{type(e).__name__}"
+
+
+def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt, owner=None):
     pdir, pins = inputs / "parent", expect["parent_pins"]
     ev = receipt["parent"] = {"experiment": EXPERIMENTS[receipt["experiment"]]["parent"], "state": "STARTED"}
     raw = (pdir / "checkpoint.json").read_bytes()
     rec = json.loads(raw)
     ev["checkpoint_json_sha256"] = sha256_hex(raw)
+    if expect.get("root_checkpoints") is not None:  # B-R1 (RA-02): runtime re-check of the root-only parent
+        ev["root_parent"] = R1.check_root_record(ev["checkpoint_json_sha256"], rec, roots=expect["root_checkpoints"],
+                                                 legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY"))
     if pins.get("checkpoint_json_sha256"):
         assert ev["checkpoint_json_sha256"] == pins["checkpoint_json_sha256"], "parent checkpoint record differs from the pin"
     assert rec["approval_digest"] == pins["payload_sha256"] and rec["allowlist_id"] == pins["allowlist_id"]
@@ -173,17 +191,34 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt):
         assert hashlib.sha256((pdir / name).read_bytes()).hexdigest() == digest, f"parent checkpoint file {name} tampered"
     assert (pdir / "manifest.json").read_bytes() == (inputs / "corpus" / "sanitized-extended" / "manifest.json").read_bytes()
     subprocess.run(["pg_restore", "--list", str(pdir / "db.dump")], check=True, capture_output=True)
+    # RA-01: the parent approval is verified before the restore so that the live gate covers child + parent from here on
+    parent = verify_allowlist((pdir / "allowlist.signed.json").read_bytes(), keys, corpus_label=expect["corpus_label"],
+                              min_epoch=expect["epoch"])
+    assert parent.digest == pins["payload_sha256"] and parent.payload.binding.index_id == pins["index_id"]
+    assert parent.payload.binding.pipeline_config_hash == pins["pipeline_config_hash"]
+    global PARENT_NODE
+    PARENT_NODE = ApprovalNode.from_verified(parent)
+    if GATE is not None and owner is not None:
+        GATE.node = ApprovalNode.from_verified(owner, PARENT_NODE)
+    gate_check("parent_restore_pre")  # before roles, database creation and pg_restore
     subprocess.run(["psql", "-q", "-v", "ON_ERROR_STOP=0", "-d", admin, "-f", str(pdir / "roles.sql")], check=True, capture_output=True)
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute(sql.SQL("CREATE DATABASE {} OWNER sl_migrator TEMPLATE template0").format(sql.Identifier(DB)))
         c.execute(sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(sql.Identifier(DB)))
+    # bounded in-flight restore (RA-01): the restored database is used only if authority is re-verified afterwards
     subprocess.run(["pg_restore", "--exit-on-error", "-d", base.url_with(admin, dbname=DB), str(pdir / "db.dump")], check=True,
-                   capture_output=True)
+                   capture_output=True, timeout=int(os.environ.get("RESTORE_TIMEOUT_S", "1800")))
     # SA-06 / TB-04: a restored database has no planner statistics; without ANALYZE the dense query plan differs from a
     # fresh build (same results, different latency). Analyse before any timed query; recorded in db_state.
     with psycopg.connect(base.url_with(admin, dbname=DB), autocommit=True) as c:
         c.execute("ANALYZE")
     ev["analyzed_after_restore"] = True
+    try:
+        gate_check("parent_restore_post")  # after restore, before roles get passwords and before any reader
+    except LedgerDenied:
+        ev["state"] = "DISCARDED_AUTHORITY_LAPSED"
+        ev["discard"] = drop_restored(admin)
+        raise
     import secrets
     pws = {k: secrets.token_hex(24) for k in rec["roles"]}
     with psycopg.connect(admin, autocommit=True) as c:
@@ -198,12 +233,7 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt):
         applied = [r[0] for r in c.execute("SELECT name FROM public.rag_schema_migrations ORDER BY name")]
     assert env[0].split()[0] == "17.12" and env[1] == "0.8.7" and [m[:4] for m in applied] == [f"000{i}" for i in range(1, 9)]
     ev["live_ledger_applied"] = base.apply_live_ledger(migrator, ledger)
-    parent = verify_allowlist((pdir / "allowlist.signed.json").read_bytes(), keys, corpus_label=expect["corpus_label"],
-                              min_epoch=expect["epoch"])
-    assert parent.digest == pins["payload_sha256"] and parent.payload.binding.index_id == pins["index_id"]
-    assert parent.payload.binding.pipeline_config_hash == pins["pipeline_config_hash"]
-    global PARENT_NODE
-    PARENT_NODE = ApprovalNode.from_verified(parent)  # the child's gate is extended with this ancestor in main()
+    gate_check("parent_reader_open")  # RA-01: live authority immediately before the first reader on the restored data
     with connect(urls["reader"]) as conn:
         conn.execute("SET default_transaction_read_only=on")
         source = RagRepository(conn) if GATE is None else FreshRevocationSource(
@@ -542,6 +572,10 @@ def main():
                "structure_parser_blob": STRUCTURE_BLOB if spec["parser"] == "structure" else None,
                "started_at": datetime.now(UTC).isoformat(), "runtime_profile": base.pin_cpu()}
     try:
+        scoped = R1.assert_route("exp", eid)  # re-checked in the subprocess (declared scope must match the experiment)
+        receipt["scope"] = R1.SCOPE if scoped else None
+        if scoped and not os.environ.get("LEDGER_STATE"):
+            raise LedgerDenied("DENY_LEDGER_UNAVAILABLE", "B-R1 requires the live authority monitor")
         expect = expectation(eid, args.mode, args.inputs)
         receipt["expect"] = {k: expect[k] for k in ("payload_sha256", "allowlist_id", "index_id", "pipeline_config_hash", "parent",
                                                      "retrieval_mode", "parser", "expected_chunks")}
@@ -559,7 +593,9 @@ def main():
                                  max_staleness=float(os.environ.get("LEDGER_MAX_STALENESS_S", "60")))
             GATE.check("controls")
         # SA-10: the runtime sees qid/question only; Stage B objects must carry nothing else
-        if os.environ.get("RUNTIME_QUERIES_STRICT") == "1":
+        if scoped:  # RA-03: mandatory strict contract with the image-pinned digest and qid set; no fallback
+            queries = R1.load_dev_queries(args.inputs / "queries.jsonl", expect["dev_queries"])
+        elif os.environ.get("RUNTIME_QUERIES_STRICT") == "1":
             queries = runtime_inputs.load_runtime_queries(args.inputs / "queries.jsonl", expect["queries"])
         else:  # historical Stage A object (qid/question/groups): project before anything reaches the runtime
             queries = [{"qid": r["qid"], "question": r["question"]} for r in base.load_queries(args.inputs, expect)]
@@ -567,7 +603,8 @@ def main():
         receipt["host_profile"] = measurement.host_profile()
         migrator_pw = base.setup_cluster(admin)
         if spec["parent"]:
-            urls, migrator, roles, environment, parent_rec = restore_parent(admin, migrator_pw, args.inputs, keys, ledger, expect, receipt)
+            urls, migrator, roles, environment, parent_rec = restore_parent(admin, migrator_pw, args.inputs, keys, ledger, expect, receipt,
+                                                                            owner=ctl["owner"])
             if GATE is not None:  # from here on the child depends on its parent's approval as well
                 GATE.node = ApprovalNode.from_verified(ctl["owner"], PARENT_NODE)
         else:
@@ -610,8 +647,9 @@ def restore_main(args):
     """New execution: restore the experiment checkpoint (downloaded by pinned generation), apply the live ledger, open it
     through the serving path. If the live ledger revokes this approval: checkpoint-only ALLOWED, live DENIED."""
     from sarag.pipeline.config import PipelineConfig
-    admin = os.environ["E000_ADMIN_URL"]
     eid = args.exp
+    R1.assert_route("exprestore", eid)  # RA-01: code-level exclusion of the standalone restore route in the B-R1 scope
+    admin = os.environ["E000_ADMIN_URL"]
     rec_raw = (args.checkpoint / "checkpoint.json").read_bytes()
     rec = json.loads(rec_raw)
     ev = {"experiment": eid, "mode": args.mode, "checkpoint_json_sha256": sha256_hex(rec_raw)}
