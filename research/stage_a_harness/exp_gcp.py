@@ -49,6 +49,7 @@ from sarag.storage.postgres import PgIndexSearch, RagRepository, connect, index_
 
 import measurement  # noqa: E402  SA-06
 import metadata_guard  # noqa: E402  SA-03
+import reranker as RR  # noqa: E402  E041R cross-encoder (Stage B-R1)
 import runtime_inputs  # noqa: E402  SA-10
 import stage_b_r1 as R1  # noqa: E402  Stage B-R1 gates (RA-01/RA-02/RA-03)
 from ledger_freshness import ApprovalNode, FreshnessGate, FreshRevocationSource, LedgerDenied  # noqa: E402  SA-02
@@ -89,6 +90,8 @@ def expectation(eid, mode, inputs):
     common = {"corpus_label": CORPUS_LABEL, "manifest_sha256": MANIFEST_SHA256, "epoch": EPOCH, "documents": DOCUMENTS,
               "queries": QUERIES}
     if mode == "real":
+        if spec["payload_sha256"] is None:  # E041R before the owner-signed payload digest is a reviewed constant
+            raise R1.ScopeDenied("DENY_AUTHORIZATION_PENDING", eid)
         scope = {"root_checkpoints": R1.ROOT_CHECKPOINTS, "dev_queries": R1.DEV_QUERIES} if R1.in_scope(eid) else {}
         return spec | common | {"parent_pins": PARENTS.get(spec["parent"])} | scope
     syn = json.loads((inputs / "synthetic_expect.json").read_bytes())
@@ -150,6 +153,8 @@ def controls(inputs, mode, keys, expect, eid):
     assert (inputs / "pipeline.json").read_bytes() == canonical_json(config.model_dump(mode="json")), "pipeline bytes"
     assert config.config_hash == p.binding.pipeline_config_hash == expect["pipeline_config_hash"]
     assert config.retrieval.mode == spec["retrieval_mode"] and config.embedding.model_id == spec["model"]["model_id"]
+    if spec.get("rerank"):  # E041R: the signed pipeline_id carries exactly this image's reranker specification
+        assert spec["rerank"]["spec_sha256"] == RR.check_spec(config.pipeline_id)
     assert p.binding.index_id == expect["index_id"]
     owner.check_run(manifest_key=p.binding.manifest_key, manifest_sha256=sha256_hex(raw_manifest), corpus_label=p.corpus_label,
                     pipeline_config_hash=config.config_hash, index_id=p.binding.index_id)
@@ -422,9 +427,11 @@ def model_runtime(model, spec):
 
 
 # ---------------------------------------------------------------- query loop (no QREL in this process)
-def run_queries(work, urls, record, model, owner, config, queries, expect, expected_docs=None, origin="fresh"):
+def run_queries(work, urls, record, model, owner, config, queries, expect, expected_docs=None, origin="fresh", scorer=None):
+    """``scorer`` (E041R): the cross-encoder; the dense top-50 stays the control and the same 50 chunk IDs are reranked."""
     mode, rcfg = config.retrieval.mode, config.retrieval
     rows, errors = [], []
+    assert scorer is None or mode == "dense", "E041R reranks the dense candidates only"
     start_cpu, start_wall, before = process_time(), perf_counter(), base.memory()
     with (work / "rankings.jsonl").open("xb") as out, connect(urls["reader"]) as conn:
         conn.execute("SET default_transaction_read_only=on")
@@ -488,6 +495,17 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
                 assert granted == (hits, sources)
                 with clock.stage("policy_post"):
                     policy.assert_active()
+                treatment = None
+                if scorer is not None:  # E041R: control = this dense ranking; treatment = the same 50 IDs reranked
+                    control_latency = clock.record()
+                    with clock.stage("rerank"):
+                        h0 = perf_counter()
+                        texts = {cid: c.text for cid, c in reader.hydrate([cid for cid, _ in dense]).items()}
+                        hydrate_ms = (perf_counter() - h0) * 1000
+                        treatment = RR.rerank_query(q["question"], dense, texts, scorer.score, gate_check)
+                    treatment["timing"]["hydrate_ms"] = hydrate_ms
+                    treatment["pairs_truncated"] = sum(n > RR.SPEC["max_length"] for n in scorer.pair_lengths(
+                        q["question"], [texts[cid] for cid, _ in dense]))  # untimed diagnostic
 
                 def shape(ranked, key):
                     return [{"chunk_id": cid, "document_id": doc_map[cid], key: s} for cid, s in ranked]
@@ -496,6 +514,12 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
                 # SA-10: no evaluator label in the runtime row (the evaluator joins labels by qid offline)
                 row = {"qid": q["qid"], "status": "OK", "retrieval_mode": mode, "chunk_top50": top,
                        "chunk_top10": top[:rcfg.top_k], "union_chunk_depth": len(hits), "latency_ms": clock.record()}
+                if treatment is not None:
+                    ranked = [{**r, "document_id": doc_map[r["chunk_id"]]} for r in treatment["chunk_top50"]]
+                    assert reranked_membership_ok(top, ranked)
+                    row["control_latency_ms"] = control_latency
+                    row["rerank"] = {"spec_sha256": RR.SPEC_SHA256, "chunk_top50": ranked, "chunk_top10": ranked[:rcfg.top_k],
+                                     **{k: treatment[k] for k in ("membership_sha256", "pairs", "pairs_truncated", "ties", "timing")}}
                 assert runtime_inputs.ranking_row_is_label_free(row)
                 if mode != "dense":
                     row["legs"] = {"dense": shape(dense, "cosine"), "lexical": shape(lexical, "score"), "fused": shape(fused, "score")}
@@ -509,10 +533,15 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
                     qvec.write(json.dumps({"qid": q["qid"], "embedding": [float(x) for x in vec]}) + "\n")
             except Exception as error:
                 errors.append(f"{q['qid']}:{type(error).__name__}")
-                out.write(canonical_json({"qid": q["qid"], "status": "FAILED", "failure_type": type(error).__name__}) + b"\n")
+                failed = {"qid": q["qid"], "status": "FAILED", "failure_type": type(error).__name__}
+                if getattr(error, "code", None):  # pre-registered integrity/authority code (no text)
+                    failed["failure_code"] = error.code
+                out.write(canonical_json(failed) + b"\n")
                 raise
         if qvec:
             qvec.close()
+    if scorer is not None:
+        gate_check("rerank_complete")  # RA-01: authority after the last batch, before the summary is written
     elapsed, cpu = perf_counter() - start_wall, process_time() - start_cpu
     toks = [r["query_tokens_before_truncation"] for r in rows if "query_tokens_before_truncation" in r]
     keys = (*measurement.STAGES, "search_legs", "total")
@@ -529,7 +558,38 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
             "query_mode": {"dense": "pgvector exact cosine, index/bitmap scans disabled, tie by chunk ID",
                            "bm25": "PgIndexSearch.search_lexical k1=1.2 b=0.75, top 50",
                            "hybrid_rrf": "dense 50 + bm25 50, RRF k=60, top 50"}[mode] + ", sequential, warm model",
+            "rerank": None if scorer is None else rerank_summary(rows),
+            "peak_rss_kb": peak_rss_kb(),
             "qrel_in_runtime": False}
+
+
+def peak_rss_kb():
+    try:
+        import resource  # Linux runtime; absent on the Windows unit-test host
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    except ImportError:
+        return None
+
+
+def reranked_membership_ok(control, treatment):
+    """Exact candidate identity between the branches: same 50 chunk IDs (and documents), no addition/removal/replacement."""
+    a = {(c["chunk_id"], c["document_id"]) for c in control}
+    b = {(c["chunk_id"], c["document_id"]) for c in treatment}
+    return len(control) == len(treatment) == len(a) == len(b) and a == b
+
+
+def rerank_summary(rows):
+    pairs = sum(r["rerank"]["pairs"] for r in rows)
+    trunc = sum(r["rerank"]["pairs_truncated"] for r in rows)
+    timing = {k: base.stats([r["rerank"]["timing"][k] for r in rows]) for k in
+              ("tokenize_ms", "inference_ms", "sort_ms", "authorize_ms", "hydrate_ms")}
+    return {"spec_sha256": RR.SPEC_SHA256, "queries": len(rows), "pairs": pairs, "pairs_truncated": trunc,
+            "pairs_truncated_share": trunc / pairs if pairs else None,
+            "truncation_material": bool(pairs) and trunc / pairs > 0.05, "ties": sum(r["rerank"]["ties"] for r in rows),
+            "batches": sum(r["rerank"]["timing"]["batches"] for r in rows), "timing_ms": timing,
+            "control_total_ms": base.stats([r["control_latency_ms"]["total"] for r in rows]),
+            "treatment_total_ms": base.stats([r["latency_ms"]["total"] for r in rows]),
+            "membership_identical_all_queries": len(rows) > 0}  # asserted per row (rerank_query + reranked_membership_ok)
 
 
 # ---------------------------------------------------------------- checkpoint export (one MVCC snapshot)
@@ -549,6 +609,19 @@ def export_checkpoint(admin, ck, roles, record, owner, approval, ctl, trusted, e
            "files": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(ck.iterdir())}}
     (ck / "checkpoint.json").write_text(json.dumps(rec, indent=1, sort_keys=True), "utf-8")
     return rec
+
+
+def load_reranker(receipt):
+    """E041R scorer from the HF cache view staged by the driver (pinned revision); load and synthetic warm-up timed apart."""
+    from models import PASSAGES, QUERIES  # invented text only
+    snap = Path(os.environ["HF_HOME"]) / "hub" / f"models--{RR.MODEL_ID.replace('/', '--')}" / "snapshots" / RR.REVISION
+    scorer = RR.CrossEncoderScorer(snap)
+    t0, timing = perf_counter(), {"tokenize_ms": 0.0, "inference_ms": 0.0}
+    for qtext in QUERIES[:2]:
+        scorer.score(qtext, PASSAGES[:RR.SPEC["batch_size"]], timing)
+    receipt["reranker_runtime"] = {**scorer.runtime(), "warmup_seconds": perf_counter() - t0, "warmup_batches": 2,
+                                   "warmup_text": "synthetic (models.PASSAGES/QUERIES)"}
+    return scorer
 
 
 # ---------------------------------------------------------------- main
@@ -615,14 +688,23 @@ def main():
         model, approval = build(args.inputs, args.work, ctl, keys, urls, ledger, receipt, expect, parent_rec)
         query_model = None if ctl["config"].retrieval.mode == "bm25" else model
         gate_check("inference")
+        scorer = None
+        if spec.get("rerank"):  # E041R: pinned local snapshot only (verified file by file before loading)
+            scorer = load_reranker(receipt)
+            gate_check("rerank_model_ready")
         expected_docs = metadata_guard.expected_from_manifest(ctl["raw_manifest"], ctl["owner"].payload.binding.manifest_sha256)
         receipt["inference"] = run_queries(args.work, urls, receipt["index"], query_model, ctl["owner"], ctl["config"], queries, expect,
-                                           expected_docs=expected_docs, origin="parent_restored" if parent_rec else "fresh")
+                                           expected_docs=expected_docs, origin="parent_restored" if parent_rec else "fresh",
+                                           scorer=scorer)
         assert receipt["inference"]["status"] == "COMPLETED"
         receipt["model_runtime"] = model_runtime(query_model, spec)
         ck = args.work / "checkpoint"
         gate_check("checkpoint_export")
-        receipt["checkpoint"] = export_checkpoint(admin, ck, roles, receipt["index"], ctl["owner"], approval, ctl, trusted, eid, parent_rec)
+        if scoped and args.mode == "real":  # RA-02/§9: B-R1 creates no checkpoint; its outputs can never become a parent
+            receipt["checkpoint"] = {"status": "NOT_EXPORTED_BY_SCOPE", "scope": R1.SCOPE}
+        else:  # synthetic B-R1 keeps a container-local checkpoint for the negative suite only (never published in scope)
+            receipt["checkpoint"] = export_checkpoint(admin, ck, roles, receipt["index"], ctl["owner"], approval, ctl, trusted, eid,
+                                                      parent_rec)
         if args.mode == "synthetic":
             t = (ctl["envelope"], ctl["catalog"], ctl["manifest"], ctl["raw_manifest"], ctl["config"], ctl["owner"])
             # The unsealed-index negative builds with the experiment's signed parser (structural for E001/E021T).

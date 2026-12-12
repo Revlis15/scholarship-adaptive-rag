@@ -80,6 +80,18 @@ EXPERIMENTS = {e["experiment"]: e for e in (
          chunking={"strategy": "section_aware"}, parser="structure", chunks=673),
 )}
 
+# Stage B-R1 E041R (owner decision 12/12/2026): E004M@GCP root vpzbb reused (no new document vector), dense top-50 control and
+# the same 50 candidates reranked by reranker.SPEC. The pipeline is E004M's with pipeline_id = reranker.PIPELINE_ID (it carries
+# the SHA-256 of the full reranker specification), so the signed pipeline_config_hash binds the reranker. The owner-signed
+# payload does not exist yet: payload_sha256 is None and every real-mode path refuses to run (DENY_AUTHORIZATION_PENDING)
+# until the digest of the signed payload is set here in a reviewed commit.
+import reranker as _RR  # noqa: E402
+
+E041R_PIPELINE_CONFIG_HASH = "5ca369fea93c8c1e61f2e6e2bbf18e4d1b1cb2e1b39fddd0e16b97e8736a68d4"
+EXPERIMENTS["E041R"] = {**_exp("E041R", None, "sl26-gcp-b-r1-e041r-e004m-ext-v1", E041R_PIPELINE_CONFIG_HASH, _RR.PIPELINE_ID, BGE,
+                               parent="E004M", chunks=438),
+                        "rerank": {"spec_sha256": _RR.SPEC_SHA256, "model_id": _RR.MODEL_ID, "revision": _RR.REVISION}}
+
 
 def derive_config(e000, eid, spec=None):
     """E000 pipeline + the experiment's changes (pipeline_id, chunking, embedding model, retrieval mode)."""

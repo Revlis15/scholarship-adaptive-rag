@@ -263,10 +263,12 @@ def step_netmatrix():
 def step_models(only=None):
     sys.path.insert(0, str(HARNESS))
     from models import MODELS
+    from reranker import RERANKERS
     hub = WORK / "hf" / "hub"
     report, ok = {}, True
     b = None if LOCAL else client().bucket(BUCKET)
-    for model_id, pin in MODELS.items():
+    pins = {**MODELS, **(RERANKERS if only else {})}  # a reranker is staged only on request (cache verification only)
+    for model_id, pin in pins.items():
         if only and model_id not in only:
             continue
         rev = pin["revision"]
@@ -449,11 +451,12 @@ def step_e000_restore():
     return r.returncode == 0
 
 
-EXP_IDS = ("E011S", "E011O", "E001", "E001L", "E002R", "E004M", "E004Q", "E021O", "E021H", "E021T")
+EXP_IDS = ("E011S", "E011O", "E001", "E001L", "E002R", "E004M", "E004Q", "E021O", "E021H", "E021T", "E041R")
 EXP_MODEL = {"E011S": "intfloat/multilingual-e5-small", "E011O": "intfloat/multilingual-e5-small", "E001": "intfloat/multilingual-e5-small",
              "E001L": None, "E002R": "intfloat/multilingual-e5-small", "E004M": "BAAI/bge-m3", "E004Q": "Qwen/Qwen3-Embedding-0.6B",
-             "E021O": "BAAI/bge-m3", "E021H": "BAAI/bge-m3", "E021T": "BAAI/bge-m3"}
-EXP_PARENT = {"E001L": "E000", "E002R": "E000", "E021H": "E004M"}
+             "E021O": "BAAI/bge-m3", "E021H": "BAAI/bge-m3", "E021T": "BAAI/bge-m3", "E041R": "BAAI/bge-m3"}
+EXP_PARENT = {"E001L": "E000", "E002R": "E000", "E021H": "E004M", "E041R": "E004M"}
+EXP_RERANKER = {"E041R": "BAAI/bge-reranker-v2-m3"}  # staged and verified like the embedding model (reranker.RERANKERS pins)
 
 
 def exp_id():
@@ -477,7 +480,8 @@ def load_exp_pins(eid, mode):
 
 def exp_models():
     eid, _ = exp_id()
-    return True if EXP_MODEL[eid] is None else step_models({EXP_MODEL[eid]})
+    wanted = {m for m in (EXP_MODEL[eid], EXP_RERANKER.get(eid)) if m}
+    return True if not wanted else step_models(wanted)
 
 
 # ---------------------------------------------------------------- SA-01 / SA-02: admission before any protected read
@@ -491,6 +495,9 @@ def exp_expectation(b, pins, eid, mode):
     parent = C.PARENTS.get(spec["parent"]) if spec["parent"] else None
     scoped = R1.in_scope(eid)
     if mode == "real":
+        if spec["payload_sha256"] is None:  # E041R before the signed payload digest is a reviewed constant: no read at all
+            from admission_gate import AdmissionStop
+            raise AdmissionStop("DENY_AUTHORIZATION_PENDING", eid)
         # B-R1 (RA-02/RA-03): root-only parent and the label-free query object are image constants, never job variables
         scope = dict(root_checkpoints=R1.ROOT_CHECKPOINTS, queries_sha256=R1.DEV_QUERIES["sha256"],
                      queries_object=R1.DEV_QUERIES["object"]) if scoped else dict(
@@ -531,9 +538,11 @@ def admission_gate(b_raw, pins, eid, mode, restore=None):
     try:
         expect = exp_expectation(ob, pins, eid, mode)
         decision = admit(ob, pins, expect, trust_pin=trust_pin, ledger=ledger, restore_checkpoint=restore)
-    except Exception as e:  # noqa: BLE001  expectation unreadable: deny
+    except Exception as e:  # noqa: BLE001  expectation unreadable or authorization pending: deny
         from admission_gate import AdmissionDecision
-        decision = AdmissionDecision("DENIED", "DENY_ADMISSION_ERROR", type(e).__name__)
+        code = getattr(e, "code", None)
+        decision = AdmissionDecision("DENIED", code if isinstance(code, str) and code.startswith("DENY_") else "DENY_ADMISSION_ERROR",
+                                     type(e).__name__)
     save("exp_admission.json", {"experiment": eid, "mode": mode, "decision": decision.record(), "reads": ob.summary(),
                                 "ledger_checks": ledger.history})
     print(json.dumps({"admission": decision.status, "code": decision.code, "protected_reads": len(ob.protected_reads())}))

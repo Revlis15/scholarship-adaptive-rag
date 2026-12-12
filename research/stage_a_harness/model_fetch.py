@@ -16,6 +16,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from huggingface_hub import HfApi, hf_hub_download  # noqa: E402
 
 from models import MODELS  # noqa: E402
+from reranker import RERANKERS  # noqa: E402
+
+
+def selected():
+    """Default: the three Stage A models (unchanged). MODEL_FETCH_ONLY=<id>[,<id>]: exactly those pinned models (E041R:
+    BAAI/bge-reranker-v2-m3 after the owner authorizes its acquisition)."""
+    only = [m for m in os.environ.get("MODEL_FETCH_ONLY", "").split(",") if m]
+    pins = {**MODELS, **RERANKERS}
+    if not only:
+        return dict(MODELS)
+    unknown = set(only) - set(pins)
+    assert not unknown, f"unpinned model requested: {sorted(unknown)}"
+    return {m: pins[m] for m in only}
 
 
 def sha256(path):
@@ -35,7 +48,7 @@ def main(out, receipt):
     out, api, report = Path(out), HfApi(), {"models": {}, "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     cache = Path(os.environ["WORK"]) / "hfdl"
     ok = True
-    for model_id, pin in MODELS.items():
+    for model_id, pin in selected().items():
         rev = pin["revision"]
         info = api.model_info(model_id, revision=rev)
         assert info.sha == rev, f"revision mismatch {model_id}"
