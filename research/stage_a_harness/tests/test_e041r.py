@@ -239,6 +239,23 @@ class AuthorizationPending(unittest.TestCase):
         self.assertEqual((ok, rec["status"], rec["code"], staged),
                          (False, "DENIED_BEFORE_DOWNLOAD", "DENY_AUTHORIZATION_PENDING", False))
 
+    def test_exp_route_stops_before_model_staging(self):
+        import driver
+        calls = []
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(driver, "EV", Path(t)), mock.patch.object(driver, "WORK", Path(t)), \
+                mock.patch.object(sys, "argv", ["driver.py", "exp"]), \
+                mock.patch.dict(os.environ, {"EXP_ID": "E041R", "EXP_MODE": "real"}), \
+                mock.patch.object(driver, "step_env", lambda mode: calls.append("environment") or True), \
+                mock.patch.object(driver, "exp_models", side_effect=AssertionError("no model staging")), \
+                mock.patch.object(driver, "client", side_effect=AssertionError("no GCS client")), \
+                mock.patch.object(driver, "upload_evidence", lambda prefix: calls.append(prefix)):
+            rc = driver.main()
+            summary = json.loads((Path(t) / "exp_summary.json").read_text())
+        note("fail_closed", "exp_route_order", rc=rc, steps=summary["steps"], uploads=calls[1:])
+        self.assertEqual(rc, 1)
+        self.assertEqual(summary["steps"], {"environment": "PASS", "authorization": "FAIL"})
+        self.assertEqual(calls, ["environment", "evidence/exp/e041r/"])  # only the denial evidence, in the E041R namespace
+
     def test_route_and_destinations(self):
         with self.assertRaises(R1.ScopeDenied) as e:
             R1.assert_route("exprestore", "E041R")

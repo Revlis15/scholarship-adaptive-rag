@@ -579,13 +579,22 @@ def publication_gate(ledger, decision):
         return {"status": "DENIED", "code": e.code}
 
 
-def step_exp():
+def exp_authorization():
+    """First ``exp`` step: a real run of an experiment without a reviewed signed-payload constant (E041R until the owner signs
+    and the digest is committed) stops here, before model staging, pin reads or any other GCS access."""
     eid, mode = exp_id()
     sys.path.insert(0, str(HARNESS))
     import exp_config as C
-    if mode == "real" and C.EXPERIMENTS[eid]["payload_sha256"] is None:  # E041R before a reviewed signed-payload constant:
-        save("exp_staging.json", {"experiment": eid, "mode": mode, "status": "DENIED_BEFORE_DOWNLOAD",  # no GCS access at all
+    if mode == "real" and C.EXPERIMENTS[eid]["payload_sha256"] is None:
+        save("exp_staging.json", {"experiment": eid, "mode": mode, "status": "DENIED_BEFORE_DOWNLOAD",
                                   "code": "DENY_AUTHORIZATION_PENDING"})
+        return False
+    return True
+
+
+def step_exp():
+    eid, mode = exp_id()
+    if not exp_authorization():  # also checked as the first step of the exp route
         return False
     b, pins = load_exp_pins(eid, mode)
     # A parent's document rows keep the raw_uri of the run that built them (file:///work/<dir>/input/<key>; frozen by the
@@ -800,7 +809,7 @@ def main():
              if mode == "e000" else
              [("environment", lambda: step_env(mode)), ("e000_restore", step_e000_restore)]
              if mode == "e000restore" else
-             [("environment", lambda: step_env(mode)), ("models", exp_models), ("exp", step_exp)]
+             [("environment", lambda: step_env(mode)), ("authorization", exp_authorization), ("models", exp_models), ("exp", step_exp)]
              if mode == "exp" else
              [("environment", lambda: step_env(mode)), ("exp_restore", step_exp_restore)]
              if mode == "exprestore" else [("environment", lambda: step_env(mode)), ("restore", step_restore)])
