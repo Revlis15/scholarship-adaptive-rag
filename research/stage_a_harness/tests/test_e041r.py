@@ -224,6 +224,21 @@ class AuthorizationPending(unittest.TestCase):
         self.assertEqual((decision.status, decision.code), ("DENIED", "DENY_AUTHORIZATION_PENDING"))
         self.assertEqual(ob.protected_reads(), [])
 
+    def test_step_exp_denies_before_any_gcs_access(self):
+        import driver
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(driver, "WORK", Path(t)), \
+                mock.patch.object(driver, "EV", Path(t)), \
+                mock.patch.object(driver, "exp_id", lambda: ("E041R", "real")), \
+                mock.patch.object(driver, "client", side_effect=AssertionError("no GCS client")), \
+                mock.patch.object(driver, "load_exp_pins", side_effect=AssertionError("no pin read")), \
+                mock.patch.object(driver, "sh", side_effect=AssertionError("no subprocess")):
+            ok = driver.step_exp()
+            rec = json.loads((Path(t) / "exp_staging.json").read_text())
+            staged = (Path(t) / "exp_inputs").exists()
+        note("fail_closed", "step_exp_before_gcs", ok=ok, status=rec["status"], code=rec["code"], staged=staged)
+        self.assertEqual((ok, rec["status"], rec["code"], staged),
+                         (False, "DENIED_BEFORE_DOWNLOAD", "DENY_AUTHORIZATION_PENDING", False))
+
     def test_route_and_destinations(self):
         with self.assertRaises(R1.ScopeDenied) as e:
             R1.assert_route("exprestore", "E041R")
@@ -457,7 +472,8 @@ class Publication(unittest.TestCase):
                         mock.patch.object(driver, "exp_expectation", lambda b, pins, eid, mode: w.expectation()), \
                         mock.patch.object(driver, "e000_env", lambda: {}), mock.patch.object(driver, "sh", sh), \
                         mock.patch.object(driver, "destination_bucket", side_effect=AssertionError("no checkpoint upload")), \
-                        mock.patch.dict(os.environ, env):
+                        mock.patch.dict(C.EXPERIMENTS["E041R"], {"payload_sha256": "5" * 64}), \
+                        mock.patch.dict(os.environ, env):  # synthetic stand-in for a reviewed signed-payload constant
                     driver.step_exp()
                 pub = json.loads((work / "evidence" / "exp_publication.json").read_text())
                 ck = work / "evidence" / "exp_checkpoint_upload.json"

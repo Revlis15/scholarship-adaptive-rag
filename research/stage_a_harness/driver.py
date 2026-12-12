@@ -581,6 +581,12 @@ def publication_gate(ledger, decision):
 
 def step_exp():
     eid, mode = exp_id()
+    sys.path.insert(0, str(HARNESS))
+    import exp_config as C
+    if mode == "real" and C.EXPERIMENTS[eid]["payload_sha256"] is None:  # E041R before a reviewed signed-payload constant:
+        save("exp_staging.json", {"experiment": eid, "mode": mode, "status": "DENIED_BEFORE_DOWNLOAD",  # no GCS access at all
+                                  "code": "DENY_AUTHORIZATION_PENDING"})
+        return False
     b, pins = load_exp_pins(eid, mode)
     # A parent's document rows keep the raw_uri of the run that built them (file:///work/<dir>/input/<key>; frozen by the
     # rag.documents_identity_frozen trigger), so a reuse run stages under its parent's work directory name.
