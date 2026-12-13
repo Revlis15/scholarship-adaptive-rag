@@ -241,8 +241,12 @@ class PublicationBoundary(unittest.TestCase):
         self.assert_uncommitted(pub, writes)
 
     def test_absolute_deadline_before_runner(self):
-        ok, pub, writes, n = self.go(self.runner(), extra_env={"TASK_TIMEOUT_S": "100", "PUBLICATION_RESERVE_S": "90",
-                                                                "TASK_SAFETY_S": "0"})
+        # This simulated job starts here. Importing torch in a previous test can
+        # otherwise consume the staging window before this scenario even starts.
+        with mock.patch.object(self.d, "TASK_T0", time.time()):
+            ok, pub, writes, n = self.go(self.runner(), extra_env={
+                "TASK_TIMEOUT_S": "100", "PUBLICATION_RESERVE_S": "90", "TASK_SAFETY_S": "0",
+            })
         note("A-02/§12", "deadline_before_runner", status=pub["status"], runner_calls=len(self.sh_calls))
         self.assertEqual(pub["status"], "NOT_PUBLISHED_DEADLINE")
         self.assertEqual(self.sh_calls, [])

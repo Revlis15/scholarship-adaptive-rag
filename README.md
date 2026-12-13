@@ -46,7 +46,7 @@ Yêu cầu: Python 3.12 + [uv](https://docs.astral.sh/uv/), Node.js 22, Docker (
 
 ```bash
 # Python (API, jobs, pipeline)
-uv sync --extra gcp
+uv sync --locked --extra gcp
 uv run pytest                      # test cần DB sẽ skip nếu thiếu SARAG_TEST_RAG_ADMIN_URL
 uv run ruff check src tests scripts && uv run ruff format --check src tests scripts && uv run mypy src
 uv run python scripts/check_repo_hygiene.py
@@ -61,6 +61,36 @@ cd web && npm ci
 npm test && npx tsc --noEmit -p .
 npm run build && npm run test:e2e   # e2e chạy trên build HUST (manifest PENDING: trang rỗng có chủ đích)
 ```
+
+### Regression harness synthetic trên Windows x64
+
+Dùng checkout sạch với CPython 3.12, không nạp cấu hình operator hoặc thông tin truy cập cloud.
+Chạy từ thư mục gốc sau khi đồng bộ môi trường app theo lock ở trên.
+Các lệnh PowerShell sau dùng thư mục dependency riêng cho test, không thay pin của runtime mô hình.
+Không đặt biến đường dẫn projection, checkpoint, tokenizer hoặc biến xuất evidence của thí nghiệm.
+
+```powershell
+$python = (Resolve-Path .venv/Scripts/python.exe).Path
+$deps = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+uv pip install --python $python --target $deps --require-hashes --no-deps -r env/harness-test-windows.txt
+if ($LASTEXITCODE) { throw "Harness dependency installation failed" }
+$previous = $env:PYTHONPATH
+$env:PYTHONPATH = "$deps;$PWD/src"
+Push-Location research/stage_a_harness
+try {
+    & $python -B -m unittest discover -s tests
+    if ($LASTEXITCODE) { throw "Harness regression failed" }
+    & $python -B -O -m unittest discover -s tests -p test_runtime_integrity.py
+    if ($LASTEXITCODE) { throw "Optimized-mode integrity checks failed" }
+} finally {
+    Pop-Location
+    $env:PYTHONPATH = $previous
+}
+```
+
+Chỉ khi cập nhật lock test có chủ đích, chạy
+`uv pip compile --python .venv/Scripts/python.exe --generate-hashes --no-header --no-annotate env/harness-test-windows.in -o env/harness-test-windows.txt`.
+Kiểm tra diff và chạy lại regression. Không dùng lock test để build image nghiên cứu.
 
 Biến môi trường: `.env.example` (API, jobs) và `web/.env.example` (web). Không commit giá trị thật.
 
