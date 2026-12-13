@@ -260,6 +260,134 @@ def step_netmatrix():
     return ok
 
 
+TASK_T0 = time.time()  # driver start (on or after the container start): the absolute task deadline is counted from here
+BINDING = None  # E041R: the verified owner-signed deployment binding payload (deployment_binding.verify_envelope)
+BINDING_RECORD = None
+
+
+def task_deadline():
+    """§12: one absolute deadline for the whole B-R1 task: TASK_T0 + TASK_TIMEOUT_S - TASK_SAFETY_S (None outside B-R1)."""
+    v = os.environ.get("TASK_TIMEOUT_S")
+    return None if not v else TASK_T0 + float(v) - float(os.environ.get("TASK_SAFETY_S", "60"))
+
+
+def task_remaining():
+    d = task_deadline()
+    return None if d is None else d - time.time()
+
+
+def step_binding():
+    """C-01 / §15 (B): before any model, corpus or query read, the owner-signed deployment binding pinned by the job
+    configuration is verified (signature by the trust-anchor key, window <= the parent's expiry, running harness bytes,
+    bound job environment, image constants). Outside the B-R1 scope this step is a no-op (Stage A unchanged)."""
+    global BINDING, BINDING_RECORD
+    eid, mode = exp_id()
+    sys.path.insert(0, str(HARNESS))
+    import deployment_binding as DB
+    import exp_config as C
+    import stage_b_r1 as R1
+    if not R1.in_scope(eid):
+        return True
+    from admission_gate import AdmissionStop, ObservedBucket, read_pinned
+    rec = {"experiment": eid, "mode": mode}
+    try:
+        missing = [k for k in (DB.ENV_OBJECT, DB.ENV_GENERATION, DB.ENV_SHA256, "TRUST_OBJECT", "TRUST_GENERATION", "TRUST_SHA256")
+                   if not os.environ.get(k)]
+        if missing:
+            raise DB.BindingDenied("DENY_BINDING_MISSING", ",".join(missing))
+        pin = {"object": os.environ[DB.ENV_OBJECT], "generation": int(os.environ[DB.ENV_GENERATION]),
+               "sha256": os.environ[DB.ENV_SHA256]}
+        trust = {"object": os.environ["TRUST_OBJECT"], "generation": int(os.environ["TRUST_GENERATION"]),
+                 "sha256": os.environ["TRUST_SHA256"]}
+        ob = ObservedBucket(client().bucket(BUCKET), {pin["object"]: "control", trust["object"]: "authority"})
+        try:
+            envelope, trust_bytes = read_pinned(ob, pin, "deployment binding"), read_pinned(ob, trust, "trust")
+        except AdmissionStop as e:
+            raise DB.BindingDenied("DENY_BINDING_OBJECT", e.code) from None
+        payload = DB.verify_envelope(envelope, trust_bytes, mode=mode, owner_key_id=C.OWNER_KEY_ID, owner_fp=C.OWNER_FINGERPRINT,
+                                     not_after=DB.PARENT_NOT_AFTER if mode == "real" else None)
+        rec["runtime"] = DB.check_runtime(payload, harness=HARNESS)
+        if mode == "real":  # the binding names exactly the image constants (allowlist, query object, destination)
+            spec = C.EXPERIMENTS[eid]
+            if payload["allowlist"]["child_payload_sha256"] != spec["payload_sha256"] or \
+                    payload["allowlist"]["parent_payload_sha256"] != C.PARENTS["E004M"]["payload_sha256"]:
+                raise DB.BindingDenied("DENY_BINDING_ALLOWLIST")
+            q = payload["queries"]
+            if (q["object"], q["sha256"], q["qids_sha256"], q["count"]) != (R1.DEV_QUERIES["object"], R1.DEV_QUERIES["sha256"],
+                                                                            R1.DEV_QUERIES["qids_sha256"], R1.DEV_QUERIES["count"]):
+                raise DB.BindingDenied("DENY_BINDING_QUERIES")
+        if payload["output"]["evidence_prefix"] != f"evidence/exp/{eid.lower()}/{{run_id}}/":
+            raise DB.BindingDenied("DENY_BINDING_OUTPUT")
+        BINDING = payload
+        BINDING_RECORD = {**pin, "payload_sha256": DB.payload_sha256(payload), "binding_id": payload["binding_id"]}
+        save("exp_binding.json", {**rec, "status": "VERIFIED", "binding": BINDING_RECORD, "reads": ob.summary()})
+        return True
+    except DB.BindingDenied as e:
+        save("exp_binding.json", {**rec, "status": "DENIED", "code": e.code})
+        print(json.dumps({"binding": "DENIED", "code": e.code}))
+        return False
+
+
+def step_models_pinned(wanted):
+    """C-01: E041R models only from the exact generations of the verified deployment binding. The filename set, object
+    names, revision and image hashes are validated before any I/O; the MANIFEST is read at its pinned generation (never the
+    latest); each file is read at its pinned generation, its size checked before the download and its SHA-256 after it,
+    before anything loads it. Any difference stops the run and removes what was staged."""
+    sys.path.insert(0, str(HARNESS))
+    import shutil
+    import deployment_binding as DB
+    from models import MODELS
+    from reranker import FILE_BYTES, MODEL_ID as RR_ID, RERANKERS
+    hub = WORK / "hf" / "hub"
+    report = {}
+    try:
+        if BINDING is None:
+            raise DB.BindingDenied("DENY_BINDING_MISSING", "models before the binding")
+        plan = DB.model_plan(BINDING["models"], {**MODELS, **RERANKERS}, set(wanted), {RR_ID: FILE_BYTES})
+        b = client().bucket(BUCKET)
+        for model_id, p in plan.items():
+            def get(pin, what):
+                left = task_remaining()
+                if left is not None and left <= float(os.environ.get("PUBLICATION_RESERVE_S", "300")):
+                    raise DB.BindingDenied("DENY_TASK_DEADLINE", "model staging")
+                blob = b.get_blob(pin["object"], generation=int(pin["generation"]))
+                if blob is None or int(blob.generation) != int(pin["generation"]):
+                    raise DB.BindingDenied("DENY_MODEL_GENERATION", f"{model_id} {what}")
+                if getattr(blob, "size", None) != pin["bytes"]:
+                    raise DB.BindingDenied("DENY_MODEL_SIZE", f"{model_id} {what}")
+                return blob, (None if left is None else max(1.0, left))
+            blob, timeout = get(p["manifest"], "MANIFEST.json")
+            DB.check_manifest(model_id, p, blob.download_as_bytes(**({} if timeout is None else {"timeout": timeout})))
+            snap = hub / f"models--{model_id.replace('/', '--')}" / "snapshots" / p["revision"]
+            files = {}
+            for name, f in sorted(p["files"].items()):
+                blob, timeout = get(f, name)
+                dest = snap / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                blob.download_to_filename(str(dest), **({} if timeout is None else {"timeout": timeout}))
+                h = hashlib.sha256()
+                with open(dest, "rb") as fh:
+                    for block in iter(lambda: fh.read(1 << 20), b""):
+                        h.update(block)
+                if h.hexdigest() != f["sha256"] or dest.stat().st_size != f["bytes"]:
+                    raise DB.BindingDenied("DENY_MODEL_SHA256", f"{model_id} {name}")
+                files[name] = {"object": f["object"], "generation": int(blob.generation), "sha256": f["sha256"], "bytes": f["bytes"]}
+            present = {q.relative_to(snap).as_posix() for q in snap.rglob("*") if q.is_file()}
+            if present != set(p["files"]):
+                raise DB.BindingDenied("DENY_MODEL_FILES", model_id)
+            report[model_id] = {"revision": p["revision"], "manifest": p["manifest"], "files": files}
+        save("b0_model_cache.json", {"models": report, "status": "PASS", "pinned_by": "deployment_binding",
+                                     "binding": BINDING_RECORD})
+        print(json.dumps({"model_cache": True, "models": sorted(report), "pinned_by": "deployment_binding"}))
+        return True
+    except DB.BindingDenied as e:
+        shutil.rmtree(hub, ignore_errors=True)
+        save("b0_model_cache.json", {"models": report, "status": "DENIED", "code": e.code, "detail": e.detail,
+                                     "staged_models_removed": True})
+        print(json.dumps({"model_cache": False, "code": e.code}))
+        return False
+
+
 def step_models(only=None):
     sys.path.insert(0, str(HARNESS))
     from models import MODELS
@@ -481,6 +609,9 @@ def load_exp_pins(eid, mode):
 def exp_models():
     eid, _ = exp_id()
     wanted = {m for m in (EXP_MODEL[eid], EXP_RERANKER.get(eid)) if m}
+    import stage_b_r1 as R1
+    if R1.in_scope(eid):  # C-01: exact generations from the verified deployment binding only
+        return step_models_pinned(wanted)
     return True if not wanted else step_models(wanted)
 
 
@@ -579,6 +710,134 @@ def publication_gate(ledger, decision):
         return {"status": "DENIED", "code": e.code}
 
 
+PROTECTED_RESULTS = ("rankings.jsonl", "query_vectors.jsonl", "chunk_vectors.jsonl")
+
+
+def _rows_complete(path, expected):
+    """Every ranking row parses, carries status OK, and the QIDs are unique and exactly ``expected`` in number."""
+    try:
+        rows = [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
+    except ValueError:
+        return False
+    qids = [r.get("qid") for r in rows]
+    return (isinstance(expected, int) and len(rows) == expected and len(set(qids)) == expected
+            and all(r.get("status") == "OK" for r in rows))
+
+
+def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
+    """A-01: B-R1 publication boundary. Order:
+      1. runner succeeded, receipt EXP_INFERENCE_COMPLETED, inference COMPLETED, every expected query OK (else nothing
+         protected leaves the container: NOT_PUBLISHED_RUNNER_FAILED);
+      2. current authority (live monitor + fresh authoritative refresh of the whole chain);
+      3. before each protected-result write: deadline, live check and fresh refresh;
+      4. create-only write (if_generation_match=0) to the exact destination evidence/exp/<eid>/<run>/results/<name>;
+      5. bounded write (storage timeout = min(PUBLISH_WRITE_TIMEOUT_S, remaining); an overrun stops publication);
+      6. read back the written generation and compare SHA-256 and size;
+      7. live check + fresh refresh after the write;
+      8. final fresh refresh, then the create-only commit marker PUBLICATION_COMMIT.json binding run/execution, deployment
+         binding, every artifact (object, generation, SHA-256, bytes), authority generation and check time, outcome.
+    A denial or failure at any point stops further protected writes and writes NO marker; objects already written stay
+    uncommitted (listed in exp_publication.json; an official consumer requires the marker, so they are never used).
+    Protected results never enter the evidence directory (upload_evidence carries operational receipts only).
+    Residual (documented, not atomic across services): a revocation between the final refresh and the marker write is
+    not seen by this job; it is bounded by the marker write time and caught by the post-run audit (ledger generation and
+    marker creation time)."""
+    import deployment_binding as DB
+    import reranker as RR
+    from ledger_freshness import LedgerDenied
+    reserve_write = float(os.environ.get("PUBLISH_WRITE_TIMEOUT_S", "120"))
+    prefix = f"evidence/exp/{eid.lower()}/{RUN_ID}/results/"
+    receipt_path = EV / "exp_receipt.json"
+    receipt = json.loads(receipt_path.read_text("utf-8")) if receipt_path.exists() else {}
+    inference = receipt.get("inference") or {}
+    reasons = []
+    if r.returncode != 0:
+        reasons.append("RUNNER_RETURNCODE")
+    if receipt.get("status") != "EXP_INFERENCE_COMPLETED":
+        reasons.append("RECEIPT_NOT_COMPLETED")
+    if inference.get("status") != "COMPLETED" or inference.get("successful") != inference.get("expected"):
+        reasons.append("INFERENCE_NOT_COMPLETED")
+    if not (work / "rankings.jsonl").exists():
+        reasons.append("RANKINGS_MISSING")
+    elif not _rows_complete(work / "rankings.jsonl", inference.get("expected")):
+        reasons.append("RANKINGS_INCOMPLETE")
+    if reasons:  # partial or failed: no protected write at all, no marker
+        save("exp_publication.json", {"status": "NOT_PUBLISHED_RUNNER_FAILED", "reasons": reasons, "protected_writes": 0,
+                                      "marker": None})
+        return False
+    files = [(n, work / n) for n in PROTECTED_RESULTS if (work / n).exists()] + [("exp_receipt.json", receipt_path)]
+    out = destination_bucket(b, eid)
+    written, committed, steps = [], {}, []
+
+    def fresh(step):
+        left = task_remaining()
+        if left is not None and left <= 0:
+            raise LedgerDenied("DENY_TASK_DEADLINE", step)
+        try:
+            authority.check(step)  # live monitor, bounded staleness
+        except LedgerDenied as e:
+            raise LedgerDenied(e.code, step) from None
+        g = publication_gate(ledger, decision)  # fresh authoritative read of the whole approval chain
+        if g["status"] != "ALLOWED":
+            raise LedgerDenied(g["code"], step)
+        steps.append({"step": step, "generation": g["generation"], "checked_utc": g["checked_utc"]})
+        return g
+
+    def stop(status, code, step):
+        save("exp_publication.json", {"status": status, "code": code, "step": step, "marker": None,
+                                      "uncommitted_objects": written, "protected_writes": len(written), "checks": steps,
+                                      "ledger_checks": ledger.history[-50:]})
+        return False
+
+    try:
+        fresh("publication_start")
+        for name, path in files:
+            fresh(f"publish_pre:{name}")
+            left = task_remaining()
+            bound = reserve_write if left is None else min(reserve_write, left)
+            obj = prefix + name
+            blob = out.blob(obj)
+            w0 = time.time()
+            blob.upload_from_filename(str(path), if_generation_match=0, timeout=bound)
+            took = time.time() - w0
+            written.append({"object": obj, "generation": blob.generation})
+            if took > bound:
+                return stop("DENIED_UNCOMMITTED", "PUBLISH_WRITE_DURATION", name)
+            data = path.read_bytes()
+            back = b.get_blob(obj, generation=int(blob.generation))
+            got = None if back is None else back.download_as_bytes()
+            if got is None or hashlib.sha256(got).hexdigest() != hashlib.sha256(data).hexdigest() or len(got) != len(data):
+                return stop("DENIED_UNCOMMITTED", "PUBLISH_READBACK_MISMATCH", name)
+            fresh(f"publish_post:{name}")
+            committed[name] = {"object": obj, "generation": int(blob.generation), "sha256": hashlib.sha256(data).hexdigest(),
+                               "bytes": len(data)}
+        final = fresh("publication_commit")
+        marker = {"schema": DB.PUBLICATION_SCHEMA, "experiment": eid, "mode": mode, "outcome": "COMMITTED",
+                  "project": os.environ.get("GOOGLE_CLOUD_PROJECT"), "job": os.environ.get("CLOUD_RUN_JOB"),
+                  "execution": os.environ.get("CLOUD_RUN_EXECUTION"), "task_index": os.environ.get("CLOUD_RUN_TASK_INDEX"),
+                  "task_attempt": os.environ.get("CLOUD_RUN_TASK_ATTEMPT"), "run_id": RUN_ID,
+                  "deployment_binding": BINDING_RECORD, "approval_chain": decision.node.ids() if decision.node else None,
+                  "spec_sha256": RR.SPEC_SHA256, "receipt_status": receipt["status"],
+                  "inference": {k: inference.get(k) for k in ("status", "expected", "successful")},
+                  "artifacts": committed,
+                  "authority": {"ledger_object": os.environ.get("REVOCATION_OBJECT"), "ledger_generation": final["generation"],
+                                "checked_utc": final["checked_utc"], "trust_generation": os.environ.get("TRUST_GENERATION")},
+                  "committed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        data = json.dumps(marker, sort_keys=True, separators=(",", ":")).encode()
+        mblob = out.blob(prefix + "PUBLICATION_COMMIT.json")
+        mblob.upload_from_string(data, if_generation_match=0, content_type="application/json")
+        save("exp_publication.json", {"status": "COMMITTED", "marker": {"object": prefix + "PUBLICATION_COMMIT.json",
+                                                                        "generation": mblob.generation,
+                                                                        "sha256": hashlib.sha256(data).hexdigest()},
+                                      "artifacts": committed, "checks": steps, "ledger_checks": ledger.history[-50:],
+                                      "residual": "marker write after the final refresh is not atomic with it"})
+        return True
+    except LedgerDenied as e:
+        return stop("DENIED_UNCOMMITTED" if written else "DENIED", e.code, e.detail or "publication")
+    except Exception as e:  # noqa: BLE001  storage error, guard denial: no marker
+        return stop("FAILED_UNCOMMITTED" if written else "FAILED", type(e).__name__, "write")
+
+
 def exp_authorization():
     """First ``exp`` step: a real run of an experiment without a reviewed signed-payload constant (E041R until the owner signs
     and the digest is committed) stops here, before model staging, pin reads or any other GCS access."""
@@ -616,6 +875,12 @@ def step_exp():
     monitor = start_monitor(ledger)
     authority = LiveAuthority(ledger, decision.node)
     t0 = time.time()
+    import stage_b_r1 as R1
+    scoped = R1.in_scope(eid)
+    reserve = float(os.environ.get("PUBLICATION_RESERVE_S", "300"))
+    stage_deadline = float(os.environ.get("STAGE_DEADLINE_S", "900"))
+    if scoped and task_remaining() is not None:  # §12: staging is bounded by the one absolute task deadline as well
+        stage_deadline = min(stage_deadline, task_remaining() - reserve)
     try:
         try:
             authority.check("staging_start")
@@ -630,7 +895,7 @@ def step_exp():
                         neg[label] = str(e).split()[0]
                 stage["staging_negatives"] = neg
             stage["objects"] = stage_after_admission(ob, pins["objects"], inputs, decision, authorize=authority.check,
-                                                     deadline_s=float(os.environ.get("STAGE_DEADLINE_S", "900")))
+                                                     deadline_s=stage_deadline)
             authority.check("staging_complete")
             stage.update(write_authority(ob, inputs, ledger))
         except (AdmissionStop, LedgerDenied) as e:  # authority lapsed while staging: discard everything staged
@@ -645,11 +910,32 @@ def step_exp():
         print(json.dumps({"experiment": eid, "staged": len(stage["objects"]), "staging_negatives": stage.get("staging_negatives")}))
         if mode == "synthetic" and any(v not in ("DENIED_GENERATION", "DENIED_SHA256") for v in stage["staging_negatives"].values()):
             return False
-        r = sh([RVENV, str(HARNESS / "exp_gcp.py"), "--exp", eid, "--mode", mode, "--inputs", str(inputs), "--out", str(EV),
-                "--work", str(work)], env={**e000_env(), "LEDGER_STATE": str(WORK / "ledger_state.json"),
-                                           "LEDGER_MAX_STALENESS_S": os.environ.get("LEDGER_MAX_STALENESS_S", "60"),
-                                           **legacy_env(), **scope_env()},
-               timeout=int(os.environ.get("EXP_TIMEOUT", "10800")))
+        exp_timeout, deadline_env = int(os.environ.get("EXP_TIMEOUT", "10800")), {}
+        if scoped and task_remaining() is not None:
+            # §12: the runner timeout is what is left of the task deadline minus the publication reserve; the runner gets
+            # the same absolute deadline (RUN_DEADLINE_EPOCH) for its bounded protected operations
+            exp_timeout = int(task_remaining() - reserve)
+            if exp_timeout < 60:
+                save("exp_publication.json", {"status": "NOT_PUBLISHED_DEADLINE", "code": "DENY_TASK_DEADLINE",
+                                              "step": "before_runner", "protected_writes": 0})
+                return False
+            deadline_env = {"RUN_DEADLINE_EPOCH": f"{time.time() + exp_timeout - 15:.3f}"}
+        try:
+            r = sh([RVENV, str(HARNESS / "exp_gcp.py"), "--exp", eid, "--mode", mode, "--inputs", str(inputs), "--out", str(EV),
+                    "--work", str(work)], env={**e000_env(), "LEDGER_STATE": str(WORK / "ledger_state.json"),
+                                               "LEDGER_MAX_STALENESS_S": os.environ.get("LEDGER_MAX_STALENESS_S", "60"),
+                                               **legacy_env(), **scope_env(), **deadline_env},
+                   timeout=exp_timeout)
+        except subprocess.TimeoutExpired:
+            if not scoped:
+                raise
+            r = subprocess.CompletedProcess([], 124, "", "runner timeout")
+        if scoped:  # A-01: the authority monitor keeps running through the whole publication
+            (EV / "exp_run.log").write_text((r.stdout + r.stderr)[-20000:], "utf-8")
+            ok = publish_scoped(b, eid, mode, r, work, ledger, decision, authority)
+            save("exp_wall.json", {"seconds": time.time() - t0, "returncode": r.returncode, "published": ok})
+            save("exp_checkpoint_upload.json", {"status": "NOT_PUBLISHED_BY_SCOPE", "scope": R1.SCOPE})
+            return ok and r.returncode == 0
     finally:
         monitor.stop()
     (EV / "exp_run.log").write_text((r.stdout + r.stderr)[-20000:], "utf-8")
@@ -809,7 +1095,8 @@ def main():
              if mode == "e000" else
              [("environment", lambda: step_env(mode)), ("e000_restore", step_e000_restore)]
              if mode == "e000restore" else
-             [("environment", lambda: step_env(mode)), ("authorization", exp_authorization), ("models", exp_models), ("exp", step_exp)]
+             [("environment", lambda: step_env(mode)), ("authorization", exp_authorization), ("binding", step_binding),
+              ("models", exp_models), ("exp", step_exp)]
              if mode == "exp" else
              [("environment", lambda: step_env(mode)), ("exp_restore", step_exp_restore)]
              if mode == "exprestore" else [("environment", lambda: step_env(mode)), ("restore", step_restore)])

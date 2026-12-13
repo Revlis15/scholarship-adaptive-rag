@@ -67,6 +67,30 @@ def policy_source(repo, step):
 def gate_check(step):
     if GATE is not None:
         GATE.check(step)
+
+
+class DeadlineExceeded(Exception):
+    """§12: the overall task deadline (absolute, set by the driver) would be passed; ``code`` is content-free."""
+
+    def __init__(self, step):
+        super().__init__(f"DENY_TASK_DEADLINE: {step}")
+        self.code = "DENY_TASK_DEADLINE"
+
+
+def remaining_s():
+    """Seconds left before the driver's absolute run deadline (RUN_DEADLINE_EPOCH); None outside a bounded run."""
+    v = os.environ.get("RUN_DEADLINE_EPOCH")
+    return None if not v else float(v) - datetime.now(UTC).timestamp()
+
+
+def bounded(step, cap):
+    """Timeout for one bounded protected operation: min(cap, remaining); no operation starts with no budget left."""
+    left = remaining_s()
+    if left is None:
+        return cap
+    if left <= 0:
+        raise DeadlineExceeded(step)
+    return max(1, int(min(cap, left)))
 DB = "sl_exp_gcp"
 PARENT_FILES = ("checkpoint.json", "db.dump", "roles.sql", "allowlist.signed.json", "manifest.json")
 TOP_LEVEL = base.TOP_LEVEL
@@ -192,11 +216,8 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt, ow
     if pins.get("db_dump_sha256"):
         assert rec["files"]["db.dump"] == pins["db_dump_sha256"]
     assert set(rec["files"]) == set(PARENT_FILES) - {"checkpoint.json"}
-    for name, digest in rec["files"].items():
-        assert hashlib.sha256((pdir / name).read_bytes()).hexdigest() == digest, f"parent checkpoint file {name} tampered"
-    assert (pdir / "manifest.json").read_bytes() == (inputs / "corpus" / "sanitized-extended" / "manifest.json").read_bytes()
-    subprocess.run(["pg_restore", "--list", str(pdir / "db.dump")], check=True, capture_output=True)
-    # RA-01: the parent approval is verified before the restore so that the live gate covers child + parent from here on
+    # RA-01 / A-02: the parent approval (a control object) is verified first, so the live gate covers child + parent before
+    # any protected parent byte is processed (hashing, pg_restore --list, restore).
     parent = verify_allowlist((pdir / "allowlist.signed.json").read_bytes(), keys, corpus_label=expect["corpus_label"],
                               min_epoch=expect["epoch"])
     assert parent.digest == pins["payload_sha256"] and parent.payload.binding.index_id == pins["index_id"]
@@ -205,25 +226,45 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt, ow
     PARENT_NODE = ApprovalNode.from_verified(parent)
     if GATE is not None and owner is not None:
         GATE.node = ApprovalNode.from_verified(owner, PARENT_NODE)
+    gate_check("parent_verify_pre")  # before the protected parent files are hashed and listed
+    for name, digest in rec["files"].items():
+        assert hashlib.sha256((pdir / name).read_bytes()).hexdigest() == digest, f"parent checkpoint file {name} tampered"
+    assert (pdir / "manifest.json").read_bytes() == (inputs / "corpus" / "sanitized-extended" / "manifest.json").read_bytes()
+    subprocess.run(["pg_restore", "--list", str(pdir / "db.dump")], check=True, capture_output=True,
+                   timeout=bounded("parent_restore_list", 300))
     gate_check("parent_restore_pre")  # before roles, database creation and pg_restore
-    subprocess.run(["psql", "-q", "-v", "ON_ERROR_STOP=0", "-d", admin, "-f", str(pdir / "roles.sql")], check=True, capture_output=True)
+    subprocess.run(["psql", "-q", "-v", "ON_ERROR_STOP=0", "-d", admin, "-f", str(pdir / "roles.sql")], check=True, capture_output=True,
+                   timeout=bounded("parent_roles", 120))
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute(sql.SQL("CREATE DATABASE {} OWNER sl_migrator TEMPLATE template0").format(sql.Identifier(DB)))
         c.execute(sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(sql.Identifier(DB)))
+
+    def post_restore(step):
+        """A-02: every boundary after the restore drops the restored database on denial (or deadline) before re-raising."""
+        try:
+            gate_check(step)
+            bounded(step, 1)
+        except (LedgerDenied, DeadlineExceeded):
+            ev["state"] = "DISCARDED_AUTHORITY_LAPSED"
+            ev["discard_step"] = step
+            ev["discard"] = drop_restored(admin)
+            raise
+
     # bounded in-flight restore (RA-01): the restored database is used only if authority is re-verified afterwards
-    subprocess.run(["pg_restore", "--exit-on-error", "-d", base.url_with(admin, dbname=DB), str(pdir / "db.dump")], check=True,
-                   capture_output=True, timeout=int(os.environ.get("RESTORE_TIMEOUT_S", "1800")))
+    try:
+        subprocess.run(["pg_restore", "--exit-on-error", "-d", base.url_with(admin, dbname=DB), str(pdir / "db.dump")], check=True,
+                       capture_output=True, timeout=bounded("parent_restore", int(os.environ.get("RESTORE_TIMEOUT_S", "1800"))))
+    except subprocess.TimeoutExpired:
+        ev["state"], ev["discard_step"], ev["discard"] = "DISCARDED_RESTORE_TIMEOUT", "parent_restore", drop_restored(admin)
+        raise
+    post_restore("parent_restore_post")  # immediately after pg_restore, before ANALYZE, passwords or any reader
     # SA-06 / TB-04: a restored database has no planner statistics; without ANALYZE the dense query plan differs from a
     # fresh build (same results, different latency). Analyse before any timed query; recorded in db_state.
     with psycopg.connect(base.url_with(admin, dbname=DB), autocommit=True) as c:
+        c.execute(sql.SQL("SET statement_timeout = {}").format(sql.Literal(f"{bounded('parent_analyze', 300)}s")))
         c.execute("ANALYZE")
     ev["analyzed_after_restore"] = True
-    try:
-        gate_check("parent_restore_post")  # after restore, before roles get passwords and before any reader
-    except LedgerDenied:
-        ev["state"] = "DISCARDED_AUTHORITY_LAPSED"
-        ev["discard"] = drop_restored(admin)
-        raise
+    post_restore("parent_analyze_post")
     import secrets
     pws = {k: secrets.token_hex(24) for k in rec["roles"]}
     with psycopg.connect(admin, autocommit=True) as c:
@@ -238,7 +279,20 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt, ow
         applied = [r[0] for r in c.execute("SELECT name FROM public.rag_schema_migrations ORDER BY name")]
     assert env[0].split()[0] == "17.12" and env[1] == "0.8.7" and [m[:4] for m in applied] == [f"000{i}" for i in range(1, 9)]
     ev["live_ledger_applied"] = base.apply_live_ledger(migrator, ledger)
-    gate_check("parent_reader_open")  # RA-01: live authority immediately before the first reader on the restored data
+    post_restore("parent_reader_open")  # RA-01: live authority immediately before the first reader on the restored data
+    from sarag.jobs.admission import AdmissionDenied
+    try:
+        reader_checks(urls, parent, pins, rec, ev, expect, pdir)
+    except (LedgerDenied, AdmissionDenied, DeadlineExceeded):  # A-02: a denial while the reader verifies also drops the DB
+        ev["state"], ev["discard_step"], ev["discard"] = "DISCARDED_AUTHORITY_LAPSED", "parent_reader", drop_restored(admin)
+        raise
+    ev.update({"state": "RESTORED_VERIFIED", "approval_digest": parent.digest, "index": rec["index"],
+               "parent_approval_live": "ALLOWED", "roles": rec["roles"], "environment": {"postgres": env[0], "pgvector": env[1]}})
+    return urls, migrator, rec["roles"], {"postgres": env[0], "pgvector": env[1], "migrations": applied}, rec
+
+
+def reader_checks(urls, parent, pins, rec, ev, expect, pdir):
+    """The first reader on the restored parent: live approval, SA-03 document integrity, sealed index identity."""
     with connect(urls["reader"]) as conn:
         conn.execute("SET default_transaction_read_only=on")
         source = RagRepository(conn) if GATE is None else FreshRevocationSource(
@@ -260,9 +314,6 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt, ow
         chunks = conn.execute("SELECT count(*) FROM rag.chunks c JOIN rag.index_members m USING(chunk_set_id) WHERE m.index_id=%s",
                               (pins["index_id"],)).fetchone()[0]
     assert chunks == rec["index"]["chunks"] == pins.get("chunks", chunks)
-    ev.update({"state": "RESTORED_VERIFIED", "approval_digest": parent.digest, "index": rec["index"],
-               "parent_approval_live": "ALLOWED", "roles": rec["roles"], "environment": {"postgres": env[0], "pgvector": env[1]}})
-    return urls, migrator, rec["roles"], {"postgres": env[0], "pgvector": env[1], "migrations": applied}, rec
 
 
 # ---------------------------------------------------------------- build + seal + independent read-back
@@ -504,8 +555,19 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
                         hydrate_ms = (perf_counter() - h0) * 1000
                         treatment = RR.rerank_query(q["question"], dense, texts, scorer.score, gate_check)
                     treatment["timing"]["hydrate_ms"] = hydrate_ms
-                    treatment["pairs_truncated"] = sum(n > RR.SPEC["max_length"] for n in scorer.pair_lengths(
-                        q["question"], [texts[cid] for cid, _ in dense]))  # untimed diagnostic
+                    # A-02: the diagnostic tokenization touches protected text, so it is a protected operation with its own
+                    # pre/post authorization and a bounded duration (outside the timed rerank stage; result discarded on deny)
+                    gate_check("rerank_diag_pre")
+                    bounded("rerank_diag", RR.DIAGNOSTIC_MAX_S)
+                    d0 = perf_counter()
+                    truncated = sum(n > RR.SPEC["max_length"] for n in scorer.pair_lengths(
+                        q["question"], [texts[cid] for cid, _ in dense]))
+                    diag_s = perf_counter() - d0
+                    if diag_s > RR.DIAGNOSTIC_MAX_S:
+                        raise RR.RerankIntegrityError("RERANK_DIAGNOSTIC_DEADLINE")
+                    gate_check("rerank_diag_post")
+                    treatment["pairs_truncated"] = truncated
+                    treatment["timing"]["diagnostic_ms"] = diag_s * 1000
 
                 def shape(ranked, key):
                     return [{"chunk_id": cid, "document_id": doc_map[cid], key: s} for cid, s in ranked]

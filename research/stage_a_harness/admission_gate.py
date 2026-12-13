@@ -98,9 +98,9 @@ class _ObservedBlob:
         self._owner.reads.append({"op": "read", "object": self._name, "class": self._owner.classify(self._name),
                                   "generation": self.generation, "t": time.time()})
 
-    def download_as_bytes(self) -> bytes:
+    def download_as_bytes(self, **kw) -> bytes:
         self._note()
-        return self._blob.download_as_bytes()
+        return self._blob.download_as_bytes(**kw)
 
     def download_to_filename(self, filename: str) -> None:
         self._note()
@@ -118,13 +118,14 @@ def classify_pins(pins: dict[str, dict], authority_objects: dict[str, str]) -> d
     return classes
 
 
-def read_pinned(b: ObservedBucket, pin: dict, label: str) -> bytes:
+def read_pinned(b: ObservedBucket, pin: dict, label: str, timeout: float | None = None) -> bytes:
+    """``timeout`` (A-02): the storage client's per-request timeout, set from the remaining staging budget."""
     blob = b.get_blob(pin["object"], generation=int(pin["generation"]))
     if blob is None:
         raise AdmissionStop("DENY_OBJECT_MISSING", label)
     if int(blob.generation) != int(pin["generation"]):
         raise AdmissionStop("DENY_GENERATION", label)
-    data = blob.download_as_bytes()
+    data = blob.download_as_bytes() if timeout is None else blob.download_as_bytes(timeout=timeout)
     if hashlib.sha256(data).hexdigest() != pin["sha256"]:
         raise AdmissionStop("DENY_SHA256", label)
     return data
@@ -407,10 +408,15 @@ def stage_after_admission(b: ObservedBucket, pins: dict[str, dict], dest: Path, 
 
     RA-01: ``authorize(step)`` (driver: ``LiveAuthority.check`` on the monitored authoritative ledger) runs before every
     object read and again after it; bytes of a read during which authority lapsed are discarded unwritten. ``deadline_s``
-    bounds the whole staging; the per-object read is bounded by the storage client's own timeout."""
+    bounds the whole staging. A-02: the remaining budget is checked BEFORE every read (no read starts at or past the
+    deadline), each read gets a storage-client timeout no larger than the remaining budget, and the budget is checked again
+    after the read (a read that overran is discarded unwritten)."""
     if decision.status != "ALLOWED":
         raise AdmissionStop("DENY_NOT_ADMITTED", decision.code)
     started = clock()
+
+    def remaining():
+        return None if deadline_s is None else deadline_s - (clock() - started)
 
     def gate(step):
         if authorize is None:
@@ -422,8 +428,14 @@ def stage_after_admission(b: ObservedBucket, pins: dict[str, dict], dest: Path, 
 
     receipt = {}
     for name, pin in sorted(pins.items()):
+        left = remaining()
+        if left is not None and left <= 0:
+            raise AdmissionStop("DENY_STAGING_DEADLINE", "no staging budget left before the read")
         gate("stage_pre_read")
-        data = read_pinned(b, pin, name)
+        left = remaining()
+        if left is not None and left <= 0:
+            raise AdmissionStop("DENY_STAGING_DEADLINE", "no staging budget left before the read")
+        data = read_pinned(b, pin, name, timeout=left)
         if deadline_s is not None and clock() - started > deadline_s:
             raise AdmissionStop("DENY_STAGING_DEADLINE", "staging exceeded its bound")
         gate("stage_post_read")

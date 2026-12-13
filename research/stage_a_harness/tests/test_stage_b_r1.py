@@ -408,7 +408,9 @@ class ParentRestoreBoundaries(unittest.TestCase):
         steps = [c["step"] for c in checks]
         note("RA-01", "restore_boundaries_allowed", outcome=outcome, steps=steps)
         self.assertEqual(outcome, "reader reached")
-        self.assertEqual(steps, ["parent_restore_pre", "parent_restore_post", "parent_reader_open"])
+        # A-02: verify before the protected parent files are processed; post-restore check before ANALYZE; after ANALYZE
+        self.assertEqual(steps, ["parent_verify_pre", "parent_restore_pre", "parent_restore_post", "parent_analyze_post",
+                                 "parent_reader_open"])
         self.assertEqual(self.x.GATE.node.ids(), ["syn-child-gcpresearch", "syn-parent-gcpresearch"])
 
 

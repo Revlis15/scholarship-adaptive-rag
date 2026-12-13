@@ -28,14 +28,39 @@ _gen = itertools.count(1_000_001)
 
 
 class FakeBlob:
-    def __init__(self, name, generation, data):
-        self.name, self.generation, self._data = name, generation, data
+    def __init__(self, name, generation, data, bucket=None):
+        self.name, self.generation, self._data, self._bucket = name, generation, data, bucket
+        self.size = None if data is None else len(data)
 
-    def download_as_bytes(self):
+    def download_as_bytes(self, **kw):
+        if self._bucket is not None:
+            self._bucket.read_kwargs.append(kw)
         return self._data
 
-    def download_to_filename(self, filename):
+    def download_to_filename(self, filename, **kw):
+        if self._bucket is not None:
+            self._bucket.read_kwargs.append(kw)
         Path(filename).write_bytes(self._data)
+
+    # create-only writes (if_generation_match=0), as the GCS client
+    def _write(self, data, if_generation_match=None, **kw):
+        b = self._bucket
+        if b is None:
+            raise AssertionError("read-only blob")
+        if b.write_hook is not None:
+            b.write_hook(self.name, kw)
+        if if_generation_match != 0:
+            raise AssertionError("writes must be create-only")
+        if self.name in b.objects:
+            raise FileExistsError(self.name)
+        self.generation, self._data = b.put(self.name, data), data
+        b.writes.append({"object": self.name, "generation": self.generation, "kwargs": kw})
+
+    def upload_from_filename(self, filename, **kw):
+        self._write(Path(filename).read_bytes(), **kw)
+
+    def upload_from_string(self, data, **kw):
+        self._write(data.encode() if isinstance(data, str) else data, **kw)
 
 
 class FakeBucket:
@@ -44,6 +69,12 @@ class FakeBucket:
     def __init__(self):
         self.objects: dict[str, dict[int, bytes]] = {}
         self.unavailable: set[str] = set()
+        self.writes: list[dict] = []
+        self.read_kwargs: list[dict] = []
+        self.write_hook = None  # called before every write: (name, kwargs)
+
+    def blob(self, name):
+        return FakeBlob(name, None, None, self)
 
     def put(self, name, data: bytes) -> int:
         g = next(_gen)
@@ -60,7 +91,7 @@ class FakeBucket:
         if not versions:
             return None
         g = max(versions) if generation is None else int(generation)
-        return FakeBlob(name, g, versions[g]) if g in versions else None
+        return FakeBlob(name, g, versions[g], self) if g in versions else None
 
     def pin(self, name) -> dict:
         g = max(self.objects[name])

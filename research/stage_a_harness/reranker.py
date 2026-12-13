@@ -80,6 +80,8 @@ PIPELINE_ID = "e041r-rerank-" + SPEC_SHA256  # 77 characters, within the Pipelin
 # Same shape as models.MODELS entries so the model-fetch/model-cache steps can pin it; not part of models.MODELS (whose
 # model check loads SentenceTransformer embedders).
 RERANKERS = {MODEL_ID: {"revision": REVISION, "files": dict(FILES), "groups": ["E041R"]}}
+# A-02: bound of the per-query diagnostic tokenization (50 untruncated pairs; tokenizer-only, measured in milliseconds).
+DIAGNOSTIC_MAX_S = 30
 
 
 class RerankIntegrityError(Exception):

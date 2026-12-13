@@ -477,10 +477,11 @@ class Publication(unittest.TestCase):
 
                 def sh(cmd, **kw):
                     wd = Path(cmd[cmd.index("--work") + 1])
-                    (wd / "rankings.jsonl").write_text('{"qid":"SYN"}\n')
+                    (wd / "rankings.jsonl").write_text('{"qid":"SYN","status":"OK"}\n')
                     (wd / "checkpoint").mkdir()
                     (wd / "checkpoint" / "checkpoint.json").write_text("{}")
-                    (driver.EV / "exp_receipt.json").write_text(json.dumps({"status": "EXP_INFERENCE_COMPLETED"}))
+                    (driver.EV / "exp_receipt.json").write_text(json.dumps({"status": "EXP_INFERENCE_COMPLETED", "inference": {
+                        "status": "COMPLETED", "expected": 1, "successful": 1}}))
                     if revoke:
                         w.revoke("ALLOWLIST", w.child["allowlist_id"])
                     return subprocess.CompletedProcess(cmd, 0, "{}", "")
@@ -488,19 +489,23 @@ class Publication(unittest.TestCase):
                         mock.patch.object(driver, "load_exp_pins", lambda eid, mode: (w.bucket, {"objects": w.pins})), \
                         mock.patch.object(driver, "exp_expectation", lambda b, pins, eid, mode: w.expectation()), \
                         mock.patch.object(driver, "e000_env", lambda: {}), mock.patch.object(driver, "sh", sh), \
-                        mock.patch.object(driver, "destination_bucket", side_effect=AssertionError("no checkpoint upload")), \
+                        mock.patch.object(driver, "RUN_ID", f"syn-run-{int(revoke)}"), \
                         mock.patch.dict(C.EXPERIMENTS["E041R"], {"payload_sha256": "5" * 64}), \
                         mock.patch.dict(os.environ, env):  # synthetic stand-in for a reviewed signed-payload constant
                     driver.step_exp()
                 pub = json.loads((work / "evidence" / "exp_publication.json").read_text())
                 ck = work / "evidence" / "exp_checkpoint_upload.json"
+                writes = [x["object"] for x in w.bucket.writes if x["object"].startswith(f"evidence/exp/e041r/syn-run-{int(revoke)}/")]
                 results[revoke] = (pub["status"], pub.get("code"), (work / "evidence" / "rankings.jsonl").exists(),
-                                   json.loads(ck.read_text())["status"] if ck.exists() else None)
+                                   json.loads(ck.read_text())["status"] if ck.exists() else None, len(writes),
+                                   any(o.endswith("PUBLICATION_COMMIT.json") for o in writes),
+                                   any("db-state/" in x["object"] for x in w.bucket.writes))
                 for f in (work / "evidence").iterdir():
                     f.unlink()
         note("RA-01", "publication_e041r", allowed=results[False], revoked=results[True])
-        self.assertEqual(results[False], ("ALLOWED", None, True, "NOT_PUBLISHED_BY_SCOPE"))
-        self.assertEqual(results[True], ("DENIED", "DENY_REVOKED", False, None))
+        # A-01: rankings + receipt committed under results/ then the marker; nothing protected in the evidence directory
+        self.assertEqual(results[False], ("COMMITTED", None, False, "NOT_PUBLISHED_BY_SCOPE", 3, True, False))
+        self.assertEqual(results[True], ("DENIED", "DENY_REVOKED", False, "NOT_PUBLISHED_BY_SCOPE", 0, False, False))
 
 
 # ======================================================================== real transformers code path (tiny random model)
