@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { currentViewer, isAdminPreview } from "@/lib/auth";
 import { chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
 import { CONTENT_PROFILE } from "@/lib/r3/content";
@@ -45,6 +46,7 @@ export default async function Home({ searchParams }: { searchParams: Search }) {
     process.env.NODE_ENV === "development" || process.env.SARAG_SHOW_DIAGNOSTICS === "1";
   return (
     <R3App
+      key={viewer ? createHash("sha256").update(viewer.id).digest("hex") : "guest"}
       snapshot={snapshot}
       viewer={viewer ? { name: viewer.name, email: viewer.email, avatarUrl: viewer.avatarUrl } : null}
       isAdmin={isAdmin}

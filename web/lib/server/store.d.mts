@@ -14,6 +14,8 @@ export type MessageRow = { id: string; role: "user" | "assistant"; content: stri
 export function listThreads(db: Queryable, userId: string): Promise<ThreadRow[]>;
 export function getThread(db: Queryable, userId: string, threadId: string): Promise<(ThreadRow & { messages: MessageRow[] }) | null>;
 export function createThread(db: Queryable, userId: string, firstQuestion: string): Promise<string>;
+type TurnMessage = { content: string; metadata: Record<string, unknown> };
+export function saveTurn(pool: import("pg").Pool, userId: string, existingId: string | null, question: TurnMessage, answer: TurnMessage & { provider: string }): Promise<string>;
 export function appendMessage(db: Queryable, userId: string, threadId: string, message: { role: "user" | "assistant"; content: string; provider?: string | null; metadata?: Record<string, unknown> }): Promise<string | null>;
 export function deleteThread(db: Queryable, userId: string, threadId: string): Promise<boolean>;
 export function deleteAllThreads(db: Queryable, userId: string): Promise<number>;

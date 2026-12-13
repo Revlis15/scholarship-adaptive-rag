@@ -108,6 +108,44 @@ export async function createThread(db, userId, firstQuestion) {
   return rows[0].id;
 }
 
+// Persist after inference. Lock before counting so a waiting writer sees the committed
+// pair in its next READ COMMITTED statement. now() alone ties both rows in a transaction.
+export async function saveTurn(pool, userId, existingId, question, answer) {
+  const db = await pool.connect();
+  let discard = false;
+  try {
+    await db.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    const id = existingId ?? await createThread(db, userId, question.content);
+    const owner = await db.query(
+      "SELECT id FROM chat_threads WHERE id = $1 AND user_id = $2 FOR UPDATE", [id, userId],
+    );
+    if (!owner.rows.length) throw new Error("thread unavailable");
+    const inserted = await db.query(
+      `WITH history AS (
+         SELECT greatest(clock_timestamp(), max(created_at) + interval '1 microsecond') AS stamp
+         FROM chat_messages WHERE thread_id = $1
+         HAVING count(*) + 2 <= $7
+       )
+       INSERT INTO chat_messages (thread_id, role, content, provider, metadata, created_at)
+       SELECT $1::uuid, 'user', $2, NULL::text, $3::jsonb, stamp FROM history
+       UNION ALL
+       SELECT $1::uuid, 'assistant', $4, $5, $6::jsonb, stamp + interval '1 microsecond' FROM history
+       RETURNING created_at`,
+      [id, question.content, JSON.stringify(question.metadata), answer.content, answer.provider,
+       JSON.stringify(answer.metadata), LIMITS.messagesPerThread],
+    );
+    if (inserted.rows.length !== 2) throw new Error("thread full");
+    await db.query("UPDATE chat_threads SET updated_at = clock_timestamp() WHERE id = $1 AND user_id = $2", [id, userId]);
+    await db.query("COMMIT");
+    return id;
+  } catch (error) {
+    try { await db.query("ROLLBACK"); } catch { discard = true; }
+    throw error;
+  } finally {
+    db.release(discard);
+  }
+}
+
 /** Appends one message to a thread the user owns. Returns false when the thread is not the user's or is full. */
 export async function appendMessage(db, userId, threadId, { role, content, provider = null, metadata = {} }) {
   const { rows } = await db.query(

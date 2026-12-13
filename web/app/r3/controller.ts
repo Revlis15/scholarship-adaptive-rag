@@ -54,6 +54,10 @@ export class Controller {
   private retFallback: string | null = null;
   /** Programme whose card opened the current detail page; null when it was opened by a link. */
   private detailFrom: string | null = null;
+  private threadRead?: AbortController;
+  private threadLoading?: string;
+  private lifetime = new AbortController();
+  private listRead?: AbortController;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private stFocused = false;
   private focusTurn: number | null = null;
@@ -120,6 +124,7 @@ export class Controller {
     } else if (q.s && this.m.byDoc[q.s]) { S.s = q.s; }
     if (r === "detail" && !S.p) r = S.r = "explore"; // a detail link without a known programme
     S.d = q.e && this.knownSource(q.e, q.l || null) ? { src: q.e, loc: q.l || null, lb: q.lb || "" } : null;
+    this.threadRead?.abort();
     S.nav = false; S.help = false; S.hist = false; S.chat.menu = null;
     if (prevR !== r) { S.acct.open = false; S.acct.confirmDelete = false; S.saveInvite = null; }
     if (prevR !== r) {
@@ -148,7 +153,15 @@ export class Controller {
   }
   private closeDrawerHash() { return "#/" + this.S.r + this.qs(this.scopeKeys(this.S.r)); }
 
+  unmount() {
+    this.lifetime.abort();
+    this.threadRead?.abort();
+    this.listRead?.abort();
+    if (this.noteTimer) clearTimeout(this.noteTimer);
+  }
+
   mount() {
+    if (this.lifetime.signal.aborted) this.lifetime = new AbortController();
     this.apply(location.hash || "#/" + DEFAULT_ROUTE);
     this.started = true;
   }
@@ -214,11 +227,14 @@ export class Controller {
   }
   private async send(ctx: TurnCtx, retryOf: number | null, opener?: string) {
     const c = this.S.chat;
+    this.threadRead?.abort();
+    const { signal } = this.lifetime;
     const focusAtSend = document.activeElement;
     c.pending = true; c.pendingQ = ctx.q; this.render();
     // A4: the conversation scrolls on its own; show the question being answered at its end.
     requestAnimationFrame(() => { const el = document.querySelector(".conversation"); if (el) el.scrollTop = el.scrollHeight; });
     const out = this.opts.mode === "provider" ? await this.askProvider(ctx) : await askBackend(ctx.q);
+    if (signal.aborted) return;
     const a = document.activeElement as HTMLElement | null;
     const t = this.fromOutcome(ctx, out, retryOf);
     if (retryOf != null) {
@@ -311,6 +327,7 @@ export class Controller {
   private newChat() {
     const c = this.S.chat;
     if (c.pending) return;
+    this.threadRead?.abort();
     // A signed-in account finds earlier conversations in its stored history instead.
     if (c.turns.length && !this.storedHistory) c.past.unshift({ id: this.uid++, turns: c.turns });
     c.turns = []; c.input = ""; c.prompt = null; c.menu = null; c.threadId = null;
@@ -330,8 +347,11 @@ export class Controller {
   private get storedHistory() { return this.opts.mode === "provider" && this.opts.signedIn; }
   private async loadThreads() {
     const srv = this.S.chat.server;
+    this.listRead?.abort();
+    const { signal } = this.listRead = new AbortController();
     srv.loading = true; srv.failed = false; this.render();
-    const r = await account("/api/threads");
+    const r = await account("/api/threads", "GET", undefined, fetch, signal);
+    if (signal.aborted) return;
     srv.loading = false;
     if (r.ok && Array.isArray(r.data.threads)) srv.threads = r.data.threads; else srv.failed = true;
     this.render();
@@ -341,7 +361,12 @@ export class Controller {
   private async openThread(id: string) {
     const c = this.S.chat;
     if (c.pending) return;
-    const r = await account("/api/threads/" + encodeURIComponent(id));
+    this.threadRead?.abort();
+    this.threadLoading = id;
+    const { signal } = this.threadRead = new AbortController();
+    const r = await account("/api/threads/" + encodeURIComponent(id), "GET", undefined, fetch, signal);
+    if (signal.aborted) return;
+    this.threadLoading = undefined;
     if (!r.ok || !r.data.thread) { this.setNote("Không mở được cuộc trò chuyện này."); return; }
     const msgs: { role: string; content: string; provider: string | null; programmeId: string | null; cycleId: string | null; truncated: boolean; sources?: { label: string; source: string }[] }[] = r.data.thread.messages;
     const turns: Turn[] = [];
@@ -366,8 +391,12 @@ export class Controller {
     this.render();
   }
   private async deleteThread(id: string) {
+    this.threadRead?.abort();
+    const { signal } = this.lifetime;
     const r = await account("/api/threads/" + encodeURIComponent(id), "DELETE");
+    if (signal.aborted) return;
     if (!r.ok) { this.setNote("Không xóa được cuộc trò chuyện."); return; }
+    if (this.threadLoading === id) this.threadRead?.abort();
     if (this.S.chat.threadId === id) { this.S.chat.turns = []; this.S.chat.threadId = null; }
     this.ret = "#hist-close";
     this.setNote("Đã xóa cuộc trò chuyện.");
@@ -375,9 +404,15 @@ export class Controller {
   }
   private async clearHistory() {
     const c = this.S.chat;
+    this.threadRead?.abort();
+    const { signal } = this.lifetime;
     const r = await account("/api/threads", "DELETE");
+    if (signal.aborted) return;
     c.server.confirmClear = false;
     if (!r.ok) { this.setNote("Không xóa được lịch sử."); return; }
+    this.threadRead?.abort();
+    this.listRead?.abort();
+    c.server.loading = false;
     c.turns = []; c.threadId = null; c.past = []; c.server.threads = [];
     this.ret = "#hist-close";
     this.setNote("Đã xóa toàn bộ lịch sử trò chuyện.");
@@ -494,7 +529,7 @@ export class Controller {
     else if (a === "acct-delete-no") { S.acct.confirmDelete = false; this.ret = '[data-a="acct-delete"]'; }
     else if (a === "acct-delete-yes") { void this.deleteAccount(); return; }
     else if (a === "invite-close") { const pid = S.saveInvite; S.saveInvite = null; this.ret = pid ? `[data-a="ex-save"][data-arg="${pid}"]` : null; }
-    else if (a === "hist-close") { S.hist = false; this.ret = this.histRet; }
+    else if (a === "hist-close") { this.threadRead?.abort(); S.hist = false; this.ret = this.histRet; }
     else if (a === "hist-past") { this.openPast(arg); }
     else if (a === "hist-turn") { S.hist = false; this.ret = `.turn[data-t="${arg}"]`; }
     else if (a === "copy") { this.copy(arg, false); return; }

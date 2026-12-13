@@ -10,4 +10,4 @@ export function classifyChatResponse(status: number, body: unknown, retryAfter?:
 export function guestHistory(pairs: { q: string; a: string }[]): { role: "user" | "assistant"; content: string }[];
 export function sendChat(payload: { message: string; threadId: string | null; programmeId: string | null; cycleId: string | null; history?: { role: "user" | "assistant"; content: string }[] }, fetchImpl?: typeof fetch): Promise<ChatOutcome>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function account(url: string, method?: string, body?: unknown, fetchImpl?: typeof fetch): Promise<{ ok: true; data: any } | { ok: false; code: string }>;
+export function account(url: string, method?: string, body?: unknown, fetchImpl?: typeof fetch, signal?: AbortSignal): Promise<{ ok: true; data: any } | { ok: false; code: string }>;

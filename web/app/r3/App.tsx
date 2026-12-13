@@ -69,7 +69,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
     document.documentElement.dataset.mounted = "1";
     const onHash = () => ctl.apply(location.hash);
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    return () => { window.removeEventListener("hashchange", onHash); ctl.unmount(); };
   }, [ctl]);
   useEffect(() => {
     document.addEventListener("keydown", ctl.keydown);

@@ -24,6 +24,31 @@ test("an account is keyed by the Google subject; a repeat sign-in refreshes it",
   assert.equal(await S.findUser(pool, "not-a-uuid", "google-a"), null);
 });
 
+test("turn ownership, rollback, retry, ordering and capacity", async () => {
+  const save = (id, text, answer = text, user = A) => S.saveTurn(pool, user, id,
+    { content: text, metadata: {} }, { content: answer, metadata: {}, provider: "test" });
+  const id = await save(null, "first");
+  try {
+    await assert.rejects(save(id, "foreign", "a", B), /unavailable/);
+    await assert.rejects(save(id, "retry", null)); // NOT NULL on second row
+    await assert.rejects(save(null, "empty", null));
+    assert.equal((await S.listThreads(pool, A)).length, 1);
+    await save(id, "retry");
+    if (db.kind === "postgresql") await Promise.all([save(id, "a"), save(id, "b")]);
+    const { messages } = await S.getThread(pool, A, id);
+    assert.equal(messages.length, db.kind === "postgresql" ? 8 : 4);
+    for (let i = 0; i < messages.length; i += 2) {
+      assert.equal(messages[i].role, "user");
+      assert.equal(messages[i + 1].role, "assistant");
+      assert.equal(messages[i].content, messages[i + 1].content);
+    }
+    await pool.query("INSERT INTO chat_messages(thread_id,role,content) SELECT $1,'user','x' FROM generate_series(1,$2::int)",
+      [id, S.LIMITS.messagesPerThread - messages.length - 1]);
+    await assert.rejects(save(id, "last"), /full/);
+    assert.equal((await S.getThread(pool, A, id)).messages.length, S.LIMITS.messagesPerThread - 1);
+  } finally { await S.deleteThread(pool, A, id); }
+});
+
 test("saved programmes belong to one account only", async () => {
   assert.equal(await S.saveProgramme(pool, A, "HUST-007", "HUST-007"), true);
   assert.equal(await S.saveProgramme(pool, A, "HUST-003", null), true);

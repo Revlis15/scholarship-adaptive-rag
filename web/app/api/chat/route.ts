@@ -19,7 +19,7 @@ import { getDb } from "@/lib/server/db";
 import { clientIdentity } from "@/lib/server/client-identity.mjs";
 import { runReserved } from "@/lib/server/dispatch.mjs";
 import { acquireLease, admit, admitGeminiQuota, estimateTokens, geminiInputUpperBound, geminiQuota, limitsFromEnv, releaseLease, reserveBudget, serverNow, subjectKey } from "@/lib/server/ratelimit.mjs";
-import { appendMessage, createThread, getThread } from "@/lib/server/store.mjs";
+import { getThread, saveTurn } from "@/lib/server/store.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -158,9 +158,8 @@ export async function POST(request: NextRequest) {
     let saved = false;
     if (viewer) {
       try {
-        threadId = req.threadId ?? (await createThread(db, viewer.id, req.message));
+        threadId = req.threadId ?? null;
         const scope = { programmeId: known ? req.programmeId : null, cycleId: cycleOk ? req.cycleId : null };
-        const q = await appendMessage(db, viewer.id, threadId, { role: "user", content: req.message, metadata: scope });
         // RAG: the action, a compact citation list (label, source, document) and, F2, the
         // server-side provenance (every document the model received) are kept with the answer.
         const deps = result.rag ? dependenciesOf(result.rag) : null;
@@ -171,11 +170,11 @@ export async function POST(request: NextRequest) {
               ...(deps ? { deps } : {}),
             }
           : {};
-        const a = q && (await appendMessage(db, viewer.id, threadId, {
-          role: "assistant", content: result.text, provider: provider.name,
+        threadId = await saveTurn(db, viewer.id, threadId, { content: req.message, metadata: scope }, {
+          content: result.text, provider: provider.name,
           metadata: { ...scope, model: provider.model, tokens: result.tokens, truncated: result.truncated, ...rag },
-        }));
-        saved = Boolean(q && a);
+        });
+        saved = true;
       } catch {
         saved = false; // the answer is still shown; the UI says it was not saved
       }

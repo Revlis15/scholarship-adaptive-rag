@@ -58,11 +58,11 @@ export function guestHistory(pairs) {
   return out;
 }
 
-async function call(url, method, body, fetchImpl) {
+async function call(url, method, body, fetchImpl, signal) {
   let response;
   try {
     response = await fetchImpl(url, {
-      method,
+      method, signal,
       headers: body === undefined ? {} : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
@@ -83,8 +83,8 @@ export async function sendChat(payload, fetchImpl = fetch) {
 }
 
 /** Account calls: { ok: true, data } or { ok: false, code }. */
-export async function account(url, method = "GET", body = undefined, fetchImpl = fetch) {
-  const r = await call(url, method, body, fetchImpl);
+export async function account(url, method = "GET", body = undefined, fetchImpl = fetch, signal = undefined) {
+  const r = await call(url, method, body, fetchImpl, signal);
   if (r.status === 200 && isRecord(r.body)) return { ok: true, data: r.body };
   const code = isRecord(r.body) && isRecord(r.body.error) && typeof r.body.error.code === "string" ? r.body.error.code : r.status === 0 ? "NETWORK" : "BAD_RESPONSE";
   return { ok: false, code };
