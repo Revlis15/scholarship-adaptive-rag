@@ -139,25 +139,30 @@ def check_inventory(inputs, mode):
     allowed = TOP_LEVEL | catalog | (SYNTHETIC_ONLY if mode == "synthetic" else set())
     corpus = {n for n in names if n.startswith("corpus/")}
     extra = sorted(names - allowed - corpus)
-    assert not extra, f"unexpected staged inputs: {extra[:5]}"
-    assert (TOP_LEVEL | catalog) <= names, "missing staged inputs"
-    assert all(n.startswith("corpus/sanitized-extended/") and n.endswith(".json") for n in corpus), "corpus outside namespace"
+    if extra:
+        raise AssertionError(f"unexpected staged inputs: {extra[:5]}")
+    if not ((TOP_LEVEL | catalog) <= names):
+        raise AssertionError("missing staged inputs")
+    if not (all(n.startswith("corpus/sanitized-extended/") and n.endswith(".json") for n in corpus)):
+        raise AssertionError("corpus outside namespace")
     return sorted(names)
 
 
 def load_trust(inputs, mode):
     doc = json.loads((inputs / "trust.json").read_bytes())
-    assert doc.get("schema") == "sl26-trust-anchor-v1" and doc["keys"], "trust anchor schema"
+    if not (doc.get("schema") == "sl26-trust-anchor-v1" and doc["keys"]):
+        raise AssertionError("trust anchor schema")
     keys = {}
     for entry in doc["keys"]:
         kid, pub = entry.split("=", 1)
         fp = sha256_hex(base64.urlsafe_b64decode(pub + "=" * (-len(pub) % 4)))
         keys[kid] = fp
     if mode == "real":
-        assert keys == {OWNER_KEY_ID: OWNER_FINGERPRINT}, "real mode trusts exactly the owner key with the pinned fingerprint"
+        if not (keys == {OWNER_KEY_ID: OWNER_FINGERPRINT}):
+            raise AssertionError("real mode trusts exactly the owner key with the pinned fingerprint")
     else:
-        assert all(k.startswith("synthetic-") for k in keys) and OWNER_FINGERPRINT not in keys.values(), \
-            "synthetic mode never trusts the owner key"
+        if not (all(k.startswith("synthetic-") for k in keys) and OWNER_FINGERPRINT not in keys.values()):
+            raise AssertionError("synthetic mode never trusts the owner key")
     return trusted_keys(",".join(doc["keys"])), keys
 
 
@@ -167,7 +172,8 @@ def load_catalog(inputs, mode, expect):
         marker = reconstruct_local_gold_marker((root / "GOLD_SYNC_RECEIPTS.json").read_bytes())
         return load_gold_catalogs(root, marker, HISTORICAL_V1.marker_generation)["EXTENDED_INTERNAL"]
     spec = json.loads((inputs / "catalog" / "synthetic_catalog.json").read_bytes())
-    assert spec["snapshot_version"].startswith("synthetic-"), "synthetic catalog must be labelled synthetic"
+    if not (spec["snapshot_version"].startswith("synthetic-")):
+        raise AssertionError("synthetic catalog must be labelled synthetic")
     bindings = {d["document_id"]: GoldBinding(**d) for d in spec["bindings"]}
     return GoldCatalog(spec["snapshot_version"], "EXTENDED_INTERNAL", spec["approval_digest"], bindings)
 
@@ -188,21 +194,33 @@ def controls(inputs, mode, keys, expect):
     catalog = load_catalog(inputs, mode, expect)
     owner = verify_allowlist(envelope, keys, corpus_label=expect["corpus_label"], min_epoch=expect["epoch"])
     p = owner.payload
-    assert owner.digest == expect["payload_sha256"], "signed payload digest"
-    assert p.allowlist_id == expect["allowlist_id"] and p.approval_epoch == expect["epoch"]
-    assert p.corpus_label == catalog.elt_corpus_label == expect["corpus_label"]
-    assert p.corpus_class == "research" and p.remote_embedding is None and p.namespace == "sanitized-extended/"
+    if not (owner.digest == expect["payload_sha256"]):
+        raise AssertionError("signed payload digest")
+    if not (p.allowlist_id == expect["allowlist_id"] and p.approval_epoch == expect["epoch"]):
+        raise AssertionError()
+    if not (p.corpus_label == catalog.elt_corpus_label == expect["corpus_label"]):
+        raise AssertionError()
+    if not (p.corpus_class == "research" and p.remote_embedding is None and p.namespace == "sanitized-extended/"):
+        raise AssertionError()
     manifest, base, original = integration_controls(catalog, issued_at=p.issued_at, expires_at=p.expires_at, epoch=expect["epoch"])
     raw_manifest = (inputs / "corpus" / p.binding.manifest_key).read_bytes()
-    assert raw_manifest == manifest_bytes(manifest), "staged manifest differs from the catalog-derived manifest"
-    assert sha256_hex(raw_manifest) == p.binding.manifest_sha256 == expect["manifest_sha256"]
-    assert len(manifest.documents) == expect["documents"] == len(p.entries)
-    assert p.entries == original.entries and p.parsers == original.parsers
-    assert p.binding.manifest_key == original.binding.manifest_key
+    if not (raw_manifest == manifest_bytes(manifest)):
+        raise AssertionError("staged manifest differs from the catalog-derived manifest")
+    if not (sha256_hex(raw_manifest) == p.binding.manifest_sha256 == expect["manifest_sha256"]):
+        raise AssertionError()
+    if not (len(manifest.documents) == expect["documents"] == len(p.entries)):
+        raise AssertionError()
+    if not (p.entries == original.entries and p.parsers == original.parsers):
+        raise AssertionError()
+    if not (p.binding.manifest_key == original.binding.manifest_key):
+        raise AssertionError()
     config = e000_config(base)
-    assert (inputs / "pipeline.json").read_bytes() == canonical_json(config.model_dump(mode="json")), "pipeline bytes"
-    assert config.config_hash == p.binding.pipeline_config_hash == expect["pipeline_config_hash"]
-    assert p.binding.index_id == expect["index_id"]
+    if not ((inputs / "pipeline.json").read_bytes() == canonical_json(config.model_dump(mode="json"))):
+        raise AssertionError("pipeline bytes")
+    if not (config.config_hash == p.binding.pipeline_config_hash == expect["pipeline_config_hash"]):
+        raise AssertionError()
+    if not (p.binding.index_id == expect["index_id"]):
+        raise AssertionError()
     owner.check_run(manifest_key=p.binding.manifest_key, manifest_sha256=sha256_hex(raw_manifest), corpus_label=p.corpus_label,
                     pipeline_config_hash=config.config_hash, index_id=p.binding.index_id)
     return envelope, catalog, manifest, raw_manifest, config, owner
@@ -230,9 +248,11 @@ def setup_db(admin_url, migrator_password, name):
     with connect(migrator) as conn:
         conn.execute("CREATE TABLE public.web_schema_migrations (name text PRIMARY KEY)")
         env = conn.execute("SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname = 'vector'").fetchone()
-        assert env[0].split()[0] == "17.12" and env[1] == "0.8.7"
+        if not (env[0].split()[0] == "17.12" and env[1] == "0.8.7"):
+            raise AssertionError()
     applied = migrate(migrator)
-    assert [m[:4] for m in applied] == [f"000{i}" for i in range(1, 9)]
+    if not ([m[:4] for m in applied] == [f"000{i}" for i in range(1, 9)]):
+        raise AssertionError()
     bootstrap_runtime_roles(migrator, **{f"{kind}_role": role for kind, role in roles.items()},
                             **{f"{kind}_password": pw for kind, pw in passwords.items()}, restrict_connect=True)
     urls = {kind: make_conninfo(**(spec | {"user": role, "password": passwords[kind]})) for kind, role in roles.items()}
@@ -266,11 +286,14 @@ def stage(inputs, work, catalog, manifest, raw_manifest, owner, repo):
         entry = owner.check(document_id=doc.document_id, input_ref=doc.raw_key, sha256=doc.sha256, edition=doc.metadata.edition,
                             mime=doc.mime, admission=doc.admission, parser=owner.payload.parsers[doc.mime])
         file = work / entry.input_ref
-        assert file.parent == manifest_path.parent
+        if not (file.parent == manifest_path.parent):
+            raise AssertionError()
         data = (inputs / "corpus" / entry.input_ref).read_bytes()
-        assert sha256_hex(data) == entry.sha256, f"sha256 mismatch {entry.document_id}"
+        if not (sha256_hex(data) == entry.sha256):
+            raise AssertionError(f"sha256 mismatch {entry.document_id}")
         file.write_bytes(data)
-    assert len(list(manifest_path.parent.iterdir())) == len(manifest.documents) + 1
+    if not (len(list(manifest_path.parent.iterdir())) == len(manifest.documents) + 1):
+        raise AssertionError()
     return GoldEltInputStore(work, catalog, binding.manifest_key), parser
 
 
@@ -293,7 +316,8 @@ def build(inputs, work, ctl, keys, admin, migrator_pw, ledger, receipt, expect):
     with connect(urls["approver"]) as approver:
         approval = approve_seal(approver, allowlist_bytes=envelope, keys=keys, manifest_bytes=raw_manifest,
                                 manifest_key=binding.manifest_key, config=config, index_id=binding.index_id, min_epoch=expect["epoch"])
-    assert approval.recorded and approval.documents == len(catalog.bindings)
+    if not (approval.recorded and approval.documents == len(catalog.bindings)):
+        raise AssertionError()
     timings, failures = {"embedding_milliseconds": []}, []
 
     def log(level, event, **fields):
@@ -313,37 +337,54 @@ def build(inputs, work, ctl, keys, admin, migrator_pw, ledger, receipt, expect):
     timings["process_cpu_seconds"] = process_time() - cpu
     timings["embed_stage_seconds_rounded"] = sum(timings.pop("embedding_milliseconds")) / 1000
     ev.update(run=asdict(run), failures=failures)
-    assert run.status == "SUCCEEDED" and run.index_state == "SEALED"
-    assert run.counts["documents:indexed"] == len(manifest.documents)
+    if not (run.status == "SUCCEEDED" and run.index_state == "SEALED"):
+        raise AssertionError()
+    if not (run.counts["documents:indexed"] == len(manifest.documents)):
+        raise AssertionError()
     inner = model._inner
-    assert inner is not None and inner._model.device.type == "cpu"
+    if not (inner is not None and inner._model.device.type == "cpu"):
+        raise AssertionError()
     pkey = owner.payload.parsers["application/json"]
     ids, docs, chunk_lengths, token_lengths = set(), set(catalog.bindings), [], []
     with connect(urls["reader"]) as conn:
         reader = PgIndexSearch(conn, binding.index_id)
-        assert reader.state == "SEALED" and reader.corpus_label == owner.payload.corpus_label
-        assert reader.binding_sha256 == approval.binding_sha256
-        assert reader.binding["manifest_sha256"] == binding.manifest_sha256
-        assert reader.binding["pipeline_config_hash"] == config.config_hash
-        assert reader.binding["namespace"] == owner.payload.namespace
-        assert reader.model_key == config.embedding.model_key and reader._dim == 384
-        assert reader.member_digest is not None and reader.member_digest == reader.members_digest_now()
-        assert reader.content_digest is not None and reader.content_digest == reader.content_digest_now()
+        if not (reader.state == "SEALED" and reader.corpus_label == owner.payload.corpus_label):
+            raise AssertionError()
+        if not (reader.binding_sha256 == approval.binding_sha256):
+            raise AssertionError()
+        if not (reader.binding["manifest_sha256"] == binding.manifest_sha256):
+            raise AssertionError()
+        if not (reader.binding["pipeline_config_hash"] == config.config_hash):
+            raise AssertionError()
+        if not (reader.binding["namespace"] == owner.payload.namespace):
+            raise AssertionError()
+        if not (reader.model_key == config.embedding.model_key and reader._dim == 384):
+            raise AssertionError()
+        if not (reader.member_digest is not None and reader.member_digest == reader.members_digest_now()):
+            raise AssertionError()
+        if not (reader.content_digest is not None and reader.content_digest == reader.content_digest_now()):
+            raise AssertionError()
         registry = {row[0]: row[1:] for row in conn.execute(
             "SELECT d.document_id,d.source_sha256,d.metadata,s.parser_key,m.added_run::text FROM rag.index_members m"
             " JOIN rag.chunk_sets s USING(chunk_set_id) JOIN rag.documents d USING(document_id) WHERE m.index_id=%s", (binding.index_id,))}
-        assert set(registry) == docs and len(registry) == len(manifest.documents)
+        if not (set(registry) == docs and len(registry) == len(manifest.documents)):
+            raise AssertionError()
         chunker = make_chunker(config.chunking)
         for doc in manifest.documents:
-            assert registry[doc.document_id] == (doc.sha256, doc.metadata.model_dump(mode="json", exclude_none=True), pkey, run.run_id)
+            if not (registry[doc.document_id] == (doc.sha256, doc.metadata.model_dump(mode="json", exclude_none=True), pkey, run.run_id)):
+                raise AssertionError()
             segments = parser.import_segments((work / "input" / doc.raw_key).read_bytes(), doc.document_id)
             body = store.read(f"parsed/{doc.sha256}/{pkey}.json")
-            assert json.loads(body)["segments"] == segments
+            if not (json.loads(body)["segments"] == segments):
+                raise AssertionError()
             chunks = chunker.chunk(doc.document_id, pkey, [Segment(s["text"], s["locator"], s["kind"], tuple(s["section_path"])) for s in segments])
             expected = {c.chunk_id: c for c in chunks}
-            assert expected and not ids.intersection(expected)
-            assert reader.authorize(list(expected), [doc.document_id]) == (set(expected), {doc.document_id})
-            assert reader.hydrate(list(expected)) == expected
+            if not (expected and not ids.intersection(expected)):
+                raise AssertionError()
+            if not (reader.authorize(list(expected), [doc.document_id]) == (set(expected), {doc.document_id})):
+                raise AssertionError()
+            if not (reader.hydrate(list(expected)) == expected):
+                raise AssertionError()
             ids.update(expected)
             chunk_lengths.extend(len(c.text) for c in chunks)
             token_lengths.extend(len(t) for t in inner._model.tokenizer([config.embedding.passage_prefix + c.text for c in chunks],
@@ -352,10 +393,14 @@ def build(inputs, work, ctl, keys, admin, migrator_pw, ledger, receipt, expect):
             "SELECT e.chunk_id,vector_dims(e.embedding),vector_norm(e.embedding),e.embedding::text FROM rag.chunk_embeddings e"
             " JOIN rag.chunks c USING(chunk_id) JOIN rag.index_members m USING(chunk_set_id) WHERE m.index_id=%s AND e.model_key=%s"
             " ORDER BY e.chunk_id", (binding.index_id, reader.model_key)).fetchall()
-        assert len(vectors) == len(ids) and {v[0] for v in vectors} == ids
-        assert all(n == 384 and math.isfinite(norm) and abs(norm - 1) < 1e-6 for _, n, norm, _ in vectors)
-        assert inner.embedded_inputs == len(ids)
-        assert inner.truncated_inputs == sum(n > 512 for n in token_lengths)
+        if not (len(vectors) == len(ids) and {v[0] for v in vectors} == ids):
+            raise AssertionError()
+        if not (all(n == 384 and math.isfinite(norm) and abs(norm - 1) < 1e-6 for _, n, norm, _ in vectors)):
+            raise AssertionError()
+        if not (inner.embedded_inputs == len(ids)):
+            raise AssertionError()
+        if not (inner.truncated_inputs == sum(n > 512 for n in token_lengths)):
+            raise AssertionError()
         with (work / "chunk_vectors.jsonl").open("w", encoding="utf-8") as out:
             for cid, _, norm, text in vectors:
                 out.write(json.dumps({"chunk_id": cid, "norm": norm, "embedding": json.loads(text)}) + "\n")
@@ -376,8 +421,10 @@ def build(inputs, work, ctl, keys, admin, migrator_pw, ledger, receipt, expect):
 # ---------------------------------------------------------------- query loop (no QREL in this process)
 def load_queries(inputs, expect):
     rows = [json.loads(line) for line in (inputs / "queries.jsonl").read_text("utf-8").splitlines() if line.strip()]
-    assert len(rows) == expect["queries"] and len({r["qid"] for r in rows}) == len(rows)
-    assert all(set(r) == QUERY_KEYS and r["question"].strip() for r in rows), "queries carry only qid/question/groups"
+    if not (len(rows) == expect["queries"] and len({r["qid"] for r in rows}) == len(rows)):
+        raise AssertionError()
+    if not (all(set(r) == QUERY_KEYS and r["question"].strip() for r in rows)):
+        raise AssertionError("queries carry only qid/question/groups")
     return rows
 
 
@@ -388,16 +435,20 @@ def run_queries(work, urls, record, model, owner, config, queries, expect):
         conn.execute("SET enable_indexscan=off")
         conn.execute("SET enable_bitmapscan=off")
         reader = PgIndexSearch(conn, record["index_id"])
-        assert reader.state == "SEALED" and reader.members_digest_now() == reader.member_digest
-        assert reader.content_digest_now() == reader.content_digest == record["content_digest"]
+        if not (reader.state == "SEALED" and reader.members_digest_now() == reader.member_digest):
+            raise AssertionError()
+        if not (reader.content_digest_now() == reader.content_digest == record["content_digest"]):
+            raise AssertionError()
         doc_map = dict(conn.execute("SELECT c.chunk_id,c.document_id FROM rag.chunks c JOIN rag.index_members m USING(chunk_set_id)"
                                     " WHERE m.index_id=%s", (record["index_id"],)))
-        assert len(doc_map) == record["chunks"]
+        if not (len(doc_map) == record["chunks"]):
+            raise AssertionError()
         depth = min(50, len(doc_map))
         policy = ApprovalPolicy(owner, source=RagRepository(conn), min_epoch=expect["epoch"])
         policy.assert_active()
         for warm in WARMUPS:  # untimed
-            assert len(reader.search_dense(model.embed_query(warm), 50)) == depth
+            if not (len(reader.search_dense(model.embed_query(warm), 50)) == depth):
+                raise AssertionError()
         qvec = (work / "query_vectors.jsonl").open("w", encoding="utf-8")
         for q in queries:
             try:
@@ -407,12 +458,16 @@ def run_queries(work, urls, record, model, owner, config, queries, expect):
                 encoded = perf_counter()
                 ranked = reader.search_dense(vec, config.retrieval.dense_k)
                 searched = perf_counter()
-                assert len(ranked) == depth and len({cid for cid, _ in ranked}) == len(ranked)
-                assert all(math.isfinite(s) and cid in doc_map for cid, s in ranked)
-                assert all(a[1] >= b[1] for a, b in zip(ranked, ranked[1:]))
+                if not (len(ranked) == depth and len({cid for cid, _ in ranked}) == len(ranked)):
+                    raise AssertionError()
+                if not (all(math.isfinite(s) and cid in doc_map for cid, s in ranked)):
+                    raise AssertionError()
+                if not (all(a[1] >= b[1] for a, b in zip(ranked, ranked[1:]))):
+                    raise AssertionError()
                 ids = [cid for cid, _ in ranked]
                 sources = {doc_map[c] for c in ids}
-                assert reader.authorize(ids, sorted(sources)) == (set(ids), sources)
+                if not (reader.authorize(ids, sorted(sources)) == (set(ids), sources)):
+                    raise AssertionError()
                 policy.assert_active()
                 complete = perf_counter()
                 tokens = len(model._inner._model.tokenizer([config.embedding.query_prefix + q["question"]], truncation=False)["input_ids"][0])
@@ -615,20 +670,24 @@ def main():
     args = ap.parse_args()
     if args.phase == "restore":
         return restore_main(args)
-    assert __debug__
+    if not __debug__:
+        raise AssertionError()
     admin = os.environ["E000_ADMIN_URL"]
-    assert conninfo_to_dict(admin)["host"] == "127.0.0.1"
+    if not (conninfo_to_dict(admin)["host"] == "127.0.0.1"):
+        raise AssertionError()
     receipt = {"status": "STARTED", "mode": args.mode, "candidate": CANDIDATE, "started_at": datetime.now(UTC).isoformat()}
     receipt["runtime_profile"] = pin_cpu()
     try:
         receipt["input_inventory"] = check_inventory(args.inputs, args.mode)
         expect = REAL if args.mode == "real" else json.loads((args.inputs / "synthetic_expect.json").read_bytes())
         if args.mode == "synthetic":
-            assert expect["payload_sha256"] != REAL["payload_sha256"] and expect["index_id"] != REAL["index_id"]
+            if not (expect["payload_sha256"] != REAL["payload_sha256"] and expect["index_id"] != REAL["index_id"]):
+                raise AssertionError()
         keys, trusted = load_trust(args.inputs, args.mode)
         receipt["trust_anchor_keys"] = trusted
         ledger = json.loads((args.inputs / "ledger.json").read_bytes())
-        assert ledger.get("schema") == "sl26-revocation-ledger-v1"
+        if not (ledger.get("schema") == "sl26-revocation-ledger-v1"):
+            raise AssertionError()
         receipt["live_ledger_entries"] = ledger["entries"]
         ctl = controls(args.inputs, args.mode, keys, expect)
         receipt["controls"] = "VERIFIED"
@@ -636,13 +695,15 @@ def main():
         migrator_pw = setup_cluster(admin)
         urls, migrator, roles, docs, model, owner, approval = build(args.inputs, args.work, ctl, keys, admin, migrator_pw, ledger, receipt, expect)
         receipt["inference"] = run_queries(args.work, urls, receipt["index"], model, owner, ctl[4], queries, expect)
-        assert receipt["inference"]["status"] == "COMPLETED"
+        if not (receipt["inference"]["status"] == "COMPLETED"):
+            raise AssertionError()
         ck = args.work / "checkpoint"
         receipt["checkpoint"] = export_checkpoint(admin, ck, roles, receipt["index"], owner, approval, ctl[0], ctl[3], trusted)
         if args.mode == "synthetic":
             receipt["negatives"], neg_ok = negatives(args.inputs, keys, ctl, urls, admin, expect, receipt["index"], ctl[4], ck,
                                                      receipt["checkpoint"], keys)
-            assert neg_ok, "negative suite"
+            if not neg_ok:
+                raise AssertionError("negative suite")
         receipt["status"] = "E000_INFERENCE_COMPLETED"
     except Exception as error:  # failure receipt: type and location only
         tb = traceback.extract_tb(error.__traceback__)[-1]

@@ -697,6 +697,16 @@ class Binding(unittest.TestCase):
         self.assertEqual(rec["code"], code)
         self.assertIsNone(self.d.BINDING)
 
+    def test_envelope_format_is_checked_before_signature(self):
+        for field in ("schema", "extra", "algorithm"):
+            with self.subTest(field=field):
+                env = json.loads(sign_binding(self.payload, self.w.private, self.w.key_id))
+                if field == "algorithm":
+                    env["signature"]["alg"] = "invalid"
+                else:
+                    env[field] = "invalid"
+                self.denied("DENY_BINDING_FORMAT", field, envelope=json.dumps(env).encode())
+
     def test_tampered_payload(self):
         env = json.loads(sign_binding(self.payload, self.w.private, self.w.key_id))
         env["payload"]["models"] = {"x": 1}

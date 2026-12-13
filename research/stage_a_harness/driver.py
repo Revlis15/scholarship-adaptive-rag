@@ -109,12 +109,14 @@ def step_restore():
     def trust_record(data, source, generation):
         ok = hashlib.sha256(data).hexdigest() == pinned_trust_sha
         doc = json.loads(data)
-        assert ok and doc.get("schema") == "sl26-trust-anchor-v1", "trust anchor bytes do not match the pinned SHA-256"
+        if not (ok and doc.get("schema") == "sl26-trust-anchor-v1"):
+            raise AssertionError("trust anchor bytes do not match the pinned SHA-256")
         return {"keys": doc["keys"], "source": source, "generation": generation, "sha256": pinned_trust_sha}
 
     def ledger_record(data, source, generation):
         doc = json.loads(data)
-        assert doc.get("schema") == "sl26-revocation-ledger-v1"
+        if not (doc.get("schema") == "sl26-revocation-ledger-v1"):
+            raise AssertionError()
         return {"entries": doc["entries"], "source": source, "generation": generation, "sha256": hashlib.sha256(data).hexdigest()}
 
     if LOCAL:  # rehearsal: checkpoint copied from a previous local container (no GCS)
@@ -131,14 +133,16 @@ def step_restore():
     ck.mkdir()
     b = client().bucket(BUCKET)
     rec_blob = b.get_blob(f"{prefix}checkpoint.json", generation=gen)
-    assert rec_blob is not None and rec_blob.generation == gen
+    if not (rec_blob is not None and rec_blob.generation == gen):
+        raise AssertionError()
     record = json.loads(rec_blob.download_as_bytes())
     verified = {"checkpoint.json": gen}
     for name, g in record["object_generations"].items():
         dest = ck / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         blob = b.get_blob(f"{prefix}{name}", generation=g)
-        assert blob is not None and blob.generation == g, f"generation mismatch for {name}"
+        if not (blob is not None and blob.generation == g):
+            raise AssertionError(f"generation mismatch for {name}")
         blob.download_to_filename(str(dest))
         verified[name] = blob.generation
     record["_generations_verified"] = verified
@@ -452,11 +456,14 @@ def load_pins():
     """Input pin list (object, generation, sha256 per staged file), itself pinned by generation + SHA-256 in the job config."""
     b = client().bucket(BUCKET)
     blob = b.get_blob(os.environ["INPUT_PIN_OBJECT"], generation=int(os.environ["INPUT_PIN_GENERATION"]))
-    assert blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"]), "input pin generation"
+    if not (blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"])):
+        raise AssertionError("input pin generation")
     data = blob.download_as_bytes()
-    assert hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"], "input pin bytes differ from the job configuration"
+    if not (hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"]):
+        raise AssertionError("input pin bytes differ from the job configuration")
     doc = json.loads(data)
-    assert doc["schema"] == "sl26-e000-input-pins-v1" and doc["mode"] == os.environ["E000_MODE"]
+    if not (doc["schema"] == "sl26-e000-input-pins-v1" and doc["mode"] == os.environ["E000_MODE"]):
+        raise AssertionError()
     return b, doc
 
 
@@ -464,9 +471,11 @@ def stage_authority(b, dest):
     """Trust anchor (generation + SHA-256 pinned in the job config) and the live revocation ledger (latest generation)."""
     t_obj, t_gen = os.environ["TRUST_OBJECT"], int(os.environ["TRUST_GENERATION"])
     t_blob = b.get_blob(t_obj, generation=t_gen)
-    assert t_blob is not None and t_blob.generation == t_gen, "trust anchor generation"
+    if not (t_blob is not None and t_blob.generation == t_gen):
+        raise AssertionError("trust anchor generation")
     t_data = t_blob.download_as_bytes()
-    assert hashlib.sha256(t_data).hexdigest() == os.environ["TRUST_SHA256"], "trust anchor bytes differ from the pinned SHA-256"
+    if not (hashlib.sha256(t_data).hexdigest() == os.environ["TRUST_SHA256"]):
+        raise AssertionError("trust anchor bytes differ from the pinned SHA-256")
     (dest / "trust.json").write_bytes(t_data)
     r_obj = os.environ["REVOCATION_OBJECT"]
     r_blob = b.get_blob(r_obj)
@@ -499,7 +508,8 @@ def step_e000():
     raise RetiredPath("E000 staging path has no pre-download admission; use the experiment path (step_exp) instead")
     mode = os.environ["E000_MODE"]
     # B2: E000@GCP official is complete (sl-research-e000-nhm6k, Tolerance V2 PASS) and is never executed again.
-    assert mode == "synthetic", "E000 real mode is retired in image B2"
+    if not (mode == "synthetic"):
+        raise AssertionError("E000 real mode is retired in image B2")
     b, pins = load_pins()
     inputs, work = WORK / "e000_inputs", WORK / "e000_work"
     inputs.mkdir()
@@ -561,13 +571,15 @@ def step_e000_restore():
     ck = WORK / "e000_ck"
     ck.mkdir()
     rec_blob = b.get_blob(f"{prefix}checkpoint.json", generation=gen)
-    assert rec_blob is not None and rec_blob.generation == gen
+    if not (rec_blob is not None and rec_blob.generation == gen):
+        raise AssertionError()
     rec_bytes = rec_blob.download_as_bytes()
     (ck / "checkpoint.json").write_bytes(rec_bytes)
     verified = {"checkpoint.json": gen}
     for name, g in json.loads(rec_bytes)["object_generations"].items():
         blob = b.get_blob(f"{prefix}{name}", generation=g)
-        assert blob is not None and blob.generation == g, f"generation mismatch {name}"
+        if not (blob is not None and blob.generation == g):
+            raise AssertionError(f"generation mismatch {name}")
         blob.download_to_filename(str(ck / name))
         verified[name] = g
     stage["checkpoint_generations_verified"] = verified
@@ -589,7 +601,8 @@ EXP_RERANKER = {"E041R": "BAAI/bge-reranker-v2-m3"}  # staged and verified like 
 
 def exp_id():
     eid = os.environ["EXP_ID"]
-    assert eid in EXP_IDS, "unknown experiment"
+    if not (eid in EXP_IDS):
+        raise AssertionError("unknown experiment")
     return eid, os.environ["EXP_MODE"]
 
 
@@ -598,11 +611,14 @@ def load_exp_pins(eid, mode):
     Parent checkpoint objects (E001L, E002R, E021H) are pinned here like every other input."""
     b = client().bucket(BUCKET)
     blob = b.get_blob(os.environ["INPUT_PIN_OBJECT"], generation=int(os.environ["INPUT_PIN_GENERATION"]))
-    assert blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"]), "input pin generation"
+    if not (blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"])):
+        raise AssertionError("input pin generation")
     data = blob.download_as_bytes()
-    assert hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"], "input pin bytes differ from the job configuration"
+    if not (hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"]):
+        raise AssertionError("input pin bytes differ from the job configuration")
     doc = json.loads(data)
-    assert doc["schema"] == "sl26-exp-input-pins-v1" and doc["mode"] == mode and doc["experiment"] == eid
+    if not (doc["schema"] == "sl26-exp-input-pins-v1" and doc["mode"] == mode and doc["experiment"] == eid):
+        raise AssertionError()
     return b, doc
 
 
@@ -638,11 +654,14 @@ def exp_expectation(b, pins, eid, mode):
                            owner_fingerprint=C.OWNER_FINGERPRINT, legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY") or None,
                            **scope)
     syn = json.loads(read_pinned(b, pins["synthetic_expect.json"], "synthetic expectation"))
-    assert syn["experiment"] == eid and syn["synthetic"] is True
+    if not (syn["experiment"] == eid and syn["synthetic"] is True):
+        raise AssertionError()
     scope = {}
     if scoped:  # synthetic B-R1 fixtures carry their own synthetic root; never a real root or the real query object
-        assert not set(syn["root_checkpoints"]) & set(R1.ROOT_CHECKPOINTS)
-        assert syn["queries_object"] != R1.DEV_QUERIES["object"]
+        if set(syn["root_checkpoints"]) & set(R1.ROOT_CHECKPOINTS):
+            raise AssertionError()
+        if not (syn["queries_object"] != R1.DEV_QUERIES["object"]):
+            raise AssertionError()
         scope = dict(root_checkpoints=syn["root_checkpoints"], queries_sha256=syn["queries_sha256"],
                      queries_object=syn["queries_object"])
     return Expectation(eid, mode, syn["payload_sha256"], syn["allowlist_id"], syn["index_id"], spec["pipeline_config_hash"],
@@ -995,7 +1014,8 @@ def step_exp_restore():
     inputs.mkdir()
     keep = {k: v for k, v in pins["objects"].items() if k in ("pipeline.json", "synthetic_expect.json", "parent/allowlist.signed.json")}
     prefix, gen = os.environ["CKPT_PREFIX"], int(os.environ["CKPT_JSON_GENERATION"])
-    assert prefix.startswith(f"db-state/exp/{eid.lower()}/"), "checkpoint prefix of another experiment"
+    if not (prefix.startswith(f"db-state/exp/{eid.lower()}/")):
+        raise AssertionError("checkpoint prefix of another experiment")
     record_pin = {"object": f"{prefix}checkpoint.json", "generation": gen, "sha256": os.environ["CKPT_JSON_SHA256"]}  # now mandatory
     ob, ledger, decision = admission_gate(b, keep, eid, mode, restore={"record_pin": record_pin, "prefix": prefix})
     if decision.status != "ALLOWED":  # revoked/expired/invalid: the dump is never downloaded

@@ -66,7 +66,8 @@ class _Unit:
 
 def _table_units(block: CanonicalBlock, notes: dict[str, CanonicalBlock]) -> list[_Unit]:
     table = block.table_context
-    assert table is not None
+    if table is None:
+        raise AssertionError()
     rows, cols = table.grid_dimensions.rows, table.grid_dimensions.cols
     slot: dict[tuple[int, int], TableCellSpec] = {}
     for cell in table.cells:

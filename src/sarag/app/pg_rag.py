@@ -216,7 +216,8 @@ class PgRag:
                 raise
             self._search = search
             self._load(search)
-        assert self._search is not None
+        if self._search is None:
+            raise AssertionError()
         return self._conn, self._search
 
     def _verify(self, search: PgIndexSearch) -> int:

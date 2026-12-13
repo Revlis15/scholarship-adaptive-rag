@@ -214,7 +214,8 @@ class IndexBuilder:
                     allowlisted_spans=req.allowlisted_spans,
                 )
             )
-            assert run.clean_sha256 is not None  # the chunker only accepts EXTRACTED runs
+            if run.clean_sha256 is None:
+                raise AssertionError()  # the chunker only accepts EXTRACTED runs
             built.append(
                 ApprovedVariantEntry(
                     source_variant_id=run.source_variant_id,

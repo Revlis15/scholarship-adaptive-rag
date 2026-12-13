@@ -167,7 +167,8 @@ def configured_generator(env: Mapping[str, str] | None = None) -> GroundedGenera
         from sarag.adapters.llm import configured_generation_provider
 
         provider = configured_generation_provider(env)
-        assert provider is not None
+        if provider is None:
+            raise AssertionError()
         llm = provider
     out = int(env.get("SARAG_GENERATION_MAX_OUTPUT_TOKENS", "400"))
     timeout = float(env.get("SARAG_GENERATION_TIMEOUT_S", "20"))

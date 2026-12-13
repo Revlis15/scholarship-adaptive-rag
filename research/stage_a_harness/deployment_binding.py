@@ -78,8 +78,10 @@ def verify_envelope(envelope: bytes, trust_bytes: bytes, *, mode: str, owner_key
     try:
         env = json.loads(envelope, object_pairs_hook=_no_dup)
         payload, sig = env["payload"], env["signature"]
-        assert env.get("schema") == ENVELOPE_SCHEMA and set(env) == {"schema", "payload", "signature"}
-        assert sig["alg"] == "Ed25519" and set(sig) == {"alg", "key_id", "value"}
+        if not (env.get("schema") == ENVELOPE_SCHEMA and set(env) == {"schema", "payload", "signature"}):
+            raise AssertionError()
+        if not (sig["alg"] == "Ed25519" and set(sig) == {"alg", "key_id", "value"}):
+            raise AssertionError()
     except (ValueError, KeyError, TypeError, AssertionError):
         raise BindingDenied("DENY_BINDING_FORMAT", "envelope") from None
     key = keys.get(sig["key_id"])

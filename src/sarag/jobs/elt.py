@@ -377,7 +377,8 @@ def run_elt(
             step(doc, "fetch", "EXCLUDED", reason=denied.code)
             run.counts["documents:excluded"] += 1
             continue
-        assert adapter is not None  # the allowlist binds a parser to every approved MIME type
+        if adapter is None:
+            raise AssertionError()  # the allowlist binds a parser to every approved MIME type
         current = "fetch"
         try:
             data = _fetch(raw, doc, max_document_bytes)

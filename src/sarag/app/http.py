@@ -292,7 +292,8 @@ def create_app(
                 **store.meta(),
                 "git_commit": api.git_commit,
             }
-        assert demo is not None
+        if demo is None:
+            raise AssertionError()
         llm = demo.service.llm_spec
         retriever = demo.retrieval.retriever.config
         return {
@@ -327,7 +328,8 @@ def create_app(
                     503, ErrorCode.RETRIEVER_UNAVAILABLE, trace_id, "retrieval unavailable"
                 )
             return {"labels": list(LABELS), **result}
-        assert demo is not None
+        if demo is None:
+            raise AssertionError()
         try:
             answer = await run_in_threadpool(demo.service.ask, ask_request, auth)
         except ContractError as exc:
