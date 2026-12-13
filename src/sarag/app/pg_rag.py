@@ -206,16 +206,19 @@ class PgRag:
                 self._conn = connect(self._url)
             else:
                 self._conn = self._connect(self._url)
-            self._conn.autocommit = True
-            search = PgIndexSearch(self._conn, self.index_id)
             try:
-                self._generation = self._verify(search)
-            except IndexBindingError:
-                self._conn.close()
+                self._conn.autocommit = True
+                search = PgIndexSearch(self._conn, self.index_id)
+                generation = self._verify(search)
+                self._load(search)
+            except Exception:
+                # A transient failure must not leave a reusable, half-loaded reader.
+                failed = self._conn
                 self._conn, self._search = None, None
+                failed.close()
                 raise
+            self._generation = generation
             self._search = search
-            self._load(search)
         if self._search is None:
             raise AssertionError()
         return self._conn, self._search

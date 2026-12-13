@@ -253,6 +253,56 @@ def _admit_run(
     return manifest, manifest_sha, ledger
 
 
+def _validate_gold_run(
+    gold: GoldJsonImporter,
+    manifest: SourceManifest,
+    config: PipelineConfig,
+    embedder: TextEmbedder,
+    allowlist: VerifiedAllowlist,
+) -> None:
+    """Validate the complete catalog and each binding before writing any run state."""
+    catalog = gold.catalog
+    expected_embedder = {
+        "hashing_test": HashingEmbedder,
+        "sentence_transformers": LocalModelEmbedder,
+    }.get(config.embedding.provider)
+    if (
+        type(embedder) is not expected_embedder
+        or embedder.config != config.embedding
+        or config.generation.provider != "none"
+        or allowlist.payload.remote_embedding is not None
+        or allowlist.payload.corpus_class != "research"
+        or allowlist.corpus_label != catalog.elt_corpus_label
+        or allowlist.payload.namespace != NAMESPACES[catalog.configuration] + "/"
+        or len(manifest.documents) != len(catalog.bindings)
+        or {doc.document_id for doc in manifest.documents} != set(catalog.bindings)
+        or {entry.document_id for entry in allowlist.payload.entries} != set(catalog.bindings)
+    ):
+        raise AdmissionDenied("DENY_GOLD_RUN")
+    for doc in manifest.documents:
+        allowlist.check(
+            document_id=doc.document_id,
+            input_ref=doc.raw_key,
+            sha256=doc.sha256,
+            mime=doc.mime,
+            admission=doc.admission,
+            edition=doc.metadata.edition,
+            parser=parser_key(gold),
+        )
+        if doc.mime != GOLD_MIME or doc.metadata.gold is None:
+            raise AdmissionDenied("DENY_GOLD_RUN")
+        try:
+            gold.check_document(
+                doc.document_id,
+                doc.metadata.edition,
+                doc.sha256,
+                doc.raw_key,
+                doc.metadata.gold.model_dump(mode="json"),
+            )
+        except GoldDenied as denied:
+            raise AdmissionDenied(denied.code) from None
+
+
 def run_elt(
     *,
     store: BlobStore,
@@ -281,46 +331,7 @@ def run_elt(
         raw, manifest_key, config, embedder, index_id, allowlist
     )
     if isinstance(gold, GoldJsonImporter):
-        catalog = gold.catalog
-        expected_embedder = {
-            "hashing_test": HashingEmbedder,
-            "sentence_transformers": LocalModelEmbedder,
-        }.get(config.embedding.provider)
-        if (
-            type(embedder) is not expected_embedder
-            or embedder.config != config.embedding
-            or config.generation.provider != "none"
-            or allowlist.payload.remote_embedding is not None
-            or allowlist.payload.corpus_class != "research"
-            or allowlist.corpus_label != catalog.elt_corpus_label
-            or allowlist.payload.namespace != NAMESPACES[catalog.configuration] + "/"
-            or len(manifest.documents) != len(catalog.bindings)
-            or {doc.document_id for doc in manifest.documents} != set(catalog.bindings)
-            or {entry.document_id for entry in allowlist.payload.entries} != set(catalog.bindings)
-        ):
-            raise AdmissionDenied("DENY_GOLD_RUN")
-        for doc in manifest.documents:
-            allowlist.check(
-                document_id=doc.document_id,
-                input_ref=doc.raw_key,
-                sha256=doc.sha256,
-                mime=doc.mime,
-                admission=doc.admission,
-                edition=doc.metadata.edition,
-                parser=parser_key(gold),
-            )
-            if doc.mime != GOLD_MIME or doc.metadata.gold is None:
-                raise AdmissionDenied("DENY_GOLD_RUN")
-            try:
-                gold.check_document(
-                    doc.document_id,
-                    doc.metadata.edition,
-                    doc.sha256,
-                    doc.raw_key,
-                    doc.metadata.gold.model_dump(mode="json"),
-                )
-            except GoldDenied as denied:
-                raise AdmissionDenied(denied.code) from None
+        _validate_gold_run(gold, manifest, config, embedder, allowlist)
     policy.assert_active()
     chunker = make_chunker(config.chunking)
     chunking_hash = config.chunking.config_hash
