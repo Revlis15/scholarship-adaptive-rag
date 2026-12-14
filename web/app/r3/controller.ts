@@ -10,6 +10,15 @@ import { DEFAULT_ROUTE, PROMPT_TEXT, ROUTES, SYN, type ChatBackend, type Model, 
 
 export const API_SOURCE = "API";
 const NAV_OPENER = '[data-a="nav-open"]';
+type StoredMessage = {
+  role: string;
+  content: string;
+  provider: string | null;
+  programmeId: string | null;
+  cycleId: string | null;
+  truncated: boolean;
+  sources?: { label: string; source: string }[];
+};
 type FocusTarget = HTMLElement | string | null;
 
 export type State = {
@@ -356,6 +365,36 @@ export class Controller {
     if (r.ok && Array.isArray(r.data.threads)) srv.threads = r.data.threads; else srv.failed = true;
     this.render();
   }
+  /** Older histories may contain incomplete turns. Only adjacent pairs are safe to replay. */
+  private restoreTurns(threadId: string, messages: StoredMessage[]): Turn[] {
+    const turns: Turn[] = [];
+    for (let i = 0; i + 1 < messages.length; i++) {
+      const question = messages[i], answer = messages[i + 1];
+      if (question.role !== "user" || answer.role !== "assistant") continue;
+      const { programmeId, cycleId } = question;
+      const pid = programmeId && this.m.byProg[programmeId] ? programmeId : null;
+      const cid = pid && cycleId && this.m.byCycle[cycleId]?.pid === pid ? cycleId : null;
+      turns.push({
+        id: this.uid++,
+        ctx: this.m.makeCtx(question.content, pid, cid),
+        retryOf: null,
+        state: "GEMINI",
+        gen: {
+          provider: answer.provider ?? "unknown",
+          model: null,
+          labels: labelsFor(answer.provider ?? "") ?? [],
+          answer: answer.content,
+          truncated: answer.truncated,
+          threadId,
+          saved: true,
+          sources: answer.sources ?? [],
+        },
+      });
+      i++;
+    }
+    return turns;
+  }
+
   /** Opens a stored conversation: question/answer pairs become turns again, with HUST pointers
    *  recomputed from the current public metadata for the scope stored with the question. */
   private async openThread(id: string) {
@@ -368,20 +407,7 @@ export class Controller {
     if (signal.aborted) return;
     this.threadLoading = undefined;
     if (!r.ok || !r.data.thread) { this.setNote("Không mở được cuộc trò chuyện này."); return; }
-    const msgs: { role: string; content: string; provider: string | null; programmeId: string | null; cycleId: string | null; truncated: boolean; sources?: { label: string; source: string }[] }[] = r.data.thread.messages;
-    const turns: Turn[] = [];
-    for (let i = 0; i < msgs.length - 1; i++) {
-      const q = msgs[i], a = msgs[i + 1];
-      if (q.role !== "user" || a.role !== "assistant") continue;
-      const pid = q.programmeId && this.m.byProg[q.programmeId] ? q.programmeId : null;
-      const cid = pid && q.cycleId && this.m.byCycle[q.cycleId]?.pid === pid ? q.cycleId : null;
-      turns.push({
-        id: this.uid++, ctx: this.m.makeCtx(q.content, pid, cid), retryOf: null, state: "GEMINI",
-        // C7: the stored provider decides the provenance shown; an unknown one is never "Gemini".
-        gen: { provider: a.provider ?? "unknown", model: null, labels: labelsFor(a.provider ?? "") ?? [], answer: a.content, truncated: a.truncated, threadId: id, saved: true, sources: a.sources ?? [] },
-      } as Turn);
-      i++;
-    }
+    const turns = this.restoreTurns(id, r.data.thread.messages);
     c.turns = turns; c.threadId = id; c.menu = null; c.input = ""; c.prompt = null;
     this.S.hist = false;
     const last = turns[turns.length - 1];

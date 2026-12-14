@@ -218,3 +218,37 @@ def test_verifier_unit_rules() -> None:
     with pytest.raises(AuthenticationError):
         verifier.verify(_token(exp=NOW))  # expiry is exclusive
     assert time.time() > 0
+
+
+def test_optional_api_settings_keep_defaults_and_validate_overrides() -> None:
+    assert (
+        ApiSettings.from_env(
+            {"SARAG_RAG_BACKEND": "", "SARAG_RAG_PIPELINE": "", "SARAG_RATE_PER_MINUTE": ""}
+        )
+        == ApiSettings()
+    )
+    settings = ApiSettings.from_env(
+        {
+            "SARAG_RAG_BACKEND": "postgres",
+            "SARAG_RAG_PIPELINE": "fixture",
+            "SARAG_RAG_INDEX_ID": "index",
+            "SARAG_RAG_DATABASE_URL": "reader",
+            "SARAG_REPLAY_DATABASE_URL": "replay",
+            "SARAG_API_ASSERTION_KEY": "synthetic",
+            "SARAG_RATE_PER_MINUTE": "17",
+        }
+    )
+    assert settings == ApiSettings.model_validate(
+        {
+            "rag_backend": "postgres",
+            "rag_pipeline": "fixture",
+            "rag_index_id": "index",
+            "rag_database_url": "reader",
+            "replay_database_url": "replay",
+            "assertion_key": "synthetic",
+            "rate_per_minute": 17,
+        }
+    )
+    for invalid in ("0", "601", "1.0"):
+        with pytest.raises(ValueError):
+            ApiSettings.from_env({"SARAG_RATE_PER_MINUTE": invalid})

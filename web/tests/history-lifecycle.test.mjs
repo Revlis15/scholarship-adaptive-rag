@@ -52,3 +52,30 @@ test("only the current history read may replace the chat", async (t) => {
     assert.equal(ctl.S.chat.threadId, null);
   }
 });
+
+test("restoring history pairs adjacent roles and checks scope against current metadata", async (t) => {
+  const messages = [
+    { role: "assistant", content: "orphan" },
+    { role: "user", content: "incomplete" },
+    { role: "user", content: "first", programmeId: "p", cycleId: "other" },
+    { role: "assistant", content: "one", truncated: false },
+    { role: "user", content: "second", programmeId: "p", cycleId: "c" },
+    { role: "assistant", content: "two", provider: "rag", sources: [{ label: "1", source: "fixture" }] },
+    { role: "user", content: "pending" },
+  ];
+  t.mock.method(globalThis, "fetch", async () => Response.json({ thread: { messages } }));
+  const ctl = new Controller({
+    D: { ui: {} }, byProg: { p: {} }, byCycle: { other: { pid: "q" }, c: { pid: "p" } },
+    makeCtx: (q, pid, cid) => ({ q, pid, cid }),
+  }, false);
+  ctl.S.r = "chat";
+  await ctl.openThread("thread");
+  const [first, second] = ctl.S.chat.turns;
+  assert.equal(ctl.S.chat.turns.length, 2);
+  assert.deepEqual(first.ctx, { q: "first", pid: "p", cid: null });
+  assert.equal(first.gen.provider, "unknown");
+  assert.deepEqual(second.ctx, { q: "second", pid: "p", cid: "c" });
+  assert.deepEqual(second.gen.sources, messages[5].sources);
+  assert.equal(second.gen.answer, "two");
+  assert.equal(second.gen.threadId, "thread");
+});

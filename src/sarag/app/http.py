@@ -33,7 +33,7 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
 from sarag.app.auth import AssertionVerifier, AuthenticationError, Dispatch, NotInvitedError
@@ -120,21 +120,19 @@ class ApiSettings(BaseModel):
             "testers": testers,
             "git_commit": env.get("RENDER_GIT_COMMIT") or env.get("SARAG_GIT_COMMIT"),
         }
-        if env.get("SARAG_RAG_BACKEND"):
-            values["rag_backend"] = env["SARAG_RAG_BACKEND"]
-        if env.get("SARAG_RAG_DATABASE_URL"):
-            values["rag_database_url"] = env["SARAG_RAG_DATABASE_URL"]
-        if env.get("SARAG_RAG_INDEX_ID"):
-            values["rag_index_id"] = env["SARAG_RAG_INDEX_ID"]
-        if env.get("SARAG_RAG_PIPELINE"):
-            values["rag_pipeline"] = env["SARAG_RAG_PIPELINE"]
-        if env.get("SARAG_REPLAY_DATABASE_URL"):
-            values["replay_database_url"] = env["SARAG_REPLAY_DATABASE_URL"]
-        if env.get("SARAG_API_ASSERTION_KEY"):
-            values["assertion_key"] = env["SARAG_API_ASSERTION_KEY"]
-        for name, key in (("SARAG_RATE_PER_MINUTE", "rate_per_minute"),):
-            if env.get(name):
-                values[key] = int(env[name])
+        # Empty optional variables keep the model defaults.
+        for name, field in (
+            ("SARAG_RAG_BACKEND", "rag_backend"),
+            ("SARAG_RAG_DATABASE_URL", "rag_database_url"),
+            ("SARAG_RAG_INDEX_ID", "rag_index_id"),
+            ("SARAG_RAG_PIPELINE", "rag_pipeline"),
+            ("SARAG_REPLAY_DATABASE_URL", "replay_database_url"),
+            ("SARAG_API_ASSERTION_KEY", "assertion_key"),
+        ):
+            if value := env.get(name):
+                values[field] = value
+        if rate := env.get("SARAG_RATE_PER_MINUTE"):
+            values["rate_per_minute"] = int(rate)
         return cls.model_validate(values)
 
 
@@ -317,7 +315,7 @@ def create_app(
             return body
         try:
             ask_request = AskRequest.model_validate(json.loads(body))
-        except (ValueError, ValidationError):
+        except ValueError:
             return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid question")
         if store is not None:
             try:
@@ -360,7 +358,7 @@ def create_app(
                 return body
             try:
                 req = ProvenanceRequest.model_validate(json.loads(body))
-            except (ValueError, ValidationError):
+            except ValueError:
                 return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid request")
             try:
                 admitted = await run_in_threadpool(
@@ -419,7 +417,7 @@ def create_app(
             )
         try:
             req = AnswerRequest.model_validate(json.loads(body))
-        except (ValueError, ValidationError):
+        except ValueError:
             return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid question")
         # C2: consume the reservation once, for all instances, before retrieval and generation.
         try:
