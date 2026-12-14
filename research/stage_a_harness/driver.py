@@ -855,7 +855,7 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
         final = fresh("publication_commit")
         marker_bound = budget("marker_write", reserve_write)  # live authority was just re-read; the marker is bounded too
         marker = {"schema": DB.PUBLICATION_SCHEMA, "experiment": eid, "mode": mode, "outcome": "COMMITTED",
-                  "project": os.environ.get("GOOGLE_CLOUD_PROJECT"), "bucket": BUCKET, "job": os.environ.get("CLOUD_RUN_JOB"),
+                  "project": ((BINDING or {}).get("job") or {}).get("project"), "bucket": BUCKET, "job": os.environ.get("CLOUD_RUN_JOB"),
                   "execution": os.environ.get("CLOUD_RUN_EXECUTION"), "task_index": os.environ.get("CLOUD_RUN_TASK_INDEX"),
                   "task_attempt": os.environ.get("CLOUD_RUN_TASK_ATTEMPT"), "run_id": RUN_ID,
                   "deployment_binding": BINDING_RECORD, "approval_chain": decision.node.ids() if decision.node else None,
