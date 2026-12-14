@@ -350,11 +350,15 @@ def step_models_pinned(wanted):
                 left = task_remaining()
                 if left is not None and left <= float(os.environ.get("PUBLICATION_RESERVE_S", "300")):
                     raise DB.BindingDenied("DENY_TASK_DEADLINE", "model staging")
-                blob = b.get_blob(pin["object"], generation=int(pin["generation"]))
+                blob = b.get_blob(pin["object"], generation=int(pin["generation"]),  # metadata request bounded too
+                                  **({} if left is None else {"timeout": max(1.0, left)}))
                 if blob is None or int(blob.generation) != int(pin["generation"]):
                     raise DB.BindingDenied("DENY_MODEL_GENERATION", f"{model_id} {what}")
                 if getattr(blob, "size", None) != pin["bytes"]:
                     raise DB.BindingDenied("DENY_MODEL_SIZE", f"{model_id} {what}")
+                left = task_remaining()
+                if left is not None and left <= float(os.environ.get("PUBLICATION_RESERVE_S", "300")):
+                    raise DB.BindingDenied("DENY_TASK_DEADLINE", "model staging after metadata")
                 return blob, (None if left is None else max(1.0, left))
             blob, timeout = get(p["manifest"], "MANIFEST.json")
             DB.check_manifest(model_id, p, blob.download_as_bytes(**({} if timeout is None else {"timeout": timeout})))
@@ -742,6 +746,8 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
     Residual (documented, not atomic across services): a revocation between the final refresh and the marker write is
     not seen by this job; it is bounded by the marker write time and caught by the post-run audit (ledger generation and
     marker creation time)."""
+    from datetime import UTC, datetime
+
     import deployment_binding as DB
     import reranker as RR
     from ledger_freshness import LedgerDenied
@@ -768,11 +774,38 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
     files = [(n, work / n) for n in PROTECTED_RESULTS if (work / n).exists()] + [("exp_receipt.json", receipt_path)]
     out = destination_bucket(b, eid)
     written, committed, steps = [], {}, []
+    min_op = float(os.environ.get("PUBLISH_MIN_OP_S", "1"))
+
+    def auth_expiry():
+        """Acceptance A-01: the exclusive end of the tightest applicable authorization (deployment binding, child and
+        every parent approval), as epoch seconds (UTC wall clock; durations use the monotonic-safe task deadline)."""
+        ends = []
+        if BINDING is not None:
+            ends.append(datetime.fromisoformat(BINDING["expires_at"]).timestamp())
+        node = decision.node
+        while node is not None:
+            ends.append(node.expires_at.timestamp())
+            node = node.parent
+        return min(ends) if ends else None
+
+    def budget(step, cap):
+        """Timeout for one storage operation: min(cap, task deadline, authorization expiry); never starts without budget."""
+        left_task, exp = task_remaining(), auth_expiry()
+        left_auth = None if exp is None else exp - time.time()
+        if left_task is not None and left_task <= min_op:
+            raise LedgerDenied("DENY_TASK_DEADLINE", step)
+        if left_auth is not None and left_auth <= min_op:
+            raise LedgerDenied("DENY_AUTHORIZATION_EXPIRY", step)
+        return min(x for x in (cap, left_task, left_auth) if x is not None)
 
     def fresh(step):
         left = task_remaining()
         if left is not None and left <= 0:
             raise LedgerDenied("DENY_TASK_DEADLINE", step)
+        if BINDING is not None:  # acceptance A-01: binding validity enforced at every publication step, not only at entry
+            now = datetime.now(UTC)
+            if not datetime.fromisoformat(BINDING["issued_at"]) <= now < datetime.fromisoformat(BINDING["expires_at"]):
+                raise LedgerDenied("DENY_BINDING_EXPIRED", step)
         try:
             authority.check(step)  # live monitor, bounded staleness
         except LedgerDenied as e:
@@ -790,30 +823,39 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
         return False
 
     try:
+        if os.environ.get("CLOUD_RUN_TASK_ATTEMPT", "0") != "0" or os.environ.get("CLOUD_RUN_TASK_INDEX", "0") != "0":
+            raise LedgerDenied("DENY_TASK_IDENTITY", "only task 0, attempt 0 may publish")
         fresh("publication_start")
         for name, path in files:
             fresh(f"publish_pre:{name}")
-            left = task_remaining()
-            bound = reserve_write if left is None else min(reserve_write, left)
+            # acceptance A-01: every storage call is bounded by the remaining budget; retry=None, so the per-request
+            # timeout IS the whole operation (no client retry can extend it past the deadline)
+            bound = budget(f"write:{name}", reserve_write)
             obj = prefix + name
             blob = out.blob(obj)
             w0 = time.time()
-            blob.upload_from_filename(str(path), if_generation_match=0, timeout=bound)
+            blob.upload_from_filename(str(path), if_generation_match=0, timeout=bound, retry=None)
             took = time.time() - w0
             written.append({"object": obj, "generation": blob.generation})
             if took > bound:
                 return stop("DENIED_UNCOMMITTED", "PUBLISH_WRITE_DURATION", name)
             data = path.read_bytes()
-            back = b.get_blob(obj, generation=int(blob.generation))
-            got = None if back is None else back.download_as_bytes()
+            r0 = time.time()
+            meta_bound = budget(f"readback_meta:{name}", reserve_write)
+            back = b.get_blob(obj, generation=int(blob.generation), timeout=meta_bound, retry=None)
+            bytes_bound = budget(f"readback_bytes:{name}", reserve_write)
+            got = None if back is None else back.download_as_bytes(timeout=bytes_bound, retry=None)
+            if time.time() - r0 > reserve_write:
+                return stop("DENIED_UNCOMMITTED", "PUBLISH_READBACK_DURATION", name)
             if got is None or hashlib.sha256(got).hexdigest() != hashlib.sha256(data).hexdigest() or len(got) != len(data):
                 return stop("DENIED_UNCOMMITTED", "PUBLISH_READBACK_MISMATCH", name)
             fresh(f"publish_post:{name}")
             committed[name] = {"object": obj, "generation": int(blob.generation), "sha256": hashlib.sha256(data).hexdigest(),
                                "bytes": len(data)}
         final = fresh("publication_commit")
+        marker_bound = budget("marker_write", reserve_write)  # live authority was just re-read; the marker is bounded too
         marker = {"schema": DB.PUBLICATION_SCHEMA, "experiment": eid, "mode": mode, "outcome": "COMMITTED",
-                  "project": os.environ.get("GOOGLE_CLOUD_PROJECT"), "job": os.environ.get("CLOUD_RUN_JOB"),
+                  "project": os.environ.get("GOOGLE_CLOUD_PROJECT"), "bucket": BUCKET, "job": os.environ.get("CLOUD_RUN_JOB"),
                   "execution": os.environ.get("CLOUD_RUN_EXECUTION"), "task_index": os.environ.get("CLOUD_RUN_TASK_INDEX"),
                   "task_attempt": os.environ.get("CLOUD_RUN_TASK_ATTEMPT"), "run_id": RUN_ID,
                   "deployment_binding": BINDING_RECORD, "approval_chain": decision.node.ids() if decision.node else None,
@@ -825,12 +867,21 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
                   "committed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         data = json.dumps(marker, sort_keys=True, separators=(",", ":")).encode()
         mblob = out.blob(prefix + "PUBLICATION_COMMIT.json")
-        mblob.upload_from_string(data, if_generation_match=0, content_type="application/json")
-        save("exp_publication.json", {"status": "COMMITTED", "marker": {"object": prefix + "PUBLICATION_COMMIT.json",
-                                                                        "generation": mblob.generation,
-                                                                        "sha256": hashlib.sha256(data).hexdigest()},
-                                      "artifacts": committed, "checks": steps, "ledger_checks": ledger.history[-50:],
-                                      "residual": "marker write after the final refresh is not atomic with it"})
+        m0 = time.time()
+        mblob.upload_from_string(data, if_generation_match=0, content_type="application/json", timeout=marker_bound, retry=None)
+        took = time.time() - m0
+        tc = getattr(mblob, "time_created", None)
+        record = {"marker": {"object": prefix + "PUBLICATION_COMMIT.json", "generation": mblob.generation,
+                             "sha256": hashlib.sha256(data).hexdigest(),
+                             "server_time_created": tc.isoformat() if hasattr(tc, "isoformat") else tc},
+                  "marker_write_seconds": round(took, 3), "marker_write_bound_s": marker_bound,
+                  "artifacts": committed, "checks": steps, "ledger_checks": ledger.history[-50:],
+                  "residual": "marker write after the final refresh is not atomic with it; the post-run audit compares the "
+                              "marker's server timeCreated with the authoritative ledger history and every expiry"}
+        if took > marker_bound:  # fail closed: summary FAIL, so no official evaluation accepts this run
+            save("exp_publication.json", {"status": "COMMITTED_MARKER_LATE", **record})
+            return False
+        save("exp_publication.json", {"status": "COMMITTED", **record})
         return True
     except LedgerDenied as e:
         return stop("DENIED_UNCOMMITTED" if written else "DENIED", e.code, e.detail or "publication")
@@ -856,6 +907,13 @@ def step_exp():
     if not exp_authorization():  # also checked as the first step of the exp route
         return False
     b, pins = load_exp_pins(eid, mode)
+    if BINDING is not None:  # acceptance C-01: the input inventory uses exactly the binding's generations/hashes
+        import deployment_binding as DB
+        try:
+            DB.cross_check_inputs(BINDING, pins["objects"], mode=mode)
+        except DB.BindingDenied as e:
+            save("exp_staging.json", {"experiment": eid, "mode": mode, "status": "DENIED_BEFORE_DOWNLOAD", "code": e.code})
+            return False
     # A parent's document rows keep the raw_uri of the run that built them (file:///work/<dir>/input/<key>; frozen by the
     # rag.documents_identity_frozen trigger), so a reuse run stages under its parent's work directory name.
     inputs, work = WORK / "exp_inputs", WORK / ("e000_work" if EXP_PARENT.get(eid) == "E000" else "exp_work")

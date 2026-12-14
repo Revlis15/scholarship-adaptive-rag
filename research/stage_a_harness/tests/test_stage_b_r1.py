@@ -99,8 +99,8 @@ class StagingFreshness(unittest.TestCase):
         reads = {"n": 0}
 
         class Revoking(ag.ObservedBucket):
-            def get_blob(inner, name, generation=None):  # noqa: N805
-                blob = ag.ObservedBucket.get_blob(inner, name, generation)
+            def get_blob(inner, name, generation=None, **kw):  # noqa: N805
+                blob = ag.ObservedBucket.get_blob(inner, name, generation, **kw)
                 reads["n"] += 1
                 if reads["n"] == 3:
                     w.revoke("ALLOWLIST", w.parent["allowlist_id"])
@@ -143,8 +143,8 @@ class StagingFreshness(unittest.TestCase):
         clock = self.clock
 
         class Slow(ag.ObservedBucket):
-            def get_blob(inner, name, generation=None):  # noqa: N805
-                blob = ag.ObservedBucket.get_blob(inner, name, generation)
+            def get_blob(inner, name, generation=None, **kw):  # noqa: N805
+                blob = ag.ObservedBucket.get_blob(inner, name, generation, **kw)
                 if name.endswith("db.dump"):
                     clock.t += 61
                 return blob
@@ -162,10 +162,10 @@ class StagingFreshness(unittest.TestCase):
         clock = self.clock
 
         class Slow(ag.ObservedBucket):
-            def get_blob(inner, name, generation=None):  # noqa: N805
+            def get_blob(inner, name, generation=None, **kw):  # noqa: N805
                 clock.t += 10
                 self_ledger.refresh()  # authority stays fresh; only the bound is exceeded
-                return ag.ObservedBucket.get_blob(inner, name, generation)
+                return ag.ObservedBucket.get_blob(inner, name, generation, **kw)
 
         self_ledger = self.ledger
         with self.assertRaises(ag.AdmissionStop) as e:
@@ -216,8 +216,8 @@ class DriverStaging(unittest.TestCase):
         state = {"n": 0}
 
         class Slow:  # the parent dump read takes long enough for the monitor (0.1 s) to see a revocation
-            def get_blob(self, name, generation=None):
-                b = inner.get_blob(name, generation)
+            def get_blob(self, name, generation=None, **kw):
+                b = inner.get_blob(name, generation, **kw)
                 if name.endswith("db.dump") and generation is not None:
                     state["n"] += 1
                     w.revoke("ALLOWLIST", w.parent["allowlist_id"])

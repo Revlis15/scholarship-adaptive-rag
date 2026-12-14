@@ -66,9 +66,10 @@ class ObservedBucket:
     def classify(self, name: str) -> str:
         return self.classes.get(name, "unknown")
 
-    def get_blob(self, name: str, generation: int | None = None):
-        blob = self.bucket.get_blob(name, generation=generation) if generation is not None else self.bucket.get_blob(name)
-        self.reads.append({"op": "meta", "object": name, "class": self.classify(name), "t": time.time()})
+    def get_blob(self, name: str, generation: int | None = None, timeout: float | None = None):
+        kw = {} if timeout is None else {"timeout": timeout}  # A-02: the metadata request is bounded as well
+        blob = self.bucket.get_blob(name, generation=generation, **kw) if generation is not None else self.bucket.get_blob(name, **kw)
+        self.reads.append({"op": "meta", "object": name, "class": self.classify(name), "t": time.time(), "timeout": timeout})
         return None if blob is None else _ObservedBlob(blob, self, name)
 
     def blob(self, name: str):  # writes go to the real bucket unchanged
@@ -118,13 +119,23 @@ def classify_pins(pins: dict[str, dict], authority_objects: dict[str, str]) -> d
     return classes
 
 
-def read_pinned(b: ObservedBucket, pin: dict, label: str, timeout: float | None = None) -> bytes:
-    """``timeout`` (A-02): the storage client's per-request timeout, set from the remaining staging budget."""
-    blob = b.get_blob(pin["object"], generation=int(pin["generation"]))
+def read_pinned(b: ObservedBucket, pin: dict, label: str, timeout: float | None = None, remaining=None) -> bytes:
+    """``timeout`` (A-02): the storage client's per-request timeout. ``remaining()`` (acceptance A-02): the remaining
+    budget is re-read before the metadata request AND again before the content request; neither starts without budget,
+    and each request's timeout is the budget left at its start (a slow metadata lookup shortens the content timeout)."""
+    if remaining is not None:
+        timeout = remaining()
+        if timeout is not None and timeout <= 0:
+            raise AdmissionStop("DENY_STAGING_DEADLINE", f"{label}: no budget before the metadata request")
+    blob = b.get_blob(pin["object"], generation=int(pin["generation"]), **({} if timeout is None else {"timeout": timeout}))
     if blob is None:
         raise AdmissionStop("DENY_OBJECT_MISSING", label)
     if int(blob.generation) != int(pin["generation"]):
         raise AdmissionStop("DENY_GENERATION", label)
+    if remaining is not None:
+        timeout = remaining()
+        if timeout is not None and timeout <= 0:
+            raise AdmissionStop("DENY_STAGING_DEADLINE", f"{label}: no budget before the content request")
     data = blob.download_as_bytes() if timeout is None else blob.download_as_bytes(timeout=timeout)
     if hashlib.sha256(data).hexdigest() != pin["sha256"]:
         raise AdmissionStop("DENY_SHA256", label)
@@ -435,7 +446,7 @@ def stage_after_admission(b: ObservedBucket, pins: dict[str, dict], dest: Path, 
         left = remaining()
         if left is not None and left <= 0:
             raise AdmissionStop("DENY_STAGING_DEADLINE", "no staging budget left before the read")
-        data = read_pinned(b, pin, name, timeout=left)
+        data = read_pinned(b, pin, name, remaining=remaining if deadline_s is not None else None)
         if deadline_s is not None and clock() - started > deadline_s:
             raise AdmissionStop("DENY_STAGING_DEADLINE", "staging exceeded its bound")
         gate("stage_post_read")

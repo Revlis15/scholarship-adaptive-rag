@@ -34,12 +34,12 @@ class FakeBlob:
 
     def download_as_bytes(self, **kw):
         if self._bucket is not None:
-            self._bucket.read_kwargs.append(kw)
+            self._bucket.read_kwargs.append({**kw, "_object": self.name})
         return self._data
 
     def download_to_filename(self, filename, **kw):
         if self._bucket is not None:
-            self._bucket.read_kwargs.append(kw)
+            self._bucket.read_kwargs.append({**kw, "_object": self.name})
         Path(filename).write_bytes(self._data)
 
     # create-only writes (if_generation_match=0), as the GCS client
@@ -71,6 +71,7 @@ class FakeBucket:
         self.unavailable: set[str] = set()
         self.writes: list[dict] = []
         self.read_kwargs: list[dict] = []
+        self.meta_kwargs: list[dict] = []
         self.write_hook = None  # called before every write: (name, kwargs)
 
     def blob(self, name):
@@ -84,7 +85,8 @@ class FakeBucket:
     def delete(self, name):
         self.objects.pop(name, None)
 
-    def get_blob(self, name, generation=None):
+    def get_blob(self, name, generation=None, **kw):
+        self.meta_kwargs.append({**kw, "_object": name})
         if name in self.unavailable:
             raise ConnectionError("synthetic outage")
         versions = self.objects.get(name)

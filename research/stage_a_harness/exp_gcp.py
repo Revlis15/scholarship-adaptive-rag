@@ -238,63 +238,93 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt, ow
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute(sql.SQL("CREATE DATABASE {} OWNER sl_migrator TEMPLATE template0").format(sql.Identifier(DB)))
         c.execute(sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(sql.Identifier(DB)))
+    ev["step"] = "parent_created"
+
+    def discard(state, step):
+        """Acceptance A-02: one cleanup path for the restored database; the receipt names the database and the result."""
+        if ev.get("discard") is None:
+            ev["state"], ev["discard_step"], ev["discard"] = state, step, drop_restored(admin)
+            ev["cleanup"] = {"database": DB, "result": ev["discard"], "step": step, "reader_opened": False}
 
     def post_restore(step):
         """A-02: every boundary after the restore drops the restored database on denial (or deadline) before re-raising."""
+        ev["step"] = step
         try:
             gate_check(step)
             bounded(step, 1)
         except (LedgerDenied, DeadlineExceeded):
-            ev["state"] = "DISCARDED_AUTHORITY_LAPSED"
-            ev["discard_step"] = step
-            ev["discard"] = drop_restored(admin)
+            discard("DISCARDED_AUTHORITY_LAPSED", step)
             raise
 
-    # bounded in-flight restore (RA-01): the restored database is used only if authority is re-verified afterwards
-    try:
-        subprocess.run(["pg_restore", "--exit-on-error", "-d", base.url_with(admin, dbname=DB), str(pdir / "db.dump")], check=True,
-                       capture_output=True, timeout=bounded("parent_restore", int(os.environ.get("RESTORE_TIMEOUT_S", "1800"))))
-    except subprocess.TimeoutExpired:
-        ev["state"], ev["discard_step"], ev["discard"] = "DISCARDED_RESTORE_TIMEOUT", "parent_restore", drop_restored(admin)
-        raise
-    post_restore("parent_restore_post")  # immediately after pg_restore, before ANALYZE, passwords or any reader
-    # SA-06 / TB-04: a restored database has no planner statistics; without ANALYZE the dense query plan differs from a
-    # fresh build (same results, different latency). Analyse before any timed query; recorded in db_state.
-    with psycopg.connect(base.url_with(admin, dbname=DB), autocommit=True) as c:
-        c.execute(sql.SQL("SET statement_timeout = {}").format(sql.Literal(f"{bounded('parent_analyze', 300)}s")))
-        c.execute("ANALYZE")
-    ev["analyzed_after_restore"] = True
-    post_restore("parent_analyze_post")
-    import secrets
-    pws = {k: secrets.token_hex(24) for k in rec["roles"]}
-    with psycopg.connect(admin, autocommit=True) as c:
-        for k, role in rec["roles"].items():
-            c.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(pws[k])))
-            c.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(DB), sql.Identifier(role)))
-    assert set(rec["roles"]) == set(base.ROLE_KINDS)
-    urls = {k: base.url_with(admin, dbname=DB, user=r, password=pws[k]) for k, r in rec["roles"].items()}
-    migrator = base.url_with(admin, dbname=DB, user="sl_migrator", password=migrator_pw)
-    with psycopg.connect(migrator) as c:
-        env = c.execute("SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname = 'vector'").fetchone()
-        applied = [r[0] for r in c.execute("SELECT name FROM public.rag_schema_migrations ORDER BY name")]
-    assert env[0].split()[0] == "17.12" and env[1] == "0.8.7" and [m[:4] for m in applied] == [f"000{i}" for i in range(1, 9)]
-    ev["live_ledger_applied"] = base.apply_live_ledger(migrator, ledger)
-    post_restore("parent_reader_open")  # RA-01: live authority immediately before the first reader on the restored data
     from sarag.jobs.admission import AdmissionDenied
+    # Acceptance A-02: from CREATE DATABASE on, EVERY failure (deadline while computing a timeout, restore timeout or
+    # cancellation, ANALYZE statement timeout, SQL cancellation, reader timeout/denial, any other exception) goes through
+    # the same DROP before re-raising; nothing after a failure opens a reader.
     try:
-        reader_checks(urls, parent, pins, rec, ev, expect, pdir)
-    except (LedgerDenied, AdmissionDenied, DeadlineExceeded):  # A-02: a denial while the reader verifies also drops the DB
-        ev["state"], ev["discard_step"], ev["discard"] = "DISCARDED_AUTHORITY_LAPSED", "parent_reader", drop_restored(admin)
+        # bounded in-flight restore (RA-01): the restored database is used only if authority is re-verified afterwards
+        ev["step"] = "parent_restore"
+        try:
+            subprocess.run(["pg_restore", "--exit-on-error", "-d", base.url_with(admin, dbname=DB), str(pdir / "db.dump")],
+                           check=True, capture_output=True,
+                           timeout=bounded("parent_restore", int(os.environ.get("RESTORE_TIMEOUT_S", "1800"))))
+        except subprocess.TimeoutExpired:
+            discard("DISCARDED_RESTORE_TIMEOUT", "parent_restore")
+            raise
+        post_restore("parent_restore_post")  # immediately after pg_restore, before ANALYZE, passwords or any reader
+        # SA-06 / TB-04: a restored database has no planner statistics; without ANALYZE the dense query plan differs from a
+        # fresh build (same results, different latency). Analyse before any timed query; recorded in db_state.
+        ev["step"] = "parent_analyze"
+        with psycopg.connect(base.url_with(admin, dbname=DB), autocommit=True) as c:
+            sql_timeout(c, "parent_analyze", 300)
+            c.execute("ANALYZE")
+        ev["analyzed_after_restore"] = True
+        post_restore("parent_analyze_post")
+        import secrets
+        pws = {k: secrets.token_hex(24) for k in rec["roles"]}
+        ev["step"] = "parent_roles"
+        with psycopg.connect(admin, autocommit=True) as c:
+            sql_timeout(c, "parent_roles", 60)
+            for k, role in rec["roles"].items():
+                c.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(pws[k])))
+                c.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(DB), sql.Identifier(role)))
+        assert set(rec["roles"]) == set(base.ROLE_KINDS)
+        urls = {k: base.url_with(admin, dbname=DB, user=r, password=pws[k]) for k, r in rec["roles"].items()}
+        migrator = base.url_with(admin, dbname=DB, user="sl_migrator", password=migrator_pw)
+        ev["step"] = "parent_environment"
+        with psycopg.connect(migrator) as c:
+            sql_timeout(c, "parent_environment", 60)
+            env = c.execute("SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname = 'vector'").fetchone()
+            applied = [r[0] for r in c.execute("SELECT name FROM public.rag_schema_migrations ORDER BY name")]
+        assert env[0].split()[0] == "17.12" and env[1] == "0.8.7" and [m[:4] for m in applied] == [f"000{i}" for i in range(1, 9)]
+        ev["live_ledger_applied"] = base.apply_live_ledger(migrator, ledger)
+        post_restore("parent_reader_open")  # RA-01: live authority immediately before the first reader on the restored data
+        ev["step"] = "parent_reader"
+        try:
+            reader_checks(urls, parent, pins, rec, ev, expect, pdir)
+        except (LedgerDenied, AdmissionDenied, DeadlineExceeded):  # A-02: a denial while the reader verifies also drops the DB
+            discard("DISCARDED_AUTHORITY_LAPSED", "parent_reader")
+            raise
+    except BaseException as e:  # noqa: BLE001  acceptance A-02: any other failure after CREATE also drops before re-raising
+        discard("DISCARDED_DEADLINE" if isinstance(e, DeadlineExceeded) else "DISCARDED_FAILURE", ev.get("step", "parent_created"))
+        ev.setdefault("failure", type(e).__name__)
         raise
+    ev.pop("step", None)
     ev.update({"state": "RESTORED_VERIFIED", "approval_digest": parent.digest, "index": rec["index"],
                "parent_approval_live": "ALLOWED", "roles": rec["roles"], "environment": {"postgres": env[0], "pgvector": env[1]}})
     return urls, migrator, rec["roles"], {"postgres": env[0], "pgvector": env[1], "migrations": applied}, rec
+
+
+def sql_timeout(conn, step, cap):
+    """Acceptance A-02: a PostgreSQL statement timeout no larger than the remaining run budget (no statement starts with
+    no budget left: ``bounded`` raises DeadlineExceeded first)."""
+    conn.execute(sql.SQL("SET statement_timeout = {}").format(sql.Literal(f"{bounded(step, cap)}s")))
 
 
 def reader_checks(urls, parent, pins, rec, ev, expect, pdir):
     """The first reader on the restored parent: live approval, SA-03 document integrity, sealed index identity."""
     with connect(urls["reader"]) as conn:
         conn.execute("SET default_transaction_read_only=on")
+        sql_timeout(conn, "parent_reader_sql", 600)  # acceptance A-02: reader SQL bounded by the remaining budget
         source = RagRepository(conn) if GATE is None else FreshRevocationSource(
             RagRepository(conn), FreshnessGate(GATE.path, PARENT_NODE, max_staleness=GATE.max), "parent")
         ApprovalPolicy(parent, source=source, min_epoch=expect["epoch"]).assert_active()  # live ledger applied
