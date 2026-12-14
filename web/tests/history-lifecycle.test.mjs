@@ -60,7 +60,7 @@ test("restoring history pairs adjacent roles and checks scope against current me
     { role: "user", content: "first", programmeId: "p", cycleId: "other" },
     { role: "assistant", content: "one", truncated: false },
     { role: "user", content: "second", programmeId: "p", cycleId: "c" },
-    { role: "assistant", content: "two", provider: "rag", sources: [{ label: "1", source: "fixture" }] },
+    { role: "assistant", content: "two", provider: "gemini", sources: [{ label: "1", source: "fixture" }] },
     { role: "user", content: "pending" },
   ];
   t.mock.method(globalThis, "fetch", async () => Response.json({ thread: { messages } }));
@@ -74,6 +74,9 @@ test("restoring history pairs adjacent roles and checks scope against current me
   assert.equal(ctl.S.chat.turns.length, 2);
   assert.deepEqual(first.ctx, { q: "first", pid: "p", cid: null });
   assert.equal(first.gen.provider, "unknown");
+  assert.deepEqual(first.gen.labels, []);
+  assert.equal(second.gen.provider, "gemini");
+  assert.deepEqual(second.gen.labels, ["GEMINI_EXPERIMENTAL", "NOT_VERIFIED_AGAINST_HUST_SOURCES"]);
   assert.deepEqual(second.ctx, { q: "second", pid: "p", cid: "c" });
   assert.deepEqual(second.gen.sources, messages[5].sources);
   assert.equal(second.gen.answer, "two");

@@ -211,9 +211,7 @@ test("C7: the view takes provenance from the provider, and reopened history neve
   assert.match(body, /provenanceOf\(t\.gen\.provider\)/);
   assert.match(body, /<TrialBadge labels=\{t\.gen\.labels\} \/>/);
   assert.doesNotMatch(body, /Do Google Gemini\{/, "no hard-coded vendor sentence");
-  const ctl = fs.readFileSync(path.join(WEB, "app/r3/controller.ts"), "utf8");
-  assert.doesNotMatch(ctl, /a\.provider \?\? "gemini"/);
-  assert.match(ctl, /labelsFor\(a\.provider \?\? ""\)/);
+  // history-lifecycle.test.mjs exercises restored provider and labels on actual turns.
   const route = fs.readFileSync(path.join(WEB, "app/api/chat/route.ts"), "utf8");
   assert.match(route, /const labels = labelsFor\(provider\.name\)/);
   assert.doesNotMatch(route, /\[\.\.\.GEMINI_LABELS, "SYNTHETIC_ONLY"/);
