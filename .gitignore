@@ -12,6 +12,19 @@ build/
 # Generated test reports (CI uploads them as artifacts)
 reports/
 
+# Local test, coverage and debug output. Keep archived evidence visible.
+/.coverage
+/.coverage.*
+/coverage.xml
+/htmlcov/
+/.playwright-cli/
+/web/.playwright-cli/
+/web/coverage/
+/web/playwright-report/
+/web/test-results/
+/*.log
+/web/*.log
+
 # Secrets and local configuration - never commit
 .env
 .env.*
