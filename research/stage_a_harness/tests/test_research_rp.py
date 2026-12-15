@@ -178,12 +178,15 @@ class ProbeAndPublishTests(unittest.TestCase):
             RP.publish(None, {}, RP.OUTPUT_PREFIX + "../x/")
 
 
-def row(qid, ids, scores=None, cut=None):
+def row(qid, ids, scores=None, cut=None, depth=50):
     top = [{"chunk_id": c, "document_id": "D", "cosine": 1.0 - i / 100} for i, c in enumerate(ids)]
-    order = sorted(range(50), key=lambda i: (-(scores or [0.0] * 50)[i], i))
+    order = sorted(range(depth), key=lambda i: (-(scores or [0.0] * 50)[i], i))
     t = [{"chunk_id": ids[i], "rerank_score": (scores or [0.0] * 50)[i], "dense_rank": i + 1, "document_id": "D"} for i in order]
-    return {"qid": qid, "status": "OK", "chunk_top50": top, "chunk_top10": top[:10],
-            "rerank": {"spec_sha256": RR.SPEC_SHA256, "chunk_top50": t, "chunk_top10": t[:cut or 10]}}
+    t += [{"chunk_id": ids[i], "dense_rank": i + 1, "document_id": "D"} for i in range(depth, 50)]
+    rr = {"spec_sha256": RR.SPEC_SHA256, "chunk_top50": t, "chunk_top10": t[:cut or 10], "pairs": depth}
+    if depth != 50:
+        rr["candidate_depth"] = depth
+    return {"qid": qid, "status": "OK", "chunk_top50": top, "chunk_top10": top[:10], "rerank": rr}
 
 
 class OutputTests(unittest.TestCase):
@@ -216,6 +219,41 @@ class OutputTests(unittest.TestCase):
     def test_non_finite(self):
         data = self.rankings([row(q, self.ids) for q in self.qids]).replace(b'"rerank_score": 0.0', b'"rerank_score": NaN', 1)
         self.assertTrue(RP.output_problems(data, self.digest))
+
+    def test_depth30_valid_and_no_invented_scores(self):
+        rows = [row(q, self.ids, [float(i % 7) for i in range(50)], depth=30) for q in self.qids]
+        self.assertEqual(RP.output_problems(self.rankings(rows), self.digest, depth=30), [])
+        self.assertTrue(RP.output_problems(self.rankings(rows), self.digest, depth=50))  # D30 rows are not R50 rows
+        bad = [row(q, self.ids, depth=30) for q in self.qids]
+        bad[0]["rerank"]["chunk_top50"][40]["rerank_score"] = 0.0  # a score on a candidate that was never reranked
+        self.assertTrue(any("dense tail" in p for p in RP.output_problems(self.rankings(bad), self.digest, depth=30)))
+        bad = [row(q, self.ids, depth=30) for q in self.qids]
+        t = bad[1]["rerank"]["chunk_top50"]
+        t[30], t[31] = t[31], t[30]  # tail must keep dense order
+        self.assertTrue(any("dense tail" in p for p in RP.output_problems(self.rankings(bad), self.digest, depth=30)))
+        bad = [row(q, self.ids, depth=30) for q in self.qids]
+        t = bad[2]["rerank"]["chunk_top50"]
+        t[0], t[35] = t[35], t[0]  # a dense-31..50 candidate promoted into the reranked head
+        self.assertTrue(RP.output_problems(self.rankings(bad), self.digest, depth=30))
+
+    def test_experiment_registry(self):
+        import os
+        import subprocess
+        code = ("import json,research_rp as R;print(json.dumps([R.EXPERIMENT,R.RERANK_DEPTH,R.PROFILE,R.OUTPUT_PREFIX,"
+                "R.CONFIG_OBJECT,'write_historical_namespace' in R.PROBES]))")
+        env = {**os.environ, "RP_EXPERIMENT": "E041R-RP1-D30", "PYTHONDONTWRITEBYTECODE": "1"}
+        out = json.loads(subprocess.run([sys.executable, "-c", code], cwd=str(Path(RP.__file__).parent), env=env,
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out[:2], ["E041R-RP1-D30", 30])
+        self.assertEqual(out[2]["task_timeout_s"], 2700)
+        self.assertEqual(out[2]["budget_usd"], 0.70)
+        self.assertEqual(out[3], "research-runs/GCP_RESEARCH_RP1/E041R-RP1-D30/")
+        self.assertEqual(out[4], "research-runs/config/E041R-RP1-D30.config.json")
+        self.assertTrue(out[5])
+        self.assertEqual((RP.EXPERIMENT, RP.RERANK_DEPTH, RP.PROFILE["task_timeout_s"]), ("E041R-RP1", 50, 4800))
+        env["RP_EXPERIMENT"] = "E041R-RP1-D99"
+        self.assertNotEqual(subprocess.run([sys.executable, "-c", "import research_rp"], cwd=str(Path(RP.__file__).parent),
+                                           env=env, capture_output=True).returncode, 0)
 
     def test_padded_tokens(self):
         self.assertEqual(RP.padded_tokens([10, 600, 20, 30, 5], 4, 512), 512 * 4 + 5)

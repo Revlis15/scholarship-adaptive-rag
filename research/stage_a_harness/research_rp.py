@@ -36,7 +36,17 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 SERIES = "GCP_RESEARCH_RP1"
-EXPERIMENT = "E041R-RP1"
+# Owner-approved experiments of the series. Only the candidate depth (and the bound runtime/budget) differ; R50 = B-R1.
+EXPERIMENTS = {
+    "E041R-RP1": {"rerank_depth": 50, "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0, "task_timeout_s": 4800,
+                                                  "budget_usd": 1.50}},
+    "E041R-RP1-D30": {"rerank_depth": 30, "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0, "task_timeout_s": 2700,
+                                                      "budget_usd": 0.70}},
+}
+EXPERIMENT = os.environ.get("RP_EXPERIMENT", "E041R-RP1")
+if EXPERIMENT not in EXPERIMENTS:
+    raise SystemExit(f"unknown RP_EXPERIMENT {EXPERIMENT!r}")
+RERANK_DEPTH = EXPERIMENTS[EXPERIMENT]["rerank_depth"]
 CONFIG_SCHEMA = "sl26-research-rp-config-v1"
 RECEIPT_SCHEMA = "sl26-research-rp-receipt-v1"
 BUCKET = "scholarlens-dev-research-sl26"
@@ -51,7 +61,7 @@ INPUTS = {"parent/checkpoint.json": PARENT_PREFIX + "checkpoint.json", "parent/d
           "parent/roles.sql": PARENT_PREFIX + "roles.sql", "parent/manifest.json": PARENT_PREFIX + "manifest.json",
           "pipeline.json": PIPELINE_OBJECT, "queries.jsonl": QUERIES_OBJECT}
 FORBIDDEN = re.compile(r"(qrel|gold|answer|judg|label(?!free))", re.I)  # object names that may never be read
-PROFILE = {"cpu": "8", "memory": "16Gi", "max_retries": 0, "task_timeout_s": 4800, "budget_usd": 1.50}
+PROFILE = EXPERIMENTS[EXPERIMENT]["profile"]
 EXPECT_KEYS = {"index_id", "index_identity", "binding_sha256", "member_digest", "content_digest", "chunks",
                "pipeline_config_hash", "manifest_sha256", "checkpoint_json_sha256", "queries", "queries_sha256",
                "queries_qids_sha256", "spec_sha256"}
@@ -207,6 +217,8 @@ PROBES = {  # every one must be DENIED (403) for the research service account
     "list_serving_gold_bucket": ("list", "scholarlens-dev-799956999127-gold"),
     "write_outside_series": ("put", "models/_rp_probe/write-probe.txt"),
 }
+if EXPERIMENT != "E041R-RP1":  # historical namespaces stay separate: no write into the B-R1 prefix
+    PROBES["write_historical_namespace"] = ("put", f"research-runs/{SERIES}/E041R-RP1/_rp_probe/write-probe.txt")
 
 
 def classify_probe(fn) -> str:
@@ -410,23 +422,27 @@ def run_main(work: Path, out: Path, cfg: dict, *, embedder=None, scorer=None, ad
                 if granted != (set(ids), {doc_map[c] for c in ids}):
                     raise RPDenied("CONTROL_AUTHORIZE", q["qid"])
                 control_latency = clock.record()
+                k = RERANK_DEPTH  # R50 (B-R1): k = 50, identical path; R_k: only the first k dense candidates are scored
                 with clock.stage("rerank"):
                     h0 = time.perf_counter()
-                    texts = {cid: c.text for cid, c in reader.hydrate(ids).items()}
+                    texts = {cid: c.text for cid, c in reader.hydrate(ids[:k]).items()}
                     hydrate_ms = (time.perf_counter() - h0) * 1000
-                    t = RR.rerank_query(q["question"], dense, texts, scorer.score, lambda step: None)
+                    t = RR.rerank_query(q["question"], dense[:k], texts, scorer.score, lambda step: None, depth=k)
                 t["timing"]["hydrate_ms"] = hydrate_ms
                 d0 = time.perf_counter()  # diagnostic, outside the timed stage: untruncated pair lengths
-                lengths = scorer.pair_lengths(q["question"], [texts[c] for c in ids])
+                lengths = scorer.pair_lengths(q["question"], [texts[c] for c in ids[:k]])
                 t["pairs_truncated"] = sum(n > RR.SPEC["max_length"] for n in lengths)
                 t["timing"]["diagnostic_ms"] = (time.perf_counter() - d0) * 1000
                 padded += padded_tokens(lengths, RR.SPEC["batch_size"], RR.SPEC["max_length"])
                 top = [{"chunk_id": cid, "document_id": doc_map[cid], "cosine": s} for cid, s in dense]
                 ranked = [{**r, "document_id": doc_map[r["chunk_id"]]} for r in t["chunk_top50"]]
+                # not reranked: dense order kept, NO rerank_score key (no score is invented)
+                ranked += [{"chunk_id": cid, "dense_rank": i + 1, "document_id": doc_map[cid]} for i, cid in enumerate(ids) if i >= k]
+                extra = {"candidate_depth": k} if k != 50 else {}
                 row = {"qid": q["qid"], "status": "OK", "retrieval_mode": "dense", "chunk_top50": top, "chunk_top10": top[:10],
                        "union_chunk_depth": len(ids), "latency_ms": clock.record(), "control_latency_ms": control_latency,
-                       "rerank": {"spec_sha256": RR.SPEC_SHA256, "chunk_top50": ranked, "chunk_top10": ranked[:10],
-                                  **{k: t[k] for k in ("membership_sha256", "pairs", "pairs_truncated", "ties", "timing")}},
+                       "rerank": {"spec_sha256": RR.SPEC_SHA256, "chunk_top50": ranked, "chunk_top10": ranked[:10], **extra,
+                                  **{k_: t[k_] for k_ in ("membership_sha256", "pairs", "pairs_truncated", "ties", "timing")}},
                        "query_tokens_before_truncation": len(embedder._inner._model.tokenizer(
                            [config.embedding.query_prefix + q["question"]], truncation=False)["input_ids"][0])
                        if getattr(embedder, "_inner", None) is not None else 0}
@@ -451,6 +467,8 @@ def run_main(work: Path, out: Path, cfg: dict, *, embedder=None, scorer=None, ad
                        "cgroup_peak": (cg or {}).get("peak"), "peak_used": peak, "peak_rss": mem.peak_rss,
                        "method": "cgroup v2 (working set = current - inactive_file; in-memory files included)"},
             "qrel_in_runtime": False, "status": "COMPLETED" if len(rows) == e["queries"] else "INCOMPLETE"})
+        if RERANK_DEPTH != 50:
+            receipt["rerank_depth"] = RERANK_DEPTH
     except Exception as err:  # noqa: BLE001  failure receipt: code/type and location only, never text
         tb = traceback.extract_tb(err.__traceback__)[-1]
         receipt.update(status="STOPPED", error_type=type(err).__name__, error_code=getattr(err, "code", None),
@@ -464,9 +482,11 @@ def run_main(work: Path, out: Path, cfg: dict, *, embedder=None, scorer=None, ad
 
 
 # ---------------------------------------------------------------- output integrity (before publication)
-def output_problems(rankings: bytes, qids_sha256: str, n: int = 73) -> list:
-    """Structural integrity of the rankings (the full scientific gate runs offline in the evaluator)."""
+def output_problems(rankings: bytes, qids_sha256: str, n: int = 73, depth: int | None = None) -> list:
+    """Structural integrity of the rankings (the full scientific gate runs offline in the evaluator). For depth k < 50 the
+    first k treatment entries carry a finite rerank_score; entries k+1..50 have NO score and keep dense ranks k+1..50."""
     import reranker as RR
+    depth = RERANK_DEPTH if depth is None else depth
     try:
         lines = rankings.decode("utf-8").split("\n")
         if lines[-1] != "":
@@ -486,8 +506,14 @@ def output_problems(rankings: bytes, qids_sha256: str, n: int = 73) -> list:
             p.append(f"{r.get('qid')}: candidates")
         if r.get("chunk_top10") != c[:10] or r["rerank"].get("chunk_top10") != t[:10]:
             p.append(f"{r.get('qid')}: top10")
-        if r["rerank"].get("spec_sha256") != RR.SPEC_SHA256 or not all(math.isfinite(x["rerank_score"]) for x in t):
+        head, tail = t[:depth], t[depth:]
+        if r["rerank"].get("spec_sha256") != RR.SPEC_SHA256 or r["rerank"].get("pairs") != depth or \
+                not all(isinstance(x.get("rerank_score"), float) and math.isfinite(x["rerank_score"]) for x in head) or \
+                sorted(x.get("dense_rank") for x in head) != list(range(1, depth + 1)):
             p.append(f"{r.get('qid')}: treatment")
+        if any("rerank_score" in x for x in tail) or [x.get("dense_rank") for x in tail] != list(range(depth + 1, 51)) or \
+                [x["chunk_id"] for x in tail] != a[depth:] or r["rerank"].get("candidate_depth", 50) != depth:
+            p.append(f"{r.get('qid')}: dense tail")
     return p
 
 
@@ -555,7 +581,8 @@ def job(phase: str) -> int:
             env = {"PATH": os.environ["PATH"], "HOME": "/tmp", "LANG": "C.UTF-8", "PYTHONUTF8": "1",
                    "PYTHONPATH": f"{HERE / 'netguard'}:/app/src:{HERE}", "NETGUARD": "1", "WORK": str(WORK),
                    "HF_HOME": str(WORK / "hf"), "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1",
-                   "OMP_NUM_THREADS": "4", "MKL_NUM_THREADS": "4", "E000_ADMIN_URL": os.environ["SARAG_TEST_RAG_ADMIN_URL"]}
+                   "OMP_NUM_THREADS": "4", "MKL_NUM_THREADS": "4", "E000_ADMIN_URL": os.environ["SARAG_TEST_RAG_ADMIN_URL"],
+                   "RP_EXPERIMENT": EXPERIMENT}
             left = int(deadline - time.time())
             r = subprocess.run([RVENV, str(Path(__file__)), "run", "--work", str(WORK), "--out", str(ev)], env=env,
                                timeout=max(60, left), capture_output=True, text=True)
