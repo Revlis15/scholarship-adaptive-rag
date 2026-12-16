@@ -12,6 +12,10 @@ queries, corpus controls or approvals), 73 label-free Dev queries (strict digest
 same 50 candidates for both branches, deterministic order (dense: cosine, chunk_id; treatment: raw logit, dense rank),
 output integrity before publication, create-only publication under the series prefix, scope probes of the job identity.
 
+Stage B-R5 (E041R-RP1-TOK512, kind "chunking"): the pinned offline-built TokenWindowChunker chunk set is embedded once with
+the E004M BGE-M3 configuration into a fresh exact pgvector table; dense top-50 / top-10 as the control; no parent restore,
+no reranker, the raw corpus and the parent dump are not readable by the job.
+
 Job command: /bin/bash /opt/harness/research_entry.sh <smoke|main>
   smoke  probes -> cloud_smoke.py stage / measure / report (both models resident, synthetic text only) -> publish receipts
   main   probes -> stage pinned inputs and models -> ``run`` (research venv) -> output integrity -> publish
@@ -36,17 +40,22 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 SERIES = "GCP_RESEARCH_RP1"
-# Owner-approved experiments of the series. Only the candidate depth (and the bound runtime/budget) differ; R50 = B-R1.
+# Owner-approved experiments of the series. Rerank kind: only the candidate depth (and the bound runtime/budget) differ;
+# R50 = B-R1. Chunking kind (B-R5, owner approval 16/12/2026): a pinned, offline-built chunk set (TokenWindowChunker) is
+# embedded once with the E004M BGE-M3 configuration into a fresh exact pgvector index; dense top-50 / top-10, no reranker.
 EXPERIMENTS = {
-    "E041R-RP1": {"rerank_depth": 50, "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0, "task_timeout_s": 4800,
-                                                  "budget_usd": 1.50}},
-    "E041R-RP1-D30": {"rerank_depth": 30, "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0, "task_timeout_s": 2700,
-                                                      "budget_usd": 0.70}},
+    "E041R-RP1": {"kind": "rerank", "rerank_depth": 50, "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0,
+                                                                    "task_timeout_s": 4800, "budget_usd": 1.50}},
+    "E041R-RP1-D30": {"kind": "rerank", "rerank_depth": 30, "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0,
+                                                                        "task_timeout_s": 2700, "budget_usd": 0.70}},
+    "E041R-RP1-TOK512": {"kind": "chunking", "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0,
+                                                         "task_timeout_s": 1800, "budget_usd": 0.40}},
 }
 EXPERIMENT = os.environ.get("RP_EXPERIMENT", "E041R-RP1")
 if EXPERIMENT not in EXPERIMENTS:
     raise SystemExit(f"unknown RP_EXPERIMENT {EXPERIMENT!r}")
-RERANK_DEPTH = EXPERIMENTS[EXPERIMENT]["rerank_depth"]
+KIND = EXPERIMENTS[EXPERIMENT]["kind"]
+RERANK_DEPTH = EXPERIMENTS[EXPERIMENT].get("rerank_depth")
 CONFIG_SCHEMA = "sl26-research-rp-config-v1"
 RECEIPT_SCHEMA = "sl26-research-rp-receipt-v1"
 BUCKET = "scholarlens-dev-research-sl26"
@@ -57,14 +66,23 @@ PIPELINE_OBJECT = "approvals/e004m-gcp-epoch8/pipeline.json"
 QUERIES_OBJECT = "research-runs/inputs/dev73-labelfree-v1.jsonl"
 BGE_M3 = ("BAAI/bge-m3", "57aacf8560157b7c1d4f771ce1a199877aeeec74")
 RERANKER = ("BAAI/bge-reranker-v2-m3", "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e")
-INPUTS = {"parent/checkpoint.json": PARENT_PREFIX + "checkpoint.json", "parent/db.dump": PARENT_PREFIX + "db.dump",
-          "parent/roles.sql": PARENT_PREFIX + "roles.sql", "parent/manifest.json": PARENT_PREFIX + "manifest.json",
-          "pipeline.json": PIPELINE_OBJECT, "queries.jsonl": QUERIES_OBJECT}
+CHUNKS_OBJECT = "research-runs/inputs/br5-tok512-chunks-v1.jsonl"
+if KIND == "rerank":
+    INPUTS = {"parent/checkpoint.json": PARENT_PREFIX + "checkpoint.json", "parent/db.dump": PARENT_PREFIX + "db.dump",
+              "parent/roles.sql": PARENT_PREFIX + "roles.sql", "parent/manifest.json": PARENT_PREFIX + "manifest.json",
+              "pipeline.json": PIPELINE_OBJECT, "queries.jsonl": QUERIES_OBJECT}
+else:
+    INPUTS = {"chunks.jsonl": CHUNKS_OBJECT, "pipeline.json": PIPELINE_OBJECT, "queries.jsonl": QUERIES_OBJECT}
 FORBIDDEN = re.compile(r"(qrel|gold|answer|judg|label(?!free))", re.I)  # object names that may never be read
 PROFILE = EXPERIMENTS[EXPERIMENT]["profile"]
-EXPECT_KEYS = {"index_id", "index_identity", "binding_sha256", "member_digest", "content_digest", "chunks",
-               "pipeline_config_hash", "manifest_sha256", "checkpoint_json_sha256", "queries", "queries_sha256",
-               "queries_qids_sha256", "spec_sha256"}
+SCIENTIFIC_DESIGN = "E041R" if KIND == "rerank" else "B-R5"
+if KIND == "rerank":
+    EXPECT_KEYS = {"index_id", "index_identity", "binding_sha256", "member_digest", "content_digest", "chunks",
+                   "pipeline_config_hash", "manifest_sha256", "checkpoint_json_sha256", "queries", "queries_sha256",
+                   "queries_qids_sha256", "spec_sha256"}
+else:
+    EXPECT_KEYS = {"chunks", "chunks_jsonl_sha256", "chunk_ids_sha256", "chunking_hash", "documents", "max_input_tokens",
+                   "pipeline_config_hash", "queries", "queries_sha256", "queries_qids_sha256"}
 H64 = re.compile(r"^[0-9a-f]{64}$")
 WORK = Path(os.environ.get("WORK", "/work"))
 RVENV, AVENV = "/opt/rvenv/bin/python", "/app/.venv/bin/python"
@@ -98,7 +116,8 @@ def model_objects() -> dict:
     import cloud_smoke as CS
     import reranker as RR
     out = {}
-    for (mid, rev), files in ((BGE_M3, CS.BGE_M3["files"]), (RERANKER, RR.FILES)):
+    pairs = ((BGE_M3, CS.BGE_M3["files"]), (RERANKER, RR.FILES)) if KIND == "rerank" else ((BGE_M3, CS.BGE_M3["files"]),)
+    for (mid, rev), files in pairs:
         prefix = f"models/{mid}/{rev}/"
         out[mid] = {"revision": rev, "manifest": prefix + "MANIFEST.json", "files": {n: prefix + n for n in sorted(files)}}
     return out
@@ -145,7 +164,7 @@ def config_problems(cfg) -> list:
         p.append("config: keys")
         return p
     lin = cfg["lineage"]
-    if not isinstance(lin, dict) or lin.get("official") is not False or lin.get("scientific_design") != "E041R":
+    if not isinstance(lin, dict) or lin.get("official") is not False or lin.get("scientific_design") != SCIENTIFIC_DESIGN:
         p.append("config: lineage")
     if cfg["profile"] != PROFILE:
         p.append("config: profile")
@@ -179,13 +198,20 @@ def config_problems(cfg) -> list:
     e = cfg["expect"]
     if not isinstance(e, dict) or set(e) != EXPECT_KEYS:
         p.append("config: expect keys")
-    else:
+    elif KIND == "rerank":
         if e["spec_sha256"] != RR.SPEC_SHA256 or e["queries"] != 73 or e["chunks"] != 438:
             p.append("config: expect constants")
         if ins.get("queries.jsonl", {}).get("sha256") != e["queries_sha256"]:
             p.append("config: queries digest")
         if ins.get("parent/checkpoint.json", {}).get("sha256") != e["checkpoint_json_sha256"]:
             p.append("config: checkpoint digest")
+    else:
+        if e["queries"] != 73 or e["documents"] != 105 or e["max_input_tokens"] != 512 or not _posint(e["chunks"]):
+            p.append("config: expect constants")
+        if ins.get("queries.jsonl", {}).get("sha256") != e["queries_sha256"]:
+            p.append("config: queries digest")
+        if ins.get("chunks.jsonl", {}).get("sha256") != e["chunks_jsonl_sha256"]:
+            p.append("config: chunks digest")
     return p
 
 
@@ -217,8 +243,12 @@ PROBES = {  # every one must be DENIED (403) for the research service account
     "list_serving_gold_bucket": ("list", "scholarlens-dev-799956999127-gold"),
     "write_outside_series": ("put", "models/_rp_probe/write-probe.txt"),
 }
-if EXPERIMENT != "E041R-RP1":  # historical namespaces stay separate: no write into the B-R1 prefix
-    PROBES["write_historical_namespace"] = ("put", f"research-runs/{SERIES}/E041R-RP1/_rp_probe/write-probe.txt")
+for _i, _other in enumerate(list(EXPERIMENTS)[:list(EXPERIMENTS).index(EXPERIMENT)]):  # earlier namespaces stay separate
+    PROBES["write_historical_namespace" + ("" if _i == 0 else f"_{_other}")] = (
+        "put", f"research-runs/{SERIES}/{_other}/_rp_probe/write-probe.txt")
+if KIND == "chunking":  # the chunk set is the only corpus-derived input: raw corpus and the parent dump stay unreadable
+    PROBES["read_corpus_manifest"] = ("get", "corpus/sanitized-extended/manifest.json")
+    PROBES["read_parent_dump"] = ("get", PARENT_PREFIX + "db.dump")
 
 
 def classify_probe(fn) -> str:
@@ -351,8 +381,235 @@ def restore_parent(admin: str, work: Path, expect: dict, receipt: dict) -> dict:
     return {"reader": reader_url}
 
 
+CHUNK_KEYS = {"chunk_id", "document_id", "ordinal", "text", "text_sha256", "locators", "section_path", "chunking_hash",
+              "parser_key", "char_start", "char_end", "input_tokens"}
+
+
+def load_chunk_set(path: Path, e: dict) -> list:
+    """The pinned TOK512 chunk set: digest, schema, recomputed content IDs (same recipe as the chunkers), contiguous
+    ordinals per document, document count. Returns the rows in file (document, ordinal) order."""
+    from sarag.contracts.ids import canonical_json, content_id
+    data = path.read_bytes()
+    if sha256_bytes(data) != e["chunks_jsonl_sha256"]:
+        raise RPDenied("DENY_CHUNKS_SHA256")
+    rows = [json.loads(x) for x in data.decode("utf-8").split("\n") if x]
+    seen: dict = {}
+    for r in rows:
+        if not CHUNK_KEYS <= set(r) or set(r) - CHUNK_KEYS - {"source_locators"}:
+            raise RPDenied("DENY_CHUNK_SCHEMA")
+        if r["chunking_hash"] != e["chunking_hash"] or not r["text"].strip() or \
+                sha256_bytes(r["text"].encode("utf-8")) != r["text_sha256"]:
+            raise RPDenied("DENY_CHUNK_TEXT", r["chunk_id"][:12])
+        ident = {k: r[k] for k in ("document_id", "parser_key", "chunking_hash", "ordinal", "text_sha256", "locators")}
+        if r.get("source_locators"):
+            ident["source_locators"] = r["source_locators"]
+        if content_id("pipeline_chunk", ident) != r["chunk_id"]:
+            raise RPDenied("DENY_CHUNK_ID", r["chunk_id"][:12])
+        if r["ordinal"] != seen.get(r["document_id"], -1) + 1:
+            raise RPDenied("DENY_CHUNK_ORDER", r["document_id"])
+        seen[r["document_id"]] = r["ordinal"]
+    ids = [r["chunk_id"] for r in rows]
+    if len(rows) != e["chunks"] or len(set(ids)) != len(ids) or len(seen) != e["documents"] or \
+            sha256_bytes(canonical_json(sorted(ids))) != e["chunk_ids_sha256"]:
+        raise RPDenied("DENY_CHUNK_SET")
+    return rows
+
+
+def run_chunking(work: Path, out: Path, cfg: dict, *, embedder=None, tokenizer=None, admin: str | None = None) -> dict:
+    """B-R5 research-venv phase: embed the pinned chunk set once (E004M BGE-M3 config, per document in ordinal order, batch
+    4), load it into a fresh pgvector table and rank the 73 Dev queries exactly as the control (cosine distance, chunk_id).
+    ``embedder``/``tokenizer`` are injectable for the local PostgreSQL test only (never set by the job)."""
+    import e000_gcp as base  # sets HF/TRANSFORMERS offline and CUDA off before torch
+    import measurement
+    import psycopg
+    from psycopg import sql
+    import runtime_inputs
+    import stage_b_r1 as R1
+    from cloud_smoke import MemorySampler, cgroup_memory
+    from sarag.contracts.ids import canonical_json
+    from sarag.pipeline.config import PipelineConfig
+    from sarag.storage.postgres import _vector_literal
+    e = cfg["expect"]
+    receipt = {"schema": RECEIPT_SCHEMA, "series": SERIES, "experiment": EXPERIMENT, "phase": "run", "status": "STARTED",
+               "lineage": cfg["lineage"], "source": cfg["source"], "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    mem = None
+    try:
+        receipt["runtime_profile"] = base.pin_cpu()
+        receipt["host_profile"] = measurement.host_profile()
+        mem = MemorySampler(out / "ABORTED_RAM_GUARD.json", cgroup_memory)
+        mem.start()
+        config = PipelineConfig.model_validate_json((work / "inputs" / "pipeline.json").read_bytes())
+        emb = config.embedding
+        if config.config_hash != e["pipeline_config_hash"] or config.retrieval.mode != "dense" or emb.model_id != BGE_M3[0] or \
+                emb.revision != BGE_M3[1] or emb.passage_prefix != "" or emb.max_seq_length != e["max_input_tokens"] or \
+                (config.retrieval.dense_k, config.retrieval.top_k) != (50, 10):
+            raise RPDenied("DENY_PIPELINE", config.config_hash)
+        receipt["pipeline_config_hash"] = config.config_hash
+        queries = R1.load_dev_queries(work / "inputs" / "queries.jsonl", {"count": e["queries"], "sha256": e["queries_sha256"],
+                                                                          "qids_sha256": e["queries_qids_sha256"]})
+        rows = load_chunk_set(work / "inputs" / "chunks.jsonl", e)
+        receipt["chunk_set"] = {"chunks": len(rows), "documents": e["documents"], "chunking_hash": e["chunking_hash"],
+                                "chunk_ids_sha256": e["chunk_ids_sha256"], "state": "VERIFIED"}
+        t0 = time.perf_counter()
+        if embedder is None:
+            from sarag.pipeline.embedding import LocalModelEmbedder
+            embedder = LocalModelEmbedder(emb)
+            embedder.embed_query("synthetic load warmup")
+            st = embedder._inner._model
+            if str(next(st.parameters()).dtype) != "torch.float32" or embedder._inner._batch_size != 4 or st.max_seq_length != 512:
+                raise RPDenied("DENY_EMBEDDER_PROFILE")
+            tokenizer = st.tokenizer
+        receipt["embedder_load_seconds"] = time.perf_counter() - t0
+        # final-text token count, exactly as the embedder tokenizes (special tokens included, no truncation)
+        lengths = [len(tokenizer([emb.passage_prefix + r["text"]], truncation=False)["input_ids"][0]) for r in rows]
+        if any(n != r["input_tokens"] for n, r in zip(lengths, rows)) or max(lengths) > e["max_input_tokens"]:
+            raise RPDenied("DENY_CHUNK_TOKENS", str(max(lengths)))
+        inner = getattr(embedder, "_inner", None)
+        before = (inner.embedded_inputs, inner.truncated_inputs) if inner is not None else (0, 0)
+        vectors, per_doc_ms, padded = {}, [], 0
+        docs = list(dict.fromkeys(r["document_id"] for r in rows))
+        wall0, cpu0 = time.perf_counter(), time.process_time()
+        for d in docs:  # per document, ordinal order, batch 4: as run_elt embedded the control
+            group = [(r, n) for r, n in zip(rows, lengths) if r["document_id"] == d]
+            d0 = time.perf_counter()
+            vecs = embedder.embed_documents([r["text"] for r, _ in group])
+            per_doc_ms.append((time.perf_counter() - d0) * 1000)
+            ls = [n for _, n in group]
+            padded += sum(max(ls[i:i + 4]) * len(ls[i:i + 4]) for i in range(0, len(ls), 4))
+            if len(vecs) != len(group):
+                raise RPDenied("DENY_EMBED_COUNT", d)
+            for (r, _), v in zip(group, vecs):
+                if len(v) != emb.dimension or not all(math.isfinite(x) for x in v):
+                    raise RPDenied("DENY_EMBED_VECTOR", r["chunk_id"][:12])
+                vectors[r["chunk_id"]] = v
+        embed_wall, embed_cpu = time.perf_counter() - wall0, time.process_time() - cpu0
+        if inner is not None and (inner.embedded_inputs - before[0], inner.truncated_inputs - before[1]) != (len(rows), 0):
+            raise RPDenied("DENY_EMBED_TRUNCATION")
+        receipt["embedding"] = {"chunks": len(rows), "wall_seconds": embed_wall, "process_cpu_seconds": embed_cpu,
+                                "per_document_ms": base.stats(per_doc_ms), "input_tokens": base.stats(lengths),
+                                "total_input_tokens": sum(lengths), "padded_tokens_batch4": padded,
+                                "padded_tokens_per_second": padded / embed_wall if embed_wall > 0 else None,
+                                "truncated_inputs": 0, "memory_after": cgroup_memory()}
+        # fresh exact pgvector index (same SQL ranking as PgIndexSearch.search_dense)
+        admin = admin or os.environ["E000_ADMIN_URL"]
+        db, dim = "sl_br5_tok512", emb.dimension
+        with psycopg.connect(admin, autocommit=True) as c:
+            c.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(db)))
+        url = base.url_with(admin, dbname=db)
+        i0 = time.perf_counter()
+        with psycopg.connect(url, autocommit=True) as c:
+            c.execute("CREATE EXTENSION vector")
+            c.execute(sql.SQL("CREATE TABLE chunks (chunk_id text PRIMARY KEY, document_id text NOT NULL, "
+                              "embedding vector({}) NOT NULL)").format(sql.Literal(dim)))
+            with c.cursor() as cur:
+                cur.executemany("INSERT INTO chunks VALUES (%s, %s, %s::vector)",
+                                [(r["chunk_id"], r["document_id"], _vector_literal(vectors[r["chunk_id"]])) for r in rows])
+            c.execute("ANALYZE chunks")
+            env = c.execute("SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname='vector'").fetchone()
+            stored = c.execute("SELECT count(*), count(DISTINCT chunk_id) FROM chunks").fetchone()
+        if tuple(stored) != (len(rows), len(rows)):
+            raise RPDenied("DENY_INDEX_COUNT")
+        receipt["index"] = {"database": db, "table": "chunks", "rows": len(rows), "build_seconds": time.perf_counter() - i0,
+                            "environment": {"postgres": env[0], "pgvector": env[1]},
+                            "ranking_sql": "ORDER BY embedding::vector(1024) <=> q::vector(1024), chunk_id (exact scan)"}
+        doc_map = {r["chunk_id"]: r["document_id"] for r in rows}
+        q_sql = (f"SELECT chunk_id, 1 - (embedding::vector({dim}) <=> %s::vector({dim})) AS score FROM chunks"
+                 f" ORDER BY embedding::vector({dim}) <=> %s::vector({dim}), chunk_id LIMIT %s")
+        out_rows, lat, qvecs = [], [], []
+        qwall0, qcpu0 = time.perf_counter(), time.process_time()
+        with (out / "rankings.jsonl").open("xb") as fh, psycopg.connect(url) as conn:
+            conn.execute("SET default_transaction_read_only=on")
+            conn.execute("SET enable_indexscan=off")
+            conn.execute("SET enable_bitmapscan=off")
+
+            def search(vec, k=50):
+                lit = _vector_literal(vec)
+                return [(r[0], float(r[1])) for r in conn.execute(q_sql, (lit, lit, k)).fetchall()]
+            for warm in base.WARMUPS:  # untimed, as the official runtime
+                search(embedder.embed_query(warm))
+            for q in queries:
+                clock = measurement.QueryClock()
+                with clock.stage("encode"):
+                    vec = embedder.embed_query(q["question"])
+                with clock.stage("dense"):
+                    dense = search(vec)
+                ids = [cid for cid, _ in dense]
+                if len(ids) != 50 or len(set(ids)) != 50 or not all(math.isfinite(s) and cid in doc_map for cid, s in dense) \
+                        or any(a[1] < b[1] for a, b in zip(dense, dense[1:])):
+                    raise RPDenied("TREATMENT_INTEGRITY", q["qid"])
+                top = [{"chunk_id": cid, "document_id": doc_map[cid], "cosine": s} for cid, s in dense]
+                row = {"qid": q["qid"], "status": "OK", "retrieval_mode": "dense", "chunk_top50": top, "chunk_top10": top[:10],
+                       "union_chunk_depth": len(ids), "latency_ms": clock.record(),
+                       "query_tokens_before_truncation": len(tokenizer([emb.query_prefix + q["question"]],
+                                                                        truncation=False)["input_ids"][0])}
+                if not runtime_inputs.ranking_row_is_label_free(row):
+                    raise RPDenied("ROW_NOT_LABEL_FREE", q["qid"])
+                out_rows.append(row)
+                lat.append(row["latency_ms"]["total"])
+                qvecs.append({"qid": q["qid"], "embedding": vec})
+                fh.write(canonical_json(row) + b"\n")
+        with (out / "chunk_vectors.jsonl").open("xb") as fh:
+            for r in rows:
+                fh.write(canonical_json({"chunk_id": r["chunk_id"], "embedding": vectors[r["chunk_id"]]}) + b"\n")
+        with (out / "query_vectors.jsonl").open("xb") as fh:
+            for v in qvecs:
+                fh.write(canonical_json(v) + b"\n")
+        mem.sample()
+        cg = cgroup_memory()
+        receipt.update({
+            "queries": len(out_rows), "query_loop_wall_seconds": time.perf_counter() - qwall0,
+            "query_loop_cpu_seconds": time.process_time() - qcpu0, "latency_total_ms": base.stats(lat),
+            "memory": {"limit": (cg or {}).get("limit"), "peak_working_set_sampled": mem.peak_ws, "cgroup_peak": (cg or {}).get("peak"),
+                       "peak_rss": mem.peak_rss, "method": "cgroup v2 (working set = current - inactive_file)"},
+            "qrel_in_runtime": False, "status": "COMPLETED" if len(out_rows) == e["queries"] else "INCOMPLETE"})
+    except Exception as err:  # noqa: BLE001  failure receipt: code/type and location only, never text
+        tb = traceback.extract_tb(err.__traceback__)[-1]
+        receipt.update(status="STOPPED", error_type=type(err).__name__, error_code=getattr(err, "code", None),
+                       error_location=f"{Path(tb.filename).name}:{tb.lineno}")
+    finally:
+        if mem is not None:
+            mem.stop.set()
+        receipt["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        (out / "run_receipt.json").write_text(json.dumps(receipt, indent=1, sort_keys=True, default=str), "utf-8")
+    return receipt
+
+
+def dense_output_problems(rankings: bytes, qids_sha256: str, chunk_doc: dict, n: int = 73) -> list:
+    """Structural integrity of TOK512 dense rankings: 73 rows, qid set, 50 unique chunks of the pinned set with their
+    documents, finite non-increasing cosine with chunk_id tie order, top-10 = first 10."""
+    try:
+        lines = rankings.decode("utf-8").split("\n")
+        if lines[-1] != "":
+            return ["rankings: missing final newline"]
+        rows = [json.loads(x, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c))) for x in lines[:-1]]
+    except ValueError as e:
+        return [f"rankings: json {str(e)[:60]}"]
+    p, qids = [], [r.get("qid") for r in rows]
+    if len(rows) != n or len(set(qids)) != n:
+        p.append("rankings: row count / duplicate qid")
+    if hashlib.sha256("\n".join(sorted(map(str, qids))).encode()).hexdigest() != qids_sha256:
+        p.append("rankings: qid set")
+    for r in rows:
+        c = r.get("chunk_top50") or []
+        a = [x.get("chunk_id") for x in c]
+        if r.get("status") != "OK" or len(a) != 50 or len(set(a)) != 50 or "rerank" in r:
+            p.append(f"{r.get('qid')}: candidates")
+            continue
+        if any(chunk_doc.get(x["chunk_id"]) != x.get("document_id") for x in c):
+            p.append(f"{r.get('qid')}: membership")
+        s = [x.get("cosine") for x in c]
+        if not all(isinstance(v, float) and math.isfinite(v) for v in s) or \
+                any(s[i] < s[i + 1] or (s[i] == s[i + 1] and a[i] > a[i + 1]) for i in range(49)):
+            p.append(f"{r.get('qid')}: order")
+        if r.get("chunk_top10") != c[:10]:
+            p.append(f"{r.get('qid')}: top10")
+    return p
+
+
 def run_main(work: Path, out: Path, cfg: dict, *, embedder=None, scorer=None, admin: str | None = None) -> dict:
     """Research-venv phase. ``embedder``/``scorer`` are injectable for the local PostgreSQL test only (never set by the job)."""
+    if KIND == "chunking":
+        return run_chunking(work, out, cfg, embedder=embedder, admin=admin)
     import e000_gcp as base  # sets HF/TRANSFORMERS offline and CUDA off before torch
     import measurement
     import reranker as RR
@@ -592,7 +849,14 @@ def job(phase: str) -> int:
             summary["steps"]["run"] = receipt["status"]
             if receipt["status"] == "COMPLETED":
                 files["rankings.jsonl"] = ev / "rankings.jsonl"
-                problems = output_problems((ev / "rankings.jsonl").read_bytes(), cfg["expect"]["queries_qids_sha256"])
+                if KIND == "chunking":
+                    files.update({"chunk_vectors.jsonl": ev / "chunk_vectors.jsonl", "query_vectors.jsonl": ev / "query_vectors.jsonl"})
+                    staged = [json.loads(x) for x in (WORK / "inputs" / "chunks.jsonl").read_text("utf-8").split("\n") if x]
+                    chunk_doc = {r["chunk_id"]: r["document_id"] for r in staged}  # bytes verified at staging (sha256)
+                    problems = dense_output_problems((ev / "rankings.jsonl").read_bytes(), cfg["expect"]["queries_qids_sha256"],
+                                                     chunk_doc)
+                else:
+                    problems = output_problems((ev / "rankings.jsonl").read_bytes(), cfg["expect"]["queries_qids_sha256"])
                 summary["output_integrity"] = problems or "PASS"
                 summary["steps"]["output_integrity"] = "PASS" if not problems else "FAIL"
                 summary["files_sha256"] = {n: sha256_file(p) for n, p in files.items() if p.exists()}
