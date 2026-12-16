@@ -19,6 +19,12 @@ no reranker, the raw corpus and the parent dump are not readable by the job.
 Stage B-R6 (E041R-RP1-TOK512-D30, kind "chunk_rerank", owner-approved exploratory protocol amendment): R30 with the same
 reranker SPEC on the verified B-R5 TOK512 dense top-50 (pinned B-R5 rankings + chunk set; no embedding, no index).
 
+Preprocessing Phase 1 (RP1-PP-P01 ... RP1-PP-P06, kind "chunking", owner approval 16/12/2026, budget cap 2.47 USD): the
+same chunking path on pinned, offline-built derived representations of the 438 E004M windows (text = embedder input only;
+membership unchanged). The only behavioural difference: each registry entry fixes the number of inputs longer than
+max_seq_length (counted offline with the pinned tokenizer); exactly that many inputs must be truncated by the embedder,
+never more or fewer (B-R5/TOK512 keeps 0).
+
 Job command: /bin/bash /opt/harness/research_entry.sh <smoke|main>
   smoke  probes -> cloud_smoke.py stage / measure / report (both models resident, synthetic text only) -> publish receipts
   main   probes -> stage pinned inputs and models -> ``run`` (research venv) -> output integrity -> publish
@@ -59,11 +65,19 @@ EXPERIMENTS = {
                              "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0, "task_timeout_s": 3240,
                                          "budget_usd": 0.70}},
 }
+# Preprocessing Phase 1 (owner approval 16/12/2026): derived representations SL26-RP1-PP-REPR-V2 of the E004M windows.
+_PP_TRUNCATED = {"P01": 1, "P02": 2, "P02P": 1, "P03": 1, "P06": 2}  # inputs > 512 tokens, counted offline (pinned tokenizer)
+for _arm, _t in _PP_TRUNCATED.items():
+    EXPERIMENTS[f"RP1-PP-{_arm}"] = {"kind": "chunking", "design": "PP-PHASE1", "truncated_inputs": _t,
+                                     "chunks_object": f"research-runs/inputs/pp-{_arm.lower()}-chunks-v2.jsonl",
+                                     "profile": {"cpu": "8", "memory": "16Gi", "max_retries": 0, "task_timeout_s": 1800,
+                                                 "budget_usd": 0.38}}
 EXPERIMENT = os.environ.get("RP_EXPERIMENT", "E041R-RP1")
 if EXPERIMENT not in EXPERIMENTS:
     raise SystemExit(f"unknown RP_EXPERIMENT {EXPERIMENT!r}")
 KIND = EXPERIMENTS[EXPERIMENT]["kind"]
 RERANK_DEPTH = EXPERIMENTS[EXPERIMENT].get("rerank_depth")
+TRUNCATED_INPUTS = EXPERIMENTS[EXPERIMENT].get("truncated_inputs", 0)
 CONFIG_SCHEMA = "sl26-research-rp-config-v1"
 RECEIPT_SCHEMA = "sl26-research-rp-receipt-v1"
 BUCKET = "scholarlens-dev-research-sl26"
@@ -74,7 +88,7 @@ PIPELINE_OBJECT = "approvals/e004m-gcp-epoch8/pipeline.json"
 QUERIES_OBJECT = "research-runs/inputs/dev73-labelfree-v1.jsonl"
 BGE_M3 = ("BAAI/bge-m3", "57aacf8560157b7c1d4f771ce1a199877aeeec74")
 RERANKER = ("BAAI/bge-reranker-v2-m3", "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e")
-CHUNKS_OBJECT = "research-runs/inputs/br5-tok512-chunks-v1.jsonl"
+CHUNKS_OBJECT = EXPERIMENTS[EXPERIMENT].get("chunks_object", "research-runs/inputs/br5-tok512-chunks-v1.jsonl")
 DENSE_OBJECT = "research-runs/GCP_RESEARCH_RP1/E041R-RP1-TOK512/main/sl-research-rp-vq2qv/rankings.jsonl"  # B-R5 output
 if KIND == "rerank":
     INPUTS = {"parent/checkpoint.json": PARENT_PREFIX + "checkpoint.json", "parent/db.dump": PARENT_PREFIX + "db.dump",
@@ -86,7 +100,7 @@ else:
     INPUTS = {"chunks.jsonl": CHUNKS_OBJECT, "pipeline.json": PIPELINE_OBJECT, "queries.jsonl": QUERIES_OBJECT}
 FORBIDDEN = re.compile(r"(qrel|gold|answer|judg|label(?!free))", re.I)  # object names that may never be read
 PROFILE = EXPERIMENTS[EXPERIMENT]["profile"]
-SCIENTIFIC_DESIGN = {"rerank": "E041R", "chunking": "B-R5", "chunk_rerank": "B-R6"}[KIND]
+SCIENTIFIC_DESIGN = EXPERIMENTS[EXPERIMENT].get("design") or {"rerank": "E041R", "chunking": "B-R5", "chunk_rerank": "B-R6"}[KIND]
 if KIND == "rerank":
     EXPECT_KEYS = {"index_id", "index_identity", "binding_sha256", "member_digest", "content_digest", "chunks",
                    "pipeline_config_hash", "manifest_sha256", "checkpoint_json_sha256", "queries", "queries_sha256",
@@ -438,6 +452,15 @@ def load_chunk_set(path: Path, e: dict) -> list:
     return rows
 
 
+def token_gate(lengths: list, rows: list, max_tokens: int):
+    """Final-text token counts must equal the pinned ``input_tokens`` and exactly TRUNCATED_INPUTS inputs (the registry
+    value, counted offline) may exceed max_seq_length. Returns that count, or None when the gate fails. Pure (unit-tested)."""
+    over = sum(1 for n in lengths if n > max_tokens)
+    if len(lengths) != len(rows) or any(n != r["input_tokens"] for n, r in zip(lengths, rows)) or over != TRUNCATED_INPUTS:
+        return None
+    return over
+
+
 def run_chunking(work: Path, out: Path, cfg: dict, *, embedder=None, tokenizer=None, admin: str | None = None) -> dict:
     """B-R5 research-venv phase: embed the pinned chunk set once (E004M BGE-M3 config, per document in ordinal order, batch
     4), load it into a fresh pgvector table and rank the 73 Dev queries exactly as the control (cosine distance, chunk_id).
@@ -485,7 +508,8 @@ def run_chunking(work: Path, out: Path, cfg: dict, *, embedder=None, tokenizer=N
         receipt["embedder_load_seconds"] = time.perf_counter() - t0
         # final-text token count, exactly as the embedder tokenizes (special tokens included, no truncation)
         lengths = [len(tokenizer([emb.passage_prefix + r["text"]], truncation=False)["input_ids"][0]) for r in rows]
-        if any(n != r["input_tokens"] for n, r in zip(lengths, rows)) or max(lengths) > e["max_input_tokens"]:
+        over = token_gate(lengths, rows, e["max_input_tokens"])
+        if over is None:
             raise RPDenied("DENY_CHUNK_TOKENS", str(max(lengths)))
         inner = getattr(embedder, "_inner", None)
         before = (inner.embedded_inputs, inner.truncated_inputs) if inner is not None else (0, 0)
@@ -506,16 +530,17 @@ def run_chunking(work: Path, out: Path, cfg: dict, *, embedder=None, tokenizer=N
                     raise RPDenied("DENY_EMBED_VECTOR", r["chunk_id"][:12])
                 vectors[r["chunk_id"]] = v
         embed_wall, embed_cpu = time.perf_counter() - wall0, time.process_time() - cpu0
-        if inner is not None and (inner.embedded_inputs - before[0], inner.truncated_inputs - before[1]) != (len(rows), 0):
+        if inner is not None and (inner.embedded_inputs - before[0], inner.truncated_inputs - before[1]) != (len(rows), TRUNCATED_INPUTS):
             raise RPDenied("DENY_EMBED_TRUNCATION")
         receipt["embedding"] = {"chunks": len(rows), "wall_seconds": embed_wall, "process_cpu_seconds": embed_cpu,
                                 "per_document_ms": base.stats(per_doc_ms), "input_tokens": base.stats(lengths),
                                 "total_input_tokens": sum(lengths), "padded_tokens_batch4": padded,
                                 "padded_tokens_per_second": padded / embed_wall if embed_wall > 0 else None,
-                                "truncated_inputs": 0, "memory_after": cgroup_memory()}
+                                "truncated_inputs": TRUNCATED_INPUTS, "inputs_over_max_seq_length": over,
+                                "memory_after": cgroup_memory()}
         # fresh exact pgvector index (same SQL ranking as PgIndexSearch.search_dense)
         admin = admin or os.environ["E000_ADMIN_URL"]
-        db, dim = "sl_br5_tok512", emb.dimension
+        db, dim = ("sl_br5_tok512" if EXPERIMENT == "E041R-RP1-TOK512" else "sl_" + re.sub(r"[^a-z0-9]+", "_", EXPERIMENT.lower())), emb.dimension
         with psycopg.connect(admin, autocommit=True) as c:
             c.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(db)))
         url = base.url_with(admin, dbname=db)
