@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useState, useRef, type ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
-import { ALL_DATA_HINT, ANSWER_LABEL_TEXT, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, refText, scopeNote, scopeReachesBackend, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
+import { timeText, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, scopeNote, scopeReachesBackend, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
@@ -31,22 +31,39 @@ const BULLET = /^\s*[-*•]\s+/, NUMBERED = /^\s*\d+[.)]\s+/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/, TABLE_RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-*:?\s*\|?\s*$/;
 const cells = (row: string) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 
-/** Paragraphs and real lists from plain answer text. Only backend citations become buttons: a
- *  provider answer has no citation labels, so any "[E1]" it writes stays plain text. */
+function AnswerTable({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setWide(el.scrollWidth > el.clientWidth + 1));
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+  return <>
+    {wide && <small className="table-hint">Cuộn ngang để xem các cột còn lại</small>}
+    <div ref={ref} className="answer-table" role="region" aria-label="Bảng trong câu trả lời" tabIndex={0}>{children}</div>
+  </>;
+}
+
+/** Only validated citation labels become buttons. Model output remains React text. */
 function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<string> }) {
   const blocks: { start?: number; kind: "p" | "ul" | "ol" | "heading" | "table"; lines: string[] }[] = [];
-  // F09: model markdown (bold, headings, tables) is shown as structure, never as raw markers; all of
-  // it stays React text, so nothing from the model becomes HTML.
-  for (const raw of text.split(/\r?\n/)) {
+  // Do not infer a table header when the delimiter is missing.
+  const lines = text.split(/\r?\n/);
+  for (const [i, raw] of lines.entries()) {
     if (/^#{1,6}\s+/.test(raw)) {
       blocks.push({kind: "heading", lines: [raw.replace(/^#{1,6}\s+/, "")]});
       continue;
     }
     if (!raw.trim()) { blocks.push({ kind: "p", lines: [] }); continue; }
-    if (TABLE_ROW.test(raw)) {
-      if (TABLE_RULE.test(raw)) continue;
-      const prev = blocks[blocks.length - 1];
-      if (prev && prev.kind === "table") prev.lines.push(raw); else blocks.push({ kind: "table", lines: [raw] });
+    const table = blocks.at(-1);
+    if (table?.kind === "table" && TABLE_RULE.test(raw) && table.lines.length === 1 && !TABLE_RULE.test(lines[i - 1])) continue;
+    if (TABLE_ROW.test(raw) && (table?.kind === "table" || TABLE_RULE.test(lines[i + 1] ?? ""))) {
+      if (table?.kind === "table") table.lines.push(raw);
+      else blocks.push({ kind: "table", lines: [raw] });
       continue;
     }
     const kind = BULLET.test(raw) ? "ul" : NUMBERED.test(raw) ? "ol" : "p";
@@ -62,13 +79,17 @@ function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<st
         if (b.kind === "p") return <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}<Inline text={l} t={t} labels={labels} /></span>)}</p>;
         if (b.kind === "table") {
           const rows = b.lines.map(cells);
+          const columns = rows[0].length;
+          if (rows.length < 2 || rows.some(row => row.length !== columns)) {
+            return <p key={i}>{b.lines.map((line, j) => <span key={j}><Inline text={line} t={t} labels={labels}/><br/></span>)}</p>;
+          }
           return (
-            <div className="answer-table" role="region" aria-label="Bảng trong câu trả lời" tabIndex={0} key={i}>
+            <AnswerTable key={i}>
               <table>
                 <thead><tr>{rows[0].map((c, j) => <th key={j} scope="col"><Inline text={c} t={t} labels={labels} /></th>)}</tr></thead>
                 <tbody>{rows.slice(1).map((r, k) => <tr key={k}>{r.map((c, j) => <td key={j}><Inline text={c} t={t} labels={labels} /></td>)}</tr>)}</tbody>
               </table>
-            </div>
+            </AnswerTable>
           );
         }
         const items = b.lines.map((l, j) => <li key={j}><Inline text={l} t={t} labels={labels} /></li>);
@@ -82,10 +103,7 @@ function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<st
 const TRIAL = ["SYNTHETIC_ONLY", "TEST_DOUBLE"];
 const isTrial = (labels: readonly string[]) => labels.some((l) => TRIAL.includes(l));
 
-/** A1: the technical labels as one badge, "Chế độ thử nghiệm", whose explanation opens with a
- *  click, a tap or Enter/Space (native <details>). Every label stays listed with its code, so a
- *  synthetic or test-double answer is always recognisable (API answers and, C7, direct answers of
- *  the synthetic test double); answers without such labels get no badge. */
+/** Preserve trial attribution without exposing diagnostic codes. */
 function TrialBadge({ labels }: { labels: readonly string[] }) {
   if (!isTrial(labels)) return null;
   return (
@@ -93,7 +111,7 @@ function TrialBadge({ labels }: { labels: readonly string[] }) {
       <summary><Ic n="flask" /><span>Chế độ thử nghiệm</span><Ic n="chev" /></summary>
       <div className="trial-body">
         <p>{labels.includes("SYNTHETIC_ONLY") ? "Câu trả lời này đến từ dữ liệu tổng hợp, không phải từ nguồn HUST của phạm vi đã chọn." : "Câu trả lời này đến từ môi trường thử nghiệm."}</p>
-        <ul>{labels.map((l) => <li key={l}><code>{l}</code> {ANSWER_LABEL_TEXT[l] ?? ""}</li>)}</ul>
+        {labels.includes("TEST_DOUBLE") && <p>Phản hồi được mô phỏng, không dùng để nộp hồ sơ.</p>}
       </div>
     </details>
   );
@@ -112,7 +130,7 @@ function HustPointers({ t, m }: { t: Turn; m: ViewProps["m"] }) {
           const lb = "N" + (i + 1), d = m.byDoc[r.src];
           return (
             <li className="ref-line" key={i}>
-              <Btn a="cite" arg={citeArg(r, lb)} cls="cite" aria-label={"Mở nguồn HUST " + lb + ": " + refText(r)}>{lb}</Btn>
+              <Btn a="cite" arg={citeArg(r, lb)} cls="cite" aria-label={"Đọc " + (d?.title ?? "tài liệu tham khảo") + " " + (r.loc ?? "")}>Đọc</Btn>
               {d && <TierTag t={d.tier} />}
               <span className="pointer-label">{d?.title}{r.loc && " · " + r.loc}</span>
               {r.sub && <Tag cls="neutral">{r.sub}</Tag>}
@@ -159,7 +177,6 @@ function ErrorBody({ t, err }: { t: Turn; err: ApiFailure }) {
     <div className="a err">
       <div className="a-head"><strong>ScholarLens</strong><Tag>Không thể trả lời lúc này</Tag></div>
       <p>{ERRORS[err.code] ?? "Dịch vụ tạm thời chưa sẵn sàng."} Đây là lỗi hệ thống, không phải thiếu bằng chứng.{err.code !== "UNAUTHENTICATED" && " Câu hỏi của bạn vẫn được giữ."}</p>
-      <details className="tech-ids"><summary>Chi tiết lỗi</summary><span className="mono">{err.code}{err.traceId ? " · trace " + err.traceId : ""}</span></details>
       {err.code === "UNAUTHENTICATED" && <Btn a="signin" cls="btn">Đăng nhập lại</Btn>}
       {t.retried
         ? <p className="stamp">Đã thử lại câu hỏi này ở lượt bên dưới.</p>
@@ -177,15 +194,15 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
     const sources = t.gen.sources ?? [];
     return (
       <div className="a">
-        <div className="a-head"><strong>ScholarLens</strong><Tag>RAG · Đã lưu</Tag></div>
+        <div className="a-head"><strong>ScholarLens</strong><Tag>Đã lưu</Tag></div>
         <AnswerText t={t} text={t.gen.answer} labels={new Set()} />
         {sources.length > 0 && (
           <div className="sources">
             <h3 className="sources-title">Nguồn đã trích khi trả lời</h3>
-            <ul>{sources.map((s) => <li className="ref-line" key={s.label}><span className="mono">{s.label} · {s.source}</span></li>)}</ul>
+            <ul>{sources.map((s) => <li className="ref-line" key={s.label}><span className="mono">{s.label.replace(/^E(?=\d+$)/, "")} · {s.source}</span></li>)}</ul>
           </div>
         )}
-        <div className="provenance"><p className="stamp">Câu trả lời RAG đã lưu trong lịch sử; mở lại không tải lại vị trí trích dẫn chi tiết.</p></div>
+        <div className="provenance"><p className="stamp">Lịch sử chỉ lưu tên nguồn, không lưu vị trí trích dẫn chi tiết.</p></div>
         <HustPointers t={t} m={m} />
         <Actions t={t} ctl={ctl} m={m} />
       </div>
@@ -193,15 +210,14 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
   }
   // C7: the provenance of the provider that answered (server-verified live, stored on reopen).
   const p = provenanceOf(t.gen.provider);
-  const model = p.vendor && t.gen.model ? " (" + t.gen.model + ")" : "";
   const tag = t.gen.provider === "gemini" ? <Tag cls="gemini">GEMINI · Thử nghiệm</Tag>
     : t.gen.provider === "openai" ? <Tag>OPENAI · Thử nghiệm</Tag>
-      : p.trial ? <Tag cls="neutral">SYNTHETIC · Bộ thử nghiệm</Tag>
+      : p.trial ? <Tag cls="neutral">Dữ liệu mô phỏng</Tag>
         : <Tag cls="neutral">AI · Chưa rõ nguồn tạo</Tag>;
   const by = p.vendor
-    ? "Do " + p.vendor + model + " tạo ở chế độ thử nghiệm, không có trích dẫn và có thể sai. Hãy kiểm tra điều kiện, hạn nộp và mức tài trợ trong nguồn chính thức."
+    ? "Do " + p.vendor + " tạo ở chế độ thử nghiệm, không có trích dẫn và có thể sai. Hãy kiểm tra điều kiện, hạn nộp và mức tài trợ trong nguồn chính thức."
     : p.trial
-      ? "Câu trả lời mẫu của bộ thử nghiệm tổng hợp (synthetic-double), không phải mô hình AI thật và không dựa trên nguồn HUST."
+      ? "Câu trả lời mẫu của dữ liệu mô phỏng, không phải mô hình AI thật và không dựa trên nguồn HUST."
       : "Không xác định được dịch vụ đã tạo câu trả lời này. Hãy coi nó là chưa kiểm chứng và kiểm tra trong nguồn chính thức.";
   return (
     <div className="a">
@@ -240,7 +256,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
         <div className="a-head"><strong>ScholarLens</strong><Tag>Cần thêm thông tin</Tag></div>
         <p>Chương trình này có {p.cycles.length} chu kỳ trong nguồn. Bạn muốn hỏi chu kỳ nào?</p>
         <div className="actions">{p.cycles.map((id) => <Btn key={id} a="clarify" arg={t.id + "|" + id}>{m.byCycle[id].label}</Btn>)}</div>
-        <small className="stamp">Chỉ cần chọn chu kỳ. Chương trình đã chọn được giữ nguyên. Câu hỏi chưa được gửi tới backend.</small>
+        <small className="stamp">Chỉ cần chọn chu kỳ. Chương trình đã chọn được giữ nguyên. Câu hỏi chưa được gửi.</small>
       </div>
     );
   } else if (t.state === "ERROR") {
@@ -248,19 +264,19 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
   } else if (t.state === "ANSWER") {
     body = (
       <div className="a">
-        <div className="a-head"><strong>ScholarLens</strong><span className="a-tags"><Tag>Có dẫn chứng</Tag><TrialBadge labels={t.api.labels} /></span></div>
+        <div className="a-head"><strong>ScholarLens</strong><span className="a-tags"><TrialBadge labels={t.api.labels} /></span></div>
         <AnswerText t={t} text={t.api.answer ?? ""} labels={new Set(t.api.citations.map((c) => c.label))} />
-        <div className="sources">
-          <h3 className="sources-title">Nguồn của câu trả lời</h3>
+        <details className="sources">
+          <summary className="sources-title">Tài liệu tham khảo ({t.api.citations.length})</summary>
           <ul>
             {t.api.citations.map((c) => (
               <li className="ref-line" key={c.anchor.citation_id}>
                 <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn " + c.label.slice(1)}>{c.label.slice(1)}</Btn>
-                <span>{c.source_label} · {c.span_refs.length > 1 ? c.span_refs.length + " vị trí trong tài liệu" : "1 vị trí trong tài liệu"}</span>
+                <span>{c.source_label} · {c.span_refs.length > 1 ? c.span_refs.length + " vị trí trong tài liệu" : c.span_refs.length ? "1 vị trí trong tài liệu" : "Chưa xác định vị trí"}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </details>
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
         <Actions t={t} ctl={ctl} m={m} />
@@ -274,9 +290,9 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
           <strong>ScholarLens</strong>
           <span className="a-tags">{t.state === "ABSTAIN" ? <Tag cls="neutral">Chưa đủ bằng chứng</Tag> : <Tag>Cần thêm thông tin</Tag>}<TrialBadge labels={t.api.labels} /></span>
         </div>
-        <h3>{t.api.labels.includes("SYNTHETIC_ONLY") ? "Backend chưa trả lời từ dữ liệu tổng hợp" : "Chưa trả lời từ các nguồn đã lập chỉ mục"}</h3>
+        <h3>{t.api.labels.includes("SYNTHETIC_ONLY") ? "Dữ liệu mô phỏng chưa đủ để trả lời" : "Hãy kiểm tra thông báo chính thức"}</h3>
         <p>{(code && REASONS[code]) || "Hệ thống không đưa ra câu trả lời."} Điều này không nói lên gì về quy định của HUST; hãy kiểm tra với đơn vị ban hành.</p>
-        {code && <span className="mono">{code}</span>}
+
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
         <Actions t={t} ctl={ctl} m={m} />
@@ -288,7 +304,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
       <p className="q">{t.ctx.q}</p>
       {(scope || t.retryOf != null) && <p className="stamp turn-scope">
         {scopeWords(backend).turn}: {t.ctx.pid ? scope : scopeWords(backend).none}
-        {sent && t.ctx.pid && scopeReachesBackend(backend) && " · Gửi kèm mã chương trình để AI biết ngữ cảnh"}
+        {sent && t.ctx.pid && scopeReachesBackend(backend) && " · Gửi kèm mã chương trình"}
         {t.retryOf != null && " · Thử lại lượt bị lỗi, giữ nguyên câu hỏi và phạm vi gốc"}
       </p>}
       {body}
@@ -366,13 +382,13 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
   const backend = chatBackend(ctl.opts.mode, model);
   const storage = ctl.opts.mode === "provider" && ctl.opts.signedIn
     ? "Hội thoại được lưu vào tài khoản, xóa được trong Lịch sử."
-    : "Lịch sử chỉ giữ trong trang này, mất khi tải lại.";
+    : "Lịch sử chỉ giữ trong trang này đến khi tải lại.";
   const ragProvider = backend === "rag" ? ragLlm(model) : null;
-  const compact = started && (ragProvider === "gemini" || ragProvider === "test-double");
-  const help = ragProvider === "test-double"
-    ? (started ? "Thử nghiệm · Không nhập thông tin cá nhân." : "Mô hình thử nghiệm trên máy chủ ScholarLens. Đừng nhập thông tin cá nhân nhạy cảm.")
-    : compact
-      ? "Google Gemini (gói miễn phí) có thể dùng câu hỏi, lịch sử và trích đoạn để cải thiện sản phẩm. Không nhập dữ liệu cá nhân."
+  const freeTier = ragProvider === "gemini" || backend === "gemini";
+  const help = freeTier
+    ? "Google Gemini (gói miễn phí) có thể dùng " + (ragProvider ? "câu hỏi, lịch sử và đoạn trích" : "câu hỏi và lịch sử") + " để cải thiện sản phẩm. Không nhập thông tin cá nhân nhạy cảm."
+    : ragProvider === "test-double" || backend === "synthetic"
+      ? "Mô phỏng · Không nhập thông tin cá nhân."
       : composerSentTo(backend, model);
   const prompts = ctl.S.p ? CONTEXTUAL : GENERAL;
   const input = useRef<HTMLTextAreaElement>(null);
@@ -396,8 +412,8 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
         </header>
       ) : (
         <header className="hero">
-          <h1 tabIndex={-1}>Bạn muốn tìm hiểu chương trình nào?</h1>
-          <p>Tra cứu học bổng và chương trình trao đổi quốc tế dành cho sinh viên HUST.</p>
+          <h1 tabIndex={-1}>Bạn muốn tìm cơ hội nào?</h1>
+          <p>Khám phá học bổng và chương trình trao đổi quốc tế dành cho sinh viên HUST.</p>
         </header>
       )}
 
@@ -422,14 +438,13 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
       <form className="composer" data-form="chat" onSubmit={ctl.submit}>
         <label className="sr-only" htmlFor="chat-input">Câu hỏi cho ScholarLens</label>
         <div className="composer-row">
-          <textarea id="chat-input" data-f="chat-input" rows={1} ref={input} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp…" : "Hỏi về điều kiện, quyền lợi, hạn nộp…"} aria-describedby="composer-help" disabled={unavailable} />
+          <textarea id="chat-input" data-f="chat-input" rows={1} ref={input} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp…" : "Hỏi về điều kiện, quyền lợi, hạn nộp..."} aria-describedby="composer-help" disabled={unavailable} />
           {!unavailable && <ScopePicker ctl={ctl} m={m} backend={backend} />}
           <button type="submit" className="btn primary send" aria-label="Gửi câu hỏi" onMouseDown={(e) => e.preventDefault()} disabled={unavailable || !c.input.trim() || c.pending}><Ic n="arrow" /></button>
         </div>
         <small id="composer-help">
-          {ctl.S.p && !scopeReachesBackend(backend) && <strong>Chỉ tham chiếu. {ALL_DATA_HINT} </strong>}
-          {help} {backend === "gemini" && "Với gói miễn phí, Google có thể dùng nội dung để cải thiện sản phẩm. "}
-          {!compact && storage} <Btn a="help" arg="privacy" cls="link">Quyền riêng tư</Btn>
+          {ctl.S.p && !scopeReachesBackend(backend) && <strong>Tham chiếu · AI vẫn tìm trên toàn bộ chỉ mục. </strong>}
+          {help} {(!started || ctl.opts.signedIn) && storage} <Btn a="help" arg="privacy" cls="link">Quyền riêng tư</Btn>
         </small>
       </form>
       {started || unavailable ? null : (
@@ -464,7 +479,7 @@ function StoredHistory({ ctl }: Pick<ViewProps, "ctl">) {
             {list.map((x) => (
               <li key={x.id} className={"hist-row" + (x.id === c.threadId ? " current" : "")}>
                 <Btn a="hist-thread" arg={x.id} cls="hist-item" disabled={c.pending} aria-current={x.id === c.threadId ? "true" : undefined}>
-                  <span>{x.title}</span><small>{new Date(x.updatedAt).toLocaleString("vi-VN")}</small>
+                  <span>{x.title}</span><small>{timeText(x.updatedAt, true)}</small>
                 </Btn>
                 <Btn a="hist-delete" arg={x.id} cls="icon-btn" aria-label={"Xóa cuộc trò chuyện: " + x.title}><Ic n="x" /></Btn>
               </li>

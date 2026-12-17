@@ -221,3 +221,34 @@
   .student:has(#chat-input:focus) .bottom-nav {display:none}
   .student .shell.learner:has(.chat.started #chat-input:focus) .main-col {height:100dvh}
 }
+
+/* Keep the native column model on mobile. Only registry tables use stacked rows. */
+.student .answer-table {overscroll-behavior-x:contain}
+.student .answer-table table {display:table;width:100%;table-layout:auto}
+.student .answer-table thead {display:table-header-group;position:static;clip:auto;width:auto;height:auto;overflow:visible}
+.student .answer-table tbody {display:table-row-group}
+.student .answer-table tr {display:table-row;border:0}
+.student .answer-table td,.student .answer-table th {display:table-cell;width:auto;overflow-wrap:anywhere;line-height:1.55}
+.student .answer-table td::before {content:none}
+.student .table-hint,.student .deadline-note {font-size:13px;line-height:1.55;color:var(--muted)}
+.student .deadline-note {margin:12px 0 0}
+.student .sources summary,.student .trust-list summary {cursor:pointer;padding-block:12px;color:var(--fg)}
+.student .drawer .excerpt p {margin-top:6px;white-space:pre-wrap}
+.student .drawer .meta {row-gap:8px}
+.student .prog-issuer:empty {display:none}
+.student .detail-head .published {display:inline-block}
+.student .answer-table th {font-size:14px;line-height:1.45;font-weight:600;color:var(--fg)}
+.student .prog .prog-kind {font-weight:400}
+.student .answer ol + ol {margin-top:0}
+.student .prog h3 {margin:0 0 2px}
+.student .detail-head .cycle-summary {margin-block:10px}
+.student .trust-list summary {font-weight:600}
+.student .detail-grid aside .card {background:var(--sidebar)}
+.student .detail-grid aside .src-title {font-size:14px}
+@media(max-width:700px) {
+  .student .detail-grid .card {padding:14px 0;border:0;border-top:1px solid var(--border);border-radius:0;background:none}
+  .student .answer-table td,.student .answer-table th {padding:8px;min-width:116px}
+  .student .results {margin:8px 0}
+  .student .prog {padding:9px 12px;row-gap:2px}
+  .student .prog-grid {gap:8px}
+}

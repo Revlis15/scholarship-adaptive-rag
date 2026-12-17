@@ -275,8 +275,8 @@ test("a query key named like an inherited property is ignored", () => {
 
 test("dates read as words when they are not verified, and stay as they are when they are", () => {
   const { dateText } = model;
-  for (const v of ["2026-03-25", "2024-02-29", "2026-03", "2026-08", "2026"]) assert.equal(dateText(v), v);
-  assert.equal(dateText("2025-02-24 (page label only)"), "2025-02-24 (chỉ theo nhãn trang)");
+  for (const v of ["2026-03-25", "2024-02-29", "2026-03", "2026-08", "2026"]) assert.equal(dateText(v), v.split("-").reverse().join("/"));
+  assert.equal(dateText("2025-02-24 (page label only)"), "24/02/2025 (chỉ theo nhãn trang)");
   assert.equal(dateText("Không áp dụng"), "Không áp dụng");
   for (const v of ["UNKNOWN", "UNVERIFIED", "", " ", null, undefined, 42, {}, [], "soon", "2026-13-01", "2025-02-29", "2026-00", "25/03/2026", "<b>2026</b>", "constructor"]) {
     assert.equal(dateText(v), "Chưa xác minh", JSON.stringify(v));
@@ -373,4 +373,24 @@ test("F-01: RAG and r3 call the picker a reference programme and say the AI sear
     assert.match(model.scopeNote(b), /được gửi kèm câu hỏi/, b);
   }
   assert.match(model.promptHint("eligibility", false, false), /“Chương trình đang hỏi”/);
+});
+
+test("Vietnamese UI dates retain partial precision and never shift a date-only field", () => {
+  assert.equal(model.snapshotText("snapshot 2026-10-20"), "bản dữ liệu ngày 20/10/2026");
+  assert.equal(model.snapshotText("Học kỳ 1 năm học 2026–2027"), "Học kỳ 1 năm học 2026–2027");
+  assert.equal(model.timeText("2026-10-20", true), "20/10/2026");
+});
+
+test("history converts known instants to Vietnam time, sources preserve their zone", () => {
+  const stamp = "2026-10-20T23:30:00.000-04:00";
+  assert.equal(model.timeText(stamp, true), "10:30, 21/10/2026");
+  assert.equal(model.timeText(stamp), "23:30, 20/10/2026 UTC-04:00");
+  assert.equal(model.timeText("2026-10-20T07:30:00Z", true), "14:30, 20/10/2026");
+  assert.equal(model.timeText("2026-10-20T14:30", true), "14:30, 20/10/2026");
+});
+
+test("invalid or missing times do not invent dates", () => {
+  for (const v of [null, undefined, "", "2026-02-29T01:00Z", "2026-01-01T24:60", "2026-04-31", "2026-13"]) {
+    assert.equal(model.timeText(v, true), "Chưa xác minh");
+  }
 });

@@ -167,7 +167,7 @@ export const ANSWER_LABEL_TEXT = table<string>({
 /** The primary destination a learner route belongs to: Chat, or Explore for everything read from it. */
 export const primaryOf = (r: string) => (r === "chat" ? "chat" : "explore");
 export const REASONS = table<string>({
-  NO_EVIDENCE: "Không tìm thấy tài liệu liên quan trong dữ liệu tổng hợp của backend.",
+  NO_EVIDENCE: "Chưa tìm thấy thông tin phù hợp trong các nguồn hiện có.",
   INSUFFICIENT_CONTEXT_BUDGET: "Bằng chứng vượt quá giới hạn ngữ cảnh.",
   MODEL_REPORTED_INSUFFICIENT: "Bằng chứng tìm được không đủ để trả lời câu hỏi này.",
   INVALID_CITATION: "Câu trả lời bị từ chối vì trích dẫn nguồn không hợp lệ.",
@@ -175,7 +175,7 @@ export const REASONS = table<string>({
 });
 export const ERRORS = table<string>({
   BACKEND_WAKING: "Máy chủ đang khởi động (gói miễn phí). Vui lòng thử lại sau khoảng 1 phút.",
-  BACKEND_UNREACHABLE: "Không kết nối được tới máy chủ backend.",
+  BACKEND_UNREACHABLE: "Không kết nối được tới máy chủ.",
   NOT_CONFIGURED: "Hệ thống chưa được cấu hình đầy đủ.",
   RATE_LIMITED: "Bạn đã gửi quá nhiều câu hỏi. Vui lòng đợi một phút rồi thử lại.",
   UNAUTHENTICATED: "Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Đăng nhập lại sẽ tải lại trang và xóa hội thoại trong phiên này.",
@@ -264,7 +264,31 @@ export function dateText(value: unknown): string {
   if (v === "Không áp dụng") return v;
   const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?( \(page label only\))?$/.exec(v);
   if (!m || !validDate(m[1], m[2], m[3])) return UNVERIFIED_TEXT;
-  return v.replace(" (page label only)", " (chỉ theo nhãn trang)");
+  return [m[3], m[2], m[1]].filter(Boolean).join("/") + (m[4] ? " (chỉ theo nhãn trang)" : "");
+}
+
+/** Only for UI metadata, never quoted text or academic years. */
+export function snapshotText(value: string): string {
+  return value.replace(/\b\d{4}-\d{2}-\d{2}\b/g, dateText).replace(/snapshot/i, "bản dữ liệu ngày");
+}
+
+/** Account history uses Vietnam time. For a source timestamp retain its original wall time and zone. */
+export function timeText(value: unknown, history = false): string {
+  if (typeof value !== "string") return UNVERIFIED_TEXT;
+  const m = /^(\d{4}-\d{2}-\d{2})[T ]([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$/.exec(value);
+  if (!m) return dateText(value);
+  const day = dateText(m[1]);
+  if (day === UNVERIFIED_TEXT) return day;
+  if (!history || !m[4]) {
+    const zone = !m[4] ? "" : m[4] === "Z" ? " UTC" : " UTC" + m[4];
+    return m[2] + ":" + m[3] + ", " + day + zone;
+  }
+  const clock = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh", hourCycle: "h23", hour: "2-digit", minute: "2-digit",
+    day: "2-digit", month: "2-digit", year: "numeric",
+  });
+  const parts = Object.fromEntries(clock.formatToParts(new Date(value.replace(" ", "T"))).map(p => [p.type, p.value]));
+  return parts.hour + ":" + parts.minute + ", " + parts.day + "/" + parts.month + "/" + parts.year;
 }
 /** Issuer or cycle: the two placeholder codes read as words; any real value is untouched. */
 export const textOrUnverified = (v: string) => (v === "UNKNOWN" || v === "UNVERIFIED"

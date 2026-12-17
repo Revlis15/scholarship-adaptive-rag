@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { TIER, type Doc } from "@/lib/r3/model";
+import { TIER, dateText, type Doc } from "@/lib/r3/model";
 
 const ICON: Record<string, string> = {
   cap: "M22 10 12 5 2 10l10 5 10-5zM6 12v5c3 2.5 9 2.5 12 0v-5", compass: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z", chat: "M4 5h16v11H9l-5 4z",
@@ -25,11 +25,11 @@ const LINK_AUDIT_REASON: Record<string, string> = Object.freeze(Object.assign(Ob
 /** A link's own audit result, kept apart from content verification, admission and QA. */
 export function LinkState({ audit }: { audit: Doc["linkAudit"] }) {
   if (!audit) return null;
-  if (audit.status === "VERIFIED") return <p className="stamp link-state">Liên kết đã được đối chiếu ngày {audit.date}.</p>;
+  if (audit.status === "VERIFIED") return <p className="stamp link-state">Liên kết đã được đối chiếu ngày {dateText(audit.date)}.</p>;
   const reason = (audit.reasonCode && LINK_AUDIT_REASON[audit.reasonCode]) || "Việc đối chiếu liên kết chưa đạt ngưỡng audit.";
   return (
     <p className="stamp link-state">
-      <strong>Liên kết chưa được xác minh</strong> {reason} Kiểm tra ngày {audit.date}; không phủ nhận nội dung nguồn.
+      <strong>Liên kết chưa được xác minh</strong> {reason} Kiểm tra ngày {dateText(audit.date)}; không phủ nhận nội dung nguồn.
     </p>
   );
 }

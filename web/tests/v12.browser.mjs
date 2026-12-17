@@ -122,7 +122,7 @@ for (const [vp, touch, tag] of [[DESKTOP, false, "desktop"], [MOBILE, true, "mob
       sideNav: [...document.querySelectorAll('.sidebar nav [data-a="nav"]')].map((e) => e.innerText.trim()),
       admin: document.documentElement.outerHTML.includes("DATE_ANOMALY"),
     }));
-    rec(`G1 ${tag}: guest gets the Chat landing at / without login redirect`, p.__status === 200 && p.__redirects === 0 && a.url === "/" && /Bạn muốn tìm hiểu chương trình nào/.test(a.h1) && a.prompts === 3, a);
+    rec(`G1 ${tag}: guest gets the Chat landing at / without login redirect`, p.__status === 200 && p.__redirects === 0 && a.url === "/" && /Bạn muốn tìm cơ hội nào/.test(a.h1) && a.prompts === 3, a);
     rec(`G1 ${tag}: an optional "Đăng nhập" button is visible; no admin data`, a.signin.length >= 1 && a.signin.some((s) => /Đăng nhập/.test(s)) && !a.admin, a.signin);
     if (tag === "mobile") rec("G1 mobile: primary navigation is still only Khám phá and Chat AI", a.bottom.join("|") === "Khám phá|Chat AI", a.bottom);
     else rec("G1 desktop: primary navigation is still only Khám phá and Chat AI", a.sideNav.join("|") === "Khám phá|Chat AI", a.sideNav);
@@ -166,9 +166,11 @@ await guard("G3", async () => {
 await guard("G4", async () => {
   const p = await open(null, "#/chat");
   for (const [q, code, re] of [["[[429]]", "PROVIDER_RATE_LIMITED", /quá tải hoặc hết hạn mức/], ["[[slow]]", "PROVIDER_TIMEOUT", /phản hồi quá lâu/], ["[[401]]", "PROVIDER_AUTH", /cấu hình khóa API/], ["[[empty]]", "PROVIDER_BAD_RESPONSE", /rỗng hoặc không hợp lệ/]]) {
+    const response = p.waitForResponse(r => r.url().endsWith("/api/chat") && r.request().method() === "POST");
     const t = await ask(p, q);
+    const failure = await (await response).json();
     const retry = await p.evaluate(() => !![...document.querySelectorAll(".turn")].pop().querySelector('[data-a="retry"]'));
-    rec(`G4: ${code} shows a system error with a plain explanation and a retry, no secret`, (await p.evaluate(() => [...document.querySelectorAll(".turn")].pop().querySelector(".tech-ids .mono")?.textContent?.split(" ")[0])) === code && re.test(t) && /Không thể trả lời lúc này/.test(t) && retry && !t.includes(FAKE_KEY) && !/API key not valid|stack/i.test(t), t.slice(0, 200));
+    rec(`G4: ${code} shows a system error with a plain explanation and a retry, no secret`, failure.error.code === code && !t.includes(code) && !await p.$(".tech-ids") && re.test(t) && /Không thể trả lời lúc này/.test(t) && retry && !t.includes(FAKE_KEY) && !/API key not valid|stack/i.test(t), t.slice(0, 200));
   }
   rec("G4: axe clean with error turns", (await axe(p, "provider errors")) === 0, out.axe.at(-1).violations);
   await p.close();
@@ -220,7 +222,7 @@ await guard("G7", async () => {
   };
   const e = await tap("Khám phá"), c = await tap("Chat AI");
   rec("G7 mobile: a real touch tap on Khám phá reaches the button and opens Explore", e.hit === "Khám phá" && e.hash.startsWith("#/explore") && /Khám phá chương trình/.test(e.h1), e);
-  rec("G7 mobile: a real touch tap on Chat AI reaches the button and opens Chat", c.hit === "Chat AI" && c.hash.startsWith("#/chat") && /Bạn muốn tìm hiểu chương trình nào/.test(c.h1), c);
+  rec("G7 mobile: a real touch tap on Chat AI reaches the button and opens Chat", c.hit === "Chat AI" && c.hash.startsWith("#/chat") && /Bạn muốn tìm cơ hội nào/.test(c.h1), c);
   const top = await p.evaluate(() => { const s = document.querySelector(".signin-top"); const r = s?.getBoundingClientRect(); return s ? { w: r.width, h: r.height, text: s.innerText } : null; });
   rec("G7 mobile: the header has a compact Đăng nhập button (at least 24px tall)", top && top.h >= 24 && /Đăng nhập/.test(top.text), top);
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
@@ -298,7 +300,7 @@ await guard("G9", async () => {
 await guard("G10", async () => {
   const p = await open(users.a, "#/sources");
   const a = await p.evaluate((s) => ({ h1: document.querySelector("main h1")?.innerText, adminNav: !!document.querySelector('[data-a="nav"][data-arg="sources"]'), data: s.some((x) => document.documentElement.outerHTML.includes(x)) }), ADMIN_SENTINELS);
-  rec("G10: an ordinary account cannot reach the admin shell or its data", !a.adminNav && !a.data && /Bạn muốn tìm hiểu chương trình nào/.test(a.h1), a);
+  rec("G10: an ordinary account cannot reach the admin shell or its data", !a.adminNav && !a.data && /Bạn muốn tìm cơ hội nào/.test(a.h1), a);
   await p.close();
   const q = await open(users.admin, "#/sources");
   const c = await q.evaluate(() => ({ h1: document.querySelector("main h1")?.innerText, nav: !!document.querySelector('[data-a="nav"][data-arg="sources"]') }));

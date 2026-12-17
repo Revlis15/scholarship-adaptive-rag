@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { ROUTES, chatBackend, createModel, primaryOf, type Model, type Snapshot } from "@/lib/r3/model";
+import { ROUTES, snapshotText, chatBackend, createModel, primaryOf, type Model, type Snapshot } from "@/lib/r3/model";
 import { Controller } from "./controller";
 import { Approval, Builds, SourceDetail, Sources } from "./Admin";
 import { Chat, History } from "./Chat";
@@ -39,12 +39,12 @@ function aboutLines(m: Model, mode: "provider" | "r3", model: string | null) {
   const backend = chatBackend(mode, model);
   const data = m.D.publicationPending
     ? "Dữ liệu chương trình đang được cập nhật và chưa được công bố."
-    : `Khám phá và Chi tiết: ${m.D.ui.learnerStripSnapshot}, tĩnh, không qua backend; không dùng để nộp hồ sơ.`;
-  const chat = backend === "rag" ? "Chat AI dùng AdaptiveRAG: câu trả lời được tạo từ các nguồn đã lập chỉ mục và kèm trích dẫn; vẫn là bản thử nghiệm, hãy đối chiếu nguồn chính thức."
-    : backend === "synthetic" ? "Chat AI dùng synthetic-double (TEST DOUBLE) trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ."
+    : `Khám phá và Chi tiết: ${snapshotText(m.D.ui.learnerStripSnapshot)}. Ngày của bản dữ liệu không phải hạn nộp.`;
+  const chat = backend === "rag" ? "Chat AI tìm trong các nguồn đã lập chỉ mục. Mở số trích dẫn cạnh câu trả lời để kiểm tra."
+    : backend === "synthetic" ? "Chat AI dùng mô hình giả lập trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ."
     : backend === "gemini" ? "Chat AI dùng Google Gemini ở chế độ thử nghiệm: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ."
-    : "Chat AI dùng backend STAGING trên dữ liệu tổng hợp, mô hình thử nghiệm (TEST_DOUBLE, NON_BENCHMARK). Không phải nội dung HUST, không dùng để nộp hồ sơ.";
-  return ["Đồ án độc lập, không phải kênh thông tin chính thức của HUST.", data, chat];
+    : "Chat AI dùng mô hình giả lập với dữ liệu tổng hợp. Không phải nội dung HUST, không dùng để nộp hồ sơ.";
+  return [data, chat];
 }
 
 const SIGNIN_PROBLEM = {

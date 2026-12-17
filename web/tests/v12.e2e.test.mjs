@@ -103,8 +103,8 @@ function call(pathname, { method = "POST", body, cookie, origin = SITE, ip = nex
 test("a guest opens the root URL without any redirect and gets the Chat landing with public data", async () => {
   const { status, html } = await page(app.base);
   assert.equal(status, 200);
-  assert.match(html, /Bạn muốn tìm hiểu chương trình nào/);
-  assert.match(html, /Tra cứu học bổng và chương trình trao đổi quốc tế/);
+  assert.match(html, /Bạn muốn tìm cơ hội nào/);
+  assert.match(html, /Khám phá học bổng và chương trình trao đổi quốc tế/);
   assert.match(html, /Đăng nhập bằng Google/);
   assert.ok(html.includes("HUST-007") && html.includes(pub.programmes[0].name.replace(/&/g, "&amp;")));
   assert.match(html, /GEMINI|Gemini/);
@@ -299,7 +299,7 @@ test("provider failures become clear error codes without leaking the key or the 
 test("without a database or provider the site stays public and the APIs fail closed", async () => {
   const { status, html } = await page(noStore.base);
   assert.equal(status, 200);
-  assert.match(html, /Bạn muốn tìm hiểu chương trình nào/);
+  assert.match(html, /Bạn muốn tìm cơ hội nào/);
   assert.ok(!html.includes(">Đăng nhập bằng Google<"));
   assert.equal((await call("/api/chat", { body: { message: "x" }, base: noStore.base })).json.error.code, "PROVIDER_NOT_CONFIGURED");
   assert.equal((await call("/api/saved", { method: "GET", cookie: await sessionFor(users.a), base: noStore.base })).status, 401);

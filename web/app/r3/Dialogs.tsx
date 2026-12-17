@@ -15,11 +15,9 @@ function DrawerHead({ lb }: { lb: string }) {
   return (
     <div className="drawer-head">
       <div>
-        <div className="eyebrow"><Ic n="file" />Đối chiếu bằng chứng</div>
-        <h2 id="dr-title">Thông tin trích dẫn{lb && <> <Tag>{lb.replace(/^E(?=\d+$)/, "")}</Tag></>}</h2>
-        <p className="stamp">Đọc nguồn trong ngữ cảnh, không rời trang đang xem.</p>
+        <h2 id="dr-title">Nguồn tham khảo{lb && /^E\d+$/.test(lb) && <> <Tag>{lb.slice(1)}</Tag></>}</h2>
       </div>
-      <button type="button" className="icon-btn" data-a="drawer-close" data-arg="" aria-label="Đóng thông tin trích dẫn" id="dr-close"><Ic n="x" /></button>
+      <button type="button" className="icon-btn" data-a="drawer-close" data-arg="" aria-label="Đóng nguồn tham khảo" id="dr-close"><Ic n="x" /></button>
     </div>
   );
 }
@@ -32,31 +30,19 @@ function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
   if (!turn || !("api" in turn) || !c) {
     return <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Trích dẫn này không có trong câu trả lời của phiên hiện tại.</div>;
   }
-  // The synthetic notice only for synthetic answers; a real-corpus answer cites published HUST sources.
+  // This response carries no verified source URL, publication date or cycle binding.
   const synthetic = turn.api.labels.includes("SYNTHETIC_ONLY");
+  const format = c.span_refs[0]?.kind;
   return (
     <>
-      {synthetic && <Tag cls="synthetic">Nguồn mô phỏng</Tag>}
       <p className="drawer-title">{c.source_label}</p>
-      {synthetic
-        ? <div className="notice neutral"><strong>Không phải nguồn HUST</strong>Đây là dữ liệu tổng hợp do backend STAGING trả về. Không dùng để suy ra điều kiện của bất kỳ chương trình hay chu kỳ nào.</div>
-        : <p className="stamp">Đoạn trích từ nguồn đã công bố mà câu trả lời dựa vào. Hãy đối chiếu với văn bản gốc trước khi nộp hồ sơ.</p>}
-      {/* F11: the excerpt first, then where it is; technical IDs stay folded. */}
-      <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{c.excerpt}</p></div>
+      {format && ["pdf", "html", "xlsx"].includes(format) && <p className="stamp">Định dạng tài liệu · {format.toUpperCase()}</p>}
+      {synthetic && <p className="notice neutral"><strong>Nguồn mô phỏng</strong>Không phải tài liệu tuyển sinh của HUST.</p>}
+      <div className="excerpt"><strong>Đoạn trích</strong><p>{c.excerpt.trim() ? c.excerpt : "Chưa có đoạn trích để hiển thị."}</p></div>
       <dl className="meta">
-        <dt>Vị trí trích dẫn</dt><dd>{locatorsText(c.span_refs)}</dd>
+        <dt>Vị trí trong tài liệu</dt><dd>{c.span_refs.length ? locatorsText(c.span_refs) : "Chưa xác định vị trí"}</dd>
       </dl>
-      {!synthetic && <p className="stamp">Chưa có liên kết gốc trong trích dẫn này.</p>}
-      <details className="tech-ids">
-        <summary>Mã kỹ thuật</summary>
-        <dl className="meta">
-          {synthetic && <><dt>Môi trường</dt><dd>{turn.api.labels.join(" · ")}</dd></>}
-          <dt>Citation ID</dt><dd className="mono">{c.anchor.citation_id}</dd>
-          <dt>Chunk</dt><dd className="mono">{c.anchor.chunk_id}</dd>
-          <dt>Build</dt><dd className="mono">{c.anchor.build_id}</dd>
-          <dt>Trace</dt><dd className="mono">{turn.api.trace_id}</dd>
-        </dl>
-      </details>
+      <p className="stamp">Chưa có liên kết gốc trong trích dẫn này.</p>
     </>
   );
 }
@@ -82,8 +68,14 @@ function SourceBody({ ctl, m }: ViewProps) {
         </p>
       )}
       <p className="drawer-title">{d.title}</p>
-      {ref && <p className="locator">{locTxt} · {locState}</p>}
-      {sup && <div className="notice neutral"><strong>Đã được thay thế bởi {sup}</strong>Chỉ để tham khảo lịch sử.</div>}
+      {sup && <div className="notice neutral">Tài liệu đã được thay thế{m.byDoc[sup] ? " bởi " + m.byDoc[sup].title : ""}. Chỉ để tham khảo lịch sử.</div>}
+      <dl className="meta">
+        <dt>Đơn vị ban hành</dt><dd>{textOrUnverified(d.issuer)}</dd>
+        <dt>Loại văn bản</dt><dd>{docKindText(d)}</dd>
+        <dt>Ngày công bố</dt><dd>{dateText(d.pub)}</dd>
+        {d.eff && <><dt>Ngày hiệu lực</dt><dd>{dateText(d.eff)}</dd></>}
+        <dt>Kỳ tuyển</dt><dd>{d.synthetic ? d.cycle : m.cycleOf(d)}</dd>
+      </dl>
       {S.access === "restricted" ? (
         <div className="notice neutral"><strong>Nguồn bị hạn chế truy cập</strong>Bạn chưa có quyền xem nội dung nguồn này. Yêu cầu quyền từ đơn vị quản lý trước khi đối chiếu.</div>
       ) : S.access === "broken" ? (
@@ -91,53 +83,50 @@ function SourceBody({ ctl, m }: ViewProps) {
       ) : (
         <>
           <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{d.synthetic ? "Ví dụ mẫu, không có nội dung thật." : "Chưa có đoạn trích đã duyệt. Hãy đối chiếu văn bản gốc."}</p></div>
+          <dl className="meta">
+            <dt>Vị trí trong tài liệu</dt><dd>{locTxt}</dd>
+            {x.loc && <><dt>Đối chiếu vị trí</dt><dd>{locState}</dd></>}
+          </dl>
           {d.url ? (
             <div className="actions"><a className="btn" href={d.url} target="_blank" rel="noopener noreferrer">Mở nguồn gốc <Ic n="out" /><span className="sr-only"> (mở tab mới)</span></a><LinkState audit={d.linkAudit} /></div>
           ) : !d.synthetic && <p className="stamp">Liên kết gốc không hiển thị trong bản này.</p>}
         </>
       )}
+      {!d.synthetic && d.ver === null && <p className="stamp">Trạng thái đối chiếu nội dung không thuộc dữ liệu công khai của bản này.</p>}
       {!d.synthetic && (
-        <section className="trust-list" aria-labelledby="dr-trust">
-          <h3 id="dr-trust">Mức độ tin cậy của nguồn này</h3>
+        <details className="trust-list">
+          <summary>Phạm vi và độ tin cậy</summary>
           <ul>
             <li><strong>Loại nguồn</strong>{d.tier === "partner" ? "Tài liệu của đơn vị đối tác, không phải văn bản của HUST." : "Văn bản do HUST ban hành hoặc đăng tải."}</li>
-            <li><strong>Nội dung</strong>{d.ver === null ? "Trạng thái đối chiếu nội dung không thuộc dữ liệu công khai của bản này." : CONTENT_TEXT[d.ver] ?? "Chưa được ghi nhận là đã xác minh nội dung."}</li>
+            {d.ver !== null && <li><strong>Nội dung</strong>{CONTENT_TEXT[d.ver] ?? "Chưa được ghi nhận là đã xác minh nội dung."}</li>}
             <li><strong>Kỳ tuyển</strong>Chỉ áp dụng cho {m.cycleOf(d)}. Chưa xác minh còn áp dụng cho kỳ tuyển hiện tại.</li>
             <li><strong>Mâu thuẫn</strong>Chưa có mâu thuẫn đã được xác nhận để hiển thị cho người học.</li>
           </ul>
-        </section>
+        </details>
       )}
-      <dl className="meta">
-        <dt>Đơn vị ban hành</dt><dd>{textOrUnverified(d.issuer)}</dd>
-        <dt>Loại văn bản</dt><dd>{docKindText(d)}</dd>
-        <dt>Ngày công bố</dt><dd>{dateText(d.pub)}</dd>
-        <dt>Ngày hiệu lực</dt><dd>{dateText(d.eff)}</dd>
-        <dt>Chu kỳ áp dụng</dt><dd>{d.synthetic ? d.cycle : m.cycleOf(d)}</dd>
-        <dt>Vị trí trích dẫn</dt><dd>{locTxt}</dd>
-        <dt>Đối chiếu vị trí</dt><dd>{locState}</dd>
-        {d.sha && <><dt>SHA-256</dt><dd className="mono">{d.sha}…</dd></>}
-      </dl>
-      {/* V12-SEC-01: internal QA codes are not in the public projection (ver is null there). */}
-      {d.synthetic ? <Tag cls="synthetic">VÍ DỤ MẪU · SYNTHETIC</Tag> : (
-        d.ver === null ? null : <div className="tags"><Tag cls="neutral">Xác minh nội dung: {d.ver}</Tag><Tag cls="neutral">Admission: {d.adm}</Tag><Tag cls="neutral">QA: NOT_VERIFIED</Tag><Tag cls="neutral">Chỉ mục: NOT_INDEXED</Tag></div>
-      )}
-      <label className="field sim">Kiểm thử quyền truy cập (mô phỏng, chỉ đổi cách hiển thị)
+      {ctl.canAdmin && <>
+        {d.sha && <p className="mono">SHA-256 {d.sha}…</p>}
+        {d.ver && <span>Xác minh nội dung: {d.ver} · Admission: {d.adm}</span>}
+      </>}
+      {d.synthetic && <Tag cls="synthetic">Nguồn mô phỏng</Tag>}
+      {(ctl.canAdmin || d.synthetic) && <label className="field sim">Kiểm thử quyền truy cập (mô phỏng, chỉ đổi cách hiển thị)
         <select id="dr-access" data-f="dr-access" value={S.access} onChange={ctl.field}>
-          <option value="available">Nguồn có thể xem</option><option value="restricted">Nguồn bị hạn chế</option><option value="broken">Liên kết không khả dụng</option>
+          <option value="available">Nguồn có thể xem</option>
+          <option value="restricted">Nguồn bị hạn chế</option>
+          <option value="broken">Liên kết không khả dụng</option>
         </select>
-      </label>
+      </label>}
       {related.length > 0 && (
         <div>
           <h3 style={{ marginBottom: 4 }}>Nguồn khác cùng chương trình</h3>
           {related.map((o) => (
             <div className="row" key={o.id}>
-              <div className="row-main"><span className="tags"><TierTag t={o.tier} /></span><small style={{ marginTop: 3 }}>{o.id} · {o.title} · {m.cycleOf(o)}</small></div>
-              <Btn a="cite" arg={o.id + "||"} aria-label={"Mở " + o.id}>Mở</Btn>
+              <div className="row-main"><span className="tags"><TierTag t={o.tier} /></span><small style={{ marginTop: 3 }}>{o.title} · {m.cycleOf(o)}</small></div>
+              <Btn a="cite" arg={o.id + "||"} aria-label={"Mở " + o.title}>Mở</Btn>
             </div>
           ))}
         </div>
       )}
-      {!d.synthetic && <div className="notice neutral"><strong>Đúng nguồn, đúng chu kỳ</strong>Nguồn này chỉ áp dụng cho {m.cycleOf(d)} của {d.pid}. Không dùng để suy ra điều kiện của chương trình hoặc chu kỳ khác.</div>}
     </>
   );
 }
@@ -178,24 +167,24 @@ export function Help({ backend, model, about, synthetic }: { backend: ChatBacken
         </section>
         <h3>Trạng thái câu trả lời trong Chat AI</h3>
         <dl className="meta">
-          {backend !== "gemini" && <><dt>Chế độ thử nghiệm</dt><dd>Câu trả lời từ dữ liệu tổng hợp hoặc mô hình giả lập. Bấm vào nhãn để xem từng nhãn kỹ thuật (SYNTHETIC_ONLY, TEST_DOUBLE, NON_BENCHMARK…).</dd></>}
+          {backend !== "gemini" && <><dt>Chế độ thử nghiệm</dt><dd>Câu trả lời từ dữ liệu tổng hợp hoặc mô hình giả lập.</dd></>}
           {backend === "gemini" && <><dt>GEMINI · Thử nghiệm</dt><dd>Câu trả lời do Google Gemini tạo. Chưa được đối chiếu với nguồn HUST và không có trích dẫn; hãy kiểm tra lại trong nguồn chính thức.</dd></>}
-          <dt>ANSWER</dt><dd>Có dẫn chứng từ {src} của backend.{synthetic ? "" : " Nhãn trên từng câu trả lời cho biết dữ liệu là thật hay tổng hợp."}</dd>
-          <dt>CLARIFY</dt><dd>Thiếu chương trình hoặc chu kỳ, hoặc backend cần câu hỏi rõ hơn.</dd>
-          <dt>ABSTAIN</dt><dd>{synthetic ? "Dữ liệu tổng hợp" : "Các nguồn đã lập chỉ mục"} chưa đủ để trả lời. Không nói gì về quy định HUST.</dd>
-          <dt>API ERROR</dt><dd>Lỗi hệ thống, không liên quan đến bằng chứng. Có thể thử lại.</dd>
-          <dt>E1, E2</dt><dd>Trích dẫn do backend trả về, trên {src}.</dd>
-          <dt>N1, N2</dt><dd>Nơi đọc trong nguồn HUST, tra từ metadata, không do backend hay AI tạo.</dd>
+          <dt>Có câu trả lời</dt><dd>Có dẫn chứng từ {src} của hệ thống.{synthetic ? "" : " Nhãn trên từng câu trả lời cho biết dữ liệu là thật hay tổng hợp."}</dd>
+          <dt>Cần thêm thông tin</dt><dd>Thiếu chương trình hoặc chu kỳ, hoặc hệ thống cần câu hỏi rõ hơn.</dd>
+          <dt>Chưa đủ bằng chứng</dt><dd>{synthetic ? "Dữ liệu tổng hợp" : "Các nguồn đã lập chỉ mục"} chưa đủ để trả lời. Không nói gì về quy định HUST.</dd>
+          <dt>Lỗi dịch vụ</dt><dd>Lỗi hệ thống, không liên quan đến bằng chứng. Có thể thử lại.</dd>
+          <dt>Số trích dẫn</dt><dd>Trích dẫn do hệ thống trả về, trên {src}.</dd>
+          <dt>Gợi ý đọc thêm</dt><dd>Nơi đọc trong nguồn HUST, tra từ metadata, không do hệ thống hay AI tạo.</dd>
         </dl>
         <h3>Trạng thái dữ liệu nguồn</h3>
         <dl className="meta">
-          <dt>UNKNOWN</dt><dd>Chưa có tiêu chí đã trích và duyệt. Không có nghĩa là không đạt.</dd>
-          <dt>Một phần (PARTIAL)</dt><dd>Nguồn chỉ bao phủ một phần.</dd>
-          <dt>Chưa thấy trong nguồn (NOT_FOUND)</dt><dd>Chưa tìm thấy trong nguồn của phạm vi. Không có nghĩa là không có quy định.</dd>
-          <dt>Thiếu tài liệu (MISSING)</dt><dd>Thiếu tài liệu cho nhóm thông tin này.</dd>
-          <dt>NOT_VERIFIED</dt><dd>Chưa có provenance bất biến để hiển thị như số liệu đã xác minh.</dd>
-          <dt>SYNTHETIC</dt><dd>Ví dụ mẫu hoặc dữ liệu tổng hợp, không phải dữ liệu HUST.</dd>
-          <dt>TEST_DOUBLE</dt><dd>Mô hình thử nghiệm của backend, không phải mô hình ngôn ngữ thật.</dd>
+          <dt>Chưa rõ</dt><dd>Chưa có tiêu chí đã trích và duyệt. Không có nghĩa là không đạt.</dd>
+          <dt>Một phần</dt><dd>Nguồn chỉ bao phủ một phần.</dd>
+          <dt>Chưa thấy trong nguồn</dt><dd>Chưa tìm thấy trong nguồn của phạm vi. Không có nghĩa là không có quy định.</dd>
+          <dt>Thiếu tài liệu</dt><dd>Thiếu tài liệu cho nhóm thông tin này.</dd>
+          <dt>Chưa xác minh</dt><dd>Chưa có đủ căn cứ để hiển thị như số liệu đã xác minh.</dd>
+          <dt>Dữ liệu mô phỏng</dt><dd>Ví dụ mẫu hoặc dữ liệu tổng hợp, không phải dữ liệu HUST.</dd>
+          <dt>Mô hình giả lập</dt><dd>Mô hình thử nghiệm của hệ thống, không phải mô hình ngôn ngữ thật.</dd>
         </dl>
         {mode === "provider" ? (
           <>
@@ -211,7 +200,7 @@ export function Help({ backend, model, about, synthetic }: { backend: ChatBacken
         ) : (
           <>
             <h3 id="hp-privacy">Quyền riêng tư</h3>
-            <p className="stamp">{privacyText(backend, model)} Các màn khác đọc snapshot metadata tĩnh.</p>
+            <p className="stamp">{privacyText(backend, model)} Danh mục dùng bản dữ liệu đã lưu.</p>
           </>
         )}
       </div>
