@@ -107,7 +107,7 @@ export function ragLlm(model: string | null): RagLlm {
 }
 const RAG_LLM_SENT: Record<RagLlm, string> = {
   "test-double": "Câu trả lời do mô hình thử nghiệm (test double) chạy trên máy chủ tạo; máy chủ ScholarLens chỉ được phép tạo câu trả lời ở chế độ này, nên không có dữ liệu nào được gửi tới nhà cung cấp AI bên ngoài.",
-  gemini: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới Google Gemini API.",
+  gemini: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới Google Gemini API (gói miễn phí). Với gói miễn phí, Google có thể dùng nội dung được gửi tới để cải thiện sản phẩm của Google. Thông tin tài khoản và email của bạn không được gửi.",
   openai: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới OpenAI API.",
   unknown: "Chưa xác minh được mô hình tạo câu trả lời: máy chủ ScholarLens có thể gửi câu hỏi, lịch sử hội thoại và các đoạn trích tìm được tới một nhà cung cấp mô hình ngôn ngữ bên ngoài.",
 };
@@ -129,7 +129,7 @@ export function privacyText(backend: ChatBackend, model: string | null): string 
 export function composerSentTo(backend: ChatBackend, model: string | null): string {
   if (backend === "rag") {
     const llm = ragLlm(model);
-    const ext = llm === "gemini" ? "; câu hỏi và đoạn trích được gửi tiếp tới Google Gemini" : llm === "openai" ? "; câu hỏi và đoạn trích được gửi tiếp tới OpenAI" : llm === "unknown" ? "; có thể được gửi tiếp tới nhà cung cấp mô hình ngôn ngữ" : "";
+    const ext = llm === "gemini" ? "; câu hỏi và đoạn trích được gửi tiếp tới Google Gemini (gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm)" : llm === "openai" ? "; câu hỏi và đoạn trích được gửi tiếp tới OpenAI" : llm === "unknown" ? "; có thể được gửi tiếp tới nhà cung cấp mô hình ngôn ngữ" : "";
     return "Câu hỏi được gửi tới máy chủ ScholarLens để tìm trong các nguồn đã lập chỉ mục" + ext + ". Đừng nhập thông tin cá nhân nhạy cảm.";
   }
   if (backend === "synthetic") return "Câu trả lời đến từ synthetic-double (TEST DOUBLE), không gửi tới mô hình AI bên ngoài.";
@@ -192,6 +192,7 @@ export const ERRORS = table<string>({
   PROVIDER_NOT_CONFIGURED: "Chat AI chưa được cấu hình trên máy chủ.",
   PROVIDER_AUTH: "Máy chủ chưa kết nối được tới dịch vụ AI (cấu hình khóa API).",
   PROVIDER_RATE_LIMITED: "Dịch vụ AI đang quá tải hoặc hết hạn mức. Vui lòng thử lại sau ít phút.",
+  PROVIDER_QUOTA_EXHAUSTED: "Chat AI đã dùng hết hạn mức miễn phí của Google Gemini. Bạn vẫn dùng được Khám phá và mở nguồn chính thức; Chat AI hoạt động lại khi hạn mức được làm mới (thường sau nửa đêm giờ Thái Bình Dương).",
   PROVIDER_TIMEOUT: "Dịch vụ AI phản hồi quá lâu.",
   PROVIDER_ERROR: "Dịch vụ AI gặp lỗi.",
   PROVIDER_BAD_RESPONSE: "Dịch vụ AI trả về câu trả lời rỗng hoặc không hợp lệ, nên không hiển thị.",
@@ -330,16 +331,17 @@ export function classifyQ(q: string): string | null {
 }
 
 /** Composer note for a suggested question, from the scope as it is now (v1.1 review F-06). */
-export type PromptKind = "eligibility" | "compare";
+/** F04: "compare" was removed (one turn covers one programme); "documents" is a task the chat can do. */
+export type PromptKind = "eligibility" | "documents";
 export const PROMPT_TEXT: Readonly<Record<PromptKind, { q: string; cat: string | null }>> = Object.freeze({
   eligibility: { q: "Tôi có đáp ứng điều kiện của chương trình này không?", cat: "eligibility" },
-  compare: { q: "So sánh hai chương trình: ", cat: null },
+  documents: { q: "Hồ sơ đăng ký của chương trình này gồm những gì?", cat: "documents" },
 });
 const NO_PROFILE = "ScholarLens không suy ra hồ sơ cá nhân của bạn và không kết luận đạt hay không đạt khi thiếu dữ liệu.";
 export function promptHint(kind: PromptKind | null, hasProgramme: boolean, hasCycle: boolean, field = "Chương trình đang hỏi"): string {
   if (!kind) return "";
   const step = !hasProgramme ? `Chọn chương trình ở ô “${field}”. ` : !hasCycle ? "Chọn kỳ tuyển của chương trình này. " : "";
-  if (kind === "compare") return step + "ScholarLens chưa so sánh hai chương trình trong một lượt: câu hỏi được gửi như câu hỏi thường, trong phạm vi một chương trình đang chọn.";
+  if (kind === "documents") return step + "Câu trả lời dẫn tới nguồn chính thức; hãy kiểm tra danh mục hồ sơ trong nguồn trước khi nộp.";
   return step + NO_PROFILE;
 }
 

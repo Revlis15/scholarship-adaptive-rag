@@ -20,7 +20,13 @@ from typing import Any
 
 from sarag.contracts.errors import ContractError
 from sarag.domain.answer import prompt as prompts
-from sarag.domain.answer.llm import ExtractiveTestLLM, LLMPort, LLMProviderError, LLMTimeoutError
+from sarag.domain.answer.llm import (
+    ExtractiveTestLLM,
+    LLMPort,
+    LLMProviderError,
+    LLMQuotaError,
+    LLMTimeoutError,
+)
 from sarag.domain.answer.models import LLMRequest
 from sarag.pipeline.context import ContextPack, Evidence
 
@@ -123,6 +129,8 @@ class GroundedGenerator:
             response = self.llm.generate(request)
         except LLMTimeoutError:
             raise GenerationError("UPSTREAM_TIMEOUT") from None
+        except LLMQuotaError:
+            raise GenerationError("UPSTREAM_QUOTA_EXHAUSTED") from None
         except LLMProviderError:
             raise GenerationError("MODEL_PROVIDER_ERROR") from None
         if response.input_tokens is not None and response.output_tokens is not None:

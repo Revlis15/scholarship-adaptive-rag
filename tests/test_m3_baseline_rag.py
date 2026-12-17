@@ -222,21 +222,53 @@ def test_configured_generation_provider_is_explicit_and_uses_the_existing_port()
         "GEMINI_MODEL": "gemini-3.1-flash-lite",
         "GEMINI_API_KEY": "fake",
     }
-    for name in ("gemini", "openai"):
-        adapter = configured_generation_provider(
-            {**env, "SARAG_GENERATION_PROVIDER": name}, transport=transport
-        )
-        assert adapter is not None and adapter.spec.provider == name
-        assert adapter.generate(_request()).text == "{}"
+    adapter = configured_generation_provider(
+        {**env, "SARAG_GENERATION_PROVIDER": "gemini"}, transport=transport
+    )
+    assert adapter is not None and adapter.spec.provider == "gemini"
+    assert adapter.generate(_request()).text == "{}"
     assert (
         seen[0].full_url
         == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     )
+    # GCP product release (§5): only the Gemini adapter is enabled; OpenAI stays off even opted in.
+    with pytest.raises(ValueError, match="disabled"):
+        configured_generation_provider({**env, "SARAG_GENERATION_PROVIDER": "openai"})
+    # The OpenAI request shape is kept for the adapter contract (direct adapter, not the registry).
+    direct = OpenAICompatibleLLM(
+        base_url="https://api.openai.com/v1", model_id="gpt-6-luna", model_version="gpt-6-luna",
+        api_key="fake", provider="openai", transport=transport,
+    )
+    assert direct.generate(_request()).text == "{}"
     assert seen[1].full_url == "https://api.openai.com/v1/chat/completions"
     assert seen[1].data is not None
     body = json.loads(seen[1].data)
     assert body["max_completion_tokens"] == _request().max_output_tokens
     assert body["store"] is False and "temperature" not in body
+
+
+def test_provider_quota_is_reported_never_retried() -> None:
+    import io
+    import urllib.error
+
+    from sarag.adapters.llm import PROVIDERS
+    from sarag.domain.answer.llm import LLMQuotaError
+
+    calls: list[int] = []
+
+    def transport(request: urllib.request.Request, timeout: float) -> bytes:
+        calls.append(1)
+        raise urllib.error.HTTPError(request.full_url, 429, "quota", {}, io.BytesIO(b""))  # type: ignore[arg-type]
+
+    llm = OpenAICompatibleLLM(
+        base_url=PROVIDERS["gemini"].endpoint, model_id="m", model_version="m", api_key="fake",
+        provider="gemini", transport=transport,
+    )
+    with pytest.raises(LLMQuotaError):
+        llm.generate(_request())
+    assert calls == [1]
+    assert PROVIDERS["gemini"].retries == 0 and PROVIDERS["gemini"].fallback is None
+    assert PROVIDERS["gemini"].spending_limit_usd == 0.0 and not PROVIDERS["openai"].enabled
 
 
 @pytest.mark.contract("PC19", "ER18", "M3")

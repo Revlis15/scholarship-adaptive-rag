@@ -25,6 +25,10 @@ class LLMProviderError(Exception):
     """The provider refused, failed or returned an unusable transport response."""
 
 
+class LLMQuotaError(LLMProviderError):
+    """The provider refused the call for its quota or rate limit (HTTP 429). Never retried here."""
+
+
 class LLMPort(Protocol):
     @property
     def spec(self) -> LLMSpec: ...

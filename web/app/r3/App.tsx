@@ -101,7 +101,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
               </button>
             )}
             <div className="top-right">
-              <span className="pill">STAGING</span>
+              <span className="pill">{syntheticData ? "STAGING" : "BETA"}</span>
               {!admin && !viewer && loginAvailable && <button type="button" className="btn small signin-top" data-a="signin" data-arg="">Đăng nhập</button>}
               {!admin && viewer && <button type="button" className="icon-btn avatar-btn" data-a="nav-open" data-arg="" aria-label={"Tài khoản: " + (viewer.name ?? viewer.email)}><Avatar viewer={viewer} /></button>}
               <span lang="vi"><span aria-hidden="true">VI</span><span className="sr-only">Ngôn ngữ: tiếng Việt</span></span>

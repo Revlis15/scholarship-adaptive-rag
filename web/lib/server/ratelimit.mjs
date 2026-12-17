@@ -296,7 +296,7 @@ export async function authorizeDispatch(db, { id, clock = () => performance.now(
 /** Provider outcomes that Google rejects before any generation: only the prompt estimate is
  *  charged. Everything else (timeout, 5xx, empty, blocked, unknown) is charged the full reservation,
  *  because the provider may already have billed it. */
-const REJECTED_BEFORE_GENERATION = new Set(["PROVIDER_AUTH", "PROVIDER_RATE_LIMITED", "PROVIDER_NOT_CONFIGURED"]);
+const REJECTED_BEFORE_GENERATION = new Set(["PROVIDER_AUTH", "PROVIDER_RATE_LIMITED", "PROVIDER_NOT_CONFIGURED", "PROVIDER_QUOTA_EXHAUSTED"]);
 
 /** The charge for one finished call; never zero. */
 export function chargeFor({ reserved, inputEstimate, outcome, usedTokens }) {

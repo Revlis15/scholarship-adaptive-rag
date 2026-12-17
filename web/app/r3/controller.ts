@@ -30,6 +30,8 @@ export type State = {
   /** `prompt`: the suggestion that filled the composer, while its text is unedited (F-02, F-06). */
   chat: {
     turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; menu: number | null; scopeOpen: boolean; pendingQ: string; past: { id: number; turns: Turn[] }[];
+    /** F02: a reply that arrived while the reader was scrolled up; a button jumps to it. */
+    newReply: number | null;
     /** v1.2, signed in: the stored thread of the current conversation, and the stored thread list. */
     threadId: string | null;
     server: { loading: boolean; threads: { id: string; title: string; updatedAt: string }[] | null; failed: boolean; confirmClear: boolean };
@@ -70,6 +72,8 @@ export class Controller {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private stFocused = false;
   private focusTurn: number | null = null;
+  /** F02: the new reply whose start is brought to the top of the view after the render. */
+  private anchorTurn: number | null = null;
   private hFocused = false;
   private dFocused = false;
   private nFocused = false;
@@ -80,7 +84,7 @@ export class Controller {
     this.S = {
       r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, hist: false, collapsed: false, access: "available",
       ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: opts.signedIn ? opts.saved.filter((id) => m.byProg[id]) : [], open: false },
-      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, scopeOpen: false, pendingQ: "", past: [], threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false } },
+      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, scopeOpen: false, pendingQ: "", past: [], newReply: null, threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false } },
       acct: { open: false, confirmDelete: false, busy: false },
       saveInvite: null,
       note: "",
@@ -201,6 +205,7 @@ export class Controller {
     this.retFallback = null;
     if (this.ret) { const r = this.ret; this.ret = null; if (this.focusOn(r) || this.focusOn(fallback)) return; }
     if (this.focusTurn && !top) { const ft = this.focusTurn; this.focusTurn = null; this.focusOn(`.turn[data-t="${ft}"]`); }
+    if (this.anchorTurn != null && !top) { const at = this.anchorTurn; this.anchorTurn = null; showTurnStart(at); }
   }
   private topDialog() {
     const list = document.querySelectorAll('[role="dialog"]');
@@ -245,7 +250,9 @@ export class Controller {
     const out = this.opts.mode === "provider" ? await this.askProvider(ctx) : await askBackend(ctx.q);
     if (signal.aborted) return;
     const a = document.activeElement as HTMLElement | null;
+    const atEnd = readerAtEnd();
     const t = this.fromOutcome(ctx, out, retryOf);
+    if (atEnd) { this.anchorTurn = t.id; c.newReply = null; } else c.newReply = t.id;
     if (retryOf != null) {
       const failed = c.turns.find((x) => x.id === retryOf);
       if (failed) failed.retried = true;
@@ -273,7 +280,8 @@ export class Controller {
   ask(q: string, cat?: string) {
     const S = this.S, c = S.chat;
     if (!q.trim() || c.pending) return;
-    c.input = "";
+    c.input = ""; c.newReply = null;
+    if (S.p && S.c) c.scopeOpen = false; // F01
     const ctx = this.m.makeCtx(q, S.p, S.c, cat);
     // The provider chat answers general questions too; R3 needs a programme and a cycle first.
     if (this.opts.mode === "provider") { void this.send(ctx, null); return; }
@@ -323,7 +331,8 @@ export class Controller {
     const a = t.api;
     let text = a.answer ?? "";
     if (withSources && a.citations.length) {
-      text += "\n\nNguồn (dữ liệu tổng hợp của backend STAGING, không phải nguồn HUST):\n" + a.citations.map((c) => c.label + ": " + c.source_label).join("\n");
+      const head = a.labels.includes("SYNTHETIC_ONLY") ? "Nguồn (dữ liệu tổng hợp của backend STAGING, không phải nguồn HUST):" : "Nguồn:";
+      text += "\n\n" + head + "\n" + a.citations.map((c) => c.label + ": " + c.source_label).join("\n");
     }
     this.writeClip(text);
   }
@@ -339,7 +348,7 @@ export class Controller {
     this.threadRead?.abort();
     // A signed-in account finds earlier conversations in its stored history instead.
     if (c.turns.length && !this.storedHistory) c.past.unshift({ id: this.uid++, turns: c.turns });
-    c.turns = []; c.input = ""; c.prompt = null; c.menu = null; c.threadId = null;
+    c.turns = []; c.input = ""; c.prompt = null; c.menu = null; c.threadId = null; c.newReply = null;
     this.ret = "#chat-input";
   }
   private openPast(id: string) {
@@ -347,7 +356,7 @@ export class Controller {
     if (i < 0 || c.pending) return;
     const [chosen] = c.past.splice(i, 1);
     if (c.turns.length) c.past.unshift({ id: this.uid++, turns: c.turns });
-    c.turns = chosen.turns; c.menu = null;
+    c.turns = chosen.turns; c.menu = null; c.newReply = null;
     this.S.hist = false;
     const last = chosen.turns[chosen.turns.length - 1];
     this.ret = last ? `.turn[data-t="${last.id}"]` : "#chat-input";
@@ -533,12 +542,13 @@ export class Controller {
     else if (a === "detail-back") { this.go(this.hashFor("explore")); }
     else if (a === "find-level") { S.ex.open = true; this.routeRet = "#ex-level"; this.go(this.hashFor("explore")); }
     else if (a === "prefill") {
-      if (arg === "eligibility" || arg === "compare") this.prefill(arg);
+      if (arg === "eligibility" || arg === "documents") this.prefill(arg);
       else return;
     }
     else if (a === "scope-clear") { S.p = null; S.c = null; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; this.render(); this.setHash(); return; }
     else if (a === "scope-toggle") { S.chat.scopeOpen = !S.chat.scopeOpen; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; }
     else if (a === "new-chat") { this.newChat(); }
+    else if (a === "new-reply") { const id = S.chat.newReply; S.chat.newReply = null; if (id != null) { this.anchorTurn = id; this.focusTurn = id; } }
     else if (a === "hist-open") {
       this.histRet = S.nav ? NAV_OPENER : t; S.hist = true; S.acct.open = false; S.nav = false;
       if (this.storedHistory) { S.chat.server.confirmClear = false; void this.loadThreads(); }
@@ -601,7 +611,12 @@ export class Controller {
       this.render(); this.setHash();
       return;
     }
-    else if (f === "scope-c") { S.c = v || null; this.ret = "#scope-c"; this.render(); this.setHash(); return; }
+    else if (f === "scope-c") {
+      S.c = v || null;
+      // F01: a complete scope closes the picker in a conversation, so the composer stays put.
+      if (S.c && S.chat.turns.length) { S.chat.scopeOpen = false; this.ret = "#chat-input"; } else this.ret = "#scope-c";
+      this.render(); this.setHash(); return;
+    }
     else if (f === "check") {
       if (!S.c) return;
       const m = (S.checks[S.c] = S.checks[S.c] || {}), i = t.dataset.i as string;
@@ -654,4 +669,20 @@ export class Controller {
       else if (!dlg.contains(cur)) { ev.preventDefault(); first.focus(); }
     }
   };
+}
+
+/** F02: whether the reader is at the end of the conversation (the scroller is the conversation pane
+ *  when it scrolls on its own, otherwise the page). */
+function readerAtEnd() {
+  const el = document.querySelector<HTMLElement>(".conversation");
+  if (el && el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== "visible") {
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+  }
+  const doc = document.scrollingElement || document.documentElement;
+  return doc.scrollHeight - window.scrollY - window.innerHeight < 96;
+}
+
+/** F02: brings the start of a turn to the top of its scroller (pane or page). */
+function showTurnStart(id: number) {
+  document.querySelector(`.turn[data-t="${id}"]`)?.scrollIntoView({ block: "start" });
 }

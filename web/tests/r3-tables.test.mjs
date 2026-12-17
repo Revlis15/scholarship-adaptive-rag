@@ -190,15 +190,17 @@ test("the suggestion note asks for what is missing now, and keeps the no-inferen
   assert.match(noCycle, /Chọn kỳ tuyển/);
   assert.doesNotMatch(full, /Chọn chương trình|Chọn kỳ tuyển/);
   for (const h of [none, noCycle, full]) assert.match(h, /không suy ra hồ sơ cá nhân/);
-  assert.match(promptHint("compare", true, true), /chưa so sánh hai chương trình/);
-  assert.match(promptHint("compare", false, false), /Chọn chương trình/);
+  // UI/UX audit F04: the single-programme "compare" prompt is replaced by an available task.
+  assert.equal(model.PROMPT_TEXT.compare, undefined);
+  assert.match(promptHint("documents", true, true), /nguồn chính thức/);
+  assert.match(promptHint("documents", false, false), /Chọn chương trình/);
 });
 
 // Review F-01: shared wording does not call every programme a scholarship.
 test("learner route titles and prompts use 'chương trình'", () => {
   assert.equal(model.ROUTES.detail.t, "Chi tiết chương trình");
   assert.doesNotMatch(model.ROUTES.explore.t, /học bổng/i);
-  for (const k of ["eligibility", "compare"]) assert.doesNotMatch(model.PROMPT_TEXT[k].q, /học bổng/i, k);
+  for (const k of ["eligibility", "documents"]) assert.doesNotMatch(model.PROMPT_TEXT[k].q, /học bổng/i, k);
 });
 
 // Review F-03: opening Chat keeps a cycle chosen for the same programme, never guesses among

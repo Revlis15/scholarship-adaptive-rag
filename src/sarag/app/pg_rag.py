@@ -184,6 +184,8 @@ class PgRag:
         self.max_dependencies = MAX_DEPENDENCIES
         # ``<index_id>@<identity>`` of the opened index, set by ``_verify`` (F2 binding).
         self.index_ref: str | None = None
+        # Whether the opened index is the tracked synthetic corpus (answer labels); fail-safe True.
+        self.synthetic = True
         self._url, self.index_id, self.pipeline = url, index_id, pipeline
         self._connect = connect
         self._approved_index = publication_approved_index
@@ -250,6 +252,7 @@ class PgRag:
         if not synthetic and self._approved_index != f"{self.index_id}@{identity}":
             raise IndexBindingError("INDEX_NOT_APPROVED_FOR_SERVING")
         self.index_ref = f"{self.index_id}@{identity}"
+        self.synthetic = synthetic
         return generation
 
     def _check_policy(self, search: PgIndexSearch) -> int:

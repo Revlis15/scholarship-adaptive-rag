@@ -39,6 +39,8 @@ export function mapAnswerFailure(status, code) {
   // C2: refused before retrieval (payload not the one signed, or the reservation already used).
   if (code === "DISPATCH_PAYLOAD_MISMATCH" || code === "DISPATCH_REPLAYED") return new ProviderError("PROVIDER_AUTH");
   if (code === "UPSTREAM_TIMEOUT" || status === 504) return new ProviderError("PROVIDER_TIMEOUT");
+  // The model provider refused for its quota (Gemini Free Tier): said plainly, no retry hint.
+  if (code === "UPSTREAM_QUOTA_EXHAUSTED") return new ProviderError("PROVIDER_QUOTA_EXHAUSTED");
   if (code === "BUDGET_TOO_SMALL") return new ProviderError("PROVIDER_INPUT_LIMIT");
   if (status === 401 || status === 403) return new ProviderError("PROVIDER_AUTH");
   if (status === 429) return new ProviderError("PROVIDER_RATE_LIMITED", 30);

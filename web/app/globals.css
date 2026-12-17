@@ -548,3 +548,14 @@ img.avatar{object-fit:cover;background:#e8edf5}
 .shell.learner:has(.chat.started) main.r-chat{overflow-y:auto}
 .chat.started .conversation{min-height:min(140px,28vh)}
 .scope-pick.open .scope-hint{display:none}
+
+/* GCP product round (UI/UX audit 15/12): F02 new-reply button, F05 scope line by the input, F06 data note, F07 landing history. */
+.new-reply{position:sticky;bottom:8px;margin:8px auto 0;display:flex;gap:6px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.scope-cycle{font-weight:600;margin-right:6px;white-space:nowrap}
+.scope-value .scope-cycle::after{content:"·";margin-left:6px;font-weight:400}
+.composer-scope{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline;font-size:12.5px;margin:0}
+.composer-scope strong{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.composer-scope-note{flex-basis:100%;color:var(--muted)}
+.data-note{font-size:13px;color:var(--muted);margin:0 0 10px}
+.hero-hist{margin-top:12px}
+.answer-table{overflow-x:auto;margin:8px 0}.answer-table table{border-collapse:collapse;font-size:13.5px;min-width:100%}.answer-table th,.answer-table td{border:1px solid var(--line,#e3e3e3);padding:6px 8px;text-align:left;vertical-align:top}

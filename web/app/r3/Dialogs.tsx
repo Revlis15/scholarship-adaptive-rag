@@ -32,19 +32,29 @@ function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
   if (!turn || !("api" in turn) || !c) {
     return <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Trích dẫn này không có trong câu trả lời của phiên hiện tại.</div>;
   }
+  // The synthetic notice only for synthetic answers; a real-corpus answer cites published HUST sources.
+  const synthetic = turn.api.labels.includes("SYNTHETIC_ONLY");
   return (
     <>
-      <div className="tags"><Tag cls="synthetic">SYNTHETIC</Tag>{turn.api.labels.map((l) => <Tag key={l} cls="neutral">{l}</Tag>)}</div>
+      {synthetic && <div className="tags"><Tag cls="synthetic">SYNTHETIC</Tag>{turn.api.labels.map((l) => <Tag key={l} cls="neutral">{l}</Tag>)}</div>}
       <p className="drawer-title">{c.source_label}</p>
-      <div className="notice neutral"><strong>Không phải nguồn HUST</strong>Đây là dữ liệu tổng hợp do backend STAGING trả về. Không dùng để suy ra điều kiện của bất kỳ chương trình hay chu kỳ nào.</div>
+      {synthetic
+        ? <div className="notice neutral"><strong>Không phải nguồn HUST</strong>Đây là dữ liệu tổng hợp do backend STAGING trả về. Không dùng để suy ra điều kiện của bất kỳ chương trình hay chu kỳ nào.</div>
+        : <p className="stamp">Đoạn trích từ nguồn đã công bố mà câu trả lời dựa vào. Hãy đối chiếu với văn bản gốc trước khi nộp hồ sơ.</p>}
+      {/* F11: the excerpt first, then where it is; technical IDs stay folded. */}
+      <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{c.excerpt}</p></div>
       <dl className="meta">
         <dt>Vị trí trích dẫn</dt><dd>{locatorsText(c.span_refs)}</dd>
-        <dt>Citation ID</dt><dd className="mono">{c.anchor.citation_id}</dd>
-        <dt>Chunk</dt><dd className="mono">{c.anchor.chunk_id}</dd>
-        <dt>Build</dt><dd className="mono">{c.anchor.build_id}</dd>
-        <dt>Trace</dt><dd className="mono">{turn.api.trace_id}</dd>
       </dl>
-      <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{c.excerpt}</p></div>
+      <details className="tech-ids">
+        <summary>Mã kỹ thuật</summary>
+        <dl className="meta">
+          <dt>Citation ID</dt><dd className="mono">{c.anchor.citation_id}</dd>
+          <dt>Chunk</dt><dd className="mono">{c.anchor.chunk_id}</dd>
+          <dt>Build</dt><dd className="mono">{c.anchor.build_id}</dd>
+          <dt>Trace</dt><dd className="mono">{turn.api.trace_id}</dd>
+        </dl>
+      </details>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
-import { ANSWER_LABEL_TEXT, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, promptHint, refText, scopeNote, scopeReachesBackend, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
+import { ALL_DATA_HINT, ANSWER_LABEL_TEXT, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, promptHint, refText, scopeNote, scopeReachesBackend, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
@@ -16,7 +16,7 @@ function Inline({ text, t, labels }: { text: string; t: Turn; labels: Set<string
     if (m && labels.has(m[1])) {
       if (last === m[1]) return;
       last = m[1];
-      out.push(<Btn key={i} a="cite" arg={`${API_SOURCE}|${t.id}|${m[1]}`} cls="cite" aria-label={"Mở trích dẫn tổng hợp " + m[1]}>{m[1]}</Btn>);
+      out.push(<Btn key={i} a="cite" arg={`${API_SOURCE}|${t.id}|${m[1]}`} cls="cite" aria-label={"Mở trích dẫn " + m[1]}>{m[1]}</Btn>);
       return;
     }
     if (part.trim()) last = null;
@@ -26,15 +26,25 @@ function Inline({ text, t, labels }: { text: string; t: Turn; labels: Set<string
 }
 
 const BULLET = /^\s*[-*•]\s+/, NUMBERED = /^\s*\d+[.)]\s+/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/, TABLE_RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-*:?\s*\|?\s*$/;
+const cells = (row: string) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 
 /** Paragraphs and real lists from plain answer text. Only backend citations become buttons: a
  *  provider answer has no citation labels, so any "[E1]" it writes stays plain text. Markdown
  *  emphasis markers from a model are dropped for reading; the words are never changed or cut. */
 function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<string> }) {
-  const blocks: { kind: "p" | "ul" | "ol"; lines: string[] }[] = [];
-  const plain = t.state === "GEMINI" ? text.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "") : text;
+  const blocks: { kind: "p" | "ul" | "ol" | "table"; lines: string[] }[] = [];
+  // F09: model markdown (bold, headings, tables) is shown as structure, never as raw markers; all of
+  // it stays React text, so nothing from the model becomes HTML.
+  const plain = text.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "");
   for (const raw of plain.split(/\r?\n/)) {
     if (!raw.trim()) { blocks.push({ kind: "p", lines: [] }); continue; }
+    if (TABLE_ROW.test(raw)) {
+      if (TABLE_RULE.test(raw)) continue;
+      const prev = blocks[blocks.length - 1];
+      if (prev && prev.kind === "table") prev.lines.push(raw); else blocks.push({ kind: "table", lines: [raw] });
+      continue;
+    }
     const kind = BULLET.test(raw) ? "ul" : NUMBERED.test(raw) ? "ol" : "p";
     const line = kind === "ul" ? raw.replace(BULLET, "") : kind === "ol" ? raw.replace(NUMBERED, "") : raw;
     const prev = blocks[blocks.length - 1];
@@ -45,6 +55,17 @@ function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<st
     <div className="answer">
       {blocks.filter((b) => b.lines.length).map((b, i) => {
         if (b.kind === "p") return <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}<Inline text={l} t={t} labels={labels} /></span>)}</p>;
+        if (b.kind === "table") {
+          const rows = b.lines.map(cells);
+          return (
+            <div className="answer-table" key={i}>
+              <table>
+                <thead><tr>{rows[0].map((c, j) => <th key={j} scope="col"><Inline text={c} t={t} labels={labels} /></th>)}</tr></thead>
+                <tbody>{rows.slice(1).map((r, k) => <tr key={k}>{r.map((c, j) => <td key={j}><Inline text={c} t={t} labels={labels} /></td>)}</tr>)}</tbody>
+              </table>
+            </div>
+          );
+        }
         const items = b.lines.map((l, j) => <li key={j}><Inline text={l} t={t} labels={labels} /></li>);
         return b.kind === "ul" ? <ul key={i}>{items}</ul> : <ol key={i}>{items}</ol>;
       })}
@@ -229,7 +250,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
           <ul>
             {t.api.citations.map((c) => (
               <li className="ref-line" key={c.anchor.citation_id}>
-                <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn tổng hợp " + c.label}>{c.label}</Btn>
+                <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn " + c.label}>{c.label}</Btn>
                 <span>{c.source_label} · {c.span_refs.length > 1 ? c.span_refs.length + " vị trí trong tài liệu" : "1 vị trí trong tài liệu"}</span>
               </li>
             ))}
@@ -294,7 +315,7 @@ function ScopePicker({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backe
     <section className={"scope-pick" + (open ? " open" : "")} aria-label={w.label}>
       <div className="scope-line">
         <span className="scope-label">{w.label}</span>
-        <span className="scope-value">{p ? <><strong>{p.name}</strong>{cycle ? <span> · {cycle}</span> : null}</> : <strong>{w.none}</strong>}</span>
+        <span className="scope-value">{p ? <>{cycle ? <span className="scope-cycle">{cycle}</span> : null}<strong>{p.name}</strong></> : <strong>{w.none}</strong>}</span>
         <span className="scope-acts">
           <Btn a="scope-toggle" cls="btn small ghost" id="scope-toggle" aria-expanded={open} aria-controls="scope-panel">{open ? "Xong" : p ? "Đổi" : "Chọn chương trình"}</Btn>
           {p && <Btn a="scope-clear" cls="btn small ghost scope-clear" aria-label={w.clear}>Bỏ</Btn>}
@@ -327,7 +348,7 @@ function ScopePicker({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backe
 const PROMPTS: [string, string, string][] = [
   ["find-level", "", "Tìm chương trình phù hợp với tôi"],
   ["prefill", "eligibility", "Tôi có đáp ứng điều kiện của chương trình này không?"],
-  ["prefill", "compare", "So sánh hai chương trình"],
+  ["prefill", "documents", "Hồ sơ đăng ký gồm những gì?"],
 ];
 
 export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagnostics: boolean; model: string | null }) {
@@ -353,6 +374,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
         <header className="hero">
           <h1 tabIndex={-1}>Tìm học bổng và chương trình trao đổi quốc tế</h1>
           <p>Dành cho sinh viên Bách khoa Hà Nội: khám phá các chương trình do HUST công bố và hỏi AI, kèm nguồn để tự kiểm tra.</p>
+          {(c.past.length > 0 || (provider && ctl.opts.signedIn)) && <Btn a="hist-open" cls="btn ghost hero-hist" aria-haspopup="dialog"><Ic n="clock" />{c.past.length > 0 ? "Lịch sử (" + c.past.length + ")" : "Lịch sử"}</Btn>}
         </header>
       )}
       {started ? <ScopePicker ctl={ctl} m={m} backend={backend} /> : null}
@@ -368,6 +390,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
             )}
           </div>
           <FollowUps ctl={ctl} />
+          {c.newReply != null && <Btn a="new-reply" cls="btn small new-reply" aria-label="Chuyển tới câu trả lời mới">Có câu trả lời mới <Ic n="arrow" /></Btn>}
         </section>
       ) : null}
       {unavailable && (
@@ -377,9 +400,17 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
         <label className="sr-only" htmlFor="chat-input">Câu hỏi cho ScholarLens</label>
         <div className="composer-row">
           <textarea id="chat-input" data-f="chat-input" rows={2} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp…" : "Hỏi về đối tượng, hồ sơ, hạn nộp hoặc quyền lợi…"} aria-describedby="composer-help" disabled={unavailable} />
-          <button type="submit" className="btn primary send" aria-label="Gửi câu hỏi" disabled={unavailable || !c.input.trim() || c.pending}><Ic n="arrow" /></button>
+          <button type="submit" className="btn primary send" aria-label="Gửi câu hỏi" onMouseDown={(e) => e.preventDefault()} disabled={unavailable || !c.input.trim() || c.pending}><Ic n="arrow" /></button>
         </div>
         {hint && <p className="composer-hint" role="note" id="composer-hint">{hint}</p>}
+        {ctl.S.p && (
+          // F05: the chosen cycle first, then the programme, next to the input; and what the AI searches.
+          <p className="composer-scope" role="note">
+            <span className="scope-cycle">{ctl.S.c ? m.byCycle[ctl.S.c]?.label : "Chưa chọn kỳ"}</span>
+            <strong>{m.byProg[ctl.S.p]?.name}</strong>
+            {!scopeReachesBackend(backend) && <span className="composer-scope-note">{ALL_DATA_HINT}</span>}
+          </p>
+        )}
         <small id="composer-help"><span className="kbd-hint">Enter để gửi, Shift+Enter xuống dòng. </span>{help} <Btn a="help" arg="privacy" cls="link">Quyền riêng tư</Btn></small>
       </form>
       {started || unavailable ? null : (

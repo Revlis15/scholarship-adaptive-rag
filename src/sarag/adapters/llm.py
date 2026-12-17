@@ -12,10 +12,11 @@ import json
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from sarag.adapters.egress import destination_allowed, fetch
-from sarag.domain.answer.llm import LLMPort, LLMProviderError, LLMTimeoutError
+from sarag.domain.answer.llm import LLMPort, LLMProviderError, LLMQuotaError, LLMTimeoutError
 from sarag.domain.answer.models import LLMRequest, LLMResponse, LLMSpec
 
 Transport = Callable[[urllib.request.Request, float], bytes]
@@ -24,6 +25,58 @@ Transport = Callable[[urllib.request.Request, float], bytes]
 def _urlopen(request: urllib.request.Request, timeout: float) -> bytes:
     # SEC9C-09: no redirect is followed (the key would go along) and the body is size-capped.
     return fetch(request, timeout)
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    """One LLM provider (§5). Keys live in their own Secret Manager secret (``secret_ref``),
+    injected as ``key_env``; the retrieval engine and the frontend never see provider details.
+    Limits per request are enforced by the generator (timeout, output tokens), per day and per user
+    by the BFF
+    (CHAT_* and CHAT_DAILY_TOKEN_BUDGET). No retry and no fallback: one call per turn, and a refused
+    call is reported, never rerouted to another provider or a paid tier."""
+
+    provider_id: str
+    endpoint: str
+    model_env: str
+    key_env: str
+    secret_ref: str
+    opt_in_env: str
+    opt_in_value: str
+    enabled: bool
+    default: bool = False
+    retries: int = 0
+    fallback: str | None = None
+    spending_limit_usd: float = 0.0
+    usage_tracking: str = "provider-reported tokens, settled by the BFF ledger"
+
+
+PROVIDERS: Mapping[str, ProviderConfig] = {
+    # Gemini API Free Tier only (owner's key); GEMINI_FREE_TIER_VERIFIED=1 once the project's
+    # tier, model and data policy are verified. Budget 0 USD: no billing, no paid tier, no Vertex.
+    "gemini": ProviderConfig(
+        provider_id="gemini",
+        endpoint="https://generativelanguage.googleapis.com/v1beta/openai",
+        model_env="GEMINI_MODEL",
+        key_env="GEMINI_API_KEY",
+        secret_ref="gemini-api-key",
+        opt_in_env="GEMINI_FREE_TIER_VERIFIED",
+        opt_in_value="1",
+        enabled=True,
+        default=True,
+    ),
+    # Kept for the adapter contract; disabled in this release (no key, no opt-in).
+    "openai": ProviderConfig(
+        provider_id="openai",
+        endpoint="https://api.openai.com/v1",
+        model_env="OPENAI_MODEL",
+        key_env="OPENAI_API_KEY",
+        secret_ref="openai-api-key",
+        opt_in_env="OPENAI_ENABLED",
+        opt_in_value="true",
+        enabled=False,
+    ),
+}
 
 
 def configured_generation_provider(
@@ -35,24 +88,20 @@ def configured_generation_provider(
     provider = env.get("SARAG_GENERATION_PROVIDER")
     if not provider:
         return None
-    if provider == "gemini":
-        if env.get("GEMINI_FREE_TIER_VERIFIED") != "1":
-            raise ValueError("Gemini Free Tier verification required")
-        base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
-        model = env.get("GEMINI_MODEL", "")
-        key = env.get("GEMINI_API_KEY", "")
-    elif provider == "openai":
-        if env.get("OPENAI_ENABLED") != "true":
-            raise ValueError("OpenAI generation is disabled")
-        base_url = "https://api.openai.com/v1"
-        model = env.get("OPENAI_MODEL", "")
-        key = env.get("OPENAI_API_KEY", "")
-    else:
+    cfg = PROVIDERS.get(provider)
+    if cfg is None:
         raise ValueError("unknown generation provider")
+    if not cfg.enabled or env.get(cfg.opt_in_env) != cfg.opt_in_value:
+        raise ValueError(
+            "Gemini Free Tier verification required"
+            if provider == "gemini"
+            else f"{provider} generation is disabled"
+        )
+    model, key = env.get(cfg.model_env, ""), env.get(cfg.key_env, "")
     if not model.strip() or not key.strip():
         raise ValueError("generation model and provider credential are required")
     return OpenAICompatibleLLM(
-        base_url=base_url,
+        base_url=cfg.endpoint,
         model_id=model,
         model_version=model,
         api_key=key,
@@ -116,6 +165,10 @@ class OpenAICompatibleLLM:
             raw = self._transport(http_request, request.timeout_s)
         except TimeoutError:
             raise LLMTimeoutError("provider timeout") from None
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:  # quota or rate limit: reported as such, never retried or rerouted
+                raise LLMQuotaError("provider quota exhausted") from None
+            raise LLMProviderError(f"provider HTTP failure: {type(exc).__name__}") from None
         except urllib.error.URLError as exc:
             if isinstance(getattr(exc, "reason", None), TimeoutError):
                 raise LLMTimeoutError("provider timeout") from None

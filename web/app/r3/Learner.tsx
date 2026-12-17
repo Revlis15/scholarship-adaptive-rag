@@ -93,6 +93,16 @@ function NeedScope({ what, ctl, m }: ViewProps & { what: string }) {
   );
 }
 
+/** F14: text compared without accents or case ("nhat ban" finds "Nhật Bản"). */
+export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi");
+
+/** F06: the real data date and the range of verified publication dates of the listed cycles. */
+function dataRange(m: Model) {
+  const days = m.D.cycles.map((c) => c.pub).filter((d): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const vn = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4);
+  return { from: days.length ? vn(days[0]) : null, to: days.length ? vn(days[days.length - 1]) : null, unknown: m.D.cycles.length - days.length };
+}
+
 /** Issuers named by the programme's own admitted partner documents. Placeholder values are left out. */
 function issuersOf(p: Programme, m: Model) {
   return uniq(m.D.docs.filter((d) => d.pid === p.id && d.tier === "partner" && d.adm === "ADMITTED" && d.issuer && d.issuer !== "UNKNOWN" && d.issuer !== "UNVERIFIED").map((d) => d.issuer));
@@ -127,6 +137,19 @@ function Card({ p, m }: ViewProps & { p: Programme }) {
   );
 }
 
+/** F06: what the catalogue covers, where the learner decides; it never claims coverage it has not verified. */
+function DataNote({ m }: { m: Model }) {
+  const r = dataRange(m);
+  return (
+    <p className="data-note" role="note">
+      {m.D.ui.learnerStripSnapshot || "Dữ liệu từ nguồn HUST đã kiểm tra."}
+      {r.from && r.to ? ` · Ngày công bố đã xác minh của các kỳ tuyển: ${r.from} – ${r.to}` : ""}
+      {r.unknown > 0 ? ` · ${r.unknown} kỳ chưa xác minh ngày công bố` : ""}
+      {". Danh mục có thể chưa đủ mọi chương trình; luôn kiểm tra nguồn chính thức."}
+    </p>
+  );
+}
+
 export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean }) {
   const x = ctl.S.ex, D = m.D;
   const list = D.programmes.filter((p) => {
@@ -138,7 +161,8 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
     if (x.level) { const lv = p.level.toLowerCase(); if (x.level === "Đại học" ? !/đại học|cử nhân/.test(lv) : !lv.includes(x.level.toLowerCase())) return false; }
     if (x.tier === "hust" && !p.nHust) return false;
     if (x.tier === "partner" && !p.nPartner) return false;
-    if (x.q) { const hay = (p.name + " " + p.id + " " + p.country + " " + cy.map((c) => c.label + " " + c.id).join(" ")).toLowerCase(); if (!hay.includes(x.q.toLowerCase())) return false; }
+    // F03: the school names shown on the card are searchable; F14: accents and case do not matter.
+    if (x.q) { const hay = fold([p.name, p.id, p.country, ...issuersOf(p, m), ...cy.map((c) => c.label + " " + c.id)].join(" ")); if (!hay.includes(fold(x.q.trim()))) return false; }
     return true;
   });
   const countries = uniq(D.programmes.map((p) => p.country));
@@ -177,9 +201,10 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
         </div>
         <Btn a="nav" arg="chat" cls="btn">Hỏi Chat AI <Ic n="arrow" /></Btn>
       </header>
+      {!savedOnly && <DataNote m={m} />}
       <section className="ex-controls" aria-label="Tìm và lọc">
         <div className="ex-search">
-          <label className="field"><span className="sr-only">Tìm chương trình</span><input type="search" id="ex-q" data-f="ex-q" value={x.q} onChange={ctl.field} placeholder="Tìm chương trình, trường hoặc kỳ tuyển..." /></label>
+          <label className="field"><span className="sr-only">Tìm chương trình</span><input type="search" id="ex-q" data-f="ex-q" value={x.q} onChange={ctl.field} placeholder="Tìm chương trình, trường, quốc gia hoặc kỳ tuyển..." /></label>
           <button type="button" className="btn filters-toggle" data-a="ex-filters" data-arg="" aria-expanded={x.open} aria-controls="ex-filters">
             Bộ lọc{nActive > 0 && <span className="count"> ({nActive})</span>}
           </button>

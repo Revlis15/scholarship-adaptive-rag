@@ -62,6 +62,7 @@ LIVE_LABELS = ("STAGING", "SYNTHETIC_ONLY", "LIVE_LLM", "NON_BENCHMARK")
 GENERATION_STATUS = {
     "BUDGET_TOO_SMALL": 422,
     "UPSTREAM_TIMEOUT": 504,
+    "UPSTREAM_QUOTA_EXHAUSTED": 429,
     "MODEL_PROVIDER_ERROR": 503,
     "OUTPUT_SCHEMA_INVALID": 502,
 }
@@ -451,6 +452,8 @@ def create_app(
             incidents.record(trace_id, exc)
             return _error(503, ErrorCode.RETRIEVER_UNAVAILABLE, trace_id, "retrieval unavailable")
         labels = list(LABELS) if gen.llm.spec.backend == "TEST_DOUBLE" else list(LIVE_LABELS)
+        if getattr(pgrag, "synthetic", True) is False:  # a published (owner-approved) index
+            labels.remove("SYNTHETIC_ONLY")
         return {"labels": labels, **result}
 
     return app
