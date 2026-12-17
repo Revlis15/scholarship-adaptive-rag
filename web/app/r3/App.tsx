@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { ROUTES, chatBackend, createModel, primaryOf, type Model, type Snapshot } from "@/lib/r3/model";
 import { Controller } from "./controller";
 import { Approval, Builds, SourceDetail, Sources } from "./Admin";
@@ -44,7 +44,7 @@ function aboutLines(m: Model, mode: "provider" | "r3", model: string | null) {
     : backend === "synthetic" ? "Chat AI dùng synthetic-double (TEST DOUBLE) trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ."
     : backend === "gemini" ? "Chat AI dùng Google Gemini ở chế độ thử nghiệm: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ."
     : "Chat AI dùng backend STAGING trên dữ liệu tổng hợp, mô hình thử nghiệm (TEST_DOUBLE, NON_BENCHMARK). Không phải nội dung HUST, không dùng để nộp hồ sơ.";
-  return [data, chat];
+  return ["Đồ án độc lập, không phải kênh thông tin chính thức của HUST.", data, chat];
 }
 
 const SIGNIN_PROBLEM = {
@@ -60,6 +60,14 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
     holder.current = { m, ctl: new Controller(m, isAdmin, { mode: chat.mode, signedIn: viewer !== null, saved: initialSaved, backend: chatBackend(chat.mode, chat.model) }) };
   }
   const { ctl, m } = holder.current;
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const query = window.matchMedia("(min-width: 1200px)");
+    const resize = () => setWide(query.matches);
+    resize();
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   ctl.render = bump;
 
@@ -76,10 +84,12 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
     return () => document.removeEventListener("keydown", ctl.keydown);
   }, [ctl]);
 
-  const S = ctl.S, R = ROUTES[S.r], admin = R.admin, modal = !!(S.d || S.help || S.nav || S.hist);
+  const S = ctl.S, R = ROUTES[S.r], admin = R.admin;
+  ctl.splitSource = wide && !!S.d && S.r === "chat";
+  const modal = !!((S.d && !ctl.splitSource) || S.help || S.nav || S.hist);
   const primary = primaryOf(S.r);
   return (
-    <div id="app" onClick={ctl.click}>
+    <div id="app" className={admin ? undefined : "student" + (ctl.splitSource ? " split-source" : "")} onClick={ctl.click}>
       <a className="skip" href="#main-content" data-a="skip" data-arg="" inert={modal}>Đến nội dung chính</a>
       <div className={"shell" + (S.collapsed ? " collapsed" : "") + (admin ? " admin" : " learner")} inert={modal}>
         <aside className="sidebar" aria-label="Thanh bên">
@@ -104,18 +114,18 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
               <span className="pill">{syntheticData ? "STAGING" : "BETA"}</span>
               {!admin && !viewer && loginAvailable && <button type="button" className="btn small signin-top" data-a="signin" data-arg="">Đăng nhập</button>}
               {!admin && viewer && <button type="button" className="icon-btn avatar-btn" data-a="nav-open" data-arg="" aria-label={"Tài khoản: " + (viewer.name ?? viewer.email)}><Avatar viewer={viewer} /></button>}
-              <span lang="vi"><span aria-hidden="true">VI</span><span className="sr-only">Ngôn ngữ: tiếng Việt</span></span>
+              {admin && <span lang="vi"><span aria-hidden="true">VI</span><span className="sr-only">Ngôn ngữ: tiếng Việt</span></span>}
               <button type="button" className="icon-btn" data-a="help" data-arg="top" aria-label="Trợ giúp"><Ic n="help" /></button>
             </div>
           </header>
-          <div className="strip" role="note">
+          {(admin || syntheticData) && <div className="strip" role="note">
             <Ic n="flask" />
             {/* A3: one short line; the details are in Help → Giới thiệu. Admin screens keep their snapshot line. */}
             <span><strong>ScholarLens</strong> — Đồ án nghiên cứu độc lập. Không phải kênh thông tin chính thức của HUST.
               {admin ? ` ${m.D.admin?.adminStripSnapshot}; không có quyền quản trị thực.` : null}
               {!admin && syntheticData && <> <span className="strip-tag">Dữ liệu thử nghiệm</span></>}
               {" "}<button type="button" className="strip-more" data-a="help" data-arg="about">Giới thiệu</button></span>
-          </div>
+          </div>}
           {signinProblem && !viewer && <div className="notice neutral signin-problem" role="status">{SIGNIN_PROBLEM[signinProblem]}</div>}
           <main id="main-content" tabIndex={-1} className={"r-" + S.r}><Screen ctl={ctl} m={m} showDiagnostics={showDiagnostics} model={chat.model} /></main>
         </div>
@@ -128,8 +138,8 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
       )}
       {S.nav && (
         <>
-          <div className="overlay" data-a="nav-close" data-arg="" inert={S.help || !!S.d} />
-          <div className="sheet" role="dialog" aria-modal="true" aria-label="Điều hướng" inert={S.help || !!S.d}>
+          <div className="overlay" data-a="nav-close" data-arg="" inert={S.help || (!!S.d && !ctl.splitSource)} />
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Điều hướng" inert={S.help || (!!S.d && !ctl.splitSource)}>
             <button type="button" className="icon-btn sheet-close" data-a="nav-close" data-arg="" aria-label="Đóng điều hướng" id="nav-close"><Ic n="x" /></button>
             <NavList ctl={ctl} m={m} where="sheet" viewer={viewer} loginAvailable={loginAvailable} />
           </div>

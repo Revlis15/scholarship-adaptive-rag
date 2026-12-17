@@ -64,6 +64,7 @@ export class Controller {
   private routeRet: string | null = null;
   private retFallback: string | null = null;
   /** Programme whose card opened the current detail page; null when it was opened by a link. */
+  private previousList = "explore";
   private detailFrom: string | null = null;
   private threadRead?: AbortController;
   private threadLoading?: string;
@@ -136,6 +137,7 @@ export class Controller {
       S.c = this.m.byCycle[q.c] && this.m.byCycle[q.c].pid === S.p ? q.c : null;
     } else if (q.s && this.m.byDoc[q.s]) { S.s = q.s; }
     if (r === "detail" && !S.p) r = S.r = "explore"; // a detail link without a known programme
+    if (wasD && !q.e && prevR === r) this.rememberReading();
     S.d = q.e && this.knownSource(q.e, q.l || null) ? { src: q.e, loc: q.l || null, lb: q.lb || "" } : null;
     this.threadRead?.abort();
     S.nav = false; S.help = false; S.hist = false; S.chat.menu = null;
@@ -181,10 +183,24 @@ export class Controller {
 
   /* Focus, in order: a newly opened dialog; a route's heading; an explicit return target; an in-page result. */
   private helpAt = "";
+  splitSource = false;
+  private readingAnchor?: { node: HTMLElement; y: number };
+  rememberReading() {
+    const box = document.querySelector(".conversation");
+    if (!box) return;
+    const top = box.getBoundingClientRect().top;
+    const node = Array.from(box.querySelectorAll<HTMLElement>(".q,.answer p,.answer li,.answer tr,.ref-line"))
+      .find(e => e.getBoundingClientRect().bottom > top);
+    if (node) this.readingAnchor = { node, y: node.getBoundingClientRect().top };
+  }
   afterRender() {
+    const anchor = this.readingAnchor;
+    this.readingAnchor = undefined;
+    const box = document.querySelector(".conversation");
+    if (anchor?.node.isConnected && box) box.scrollTop += anchor.node.getBoundingClientRect().top - anchor.y;
     const S = this.S, R = ROUTES[S.r];
     document.title = R.t + " · ScholarLens HUST";
-    document.body.classList.toggle("modal-open", !!(S.d || S.help || S.nav || S.hist));
+    document.body.classList.toggle("modal-open", !!((S.d && !this.splitSource) || S.help || S.nav || S.hist));
     const opening = S.help && !this.hFocused ? "hp-close" : S.d && !this.dFocused ? "dr-close" : S.hist && !this.stFocused ? "hist-close" : S.nav && !this.nFocused ? "nav-close" : null;
     this.hFocused = S.help; this.dFocused = !!S.d; this.nFocused = S.nav; this.stFocused = S.hist;
     if (opening) {
@@ -222,7 +238,7 @@ export class Controller {
     return !!el;
   }
 
-  /* Chat: scope is frozen per turn, and only the question is sent to the backend. */
+  /* Scope is frozen per turn. Only the legacy /api/ask path sends the question alone. */
   private addTurn(turn: Omit<Turn, "id">) {
     const t = { ...turn, id: this.uid++ } as Turn;
     this.S.chat.turns.push(t);
@@ -246,7 +262,7 @@ export class Controller {
     const focusAtSend = document.activeElement;
     c.pending = true; c.pendingQ = ctx.q; this.render();
     // A4: the conversation scrolls on its own; show the question being answered at its end.
-    requestAnimationFrame(() => { const el = document.querySelector(".conversation"); if (el) el.scrollTop = el.scrollHeight; });
+    if (!c.turns.length || readerAtEnd()) requestAnimationFrame(() => { const el = document.querySelector(".conversation"); if (el) el.scrollTop = el.scrollHeight; });
     const out = this.opts.mode === "provider" ? await this.askProvider(ctx) : await askBackend(ctx.q);
     if (signal.aborted) return;
     const a = document.activeElement as HTMLElement | null;
@@ -260,7 +276,7 @@ export class Controller {
     c.pending = false;
     // The result takes focus unless the user moved elsewhere during the request. Some browsers do
     // not focus a clicked button, so "has not moved" is compared with the focus at send time.
-    if (opener && (a === document.body || a === focusAtSend || a?.dataset?.a === opener)) this.focusTurn = t.id;
+    if (atEnd && opener && (a === document.body || a === focusAtSend || a?.dataset?.a === opener)) this.focusTurn = t.id;
     this.render();
   }
   /** v1.2: the question, the scope IDs (the server builds the context from public metadata) and, for
@@ -281,7 +297,7 @@ export class Controller {
     const S = this.S, c = S.chat;
     if (!q.trim() || c.pending) return;
     c.input = ""; c.newReply = null;
-    if (S.p && S.c) c.scopeOpen = false; // F01
+    if (this.opts.mode === "provider" || (S.p && S.c)) c.scopeOpen = false;
     const ctx = this.m.makeCtx(q, S.p, S.c, cat);
     // The provider chat answers general questions too; R3 needs a programme and a cycle first.
     if (this.opts.mode === "provider") { void this.send(ctx, null); return; }
@@ -348,7 +364,7 @@ export class Controller {
     this.threadRead?.abort();
     // A signed-in account finds earlier conversations in its stored history instead.
     if (c.turns.length && !this.storedHistory) c.past.unshift({ id: this.uid++, turns: c.turns });
-    c.turns = []; c.input = ""; c.prompt = null; c.menu = null; c.threadId = null; c.newReply = null;
+    c.turns = []; c.prompt = null; c.menu = null; c.threadId = null; c.newReply = null;
     this.ret = "#chat-input";
   }
   private openPast(id: string) {
@@ -359,6 +375,10 @@ export class Controller {
     c.turns = chosen.turns; c.menu = null; c.newReply = null;
     this.S.hist = false;
     const last = chosen.turns[chosen.turns.length - 1];
+    if (last) {
+      this.S.p = last.ctx.pid; this.S.c = last.ctx.cid;
+      if (typeof window !== "undefined" && this.S.r === "chat") window.history.replaceState(null, "", this.hashFor("chat"));
+    }
     this.ret = last ? `.turn[data-t="${last.id}"]` : "#chat-input";
   }
   /* v1.2 account features */
@@ -417,9 +437,13 @@ export class Controller {
     this.threadLoading = undefined;
     if (!r.ok || !r.data.thread) { this.setNote("Không mở được cuộc trò chuyện này."); return; }
     const turns = this.restoreTurns(id, r.data.thread.messages);
-    c.turns = turns; c.threadId = id; c.menu = null; c.input = ""; c.prompt = null;
+    c.turns = turns; c.threadId = id; c.menu = null; c.prompt = null;
     this.S.hist = false;
     const last = turns[turns.length - 1];
+    if (last) {
+      this.S.p = last.ctx.pid; this.S.c = last.ctx.cid;
+      if (typeof window !== "undefined" && this.S.r === "chat") window.history.replaceState(null, "", this.hashFor("chat"));
+    }
     const target = last ? `.turn[data-t="${last.id}"]` : "#chat-input";
     if (this.S.r !== "chat") { this.routeRet = target; this.go(this.hashFor("chat")); return; }
     this.ret = target;
@@ -474,9 +498,16 @@ export class Controller {
       this.setNote(!r.ok && r.code === "LIMIT_REACHED" ? "Đã đạt số chương trình lưu tối đa." : "Không lưu được, vui lòng thử lại.");
     }
   }
+  private signingIn = false;
   private async signIn() {
-    const { signIn } = await import("next-auth/react");
-    await signIn("google", { callbackUrl: location.pathname + location.hash });
+    if (this.signingIn) return;
+    this.signingIn = true;
+    this.setNote("Đang chuyển đến Google…");
+    try {
+      const { signIn } = await import("next-auth/react");
+      await signIn("google", { callbackUrl: location.pathname + location.hash });
+    } catch { this.setNote("Không mở được đăng nhập. Vui lòng thử lại."); }
+    finally { this.signingIn = false; }
   }
   private async signOut(after = "/") {
     const { signOut } = await import("next-auth/react");
@@ -507,7 +538,13 @@ export class Controller {
     const S = this.S, a = t.dataset.a, arg = t.dataset.arg ?? "";
     if (a === "skip") { ev.preventDefault(); document.getElementById("main-content")?.focus(); return; }
     if (t.disabled) return;
-    if (a === "nav") { S.nav = false; this.go(this.hashFor(arg)); }
+    // The desktop source pane is non-modal. Do not leave a previous turn open across threads.
+    if (this.splitSource && (a === "new-chat" || a === "hist-open")) {
+      this.rememberReading();
+      S.d = null;
+      window.history.replaceState(null, "", this.closeDrawerHash());
+    }
+    if (a === "nav") { S.nav = false; S.acct.open = false; this.go(this.hashFor(arg)); }
     else if (a === "nav-open") { S.nav = true; }
     else if (a === "nav-close") { S.nav = false; this.ret = NAV_OPENER; }
     else if (a === "collapse") { S.collapsed = !S.collapsed; this.ret = S.collapsed ? ".expand-btn" : '.sidebar [data-a="collapse"]'; }
@@ -515,7 +552,8 @@ export class Controller {
     else if (a === "help-close") { S.help = false; this.ret = this.helpRet; }
     else if (a === "cite") {
       const pr = arg.split("|");
-      if (!S.d) this.dRet = t;
+      if (!S.d) this.rememberReading();
+      this.dRet = t;
       S.access = "available"; this.dFocused = false;
       const h = "#/" + S.r + this.qs({ ...this.scopeKeys(S.r), e: pr[0], l: pr[1] || null, lb: pr[2] || null });
       if (location.hash !== h) { location.hash = h; return; }
@@ -536,18 +574,29 @@ export class Controller {
       const p = this.m.byProg[arg];
       if (!p) return;
       if (S.p !== arg) { S.p = arg; S.c = p.cycles.length === 1 ? p.cycles[0] : null; }
+      this.previousList = S.r === "saved" ? "saved" : "explore";
       this.detailFrom = arg; // the list's own state, not the hash, says which card to return to (F-04)
       this.go(this.hashFor("detail"));
     }
-    else if (a === "detail-back") { this.go(this.hashFor("explore")); }
+    else if (a === "detail-back") { this.go(this.hashFor(this.detailFrom ? this.previousList : "explore")); }
     else if (a === "find-level") { S.ex.open = true; this.routeRet = "#ex-level"; this.go(this.hashFor("explore")); }
+    else if (a === "suggest") {
+      S.chat.input = (S.chat.input.trim() ? S.chat.input.trimEnd() + "\n" + arg : arg).slice(0, 1000);
+      S.chat.prompt = null;
+      this.ret = "#chat-input";
+    }
+    else if (a === "guest-clear" && !this.storedHistory && !S.chat.pending) {
+      if (!window.confirm("Xóa hội thoại hiện tại và lịch sử tạm của phiên này?")) return;
+      S.chat.turns = []; S.chat.past = []; S.chat.newReply = null;
+      S.hist = false; this.ret = "#chat-input";
+    }
     else if (a === "prefill") {
       if (arg === "eligibility" || arg === "documents") this.prefill(arg);
       else return;
     }
     else if (a === "scope-clear") { S.p = null; S.c = null; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; this.render(); this.setHash(); return; }
     else if (a === "scope-toggle") { S.chat.scopeOpen = !S.chat.scopeOpen; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; }
-    else if (a === "new-chat") { this.newChat(); }
+    else if (a === "new-chat") { S.nav = false; this.newChat(); }
     else if (a === "new-reply") { const id = S.chat.newReply; S.chat.newReply = null; if (id != null) { this.anchorTurn = id; this.focusTurn = id; } }
     else if (a === "hist-open") {
       this.histRet = S.nav ? NAV_OPENER : t; S.hist = true; S.acct.open = false; S.nav = false;
@@ -582,7 +631,6 @@ export class Controller {
     }
     else if (a === "pick-cycle") { S.c = arg; this.go(this.hashFor(S.r)); }
     else if (a === "clarify") { const x = arg.split("|"); this.clarify(x[0], x[1]); return; }
-    else if (a === "sample") { const sp = arg.split("|"); this.ask(sp[1], sp[0]); return; }
     else if (a === "retry") { this.retry(S.chat.turns.find((u) => String(u.id) === arg)); return; }
     else if (a === "check-reset") { if (S.c) delete S.checks[S.c]; }
     else if (a === "open-source") { S.s = arg; this.go(this.hashFor("source")); }
@@ -641,6 +689,16 @@ export class Controller {
     const target = ev.target as HTMLElement;
     if (target.id === "chat-input" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) {
       ev.preventDefault(); this.sendComposer(); return;
+    }
+    if (ev.key === "Escape" && this.S.chat.scopeOpen && !this.topDialog() && target.closest(".composer")) {
+      this.S.chat.scopeOpen = false;
+      this.ret = "#scope-toggle";
+      this.render();
+      return;
+    }
+    if (ev.key === "Escape" && this.splitSource && !this.topDialog() && !this.S.acct.open) {
+      document.getElementById("dr-close")?.click();
+      return;
     }
     const dlg = this.topDialog();
     if (!dlg && ev.key === "Escape" && (this.S.acct.open || this.S.saveInvite)) {

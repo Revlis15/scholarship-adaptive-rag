@@ -1,0 +1,223 @@
+/* Learner space. Admin keeps the R3 palette and layout. */
+.student {
+  --fg:#17263c; --muted:#526176; --ring:#a6192e;
+  --border:#dfe4eb; --tint:#f9edef; --r-card:12px; --r-btn:10px;
+  --sidebar:#f7f8fa; --on-sidebar:var(--fg); --sidebar-dim:var(--muted);
+  --sidebar-active:var(--tint); --sidebar-line:var(--border);
+  --cite-bg:var(--tint); --cite-fg:#931427;
+  --measure:752px;
+  color:var(--fg);background:white;min-height:100dvh;
+}
+.student :is(.sidebar,.sheet) :focus-visible {outline-color:var(--primary)}
+.student .icon-btn {min-width:44px;min-height:44px}
+.student .sheet-close {color:var(--fg)}
+.student .sidebar {border-right:1px solid var(--border)}
+.student .sidebar-inner {min-height:100dvh;max-height:100dvh;padding:24px 14px}
+.student .sidebar .profile .icon-btn[data-a="collapse"] {position:absolute;top:18px;right:8px}
+.student .profile-wrap .profile-id {display:flex;flex-direction:column;flex:1;overflow:hidden}
+.student .profile-wrap .profile-id small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.student .acct-menu .account-identity {padding:10px;overflow-wrap:anywhere;user-select:text;font-size:13px}
+.student .profile-wrap .profile {gap:5px}
+.student .profile .avatar {color:var(--fg)}
+.student .sidebar .signin-btn {width:100%}
+.student .sidebar .profile.guest .profile-id {width:100%}
+.student .brand,.student .profile,.student .profile-id a {color:var(--fg)}
+.student .brand-name span {color:var(--primary)}
+.student .brand-mark {background:var(--primary);color:white;border-radius:10px;width:33px;height:33px}
+.student .sidebar .brand {margin:0 8px 32px}
+.student .nav-item {gap:12px;font-weight:540;min-height:44px}
+.student .nav-item:hover:not(:disabled) {background:#e9edf2;color:var(--fg)}
+.student .nav-item[aria-current=page] {box-shadow:none;color:var(--primary)}
+.student .support-nav {margin-top:18px;border-top:1px solid var(--border);padding-top:16px}
+.student .nav-count,.student .avatar {background:#e3e8ef;color:var(--fg)}
+.student .profile small {font-size:12px}
+.student .profile-id {overflow-wrap:anywhere;word-break:normal}
+.student .profile .btn.signin-btn.primary:not(:disabled) {color:var(--fg);background:white;border:1px solid var(--border);width:100%;min-height:44px}
+.student .signin-btn:hover {background:var(--tint)}
+.student .btn:disabled {cursor:default}
+.student .btn.primary:not(:disabled) {background:var(--primary);color:white}
+.student .topbar {min-height:50px;padding:3px 10px}
+.student .top-right {gap:4px}
+.student .topbar .pill {display:none}
+.student .sidebar .nav-item[aria-current=page]:hover {background:var(--tint);color:var(--primary)}
+.student .topbar .brand {margin:0}
+.student h1 {font-size:clamp(22px,3vw,29px);letter-spacing:-.035em}
+.student .btn,.student input,.student select {border-radius:10px}
+.student .btn:not(.small),.student select,.student input {min-height:44px}
+
+/* Conversation */
+.student .chat.landing {max-width:var(--measure);min-height:calc(100dvh - 82px);gap:18px}
+.student .hero p {font-size:16px;margin:10px auto 0}
+.student .composer {margin:0;gap:6px;min-width:0}
+.student .composer-row {
+  display:grid;grid-template-columns:minmax(0,1fr) 44px;
+  align-items:end;gap:8px;border:1px solid #bac7d6;border-radius:18px;
+  padding:10px 12px;background:white;box-shadow:0 3px 14px #182f5010;
+}
+.student .composer-row:focus-within {border-color:var(--primary);box-shadow:0 0 0 2px var(--tint)}
+.student #chat-input {
+  resize:none;grid-column:1/-1;min-height:32px;max-height:128px;
+  line-height:1.5;border:0;background:white;outline:none;box-shadow:none;
+  padding:4px;width:100%;font-size:16px;border-radius:6px;
+}
+.student .landing #chat-input {min-height:54px}
+.student .composer .send {
+  border-radius:50%;padding:0;min-width:44px;min-height:44px;
+  width:44px;height:44px;grid-column:2;align-self:end;
+}
+.student .send svg {transform:rotate(-90deg);width:21px;height:21px}
+.student .scope-pick {min-width:0;position:relative;gap:0;padding:0;border:none}
+.student .scope-line {border:none;display:flex;gap:2px;flex-wrap:nowrap;justify-content:start;padding:0}
+.student #scope-toggle {
+  min-width:0;max-width:100%;border:0;background:var(--bg);color:var(--fg);
+  min-height:44px;font-size:13px;padding:6px 10px;gap:6px;
+}
+.student #scope-toggle span {text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.student #scope-toggle b {flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--primary)}
+.student #scope-toggle svg:last-child {transform:rotate(90deg)}
+.student .scope-panel {margin-top:6px;min-width:0;max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
+.student .scope-panel select {width:100%;min-width:0}
+.student .scope-panel .field {min-width:0}
+.student .composer small {display:block;text-align:center;font-size:12px;line-height:1.5;text-wrap:pretty}
+.student .composer small .link {padding:0 2px}
+.student .prompts {width:min(100%,590px);display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.student .chip {
+  justify-content:start;text-align:left;width:100%;gap:12px;border:0;padding:8px 10px;min-height:48px;
+  font-size:15px;border-radius:10px;line-height:1.5;
+}
+.student .chip:hover {background:var(--bg)}
+.student .followups .chip {width:auto;font-size:13px;background:var(--bg)}
+.student .chip svg:first-child {background:#eef2fa;color:#335685;padding:8px;width:34px;height:34px;border-radius:10px}
+.student .chip:nth-child(2) svg:first-child {background:#eaf4ef;color:#166344}
+.student .chip:nth-child(3) svg:first-child {background:#f9f1e9;color:#944709}
+.student .prompts .chip svg:last-child {margin-left:auto;transform:rotate(-45deg);color:var(--muted)}
+.student .landing-info {display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+.student .landing-info .link {color:var(--muted);font-size:13px;min-height:40px;margin:0}
+.student .chat.started {gap:6px}
+.student .chat.started .conversation {padding-inline:max(4px,calc((100% - var(--measure))/2));border:none;overflow-anchor:none}
+.student .chat.started .composer {max-width:var(--measure)}
+.student .chat.started .new-reply {position:static;width:auto;flex:none;margin:0 auto;min-height:36px}
+.student .turn {border:0;gap:10px;padding:16px 0}
+.student .q {font-size:16px;line-height:1.55;background:#eff2f6;padding:10px 16px}
+.student .turn-scope {margin-top:-6px}
+.student .a {border:0;background:transparent;padding:6px 0;font-size:15px}
+.student .a-head>strong {color:var(--primary)}
+.student .answer,.student .answer p,.student .answer li {font-size:16px;line-height:1.65}
+.student .answer h3 {font-size:18px;margin:14px 0 6px}
+.student .answer-table {overflow:auto;max-width:100%}
+.student .answer-table table {font-size:14px;white-space:normal}
+.student .answer-table th {background:var(--bg)}
+.student .answer-table td,.student .answer-table th {padding:10px;min-width:125px}
+.student .answer .cite {min-width:32px;min-height:32px;vertical-align:middle;border-radius:9px;font-size:13px}
+.student .ref-line .cite,.student .sources .cite {min-height:44px;min-width:44px}
+.student .drawer.evidence {overflow-wrap:anywhere}
+.student .excerpt,.student .locator {padding:14px;border-radius:10px;font-size:15px;line-height:1.65;background:var(--bg)}
+.student .excerpt {border-left:3px solid var(--primary)}
+.student.split-source {--panel:min(36vw,460px);padding-right:var(--panel)}
+.student.split-source .drawer.evidence {width:var(--panel);border-left:1px solid var(--border);box-shadow:none}
+.student .drawer-head {position:sticky;top:0;background:white;z-index:2;padding-block:12px}
+.student .drawer {padding-top:0}
+
+/* Discovery and detail */
+.student :is(main.r-explore,main.r-saved) {max-width:1050px}
+.student .ex-controls {padding:0;box-shadow:none;border:0;position:static}
+.student .ex-search {display:flex;gap:10px}
+.student .ex-search .field {flex:1;min-width:0}
+.student .ex-search input {font-size:16px;min-height:48px}
+.student .filters-toggle {display:inline-flex}
+.student .filters:not(.open){display:none}
+.student .filters.open {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.student .filters .field {min-width:0}
+.student .tabs {gap:6px;flex-wrap:wrap}
+.student .tab {min-height:44px}
+.student .tab[aria-pressed=true] {color:white;background:var(--fg);border-color:var(--fg)}
+.student .tab[aria-pressed=true] span {color:var(--fg);background:white}
+.student .pointer-label {min-width:0;flex:1 1 160px;overflow-wrap:anywhere}
+.student .composer small .link {display:inline;min-height:24px}
+.student .landing .hero h1 {text-wrap:balance}
+.student .turn .answer {white-space:normal}
+.student .btn.send:disabled {background:#bd5061;color:white;border-color:transparent;opacity:1}
+.student .chat.started .composer-row {padding-block:6px}
+.student .chat.started .scope-panel {max-height:min(28dvh,210px)}
+.student .chat.started .scope-line {min-height:44px}
+.student .results {margin:14px 0;gap:12px;display:flex;align-items:center;flex-wrap:wrap}
+.student .results details {margin-left:auto;max-width:100%}
+.student summary {cursor:pointer;color:var(--muted);padding:6px 0}
+.student .prog-grid {display:flex;flex-direction:column;gap:10px}
+.student .prog {display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,23%) auto;gap:12px;align-items:center;padding:15px 18px;border-radius:12px}
+.student .prog:hover {border-color:#abb9c9}
+.student .prog-kind,.student .prog-issuer,.student .years {color:var(--muted);font-size:13px;margin:0;line-height:1.55}
+.student .years {display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.student .open-programme {min-height:36px;text-align:left;font-size:17px;font-weight:650;padding:4px 0;line-height:1.45;color:var(--fg);background:none;border:0;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+.student .open-programme:hover {color:var(--primary)}
+.student .bookmark[aria-pressed=true] .icon {stroke:var(--primary);fill:var(--primary)}
+.student .prog .save-invite {grid-column:1/-1}
+.student .policy {display:block;background:none;border:0;padding:8px 0}
+.student main.r-detail {max-width:1140px}
+.student .cycle-summary {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-block:12px}
+.student .cycle-summary .actions {margin:0}
+.student .cycle-summary span {color:var(--muted);font-size:13px}
+.student .detail-grid .card {box-shadow:none;border-radius:12px}
+@media(min-width:900px){
+  .student .shell.learner:not(.collapsed) {grid-template-columns:232px minmax(0,1fr)}
+  .student .learner:not(.collapsed) .chat-bar {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .student .learner:not(.collapsed) .chat-bar .actions,.student .learner:not(.collapsed) .hero-hist {display:none}
+}
+@media(max-width:899.98px){
+  .student .chat.landing {min-height:calc(100dvh - 185px);padding-bottom:0}
+  .student .topbar .signin-top {display:inline-flex}
+  .student .topbar [data-a="help"] {display:none}
+  .student .topbar {gap:4px}
+  .student .topbar .brand {gap:5px}
+  .student .topbar .brand-name {font-size:16px}
+  .student .shell.learner:has(.chat.started) .main-col {height:calc(100dvh - 55px - env(safe-area-inset-bottom))}
+  .student .bottom-nav button {flex-direction:row;min-height:44px;gap:8px}
+  .student .bottom-nav {padding:5px 10px calc(5px + env(safe-area-inset-bottom))}
+  .student .sheet .support-nav {margin-top:0}
+  .student .sheet .support-nav [data-a="new-chat"],.student .sheet .support-nav [data-a="hist-open"] {display:none}
+  .student .chat-bar {display:flex}
+  .student .chat-bar .btn {padding:6px 9px;min-height:40px;font-size:13px}
+  .student .shell.learner:has(.chat.started) main.r-chat {padding-top:4px}
+}
+@media(max-width:700px){
+  .student .hero p {font-size:14px}
+  .student .chat.landing {min-height:0;padding-top:clamp(6px,6vh,70px)}
+  .student .chat.landing {gap:10px}
+  .student .tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+  .student .tabs .tab {padding:5px;white-space:normal;font-size:13px;justify-content:center;line-height:1.3}
+  .student .prog {grid-template-columns:minmax(0,1fr) auto;padding:13px;gap:6px}
+  .student .bookmark {grid-column:2;grid-row:1;align-self:start}
+  .student .years {grid-column:1/-1}
+  .student .open-programme {font-size:16px}
+  .student .scope-row {display:grid;grid-template-columns:minmax(0,1fr)}
+  .student .chip {font-size:14px;padding:6px 0;gap:9px}
+  .student .composer-row {padding:8px;gap:4px}
+  .student .landing #chat-input {min-height:44px}
+  .student #scope-toggle {padding:5px;font-size:12px;gap:4px}
+  .student .chat.started .conversation {padding-inline:2px}
+  .student .answer .cite {min-height:36px;min-width:36px}
+  .student .topbar .help-btn {display:none}
+  .student .prog-kind {text-transform:none;letter-spacing:0}
+  .student .ex-search input::placeholder {font-size:14px}
+  .student .scope-panel {grid-column:1/-1}
+  .student .chat .ref-line {align-items:flex-start}
+  .student .action-row {flex-wrap:wrap}
+}
+@media(max-height:620px){
+  .student .chat.started .composer small {display:block;font-size:11.5px}
+  .student .chat.started .conversation {min-height:84px}
+  .student .chat.started .composer {gap:2px}
+  .student .chat.started .composer-row {gap:0;padding:4px 8px}
+  .student .chat.started .chat-bar .btn {min-height:36px}
+  .student .hero p {margin-top:4px}
+  .student .chat.landing {padding-top:0;gap:6px}
+  .student .scope-panel {max-height:28dvh}
+}
+@media(prefers-reduced-motion:reduce){
+  .student * {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+
+@media(max-height:560px) and (max-width:899.98px) {
+  .student:has(#chat-input:focus) .bottom-nav {display:none}
+  .student .shell.learner:has(.chat.started #chat-input:focus) .main-col {height:100dvh}
+}

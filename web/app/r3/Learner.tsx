@@ -30,8 +30,8 @@ function SrcLine({ refs, m }: { refs: Ref[]; m: Model }) {
         return (
           <span className="src-line" key={i}>
             {d && <TierTag t={d.tier} />}
-            <span className="mono">{refText(r)}</span>
-            <Btn a="cite" arg={citeArg(r)} cls="link" aria-label={"Mở nguồn " + refText(r)}>Mở nguồn</Btn>
+            <span>{r.loc || d?.title}{r.name && " · " + r.name}</span>
+            <Btn a="cite" arg={citeArg(r)} cls="link" aria-label={"Mở nguồn " + (d?.title ?? "") + " " + (r.loc ?? "")}>Mở nguồn</Btn>
           </span>
         );
       })}
@@ -94,7 +94,7 @@ function NeedScope({ what, ctl, m }: ViewProps & { what: string }) {
 }
 
 /** F14: text compared without accents or case ("nhat ban" finds "Nhật Bản"). */
-export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi");
+export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi").replace(/\s+/g, " ").trim();
 
 /** F06: the real data date and the range of verified publication dates of the listed cycles. */
 function dataRange(m: Model) {
@@ -109,30 +109,39 @@ function issuersOf(p: Programme, m: Model) {
 }
 /** v1.1 card wording for values the snapshot does not hold. */
 /** One CTA for every programme type: an exchange without funding is not called a scholarship (F-01). */
-export const CHAT_CTA = "Mở Chat về chương trình này";
+export const CHAT_CTA = "Hỏi AI về chương trình này";
 export const NO_FUNDING = "Chưa có dữ liệu xác minh";
 export const NO_DEADLINE = "Chưa xác minh hạn nộp";
 
-function Card({ p, m }: ViewProps & { p: Programme }) {
+function SaveInvite({ctl,pid}: Pick<ViewProps,"ctl"> & {pid:string}) {
+  return ctl.S.saveInvite === pid ? (
+          <div className="notice neutral save-invite" id="save-invite" tabIndex={-1} role="group" aria-label="Lưu chương trình cần đăng nhập">
+            <strong>Đăng nhập để lưu chương trình</strong>
+            <span>Tài khoản Google giúp bạn lưu chương trình và lịch sử Chat AI. Không bắt buộc: bạn vẫn khám phá và hỏi AI bình thường.</span>
+            <div className="actions">
+              <Btn a="signin" cls="btn primary">Đăng nhập bằng Google</Btn>
+              <Btn a="invite-close" cls="btn">Để sau</Btn>
+            </div>
+          </div>
+  ) : null;
+}
+
+function Card({ p, m, ctl }: ViewProps & { p: Programme }) {
   const cy = p.cycles.map((c) => m.byCycle[c]);
-  const kinds = uniq(cy.map((c) => c.kind));
   const issuers = issuersOf(p, m);
+  const saved = ctl.S.ex.saved.includes(p.id);
   return (
     <article className="prog">
-      <p className="prog-kind">{kinds[0]}</p>
-      <h3>{p.name}</h3>
-      <p className="prog-issuer">{issuers.length ? "Theo tài liệu của " + issuers[0] : "Đơn vị cấp: chưa xác minh"}</p>
-      <dl className="facts">
-        <div><dt>Quốc gia</dt><dd>{p.country}</dd></div>
-        <div><dt>Bậc học</dt><dd>{p.level}</dd></div>
-        <div><dt>Mức tài trợ</dt><dd>{NO_FUNDING}</dd></div>
-        <div><dt>Kỳ tuyển</dt><dd>{cy.map((c) => c.label).join(" · ")}</dd></div>
-        <div className="wide"><dt>Hạn nộp</dt><dd>{NO_DEADLINE}</dd></div>
-      </dl>
-      <div className="prog-foot">
-        <Btn a="detail" arg={p.id} cls="btn primary" aria-label={"Xem chi tiết: " + p.name}>Xem chi tiết</Btn>
-        <Btn a="ask" arg={p.id} cls="btn" aria-label={CHAT_CTA + ": " + p.name}>{CHAT_CTA}</Btn>
+      <div className="prog-info">
+        <p className="prog-kind">{p.country} · {m.D.typeLabel[p.type]}</p>
+        <h3><Btn a="detail" arg={p.id} cls="open-programme">{p.name}</Btn></h3>
+        <p className="prog-issuer">{issuers.filter(v => !fold(p.name).includes(fold(v))).join(" · ")}</p>
       </div>
+      <p className="years"><Ic n="cal"/>{cy.map(c => c.label).join(" · ")}</p>
+      <Btn a="ex-save" arg={p.id} cls="icon-btn bookmark" title={saved ? "Bỏ lưu" : "Lưu chương trình"}
+        aria-label={(saved ? "Bỏ lưu " : "Lưu ") + p.name} aria-pressed={saved}
+        aria-expanded={ctl.opts.signedIn ? undefined : ctl.S.saveInvite === p.id}><Ic n="mark"/></Btn>
+      <SaveInvite ctl={ctl} pid={p.id}/>
     </article>
   );
 }
@@ -154,7 +163,7 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
   const x = ctl.S.ex, D = m.D;
   const list = D.programmes.filter((p) => {
     const cy = p.cycles.map((c) => m.byCycle[c]);
-    if (savedOnly && !x.saved.includes(p.id)) return false;
+    if (savedOnly) return x.saved.includes(p.id);
     if (x.tab !== "all" && p.type !== x.tab) return false;
     if (x.country && p.country !== x.country) return false;
     if (x.cycle && !cy.some((c) => c.label === x.cycle)) return false;
@@ -171,7 +180,7 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
   const filtered = x.q || x.country || x.level || x.cycle || x.tier || x.tab !== "all";
   const nActive = [x.country, x.level, x.cycle, x.tier].filter(Boolean).length;
   const signedIn = ctl.opts.signedIn;
-  const nothingSaved = savedOnly && !x.saved.length;
+  const nothingSaved = savedOnly && !list.length;
   if (D.publicationPending) {
     return (
       <>
@@ -196,15 +205,12 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
     <>
       <header className="heading explore-head">
         <div>
-          <h1 tabIndex={-1}>{savedOnly ? "Chương trình đã lưu" : "Khám phá học bổng và chương trình trao đổi quốc tế"}</h1>
-          <p>{savedOnly ? (signedIn ? "Lưu trong tài khoản của bạn, xem lại được trên mọi thiết bị." : "Đăng nhập bằng Google để lưu chương trình và xem lại trên mọi thiết bị.") : `${D.counts.programmes} chương trình · ${D.counts.cycles} bản ghi chu kỳ/call do HUST công bố. Xem kỳ tuyển, điều kiện và nguồn trước khi hỏi AI.`}</p>
+          <h1 tabIndex={-1}>{savedOnly ? "Chương trình đã lưu" : "Khám phá chương trình"}</h1>
         </div>
-        <Btn a="nav" arg="chat" cls="btn">Hỏi Chat AI <Ic n="arrow" /></Btn>
       </header>
-      {!savedOnly && <DataNote m={m} />}
-      <section className="ex-controls" aria-label="Tìm và lọc">
+      {!savedOnly && <section className="ex-controls" aria-label="Tìm và lọc">
         <div className="ex-search">
-          <label className="field"><span className="sr-only">Tìm chương trình</span><input type="search" id="ex-q" data-f="ex-q" value={x.q} onChange={ctl.field} placeholder="Tìm chương trình, trường, quốc gia hoặc kỳ tuyển..." /></label>
+          <label className="field"><span className="sr-only">Tìm chương trình</span><input type="search" id="ex-q" data-f="ex-q" value={x.q} onChange={ctl.field} placeholder="Tìm tên, trường, quốc gia…" /></label>
           <button type="button" className="btn filters-toggle" data-a="ex-filters" data-arg="" aria-expanded={x.open} aria-controls="ex-filters">
             Bộ lọc{nActive > 0 && <span className="count"> ({nActive})</span>}
           </button>
@@ -216,12 +222,13 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
           <FilterSelect ctl={ctl} id="ex-level" label="Bậc học" opts={["Đại học", "Thạc sĩ", "Tiến sĩ", "Chưa xác minh"]} val={x.level} />
           {countries.length > 1 && <FilterSelect ctl={ctl} id="ex-country" label="Quốc gia" opts={countries} val={x.country} />}
         </div>
-      </section>
+      </section>}
       <div className="results" aria-live="polite">
-        <span>Hiển thị <strong>{list.length} / {D.counts.programmes}</strong> chương trình</span>
+        <strong>{list.length} chương trình</strong>
+        {!savedOnly && <details><summary>Phạm vi dữ liệu</summary><DataNote m={m}/></details>}
         <span className="actions">
           {!savedOnly && x.saved.length > 0 && <Btn a="nav" arg="saved" cls="link">Đã lưu ({x.saved.length})</Btn>}
-          {filtered && <Btn a="ex-clear" cls="link">Xóa bộ lọc</Btn>}
+          {!savedOnly && filtered && <Btn a="ex-clear" cls="link">Xóa bộ lọc</Btn>}
         </span>
       </div>
       {list.length === 0 && (
@@ -234,13 +241,12 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
           </div>
         </section>
       )}
-      <div className="policy">
-        <Tag cls="tier-reg">Quy định HUST</Tag>
+      {list.length > 0 && <div className="prog-grid">{list.map((p) => <Card key={p.id} p={p} ctl={ctl} m={m} />)}</div>}
+      {!savedOnly && <details className="policy"><summary>Quy định chung của HUST</summary>
         <p>{D.ui.policyNote}</p>
         <Btn a="cite" arg={citeArg(D.doc026.scope)} cls="link" aria-label={"Xem nguồn " + D.doc026.scope.src}>Xem nguồn</Btn>
-      </div>
-      {list.length > 0 && <div className="prog-grid">{list.map((p) => <Card key={p.id} p={p} ctl={ctl} m={m} />)}</div>}
-      <p className="foot">Không có nhãn “đang mở”: trạng thái tuyển chưa được xác minh. Snapshot chưa có mức tài trợ và hạn nộp đã trích, nên thẻ ghi rõ “chưa xác minh”. Phân loại chương trình đang ở trạng thái đề xuất, chờ rà soát.</p>
+      </details>}
+      {!savedOnly && <p className="foot">Hạn nộp và mức hỗ trợ chưa được xác minh. Hãy kiểm tra thông báo của từng kỳ.</p>}
     </>
   );
 }
@@ -280,28 +286,27 @@ export function Detail({ ctl, m }: ViewProps) {
       <div className="back-row"><Btn a="detail-back" cls="link"><span className="flip"><Ic n="arrow" /></span> Quay lại danh sách</Btn></div>
       <header className="heading detail-head">
         <p className="eyebrow">Chi tiết chương trình</p>
-        <p className="prog-kind">{uniq(cy.map((x) => x.kind)).join(" · ")}</p>
+        <p className="prog-kind">{p.country} · {D.typeLabel[p.type]}</p>
         <h1 tabIndex={-1}>{p.name}</h1>
-        <p>{issuers.length ? "Theo tài liệu của " + issuers.join("; ") : "Đơn vị cấp: chưa xác minh"} · Mã {p.id}</p>
+        <p>{issuers.length ? "Theo tài liệu của " + issuers.join("; ") : "Đơn vị cấp: chưa xác minh"}</p>
+        <div className="cycle-summary">
+          <strong>Kỳ tuyển</strong>
+            <div className="actions cycle-pick" role="group" aria-label="Kỳ tuyển">
+              {cy.map((x) => <Btn key={x.id} a="pick-cycle" arg={x.id} cls="tab" aria-pressed={c === x.id}>{x.label}</Btn>)}
+            </div>
+          <span>{NO_DEADLINE}</span>
+        </div>
+        {c && <p>{m.byCycle[c].kind} · Công bố {dateText(m.byCycle[c].pub)}</p>}
         <div className="actions detail-actions">
           <Btn a="ask" arg={p.id} cls="btn primary" aria-label={CHAT_CTA + ": " + p.name}>{CHAT_CTA}</Btn>
           {ctl.opts.signedIn
             ? <button type="button" className="btn" data-a="ex-save" data-arg={p.id} aria-pressed={saved}><Ic n="mark" />{saved ? "Đã lưu" : "Lưu chương trình"}</button>
             : <button type="button" className="btn" data-a="ex-save" data-arg={p.id} aria-expanded={S.saveInvite === p.id} aria-controls="save-invite"><Ic n="mark" />Lưu chương trình</button>}
         </div>
-        {S.saveInvite === p.id && (
-          <div className="notice neutral save-invite" id="save-invite" tabIndex={-1} role="group" aria-label="Lưu chương trình cần đăng nhập">
-            <strong>Đăng nhập để lưu chương trình</strong>
-            <span>Tài khoản Google giúp bạn lưu chương trình và lịch sử Chat AI. Không bắt buộc: bạn vẫn khám phá và hỏi AI bình thường.</span>
-            <div className="actions">
-              <Btn a="signin" cls="btn primary">Đăng nhập bằng Google</Btn>
-              <Btn a="invite-close" cls="btn">Để sau</Btn>
-            </div>
-          </div>
-        )}
+        <SaveInvite ctl={ctl} pid={p.id} />
         <p className="stamp">{scopeReachesBackend(ctl.opts.backend ?? (ctl.opts.mode === "provider" ? "gemini" : "r3"))
           ? "Mở Chat AI sẽ gửi kèm mã chương trình và kỳ tuyển đã chọn để AI biết ngữ cảnh; câu trả lời của AI chưa được đối chiếu với nguồn HUST."
-          : "Mở Chat AI sẽ chọn sẵn chương trình này làm chương trình tham chiếu để chỉ nơi đọc trong nguồn HUST; câu hỏi không tự gửi. " + ALL_DATA_HINT}</p>
+          : "Chương trình chỉ dùng để chỉ dẫn nguồn HUST. " + ALL_DATA_HINT}</p>
       </header>
       <div className="detail-grid">
         <div className="stack">
@@ -316,9 +321,6 @@ export function Detail({ ctl, m }: ViewProps) {
           </section>
           <section className="card" aria-labelledby="d-cycle">
             <h2 id="d-cycle">Hạn nộp và kỳ tuyển</h2>
-            <div className="actions cycle-pick" role="group" aria-label="Kỳ tuyển">
-              {cy.map((x) => <Btn key={x.id} a="pick-cycle" arg={x.id} cls="tab" aria-pressed={c === x.id}>{x.label}</Btn>)}
-            </div>
             <dl className="meta">
               <dt>Hạn nộp</dt><dd>{NO_DEADLINE} kỳ này</dd>
               <dt>Ngày công bố</dt><dd>{c ? dateText(m.byCycle[c].pub) : "Chọn kỳ tuyển"}</dd>
@@ -326,16 +328,16 @@ export function Detail({ ctl, m }: ViewProps) {
             </dl>
             {c ? <CoverageRows cid={c} cats={["deadlines"]} m={m} /> : needCycle}
           </section>
-          <section className="card" aria-labelledby="d-funding">
-            <h2 id="d-funding">Mức tài trợ</h2>
-            <p className="lead">{NO_FUNDING}. Nguồn dưới đây cho biết nơi đọc về quyền lợi; số tiền chưa được trích.</p>
-            {c ? <CoverageRows cid={c} cats={["benefits"]} m={m} /> : needCycle}
-          </section>
           <section className="card" aria-labelledby="d-elig">
             <h2 id="d-elig">Điều kiện ứng tuyển</h2>
-            <p className="lead">Chưa đủ thông tin để kết luận: tiêu chí chưa được trích và duyệt (UNKNOWN). ScholarLens không kết luận đạt hay không đạt.</p>
+            <p className="lead">Hãy kiểm tra tiêu chí trong thông báo. Chưa đủ căn cứ để xác nhận bạn đủ điều kiện.</p>
             {c ? <CoverageRows cid={c} cats={["eligibility", "exceptions"]} m={m} /> : needCycle}
             {c && <div className="actions"><Btn a="nav" arg="eligibility" cls="link">Xem điều kiện theo từng nguồn <Ic n="arrow" /></Btn></div>}
+          </section>
+          <section className="card" aria-labelledby="d-funding">
+            <h2 id="d-funding">Quyền lợi và chi phí</h2>
+            <p className="lead">{NO_FUNDING}. Nguồn dưới đây cho biết nơi đọc về quyền lợi; số tiền chưa được trích.</p>
+            {c ? <CoverageRows cid={c} cats={["benefits", "obligations"]} m={m} /> : needCycle}
           </section>
           <section className="card" aria-labelledby="d-docs">
             <h2 id="d-docs">Hồ sơ và quy trình ứng tuyển</h2>
@@ -346,14 +348,14 @@ export function Detail({ ctl, m }: ViewProps) {
         <aside className="stack">
           <section className="card" aria-labelledby="d-src">
             <h2 id="d-src">Nguồn tham khảo chính thức</h2>
-            <p className="stamp">Nguồn đã nhận (ADMITTED) của chương trình. Mở để xem trạng thái xác minh và liên kết.</p>
+            <p className="stamp">Tài liệu của các kỳ tuyển trong chương trình. Mở để xem trạng thái xác minh và liên kết.</p>
             <ul className="src-list">
               {docs.map((d) => (
                 <li key={d.id}>
                   <TierTag t={d.tier} />
                   <span className="src-title">{d.title}</span>
-                  <small>{d.id} · {m.cycleOf(d)}</small>
-                  <Btn a="cite" arg={d.id + "||"} cls="link" aria-label={"Xem nguồn " + d.id}>Xem nguồn</Btn>
+                  <small>{m.cycleOf(d)}</small>
+                  <Btn a="cite" arg={d.id + "||"} cls="link" aria-label={"Xem nguồn " + d.title}>Xem nguồn</Btn>
                 </li>
               ))}
             </ul>

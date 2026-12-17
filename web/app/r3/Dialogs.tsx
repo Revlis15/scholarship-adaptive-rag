@@ -16,7 +16,7 @@ function DrawerHead({ lb }: { lb: string }) {
     <div className="drawer-head">
       <div>
         <div className="eyebrow"><Ic n="file" />Đối chiếu bằng chứng</div>
-        <h2 id="dr-title">Thông tin trích dẫn{lb && <> <Tag>{lb}</Tag></>}</h2>
+        <h2 id="dr-title">Thông tin trích dẫn{lb && <> <Tag>{lb.replace(/^E(?=\d+$)/, "")}</Tag></>}</h2>
         <p className="stamp">Đọc nguồn trong ngữ cảnh, không rời trang đang xem.</p>
       </div>
       <button type="button" className="icon-btn" data-a="drawer-close" data-arg="" aria-label="Đóng thông tin trích dẫn" id="dr-close"><Ic n="x" /></button>
@@ -36,7 +36,7 @@ function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
   const synthetic = turn.api.labels.includes("SYNTHETIC_ONLY");
   return (
     <>
-      {synthetic && <div className="tags"><Tag cls="synthetic">SYNTHETIC</Tag>{turn.api.labels.map((l) => <Tag key={l} cls="neutral">{l}</Tag>)}</div>}
+      {synthetic && <Tag cls="synthetic">Nguồn mô phỏng</Tag>}
       <p className="drawer-title">{c.source_label}</p>
       {synthetic
         ? <div className="notice neutral"><strong>Không phải nguồn HUST</strong>Đây là dữ liệu tổng hợp do backend STAGING trả về. Không dùng để suy ra điều kiện của bất kỳ chương trình hay chu kỳ nào.</div>
@@ -46,9 +46,11 @@ function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
       <dl className="meta">
         <dt>Vị trí trích dẫn</dt><dd>{locatorsText(c.span_refs)}</dd>
       </dl>
+      {!synthetic && <p className="stamp">Chưa có liên kết gốc trong trích dẫn này.</p>}
       <details className="tech-ids">
         <summary>Mã kỹ thuật</summary>
         <dl className="meta">
+          {synthetic && <><dt>Môi trường</dt><dd>{turn.api.labels.join(" · ")}</dd></>}
           <dt>Citation ID</dt><dd className="mono">{c.anchor.citation_id}</dd>
           <dt>Chunk</dt><dd className="mono">{c.anchor.chunk_id}</dd>
           <dt>Build</dt><dd className="mono">{c.anchor.build_id}</dd>
@@ -67,11 +69,11 @@ function SourceBody({ ctl, m }: ViewProps) {
   const related = d.synthetic ? [] : m.D.docs.filter((o) => o.pid === d.pid && o.id !== d.id && o.adm === "ADMITTED").slice(0, 4);
   const sup = d.synthetic ? null : m.supersededBy(d.id);
   const locTxt = x.loc ? x.loc + (ref?.name ? ", " + ref.name : "") + (d.fmt === "HTML" ? " · nguồn HTML không có số trang" : "") : d.synthetic ? "Mục mẫu" : "Chưa chọn vị trí cụ thể";
-  const locState = d.synthetic || !x.loc ? "Không áp dụng" : ref?.ok ? "Đã đối chiếu thủ công với tệp lưu trữ" : "Theo coverage matrix · chưa đối chiếu thủ công";
+  const locState = d.synthetic || !x.loc ? "Không áp dụng" : ref?.ok ? "Đã đối chiếu thủ công với tệp lưu trữ" : "Theo mục tham khảo, chưa đối chiếu thủ công";
   return (
     <>
-      <div className="tags"><TierTag t={d.tier} /><Tag cls="neutral">{d.id}</Tag></div>
-      {!d.synthetic && (
+      <div className="tags"><TierTag t={d.tier} />{ctl.canAdmin && <Tag cls="neutral">{d.id}</Tag>}</div>
+      {!d.synthetic && ctl.canAdmin && (
         <p className="tiers">
           <span className="sr-only">Phân loại nguồn: </span>
           {["hust", "reg", "partner"].map((t, i) => (
@@ -80,6 +82,7 @@ function SourceBody({ ctl, m }: ViewProps) {
         </p>
       )}
       <p className="drawer-title">{d.title}</p>
+      {ref && <p className="locator">{locTxt} · {locState}</p>}
       {sup && <div className="notice neutral"><strong>Đã được thay thế bởi {sup}</strong>Chỉ để tham khảo lịch sử.</div>}
       {S.access === "restricted" ? (
         <div className="notice neutral"><strong>Nguồn bị hạn chế truy cập</strong>Bạn chưa có quyền xem nội dung nguồn này. Yêu cầu quyền từ đơn vị quản lý trước khi đối chiếu.</div>
@@ -87,7 +90,7 @@ function SourceBody({ ctl, m }: ViewProps) {
         <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Liên kết hoặc vị trí trích dẫn không còn khả dụng. Không dùng nội dung này để xác nhận một điều kiện.</div>
       ) : (
         <>
-          <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{d.synthetic ? "Ví dụ mẫu, không có nội dung thật." : "Chưa có đoạn trích đã duyệt. Bản này chỉ hiển thị metadata của nguồn; backend chưa có contract trích dẫn cho nguồn HUST."}</p></div>
+          <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{d.synthetic ? "Ví dụ mẫu, không có nội dung thật." : "Chưa có đoạn trích đã duyệt. Hãy đối chiếu văn bản gốc."}</p></div>
           {d.url ? (
             <div className="actions"><a className="btn" href={d.url} target="_blank" rel="noopener noreferrer">Mở nguồn gốc <Ic n="out" /><span className="sr-only"> (mở tab mới)</span></a><LinkState audit={d.linkAudit} /></div>
           ) : !d.synthetic && <p className="stamp">Liên kết gốc không hiển thị trong bản này.</p>}
@@ -144,8 +147,9 @@ export function Drawer({ ctl, m }: ViewProps) {
   if (!S.d) return null;
   return (
     <>
-      <div className="overlay" data-a="drawer-close" data-arg="" inert={S.help} />
-      <div className="drawer" role="dialog" inert={S.help} aria-modal="true" aria-labelledby="dr-title" tabIndex={-1}>
+      {!ctl.splitSource && <div className="overlay" data-a="drawer-close" data-arg="" inert={S.help} />}
+      <div key={JSON.stringify(S.d)} className="drawer evidence" role={ctl.splitSource ? "complementary" : "dialog"}
+        inert={S.help || S.hist || S.nav} aria-modal={ctl.splitSource ? undefined : true} aria-labelledby="dr-title" tabIndex={-1}>
         <DrawerHead lb={S.d.lb} />
         {S.d.src === API_SOURCE ? <ApiCitationBody ctl={ctl} /> : <SourceBody ctl={ctl} m={m} />}
       </div>
@@ -246,6 +250,7 @@ function AccountBlock({ ctl, where, viewer, loginAvailable }: Pick<ViewProps, "c
     <div className="profile-wrap">
       {A.open && (
         <div className="acct-menu" id={menuId}>
+          <p className="account-identity">{viewer.email}</p>
           <Btn a="nav" arg="saved" cls="more-item">Chương trình đã lưu ({S.ex.saved.length})</Btn>
           {ctl.opts.mode === "provider" && <Btn a="hist-open" cls="more-item" aria-haspopup="dialog">Lịch sử Chat AI</Btn>}
           <Btn a="signout" cls="more-item">Đăng xuất</Btn>
@@ -281,7 +286,7 @@ export function NavList({ ctl, m, where, viewer, loginAvailable }: ViewProps & {
   return (
     <>
       <button type="button" className="brand" data-a="nav" data-arg={admin ? "sources" : "chat"} aria-label="ScholarLens HUST, về trang đầu">
-        <span className="brand-mark"><Ic n="cap" /></span><span className="brand-name">ScholarLens ·<br /><span>HUST</span></span>
+        <span className="brand-mark"><Ic n="cap" /></span><span className="brand-name">Scholar<span>Lens</span>{admin && " · HUST"}</span>
       </button>
       {admin && (
         <button type="button" className="switch" data-a="nav" data-arg="explore" title="Chuyển sang không gian học viên">
@@ -292,7 +297,7 @@ export function NavList({ ctl, m, where, viewer, loginAvailable }: ViewProps & {
         </button>
       )}
       {admin && <p className="nav-label">Quản lý tri thức</p>}
-      <nav aria-label="Điều hướng chính">
+      {(admin || where === "sidebar") && <nav aria-label="Điều hướng chính">
         {admin ? (
           <>
             {it("sources", "lib", "Danh mục nguồn", m.D.counts.docs)}
@@ -306,9 +311,16 @@ export function NavList({ ctl, m, where, viewer, loginAvailable }: ViewProps & {
             {it("chat", "chat", "Chat AI", undefined, primaryOf(S.r) === "chat")}
           </>
         )}
-      </nav>
+      </nav>}
+      {!admin && <div className="support-nav">
+        {S.r === "chat" && <>
+          <Btn a="new-chat" cls="nav-item" disabled={S.chat.pending}><Ic n="file"/>Chat mới</Btn>
+          <Btn a="hist-open" cls="nav-item"><Ic n="clock"/>Lịch sử</Btn>
+        </>}
+        {it("saved", "mark", "Đã lưu", S.ex.saved.length)}
+      </div>}
       <div className="side-bottom">
-        <button type="button" className="nav-item" data-a="help" data-arg={where}><Ic n="shield" /><span>Cách xác minh nguồn</span></button>
+        <button type="button" className="nav-item" data-a="help" data-arg={where}><Ic n="shield" /><span>{admin ? "Cách xác minh nguồn" : "Giới thiệu và trợ giúp"}</span></button>
         {canSwitch && (
           <button type="button" className="nav-item" data-a="nav" data-arg={admin ? "explore" : "sources"}>
             <Ic n={admin ? "compass" : "shield"} /><span>{admin ? "Về không gian học viên" : "Không gian quản trị"}</span><Ic n="out" />
