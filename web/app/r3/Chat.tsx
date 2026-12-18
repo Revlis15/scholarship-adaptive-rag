@@ -292,7 +292,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
       <div className="a">
         <div className="a-head">
           <strong>ScholarLens</strong>
-          <span className="a-tags">{t.state === "ABSTAIN" ? <Tag cls="neutral">Chưa đủ bằng chứng</Tag> : <Tag>Cần thêm thông tin</Tag>}<TrialBadge labels={t.api.labels} /></span>
+          <span className="a-tags">{premise.length ? <Tag>Cần làm rõ</Tag> : t.state === "ABSTAIN" ? <Tag cls="neutral">Chưa đủ bằng chứng</Tag> : <Tag>Cần thêm thông tin</Tag>}<TrialBadge labels={t.api.labels} /></span>
         </div>
         {premise.length ? (
           <>
@@ -305,7 +305,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
             <p>{(code && REASONS[code]) || "Hệ thống không đưa ra câu trả lời."} Điều này không nói lên gì về quy định của HUST; hãy kiểm tra với đơn vị ban hành.</p>
           </>
         )}
-        {scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
+        {!premise.length && scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
 
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
