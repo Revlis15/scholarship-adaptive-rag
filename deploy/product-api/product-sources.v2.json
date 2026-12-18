@@ -1,0 +1,2721 @@
+{
+ "format": "sl-product-source-metadata",
+ "index_id": "sl-product-hust-strict79-bgem3-v1",
+ "mapping_version": "sl-product-mapping-v2",
+ "note": "Product-only metadata (PDA-01/02/04). Built by build_product_metadata_v2.py from v1 + registry + Explore snapshot; research artifacts unchanged.",
+ "programmes": {
+  "HUST-001": {
+   "country": "Ý",
+   "cycles": {
+    "HUST-001": {
+     "kind": "Trao đổi có học bổng",
+     "label": "2026–2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Đại học (đã hoàn thành 4 học kỳ), thạc sĩ",
+   "name": "Erasmus+ ICM — University of Trento",
+   "type": "exchange"
+  },
+  "HUST-002": {
+   "country": "Bồ Đào Nha",
+   "cycles": {
+    "HUST-002": {
+     "kind": "Trao đổi có học bổng",
+     "label": "2025/2026–2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Đại học, thạc sĩ, tiến sĩ; chỉ nhánh sinh viên",
+   "name": "Erasmus+ KA1 — University of Minho / UMOVE(ME)",
+   "type": "exchange"
+  },
+  "HUST-003": {
+   "country": "Bồ Đào Nha",
+   "cycles": {
+    "HUST-003": {
+     "kind": "Trao đổi có học bổng",
+     "label": "MOBILE25 · 2026–2027"
+    },
+    "HUST-004": {
+     "kind": "Trao đổi có học bổng",
+     "label": "MOBILE24 · 2025–2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Đại học, thạc sĩ, tiến sĩ",
+   "name": "Erasmus+ — University of Porto",
+   "type": "exchange"
+  },
+  "HUST-005": {
+   "country": "Pháp",
+   "cycles": {
+    "HUST-005": {
+     "kind": "Trao đổi có học bổng",
+     "label": "2026–2027"
+    }
+   },
+   "in_b1": false,
+   "level": "Chưa xác minh cấp đào tạo",
+   "name": "Erasmus+ KA1 — University of Perpignan Via Domitia",
+   "type": "exchange"
+  },
+  "HUST-006": {
+   "country": "Đức",
+   "cycles": {
+    "HUST-006": {
+     "kind": "Trao đổi có học bổng",
+     "label": "2026"
+    }
+   },
+   "in_b1": false,
+   "level": "Chưa xác minh cấp đào tạo",
+   "name": "Erasmus+ — HTWG Konstanz",
+   "type": "exchange"
+  },
+  "HUST-007": {
+   "country": "Hàn Quốc",
+   "cycles": {
+    "HUST-007": {
+     "kind": "Trao đổi có học bổng",
+     "label": "Kỳ Thu 2026"
+    }
+   },
+   "in_b1": true,
+   "level": "Đại học năm 2 trở lên, thạc sĩ",
+   "name": "Đại học Ulsan — trao đổi kỳ Thu",
+   "type": "exchange"
+  },
+  "HUST-008": {
+   "country": "Đài Loan",
+   "cycles": {
+    "HUST-008": {
+     "kind": "Trao đổi không nhất thiết có học bổng",
+     "label": "2026"
+    }
+   },
+   "in_b1": true,
+   "level": "Thạc sĩ, tiến sĩ",
+   "name": "NCKU AISSM — trao đổi học kỳ Thu",
+   "type": "exchange"
+  },
+  "HUST-009": {
+   "country": "Nhật Bản",
+   "cycles": {
+    "HUST-009": {
+     "kind": "Trao đổi không học bổng",
+     "label": "2026"
+    },
+    "HUST-040": {
+     "kind": "Trao đổi có chứng chỉ, không học bổng",
+     "label": "2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Đại học năm 3–4",
+   "name": "Osaka OUICP-S — trao đổi/chứng chỉ",
+   "type": "exchange"
+  },
+  "HUST-010": {
+   "country": "Canada",
+   "cycles": {
+    "HUST-010": {
+     "kind": "Học bổng trao đổi",
+     "label": "2026–2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Đại học, thạc sĩ, tiến sĩ",
+   "name": "SEED-2 — Canada",
+   "type": "exchange"
+  },
+  "HUST-012": {
+   "country": "Áo",
+   "cycles": {
+    "HUST-012": {
+     "kind": "Học bổng thạc sĩ/tiến sĩ",
+     "label": "2026–2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Tiến sĩ; chỉ nhánh đào tạo/nghiên cứu sinh",
+   "name": "ASEA-UNINET — sau đại học tại Áo",
+   "type": "degree"
+  },
+  "HUST-013": {
+   "country": "Đài Loan",
+   "cycles": {
+    "HUST-013": {
+     "kind": "Học bổng thạc sĩ",
+     "label": "2026"
+    }
+   },
+   "in_b1": true,
+   "level": "Thạc sĩ",
+   "name": "INTENSE — National Chung Cheng University",
+   "type": "degree"
+  },
+  "HUST-014": {
+   "country": "Đài Loan",
+   "cycles": {
+    "HUST-014": {
+     "kind": "Học bổng thạc sĩ",
+     "label": "Xuân 2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Thạc sĩ",
+   "name": "INTENSE — National Yang Ming Chiao Tung University",
+   "type": "degree"
+  },
+  "HUST-015": {
+   "country": "Nhật Bản",
+   "cycles": {
+    "HUST-015": {
+     "kind": "Học bổng tiến sĩ",
+     "label": "2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Tiến sĩ",
+   "name": "Kyushu IGSES — PhD Green Technology (MEXT)",
+   "type": "degree"
+  },
+  "HUST-016": {
+   "country": "Nhật Bản",
+   "cycles": {
+    "HUST-016": {
+     "kind": "Học bổng thạc sĩ",
+     "label": "2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Thạc sĩ",
+   "name": "Okazaki Kaheita Foundation — Master",
+   "type": "degree"
+  },
+  "HUST-017": {
+   "country": "Singapore",
+   "cycles": {
+    "HUST-017": {
+     "kind": "Đào tạo thạc sĩ/ưu đãi học phí",
+     "label": "2026"
+    }
+   },
+   "in_b1": true,
+   "level": "Thạc sĩ",
+   "name": "SMU — học bổng/ưu đãi thạc sĩ dành cho HUST",
+   "type": "degree"
+  },
+  "HUST-018": {
+   "country": "Đài Loan",
+   "cycles": {
+    "HUST-018": {
+     "kind": "Học bổng sau đại học",
+     "label": "2027–2028"
+    }
+   },
+   "in_b1": true,
+   "level": "Thạc sĩ, tiến sĩ",
+   "name": "NTU EECS Global Elite Cultivation Fellowship",
+   "type": "degree"
+  },
+  "HUST-020": {
+   "country": "Ý",
+   "cycles": {
+    "HUST-020": {
+     "kind": "Học bổng cử nhân/thạc sĩ",
+     "label": "2026–2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Cử nhân, thạc sĩ",
+   "name": "Ca’ Foscari Honours Scholarships",
+   "type": "degree"
+  },
+  "HUST-021": {
+   "country": "Ý",
+   "cycles": {
+    "HUST-021": {
+     "kind": "Học bổng thạc sĩ",
+     "label": "2026"
+    }
+   },
+   "in_b1": true,
+   "level": "Thạc sĩ",
+   "name": "University of Brescia — LMINT Scholarships",
+   "type": "degree"
+  },
+  "HUST-024": {
+   "country": "Trung Quốc",
+   "cycles": {
+    "HUST-024": {
+     "kind": "Học bổng du học",
+     "label": "2026–2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Thạc sĩ, tiến sĩ",
+   "name": "China-AUN Scholarship",
+   "type": "degree"
+  },
+  "HUST-028": {
+   "country": "Nhật Bản",
+   "cycles": {
+    "HUST-028": {
+     "kind": "Thực tập nghiên cứu có học bổng",
+     "label": "2026"
+    }
+   },
+   "in_b1": true,
+   "level": "Đại học năm cuối, thạc sĩ, tiến sĩ",
+   "name": "TTI — học bổng thực tập nghiên cứu",
+   "type": "research"
+  },
+  "HUST-029": {
+   "country": "Singapore",
+   "cycles": {
+    "HUST-029": {
+     "kind": "Nghiên cứu ngắn hạn có học bổng",
+     "label": "2026"
+    }
+   },
+   "in_b1": true,
+   "level": "Đại học năm 3 trở lên",
+   "name": "NUS Young Fellowship Programme",
+   "type": "research"
+  },
+  "HUST-038": {
+   "country": "Hoa Kỳ",
+   "cycles": {
+    "HUST-038": {
+     "kind": "Học bổng nghiên cứu quốc tế",
+     "label": "2027"
+    }
+   },
+   "in_b1": true,
+   "level": "Nghiên cứu sinh tiến sĩ; nghiên cứu không cấp bằng",
+   "name": "Fulbright VSR — nghiên cứu sinh Hoa Kỳ",
+   "type": "research"
+  }
+ },
+ "sources": {
+  "DOC-005": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "3974241b03c82b924f2a0d617e4314723b3e6ebd2531036ffb629d8fb436f272",
+    "sanitized_sha256": "417192e2dd1cc659f1af71855503a6be0947dc824fd69cf12a77d2db97437829"
+   },
+   "explore_programmes": [
+    "HUST-007"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-007"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-007"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-007"
+    }
+   ],
+   "programmes": [
+    "HUST-007"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-008": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "892f32cfc279ca9c129daae80b332f74382caac98d67c526573685b260614e63",
+    "sanitized_sha256": "9c68b5ad7c5a2cec37aae141955bb212c0e71ff073b704cc297d8b8b0a169766"
+   },
+   "explore_programmes": [
+    "HUST-014"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-014"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-014"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-014"
+    }
+   ],
+   "programmes": [
+    "HUST-014"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-012": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-016": "MANIFEST_LITERAL_EQUALS_EXPLORE_LABEL"
+   },
+   "cycles": [
+    "HUST-016"
+   ],
+   "document_version": {
+    "raw_sha256": "e3a1ca485e9e3a3e18c933c42aa97203bd58836b15b70293f5b2d6783f47cf98",
+    "sanitized_sha256": "dd5c4dcccd49cc1faf4335455d955180df2287b5c5a05f3db08925178a830a44"
+   },
+   "explore_programmes": [
+    "HUST-016"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-016"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-016"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-016"
+    }
+   ],
+   "programmes": [
+    "HUST-016"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-015": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-040": "MANIFEST_LITERAL_EQUALS_EXPLORE_LABEL"
+   },
+   "cycles": [
+    "HUST-040"
+   ],
+   "document_version": {
+    "raw_sha256": "8a80d2c5c5a1bfb4ce442eeda99097a6913ca44f6f263bff91d4d461206f0217",
+    "sanitized_sha256": "75c5d43315f3b3dadca0dbfc81636be628514e629bdfc50c7ffa69d5c10785a9"
+   },
+   "explore_programmes": [
+    "HUST-009"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-009"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-009"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-009"
+    }
+   ],
+   "programmes": [
+    "HUST-009"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-021": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "85ec0252c3390097cab110693235efbd52dd5d46af37ad875f7da6c04de80e22",
+    "sanitized_sha256": "22b2096d8b70c20c90dedcdafbd45b8d6fac5aba4d71c3b306bf799e2a548273"
+   },
+   "explore_programmes": [
+    "HUST-002"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-002"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-002"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-002"
+    }
+   ],
+   "programmes": [
+    "HUST-002"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-022": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "a8526ee3b6daad2d8aeb3f7598ed88e0ddb73bcb91a436ab2909dadb5db36a15",
+    "sanitized_sha256": "1112720bb848e7c69ac7a062e33ae0933ee84c614413b6ff785d104c597c6b7d"
+   },
+   "explore_programmes": [
+    "HUST-015"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-015"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-015"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-015"
+    }
+   ],
+   "programmes": [
+    "HUST-015"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-026": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "a59579233033c1c7b7e434e5852760f3c8d2ce32681b6572edb82ddd9c277cba",
+    "sanitized_sha256": "0794c0d11064aa6a188d8bc3bc6d6bacc8c9811c8e15f2ef2aedfd0e358a8f8e"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-039"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-039"
+    }
+   ],
+   "programmes": [
+    "HUST-039"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "H26-A-029B90C619CA": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "f76bc09f57218cd9ded10d63941eccadaeaea912a65a91971592287e5215af86",
+    "sanitized_sha256": "f3dd87f633603459ae4ff97e7fd126ef397a6fd8eeee81289eac4093c369ff85"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-PKU-CS-SUMMER-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-PKU-CS-SUMMER-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-PKU-CS-SUMMER-2026"
+   ],
+   "published": "2026-04-28",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://soict.hust.edu.vn/co-hoi-tham-gia-summer-camp-2026-cua-truong-dai-hoc-bac-kinh.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-02D3A0BB1BF6": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-038": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-038"
+   ],
+   "document_version": {
+    "raw_sha256": "8c95926d50de19d7ab358b414b947d1f8aa1d2819d7ca00d2dbf171abca3745e",
+    "sanitized_sha256": "cb32e9b2d31a20b409e3eabe1c548be4612b785c75879314e6c3605f21986740"
+   },
+   "explore_programmes": [
+    "HUST-038"
+   ],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-FULBRIGHT-VSR-2027"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-FULBRIGHT-VSR-2027"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-038"
+    }
+   ],
+   "programmes": [
+    "H26-P-FULBRIGHT-VSR-2027",
+    "HUST-038"
+   ],
+   "published": "2026-05-20",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-gia-han-thoi-gian-nop-ho-so-hoc-bong-nghien-cuu-sinh-fulbright-toan-phan-tai-hoa-ky-nam-hoc-2027-653443.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-0C13722929ED": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "a7138630d3cf2d6df6ba6e524d4f7dd251805b0afbf29816afc7a55129af153b",
+    "sanitized_sha256": "42c39caca2d408ede3417085710b72e9d72b3fa2b92a89e516909657034bd809"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-AYSEAS-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-AYSEAS-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-AYSEAS-2026"
+   ],
+   "published": "2026-05-14",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/chuong-trinh-trao-doi-sinh-vien-science-tokyo-ayseas-2026-tai-indonesia-tu-tuc-653440.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-1475F4C2699D": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "7755ea20febf854a68e22495ef25637ae1717fb4bd53e361a83489725e256009",
+    "sanitized_sha256": "f5d777bcad79e2d89a872e736d5a9450827b266fd284369147a8bc30d054b517"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-AGH-MECHATRONICS-2027"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-AGH-MECHATRONICS-2027"
+    }
+   ],
+   "programmes": [
+    "H26-P-AGH-MECHATRONICS-2027"
+   ],
+   "published": "2026-11-09",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-dang-ky-tham-gia-khoa-hoc-quoc-te-tai-dai-hoc-agh-krakow-ba-lan-nam-2027-653464.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-1C29BBD59D91": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-024": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-024"
+   ],
+   "document_version": {
+    "raw_sha256": "858e419353c95c97346f3672d0e2b32e1519eb0718ba9a932735ed252d1f95e8",
+    "sanitized_sha256": "e99726aec30457342491f18c376233fd7398104b942956d48787d7cdda7fad08"
+   },
+   "explore_programmes": [
+    "HUST-024"
+   ],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-CHINA-AUN-2026-27"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-CHINA-AUN-2026-27"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-024"
+    }
+   ],
+   "programmes": [
+    "H26-P-CHINA-AUN-2026-27",
+    "HUST-024"
+   ],
+   "published": "2026-02-03",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-china-aun-scholarship-2026-2027-tai-trung-quoc-653411.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-2C79537F8EC1": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "33e44b5ee3677f826a39ae93002ad1f50b421c1a9d31fff48dd8e4be2af38e10",
+    "sanitized_sha256": "44f226888afbd3e402d4cf6959bb7885effb77449bffd55d0006a7c372f2b266"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-NII-2026-CALL1"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-NII-2026-CALL1"
+    }
+   ],
+   "programmes": [
+    "H26-P-NII-2026-CALL1"
+   ],
+   "published": "2026-02-26",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-thuc-tap-cho-hoc-vien-cao-hoc-nghien-cuu-sinh-tai-vien-tin-hoc-quoc-gia-nhat-ban-nii-2026-dot-1.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-3385E73CE789": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "5d3b2546d1e1a7106b517808c38399c7636fffc553ebc2fc375b924c643f468b",
+    "sanitized_sha256": "46b7ec1011b223dad0b987db13b97a3a9b32f80e42db96118358bd9fcd0317e5"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-014"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-014"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-014"
+   ],
+   "published": "2026-09-29",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://seee.hust.edu.vn/vi/tin-tuc/2026-09-29_hoc-bong-tai-nang-samsung-2026-lan-2/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-3441174BC6F2": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "56842d1f41779bf73c3460e4842f7e744566828932524432bf93487f82852df1",
+    "sanitized_sha256": "43a9d8d82b5754d96c0799daaf96ac031b23144ec60c848c998a385d293c5458"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-PKU-MTALENTS-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-PKU-MTALENTS-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-PKU-MTALENTS-2026"
+   ],
+   "published": "2026-05-13",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/peking-university-m-talents-summer-school-2026-co-hoi-trai-nghiem-hoc-thuat-quoc-te-danh-cho-sinh-vien-khoi-ky-thuat-va-khoa-hoc-vat-lieu-653439.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-512D48CA2F43": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "0be0e77eb65b23afdd72b00260861100055d0f92a25cd1a84dc88baa3348dbbf",
+    "sanitized_sha256": "c5e7a7d8d6e839594f4aac89b6dbbe5cb08869bde2b0d7a128c27dae225ce516"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-005"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-005"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-005"
+   ],
+   "published": "2026-08-10",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/call-discovernus-semester-2-ay2026-27-aug-dec-2026-scholarship-for-hust-students-653453.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-629430047E9C": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "a71e7611a16db4262ee2d42ad268eb04c1f212d3224ea028d304bd1806300ab7",
+    "sanitized_sha256": "8ee0fa617dd89e5753e3de7e1c8f96fd133910291426bd63a830348259e2d7c7"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-LGE-TRACK-MAR2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-LGE-TRACK-MAR2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-LGE-TRACK-MAR2026"
+   ],
+   "published": "2026-03-16",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://smse.hust.edu.vn/vi/tuyen-dung-hoc-bong/co-hoi-hoc-bong/thong-bao-dang-ky-phong-van-tuyen-dung-va-hoc-bong-lg-track-cung-cong-ty-tnhh-lg-electronics-viet-nam-hai-phong-54.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-760BE70B4D5C": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "3df5c8df462ec903dd74ebde870c85e1a7b6aa1874b2c9566dd4f15a0e767dbd",
+    "sanitized_sha256": "57d3a657dbd363a6b0b741fa3240f6f2395bfb6ebe0fa7610f217b52ac840203"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-COMMTECH-CREATIVE-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-COMMTECH-CREATIVE-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-COMMTECH-ENGINEERING-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-COMMTECH-CREATIVE-2026",
+    "H26-P-COMMTECH-ENGINEERING-2026"
+   ],
+   "published": "2026-05-29",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-ve-chuong-trinh-quoc-te-commtech-camp-highlight-2026-tai-institut-teknologi-sepuluh-nopember-its-indonesia-653446.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-764CEC2D5FEB": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "09d8ad375384d10294df91cb9f762aee0ac31725605189f77bfc0a69045cd98f",
+    "sanitized_sha256": "4fb9d0453fde0618db5847b5b8b8eb1a6293e1c8e49e85d29b37d88a385dc08e"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-SAMSUNG-STP-MASTER-JUL2026"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-SAMSUNG-STP-UG-JUL2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-SAMSUNG-STP-UG-JUL2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-SAMSUNG-STP-MASTER-JUL2026",
+    "H26-P-SAMSUNG-STP-UG-JUL2026"
+   ],
+   "published": "2026-07-06",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://seee.hust.edu.vn/vi/tin-tuc/2026-07-06_hoc-bong-samsung-srv-stp-2026/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-7AAE8FDA6714": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-010": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-010"
+   ],
+   "document_version": {
+    "raw_sha256": "3fd71568937f997abd27c05444cb47f87ec0220792048b35ee41b8c5b3d37d57",
+    "sanitized_sha256": "34f05398ba2eea1924be28c9b6dd1ff5d728277711c25442adbc9429ad8af44a"
+   },
+   "explore_programmes": [
+    "HUST-010"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-010"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-010"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-010"
+    }
+   ],
+   "programmes": [
+    "HUST-010"
+   ],
+   "published": "2026-02-06",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-hoc-bong-va-trao-doi-giao-duc-vi-phat-trien-giai-doan-2-seed-2-2026-2027-653412.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-7BCACEFF456C": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "69c7cadb9b2a40776fafbb9f879b849195a0318f04c2c6be275a4a3258420fcc",
+    "sanitized_sha256": "a60fb91e69944155e9cba112723116c4143b20d41824b04d1193ab6556a420de"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-GUILIN-STUDENT-SUMMER-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-GUILIN-STUDENT-SUMMER-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-GUILIN-STUDENT-SUMMER-2026"
+   ],
+   "published": "2026-06-05",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-dao-tao-tri-tue-nhan-tao-nam-2026-tai-truong-dai-hoc-cong-nghe-dien-tu-que-lam-653447.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-7EDE69D82B84": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "dc104851e65ce03f82c74dc355b1dd73fa358b91300fbdcdeecb3cac8b261fdc",
+    "sanitized_sha256": "c6123af0be203929ca6070f07e31a4f16341fc352d37e285faf2c680a2b1a9a7"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROGRAM-AOTULE-SUMMER-2027"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROGRAM-AOTULE-SUMMER-2027"
+    }
+   ],
+   "programmes": [
+    "C0-PROGRAM-AOTULE-SUMMER-2027"
+   ],
+   "published": "2026-11-05",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-ve-hoc-bong-chuong-trinh-trao-doi-he-tai-vien-khoa-hoc-tokyo-nhat-ban-2027-653463.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-7FC272793098": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "38f60fa04cb9549c2498d4247e3fca73856cc1804354a4da4da2fef34f4f5b0c",
+    "sanitized_sha256": "93c0da0aca7dc61b6af7e52d6573e23e696d857d23540e36f7758c3d5366c24d"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-VIETCOMBANK-SOICT-2025-26"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-VIETCOMBANK-SOICT-2025-26"
+    }
+   ],
+   "programmes": [
+    "H26-P-VIETCOMBANK-SOICT-2025-26"
+   ],
+   "published": "2026-05-07",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://soict.hust.edu.vn/hoc-bong-vietcombank-cho-sinh-vien-truong-cntttt-nam-hoc-2025-2026.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-8175A797FC63": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "183f4f49723bab504588688abb00b5b0ca35c65997b6e6ea01c789a2d055f123",
+    "sanitized_sha256": "4c120ab6a2db2309d23ae006cb8440fcb7452dc58a70613b8c33d0d095fb4bae"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-POSTECH-SUMMER-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-POSTECH-SUMMER-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-POSTECH-SUMMER-2026"
+   ],
+   "published": "2026-02-03",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-postech-summer-program-2026-han-quoc-653409.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-86EF31F9C52E": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "e3b92d019f2bec13a52e03f4407010c1993ab54ff72942e0cf38394250561ae0",
+    "sanitized_sha256": "95e0d2be03d2e3aff94325ea263b10d0a293f76c54a83550ee3b17d0eea6d71a"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-SAMSUNG-SIC-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-SAMSUNG-SIC-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-SAMSUNG-SIC-2026"
+   ],
+   "published": "2026-03-31",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://smse.hust.edu.vn/vi/tuyen-dung-hoc-bong/co-hoi-hoc-bong/thong-bao-sinh-vien-dang-ky-tham-du-chuong-trinh-samsung-innovation-campus-2026-56.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-87238A876681": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-020": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-020"
+   ],
+   "document_version": {
+    "raw_sha256": "24de6087ceda6aa75a15ac7c922409cded6fc70a636c1b73e108a300818396cd",
+    "sanitized_sha256": "d034ad9a3a88383f2572b53a186398368ac48883bb9ea77d3f830279c1b7277f"
+   },
+   "explore_programmes": [
+    "HUST-020"
+   ],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-CAFOSCARI-HONOURS-2026-27"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-CAFOSCARI-HONOURS-2026-27"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-020"
+    }
+   ],
+   "programmes": [
+    "H26-P-CAFOSCARI-HONOURS-2026-27",
+    "HUST-020"
+   ],
+   "published": "2026-02-24",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-ca-foscari-honours-scholarships-2026-2027-653415.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-967AF22801EB": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "42d8cb8ef770179ba0e190835404e9a274b8f20dda573564c50c268c43bc3f48",
+    "sanitized_sha256": "774d6eac246b4a071dc9083cfe7a491a78098c8af68d5ff5d893179c890122ee"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-SAMSUNG-IT3170-2025-1"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-SAMSUNG-IT3170-2025-1"
+    }
+   ],
+   "programmes": [
+    "H26-P-SAMSUNG-IT3170-2025-1"
+   ],
+   "published": "2026-01-08",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://soict.hust.edu.vn/hoc-bong-hoc-phi-samsung-mon-hoc-thuat-toan-ung-dung-it3170-it3170e-ky-2025-1.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-A79ABE8EE150": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-021": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-021"
+   ],
+   "document_version": {
+    "raw_sha256": "a23e74f14495e1edc93dcdae83dbf62d6c5027539bc8f3783a200a42b6d2397b",
+    "sanitized_sha256": "08986d040a64d47ab2674d7440c465f39d47f660cbd17f2154239af5bd76aeaf"
+   },
+   "explore_programmes": [
+    "HUST-021"
+   ],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-019-LMINT"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-019-LMINT"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-021"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-019-LMINT",
+    "HUST-021"
+   ],
+   "published": "2026-02-24",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-hoc-bong-lmint-scholarships-2026-co-hoi-hoc-thac-si-tai-university-of-brescia-italy-653414.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-ADFC96E5BEC2": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "962fa5d87ee0cb5734f0117713198c2c5babd178f376a3e0924add3f8af58580",
+    "sanitized_sha256": "f9afe8079d1c062899b4db568d9a75743168309ed1bd227bc11cb33f1cfd77cd"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-NII-2026-CALL2"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-NII-2026-CALL2"
+    }
+   ],
+   "programmes": [
+    "H26-P-NII-2026-CALL2"
+   ],
+   "published": "2026-09-12",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-thuc-tap-cho-hoc-vien-cao-hoc-nghien-cuu-sinh-tai-vien-tin-hoc-quoc-gia-nhat-ban-nii-2026-dot-2.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-AFDA257344EF": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "0c9038574b9ebcef5a5a6ae2605c47b1197df185cb34ef4c36b0d73dc6c1a4c8",
+    "sanitized_sha256": "fee6f3ce8997620da9b0d38155863adbaebe9a4f07e48302e246353248f22ae1"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-PKU-SUMMER-LAB-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-PKU-SUMMER-LAB-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-PKU-SUMMER-LAB-2026"
+   ],
+   "published": "2026-04-28",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-tin-chuong-trinh-international-summer-lab-project-tai-dai-hoc-bac-kinh-pku-co-hoi-nghien-cuu-quoc-te-danh-cho-sinh-vien-va-nha-khoa-hoc-tre-653436.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-BCC055A39C83": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "7dc5c679469a00ea1692154dc29bdbc2961cbdac7d36600ad65d9a6fcd24d722",
+    "sanitized_sha256": "703fd403157ca44cb5b28fe36b7490e6ce8d0da998a91aa707b91d4dcfc7607e"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-TIANJIN-MEDENG-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-TIANJIN-MEDENG-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-TIANJIN-MEDENG-2026"
+   ],
+   "published": "2026-04-16",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-tianjin-university-international-summer-research-camp-2026-653435.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-CC8F72883745": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "15fe98453fd9c982dc723cda4d7723744ead5d5b33d7526cd8fa0a81ee321c7b",
+    "sanitized_sha256": "c283cd6ff67af70ad0b03aedd52ef3cfe1a8dc1001bb81c09e14256ed0386a93"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-NUS-SPARK-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-NUS-SPARK-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-NUS-SPARK-2026"
+   ],
+   "published": "2026-03-17",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-toan-phan-tham-du-chuong-trinh-khoi-nghiep-tai-singapore-nus-asean-spark-fellowship-2026-653429.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-CD8AB2B2B79C": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-018": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-018"
+   ],
+   "document_version": {
+    "raw_sha256": "f077193ef2cb4349857b3edea078f4a2871ad839bf54af61f5ee6b329c319a53",
+    "sanitized_sha256": "578bad6e7b639b87192afe61a6ab10b0bb702cfae7415589db86b838cf5ccc64"
+   },
+   "explore_programmes": [
+    "HUST-018"
+   ],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-NTU-EECS-2027-28"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-NTU-EECS-2027-28"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-018"
+    }
+   ],
+   "programmes": [
+    "H26-P-NTU-EECS-2027-28",
+    "HUST-018"
+   ],
+   "published": "2026-07-03",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-sau-dai-hoc-653449.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-D1204C386B1F": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "06b280cf1324cd6fb202096b4669baeb8257867263ce9000cb9a2ce113e91a8e",
+    "sanitized_sha256": "c0b14b2015e8834821155bc43d833b9b3c89b13a256c363e922d0e8a55df49c4"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-POSTECH-GYLP-2026-27"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-POSTECH-GYLP-2026-27"
+    }
+   ],
+   "programmes": [
+    "H26-P-POSTECH-GYLP-2026-27"
+   ],
+   "published": "2026-02-03",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-global-young-leader-postech-653408.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-D5D540C50C22": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-029": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-029"
+   ],
+   "document_version": {
+    "raw_sha256": "a4a978f4f6561edb63515aaf5384dc58659cf3e951648c4d191e62789ab5593a",
+    "sanitized_sha256": "a3abe8158b647a55e25a3d33b24d8b0c4593521d9254a0c30c3abe3bcc84a3da"
+   },
+   "explore_programmes": [
+    "HUST-029"
+   ],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-NUS-YFP-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-NUS-YFP-2026"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-029"
+    }
+   ],
+   "programmes": [
+    "H26-P-NUS-YFP-2026",
+    "HUST-029"
+   ],
+   "published": "2026-02-24",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-hoc-bong-young-fellowship-programme-2026-tai-national-university-of-singapore-nus-singapore-653416.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-D82B7F0C2E49": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "d919176cccbbadcfa21b58dff3aedc0d38f4916c739eaefc5bd012014fc024b6",
+    "sanitized_sha256": "422c04f839e5695ae51628f677a0ff2a422714211d2f5dbafa09ca73161f4061"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-DEAKIN-BLUE-MARBLE-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-DEAKIN-BLUE-MARBLE-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-DEAKIN-BLUE-MARBLE-2026"
+   ],
+   "published": "2026-05-08",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-ve-deakin-university-blue-marble-study-tour-2026-co-hoi-trai-nghiem-hoc-thuat-quoc-te-danh-cho-sinh-vien-dhbk-ha-noi-653438.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-EF07F2952494": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "31221cf07315d0ecdc32665227ea11fd36313fbc814f3a8669a343aa7201cf64",
+    "sanitized_sha256": "f99749f809a5b9a421371e0ba897c0a44da236ebd6d7ea5db882e42d946c9406"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-IITGN-JULY-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-IITGN-JULY-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-IITGN-JULY-2026"
+   ],
+   "published": "2026-03-14",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/co-hoi-hoc-tap-sau-dai-hoc-tai-iit-gandhinagar-an-do-nam-2026-2027-653426.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-FC3349E63E2F": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "02e5f81e41e05d79e8ced989bb88f47c729932d657446d06d1076383b1909611",
+    "sanitized_sha256": "5d431e81f5edfdf1904d2dc3af9ed25ada8f3d6c587215ccee2e817c2c388a62"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-CATCANH-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-CATCANH-2026"
+    }
+   ],
+   "programmes": [
+    "H26-P-CATCANH-2026"
+   ],
+   "published": "2026-03-24",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://seee.hust.edu.vn/vi/tin-tuc/2026-03-24_hoc-bong-cat-canh-2026/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-B04-KAGAWA1": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "2eb3835235676000a76ac9c741f9d39b85252b567b926ea4a7633c8373f0d359",
+    "sanitized_sha256": "75a6310a5cb3f57597543dc06c66b7d40ec7c7410318e36cfe2be5694eabd4ca"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-CLC-KAGAWA-2026-27"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-CLC-KAGAWA-2026-27"
+    }
+   ],
+   "programmes": [
+    "H26-P-CLC-KAGAWA-2026-27"
+   ],
+   "published": "2026-10-15",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-chuong-trinh-dao-tao-tieng-nhat-mien-phi-hust-kagawa/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-C3-NATV18": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "417a37bd8af21087de1217ddcd6d4b63bb8108614573e7d2065ac1a0d9301b78",
+    "sanitized_sha256": "212d3ef4717e7826fdb0a1685c0c135b4c9ebeb9e4944e6ed420e143282b3be8"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-NATV-K18-2026-2027"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-NATV-K18-2026-2027"
+    }
+   ],
+   "programmes": [
+    "H26-P-NATV-K18-2026-2027"
+   ],
+   "published": "2026-07-10",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-chuong-trinh-hop-tac-dao-tao-hust-natv-khoa-18-2026-2027/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-C3-NATV18-LAN2": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "70fbc3c2f9d9d3a5d19f52c5a19d9bb87951fadbb608fabc8a818c05211880a7",
+    "sanitized_sha256": "9051f57905ecbe10626b3ee2b59bd7f976ae594cde89016050e30a238df39def"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-NATV-K18-2026-2027"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-NATV-K18-2026-2027"
+    }
+   ],
+   "programmes": [
+    "H26-P-NATV-K18-2026-2027"
+   ],
+   "published": "2026-09-11",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-chuong-trinh-hop-tac-dao-tao-hust-natv-khoa-18-2026-2027-lan-2/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-C3-PHR": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "038c02a15f4882759e577fb24e896ee25941c73f3a58740e61cf2a340452059b",
+    "sanitized_sha256": "86048ab505b2d6800fe545b6079496613f2a938bccc6049dc1ddc96aa8f3821d"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-PHR-LANGUAGE-2026-2028"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-PHR-LANGUAGE-2026-2028"
+    }
+   ],
+   "programmes": [
+    "H26-P-PHR-LANGUAGE-2026-2028"
+   ],
+   "published": "2026-07-23",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/tuyen-sinh-chuong-trinh-hoc-tieng-nhat-mien-phi-hust-phr-nam-2026/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-16F38CF7FB11F6": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "4d8070ae8a6372ca2fb59efe3db6b5970f279a52da81045e6ed54ec90ea7a4ad",
+    "sanitized_sha256": "756151c00dccb643db68887cafb040d0c72bc1358fd6f2a6cd03b29459092a2b"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-CLC-AIDEM-K9-2026-28"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-CLC-AIDEM-K9-2026-28"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-CLC-AIDEM-K9-2026-28"
+   ],
+   "published": "2026-07-28",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-khoa-9-chuong-trinh-hop-tac-dao-tao-tieng-nhat-hust-aidem-2026-2028-2/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-1D26AEE888B3D6": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "e6e130346c8e9301f11997e1627b8a326b3254ee49548e1c306ac50b06e98e88",
+    "sanitized_sha256": "2901a9c6540ecc8962a832f8f1019dc0d35d9e0b73b610db0d0c20099908a7e7"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-DEAKIN-RESEARCH-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-DEAKIN-RESEARCH-2026"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-DEAKIN-RESEARCH-2026"
+   ],
+   "published": "2026-08-08",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-thuc-tap-hop-tac-nghien-cuu-tai-dh-deakin-uc.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-56E74337683634": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "086baeab93dbed8638b1d85cb06c788037b11d5c338461786bb764875b99e8a9",
+    "sanitized_sha256": "910362d328ca085a0a84a5931aa5f37f844979a372a144cf4d90406b86b6de62"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-CLC-LONGHUA-MANDARIN-2026-R2"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-CLC-LONGHUA-MANDARIN-2026-R2"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-CLC-LONGHUA-MANDARIN-2026-R2"
+   ],
+   "published": "2026-05-28",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/thong-bao-ke-hoach-mo-lop-tieng-trung-mien-hoc-phi-dot-2/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-5AA6638B9E8D44": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "08ce6e28337e97693b47b4f66fcb26710e3728f1f4ac90e875347c0916d33474",
+    "sanitized_sha256": "31d956c29f2495caeb2ee5741765adb9cccb5bae60456dc19323ecee3c1cab24"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-GTIP-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-GTIP-2026"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-GTIP-2026"
+   ],
+   "published": "2026-03-26",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://scls.hust.edu.vn/vi/news/thong-bao/tuyen-sinh-vien-tham-gia-du-an-g-tip-2026-han-chot-28-3-641.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-7EDFB4757187E3": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "88599e7fd497310b32e836dbeaac1122cc3d298a33d390df2150d66fa75e3a5a",
+    "sanitized_sha256": "05035a366e04354308f5be2c799e9b55e6273bc5859773d27e22a7fa02c311be"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-TAIWAN-HES-2026"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-TAIWAN-MOE-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-TAIWAN-MOE-2026"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-TAIWAN-HES-2026",
+    "H26-PA-P-TAIWAN-MOE-2026"
+   ],
+   "published": "2026-03-05",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/hoc-bong-dai-loan-co-hoi-vang-chinh-phuc-tri-thuc-quoc-te/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-7F577EFE93D143": {
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "8b2f2f8ac222efdd38dbad1ca6a6d944810b12e0c56c37f9a86429c2f6831ebf",
+    "sanitized_sha256": "01773c5383d076ef69550e052b3f0c02562ba3dd2833f44cc15c98897b6f45b4"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-AGH-NAWA-ENV-2026"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-AGH-NAWA-SOIL-2026"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-AGH-NAWA-SOIL-2026"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-AGH-NAWA-ENV-2026",
+    "H26-PA-P-AGH-NAWA-SOIL-2026"
+   ],
+   "published": "2026-02-05",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/en/cooperation/collaborative-programs/thong-bao-khoa-hoc-danh-cho-sinh-vien-va-hoc-vien-sau-dai-hoc-duoc-tai-tro-boi-du-an-phat-trien-doi-tac-chien-luoc-giua-cac-dai-hoc-ba-lan-va-viet-nam-651440.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-A2BA259CD8298A": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "d5ec8c30ac675d8b90537ab45bd4b32329a2a12c1adf234123083b607d709482",
+    "sanitized_sha256": "cd63ffde5abb6d26e452b9cd4b1323e3b71e0745d3d0c761e6fb95e87df34858"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-CLC-AIDEM-K9-2026-28"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-CLC-AIDEM-K9-2026-28"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-CLC-AIDEM-K9-2026-28"
+   ],
+   "published": "2026-06-17",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-khoa-9-chuong-trinh-hop-tac-dao-tao-tieng-nhat-hust-aidem-2026-2028/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-A9A2F61C6DCF32": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "37f5b53ce7a0b46b6e79df62404da92178f1acc2f287dc51af902b1f2543678f",
+    "sanitized_sha256": "f5aa2a8906377a84a2b2d7fff0063c17961d056b361ea0082eb90cb0985d25b4"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-P-CTSV-204"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-P-CTSV-204"
+    }
+   ],
+   "programmes": [
+    "H26-P-CTSV-204"
+   ],
+   "published": "2026-02-09",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/hoc-bong-khoa-hoc-lay-chung-chi-ielts-5-0-quoc-te-do-quy-ccf-tai-tro/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-D631916101F5E9": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "676704b17fc3cbed6f6c30e529c94b86abd54948b45ca4cbf75106398bb15256",
+    "sanitized_sha256": "0437fe7d0657eb97797f063ad36145fdf97e36304d144097587cf3d11305b491"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-WYOMING-RESEARCH-2026-R2"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-WYOMING-RESEARCH-2026-R2"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-WYOMING-RESEARCH-2026-R2"
+   ],
+   "published": "2026-03-30",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-thuc-tap-nghien-cuu-he-2026-tai-dai-hoc-wyoming-hoa-ky.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-E117C241C8404C": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "a5ee7fc4760ce20de6407344be7326eaaa2b287e3d542a07fa921001d3398e11",
+    "sanitized_sha256": "1fb7c239213a7502cd2c29e7f0d5b1f8f6a0ff962db6f3506ddbc526b594e716"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "H26-PA-P-CLC-LONGHUA-MANDARIN-2026-R1"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "H26-PA-P-CLC-LONGHUA-MANDARIN-2026-R1"
+    }
+   ],
+   "programmes": [
+    "H26-PA-P-CLC-LONGHUA-MANDARIN-2026-R1"
+   ],
+   "published": "2026-04-09",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://clc.hust.edu.vn/thong-bao-ke-hoach-mo-lop-tieng-trung-mien-hoc-phi/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HLK-004": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "fc2ab7bc27eca0077cd37450323c89f658336876f140ecfcb6631e4c8ff76ed3",
+    "sanitized_sha256": "7ea2797fdb5e87c799c0df4cd2589ed10d171bf6f8f33706cbd8c1369cbb0e50"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-034"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-034"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-034"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/uploads/sys/su-kien-noi-bat/2026_06/ouicp-application-guidelines-2026_v2.pdf",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_EXACT_DOCUMENT"
+  },
+  "HLK-019": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "d96afa6aa9b5d77aee296e73e68f062593ad73c986ceda2292831fe4ad2fa9b2",
+    "sanitized_sha256": "c9d9126ae7f3a3157796175d3367a5d44555c344646a87bb1799264b27970553"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-038"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-038"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-038"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://a2ascholarships.iccr.gov.in/assets/site/docs/applicant_guidelines_beforefilling.pdf",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_EXACT_DOCUMENT"
+  },
+  "HLK-022": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "fbfd486643d06ce59413c156a04b764352585c6e54cb5c9ee5be60b43db4ce0a",
+    "sanitized_sha256": "337d901b9bc6ff656e35465c0bbe76e35791ce19fa473e24835079eef27ebb2c"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-038"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-038"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-038"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://a2ascholarships.iccr.gov.in/assets/site/docs/Guidelines_for_university.pdf",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_EXACT_DOCUMENT"
+  },
+  "HUC-001": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "afaaf9f3ac5527cd87890184c38a08c6f9bcca676f25545a8f665ed431b6f89e",
+    "sanitized_sha256": "974d8d5728d9689e094d9c13e6b20eecf9d202909912a4a619c0fc00d546b1be"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROGRAM-AOTULE-SUMMER-2027"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROGRAM-AOTULE-SUMMER-2027"
+    }
+   ],
+   "programmes": [
+    "C0-PROGRAM-AOTULE-SUMMER-2027"
+   ],
+   "published": "2026-11-05",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-ve-hoc-bong-chuong-trinh-trao-doi-he-tai-vien-khoa-hoc-tokyo-nhat-ban-2027-653463.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-003": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "00cf36d52f5e998a813e31310cc1b0acbb663691c70c877f5ec6b3bd95abe92a",
+    "sanitized_sha256": "c39810dd0b4d35c8988316c1f1ed140d515940f04bd7b07eeec281be1ca9be45"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-033"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-033"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-033"
+   ],
+   "published": "2026-09-17",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/su-kien-noi-bat/hop-tac-doi-ngoai-truyen-thong/call-for-erasmus-ka1-credit-mobility-for-hust-students-angel-kanchev-university-of-ruse-bulgaria-2025-2026-654841.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-004": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "6ded9ce481b7e4faaa4463d0ef089fab7c4ef4bfee66fa9a791b96a522c3750a",
+    "sanitized_sha256": "703922999777ed184b07eaf469a6d2a5fcdcfb19521fcc744b8f5237de89f4e3"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-034"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-034"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-034"
+   ],
+   "published": "2026-06-22",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/su-kien-noi-bat/hop-tac-doi-ngoai-truyen-thong/thong-bao-chuong-trinh-hoc-bong-chuong-trinh-trao-doi-sinh-vien-sau-dai-hoc-tai-dai-hoc-osaka-nam-2027-ouicp-2027-654813.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-006": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "1bbcb4f8be7084dcf34166bb2a6400df73c91af29dc2fbf9bc917b208fa7f8ad",
+    "sanitized_sha256": "b30a5cb4b33d3404a92746e7d4cd55d0a5f28943c4eb26b2d2539520214d3fe9"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-036"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-036"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-036"
+   ],
+   "published": "2026-09-23",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-tuyen-sinh-sau-dai-hoc-va-hoc-bong-tai-iit-gandhinagar-an-do-653457.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-007": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "c94cb8b9902c6092ea1e3106922a2994e9c1bbd5ee387a129b73382a58eaba3c",
+    "sanitized_sha256": "4928a1c9e480dc58ff440e53e7364f46936716026a05a36452de6d81b52d749a"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-037"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-037"
+   ],
+   "published": "2026-06-30",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-va-nghien-cuu-tai-dai-hoc-luxembourg-653448.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-008": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "950253101d1707e3d8a604eeacc7bb115dc1db7e9b7295ff4bf7785941261b87",
+    "sanitized_sha256": "49f208788ca9220f5015eb1a360d86d3236fea66cfe79f80d143fe28303bb63c"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-005"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-005"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-005"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://qldt.hust.edu.vn/students/hop-tac-doi-ngoai/5760900611964929",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-010": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "4b57d35fa431c3a975fd72c2d2ad064837ca66f5272607ba06f75a0acefe3051",
+    "sanitized_sha256": "533e324adf81e2a2fc25e1aee6efaf55c56b66758f1f1b10e1ebea5f3b38596e"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-038"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-038"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-038"
+   ],
+   "published": "2026-03-27",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-chinh-phu-an-do-iccr-nam-hoc-2026-2027-653434.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-019": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "850ad7f3598289d7a2f7fa3593fbfec2af1d96400a07da17e16daf824fe16906",
+    "sanitized_sha256": "062c5eb8c3e9d04a12950a998f5514d15f8cc74ea62f872af83196c9a7e5ad30"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-041"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-041"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-041"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://fami.hust.edu.vn/thong-bao-sinh-vien/37954/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-020": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "b9b5b6788f9c89b25edabedf0a04eea9993f43cb302815b20a4bb79765ef23f4",
+    "sanitized_sha256": "5136a26ea7bf3c0d5f252ba2d0ea0cc609797c2d701c69eb5867969d37d71347"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-042"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-042"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-042"
+   ],
+   "published": "2026-08-28",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://fami.hust.edu.vn/thong-bao-sinh-vien/thong-bao-ve-viec-nop-ho-so-de-nghi-xet-cap-hoc-bong-sigma-gold-nam-hoc-2026-2027-cho-sinh-vien-nganh-toan/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-021": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "5c94ca00646e19a01a375e757bf14cc5882ec6394dad6c610de54fd0c21e8bb2",
+    "sanitized_sha256": "fb4c3276716d099d4323dc2382a89eea27b154100eef45727b7be4123d58be91"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-043"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-043"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-043"
+   ],
+   "published": "2026-08-26",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://fami.hust.edu.vn/thong-bao-sinh-vien/2026-1-hoc-bong-thuoc-chuong-trinh-trong-diem-quoc-gia-phat-trien-toan-hoc-giai-doan-2021-2030-hoc-ky-1-nam-hoc-2026-2027/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUST-001": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-001": "EXPLORE_CYCLE_IS_THIS_SOURCE"
+   },
+   "cycles": [
+    "HUST-001"
+   ],
+   "document_version": {
+    "raw_sha256": "eddebdd88e3f887ea6551dcc3b97d3ddde43fa5dd11b26123786c04493919eef",
+    "sanitized_sha256": "8a893881adcef4cc00aa7343d793a101911cb56204a64d32ab057a47f23c444c"
+   },
+   "explore_programmes": [
+    "HUST-001"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-001"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-001"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-001"
+    }
+   ],
+   "programmes": [
+    "HUST-001"
+   ],
+   "published": "2026-05-14",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "HUST-003": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-003": "EXPLORE_CYCLE_IS_THIS_SOURCE"
+   },
+   "cycles": [
+    "HUST-003"
+   ],
+   "document_version": {
+    "raw_sha256": "b7cb96ffb97ae4feeba6e490e20d3ffd284ea2b359addbc12636342f56f7f8ef",
+    "sanitized_sha256": "aa1e1d3e5bb73c65510637506748424f0f210f673a719ac650f1ee02cd9c5b8e"
+   },
+   "explore_programmes": [
+    "HUST-003"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-003"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-003"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-003"
+    }
+   ],
+   "programmes": [
+    "HUST-003"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "HUST-007": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-007": "EXPLORE_CYCLE_IS_THIS_SOURCE"
+   },
+   "cycles": [
+    "HUST-007"
+   ],
+   "document_version": {
+    "raw_sha256": "11d4d8151dc66a39e2bc674d224752df943d2b6db970fac813c00c48c1760ab5",
+    "sanitized_sha256": "54f2e3654f78f6f7ee4d2b8f7721144850df2570e10bae3e72e7975ca5205c61"
+   },
+   "explore_programmes": [
+    "HUST-007"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-007"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-007"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-007"
+    }
+   ],
+   "programmes": [
+    "HUST-007"
+   ],
+   "published": "2026-03-25",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "HUST-008": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-008": "EXPLORE_CYCLE_IS_THIS_SOURCE"
+   },
+   "cycles": [
+    "HUST-008"
+   ],
+   "document_version": {
+    "raw_sha256": "b51d2c3f34d4640915db7c9bd6a8715469767ce0b97a8205a8e68fdd5ac65272",
+    "sanitized_sha256": "a779686f78d324fdc99564c01c4449e727df96a6d8f874be8c53e3d28fd9494c"
+   },
+   "explore_programmes": [
+    "HUST-008"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-008"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-008"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-008"
+    }
+   ],
+   "programmes": [
+    "HUST-008"
+   ],
+   "published": "2026-02-24",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "HUST-040": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-040": "EXPLORE_CYCLE_IS_THIS_SOURCE"
+   },
+   "cycles": [
+    "HUST-040"
+   ],
+   "document_version": {
+    "raw_sha256": "e2ecf44456303c3328d3913c00effec01ed3a6928e4a8be9c8db2d1fb8605ed5",
+    "sanitized_sha256": "4332393426d669a7b1ccae0048411690cf90d7fc65a24fa39bde0077bc0d1046"
+   },
+   "explore_programmes": [
+    "HUST-009"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-009"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-009"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-009"
+    }
+   ],
+   "programmes": [
+    "HUST-009"
+   ],
+   "published": "2026-10-20",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "RC1-SUP-20261114-001": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "ae02acaccec69788a7bba0b8611ba41d7b45d86147af582281acd1a3464c0efd",
+    "sanitized_sha256": "926e048fa988a64976c11b68fa5249223a6956502a2a01f28bc4e88016c453e3"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-045"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-045"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-045"
+   ],
+   "published": "2026-03-09",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/en/cooperation/general-information/call-discovernus-semester-1-ay2026-27-aug-dec-2026-scholarship-for-hust-students-651441.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V21-008": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "4c68f9ba5f5d65937b900719b701509b5188e0646f46a0ad59b1d881764211c4",
+    "sanitized_sha256": "e8dd5013fdc0a5b3a2187744dc99f8eb2c2ff76baf639844d243087d00b54b73"
+   },
+   "explore_programmes": [
+    "HUST-013"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-013"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-013"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-013"
+    }
+   ],
+   "programmes": [
+    "HUST-013"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "V21-009": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "eeea8722e67b587c4311d8d2b108065a9c4fd182c1f9a5a788a8b1650688aaf0",
+    "sanitized_sha256": "a2079f56ba9d4857aecfe9baff148879667e7fed1a119ef6421099fe270833c5"
+   },
+   "explore_programmes": [
+    "HUST-013"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-013"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-013"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-013"
+    }
+   ],
+   "programmes": [
+    "HUST-013"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "V21-019": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "c786e2197e33064f321d4a35fb4e9c9512ab87fefb2d9c02eea9045a09be818f",
+    "sanitized_sha256": "2fc9965885fb0063e3dff8140616d9fbcfa1193ee04f7f57eddafbbdfbdd3031"
+   },
+   "explore_programmes": [
+    "HUST-008"
+   ],
+   "mappings": [
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-008"
+    },
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "HUST-008"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "HUST-008"
+    }
+   ],
+   "programmes": [
+    "HUST-008"
+   ],
+   "published": null,
+   "research_admission": "APPROVED_INTERNAL",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "V22G-004": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "fc99051e0e34a15bc137655f4cabf8f0625192682e6fef7bf1ed48c9f52441bf",
+    "sanitized_sha256": "294c482be6ae86072963c26394191613030b73cc41f0ca32159a4b6468397302"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-014"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-014"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-014"
+   ],
+   "published": "2026-09-21",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-hoc-bong-tai-nang-samsung-2026.html?p=29209",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V22G-005": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "34bdd36dc707e62e2549d9a7d4343a33a49cfe4c575d268c66609696f5db3616",
+    "sanitized_sha256": "cd163322740636984ee4e70d43ce5d66d2bf5959458587c4b9b86cb12e6cd855"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-015"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-015"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-015"
+   ],
+   "published": "2026-10-28",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://smse.hust.edu.vn/vi/news/tin-bai/thong-bao-ve-hoc-bong-giao-su-soon-gil-yoon-nam-2026-269.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V22G-009": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "6d1372f6cf0e2061bf2398ddd5564c8ea75b0ed409f9a4809d1bb347bf5c1a4a",
+    "sanitized_sha256": "b8dd7c7b2b59eeef77cc0c1942f809480d84ca756351ed1acc4e3b1cc1a1af86"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-017"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-017"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-017"
+   ],
+   "published": "2026-02-25",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://smse.hust.edu.vn/vi/tuyen-dung-hoc-bong/co-hoi-hoc-bong/thong-bao-chuong-trinh-hoc-bong-thac-sy-va-tien-sy-gks-g-r-d-track-tai-yeungnam-university-cho-linh-vuc-khoa-hoc-va-ky-thuat-vat-lieu-52.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V22G-020": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "0d1b4a27d2c6aed7ca65b984749c069530b74e1a03aba98223eb6be9cc165c9b",
+    "sanitized_sha256": "dfe0654ad2250f66b06c88143f8aea1cffd175f12d466c37c399e37dc80c5280"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-022"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-022"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-022"
+   ],
+   "published": "2026-10-15",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://scls.hust.edu.vn/vi/news/tuyen-dung-hoc-bong/phan-bon-ca-mau-hat-ngoc-mua-vang-tiep-suc-sinh-vien-bach-khoa-ha-noi-746.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V22G-024": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {},
+   "cycles": [],
+   "document_version": {
+    "raw_sha256": "a4ce7a708936b88ad92982bd87aeb58f72919a1a65170e6256be203af68adb68",
+    "sanitized_sha256": "b2c8f49027358e7ef3e7d6f9e480ef00c383d0092b991c3d3ff2ad6c8adb899e"
+   },
+   "explore_programmes": [],
+   "mappings": [
+    {
+     "basis": "SOURCE_MANIFEST_LITERAL",
+     "programme_id": "C0-PROVISIONAL-023"
+    },
+    {
+     "basis": "WAVE3_COVERAGE_MATRIX",
+     "programme_id": "C0-PROVISIONAL-023"
+    }
+   ],
+   "programmes": [
+    "C0-PROVISIONAL-023"
+   ],
+   "published": "2026-05-15",
+   "research_admission": "APPROVED_INTERNAL",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-dang-ky-tham-gia-chuong-trinh-netherlands-southeast-asia-semiconductor-talent-programme-2026-653442.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  }
+ },
+ "version": "2"
+}

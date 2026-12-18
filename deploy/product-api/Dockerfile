@@ -44,8 +44,8 @@ RUN cd /opt/hf/hub/models--BAAI--bge-m3/snapshots/${BGE_REV} && sha256sum -c --s
 
 # PFR-01/03: product source metadata of the served index (programme/cycle of each source,
 # verified official links). Versioned; built from the source registry, research data unchanged.
-COPY deploy/product-api/product-sources.v1.json /opt/sl/product-sources.v1.json
-ENV SARAG_PRODUCT_SOURCES=/opt/sl/product-sources.v1.json
+COPY deploy/product-api/product-sources.v2.json /opt/sl/product-sources.v2.json
+ENV SARAG_PRODUCT_SOURCES=/opt/sl/product-sources.v2.json
 
 USER app
 EXPOSE 8000

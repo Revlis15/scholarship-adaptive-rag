@@ -252,7 +252,7 @@ def test_public_source_shows_only_verified_https_links() -> None:
         "host": "x.edu",
         "version_note": False,
     }
-    assert s.programmes_of("D") == () and s.cycle_of("D") is None
+    assert s.programmes_of("D") == () and s.cycles_of("D") == ()
     assert s.public_source("unknown") is None
     assert SOURCES.public_source("OSA-27")["version_note"] is True
 
