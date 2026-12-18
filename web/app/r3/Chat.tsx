@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, useRef, type ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
 import { timeText, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, scopeNote, scopeReachesBackend, scopeStamp, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
+import { premiseLines } from "@/lib/r3/premise.mjs";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
@@ -267,6 +268,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
         <div className="a-head"><strong>ScholarLens</strong><span className="a-tags"><TrialBadge labels={t.api.labels} /></span></div>
         <AnswerText t={t} text={t.api.answer ?? ""} labels={new Set(t.api.citations.map((c) => c.label))} />
         {scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
+        {premiseLines(t.api.scope).map((line) => <p className="stamp" key={line}>{line}</p>)}
         <details className="sources">
           <summary className="sources-title">Tài liệu tham khảo ({t.api.citations.length})</summary>
           <ul>
@@ -285,14 +287,24 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
     );
   } else {
     const code = t.api.reason_code;
+    const premise = code === "PREMISE_CONFLICT" ? premiseLines(t.api.scope) : [];
     body = (
       <div className="a">
         <div className="a-head">
           <strong>ScholarLens</strong>
           <span className="a-tags">{t.state === "ABSTAIN" ? <Tag cls="neutral">Chưa đủ bằng chứng</Tag> : <Tag>Cần thêm thông tin</Tag>}<TrialBadge labels={t.api.labels} /></span>
         </div>
-        <h3>{t.api.labels.includes("SYNTHETIC_ONLY") ? "Dữ liệu mô phỏng chưa đủ để trả lời" : "Hãy kiểm tra thông báo chính thức"}</h3>
-        <p>{(code && REASONS[code]) || "Hệ thống không đưa ra câu trả lời."} Điều này không nói lên gì về quy định của HUST; hãy kiểm tra với đơn vị ban hành.</p>
+        {premise.length ? (
+          <>
+            <h3>Cần làm rõ câu hỏi</h3>
+            {premise.map((line) => <p key={line}>{line}</p>)}
+          </>
+        ) : (
+          <>
+            <h3>{t.api.labels.includes("SYNTHETIC_ONLY") ? "Dữ liệu mô phỏng chưa đủ để trả lời" : "Hãy kiểm tra thông báo chính thức"}</h3>
+            <p>{(code && REASONS[code]) || "Hệ thống không đưa ra câu trả lời."} Điều này không nói lên gì về quy định của HUST; hãy kiểm tra với đơn vị ban hành.</p>
+          </>
+        )}
         {scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
 
         <HustPointers t={t} m={m} />

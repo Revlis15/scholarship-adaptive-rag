@@ -32,10 +32,12 @@ export type ApiAnswer = {
   build_id: string;
   diagnostics: Record<string, unknown>;
   /** PFR-01/02: how the product layer limited the evidence of this answer. */
-  scope?: { applied: string; programme_id: string | null; cycle_id: string | null; cycle_filter: string | null; entities: string[]; not_found: string[]; comparison: boolean };
+  scope?: { applied: string; programme_id: string | null; cycle_id: string | null; cycle_filter: string | null; entities: string[]; not_found: string[]; comparison: boolean; premise?: PremiseFinding[] };
   /** PFR-04: a guest answer's sealed provenance, sent back with it as history. */
   historyRef?: string;
 };
+/** PDA-05: a fact of the verified catalogue checked against the question's premise. */
+export type PremiseFinding = { kind: string; programme_id?: string; programme?: string; verified?: unknown; asked?: unknown };
 export function validApiAnswer(d: unknown, required?: string[]): d is ApiAnswer;
 export type ApiFailure = {
   kind: "error";

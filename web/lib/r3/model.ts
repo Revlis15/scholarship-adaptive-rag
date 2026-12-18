@@ -173,6 +173,7 @@ export const REASONS = table<string>({
   ENTITY_NOT_IN_SCOPE: "Tài liệu của chương trình đang chọn không nhắc tới nội dung bạn hỏi.",
   SCOPE_CONFLICT: "Câu hỏi nhắc tới một chương trình khác với chương trình đang chọn. Hãy chọn đúng chương trình, hoặc bỏ phạm vi, rồi hỏi lại.",
   SCOPE_NO_SOURCES: "Chương trình hoặc kỳ tuyển đang chọn chưa có tài liệu trong Chat AI.",
+  PREMISE_CONFLICT: "Câu hỏi có một giả định không khớp với danh mục chương trình đã xác minh.",
   INSUFFICIENT_CONTEXT_BUDGET: "Bằng chứng vượt quá giới hạn ngữ cảnh.",
   MODEL_REPORTED_INSUFFICIENT: "Bằng chứng tìm được không đủ để trả lời câu hỏi này.",
   INVALID_CITATION: "Câu trả lời bị từ chối vì trích dẫn nguồn không hợp lệ.",
