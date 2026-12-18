@@ -50,6 +50,7 @@ from sarag.app.history_contract import (
     REQUEST_BODY_BYTES,
 )
 from sarag.app.pg_rag import PgRag
+from sarag.app.product_scope import ProductSources
 from sarag.app.replay import PgReplayStore, ReplayStore, ReplayUnavailable
 from sarag.contracts.errors import ContractError, ErrorCode
 from sarag.domain.answer.llm import ExtractiveTestLLM
@@ -189,11 +190,18 @@ def create_app(
                 )
             from sarag.jobs.cli import load_pipeline
 
+            # PFR-01/03: product source metadata of the served index (programme/cycle scope,
+            # verified source links). Configured but unreadable or for another index: no start.
+            sources_path = os.environ.get("SARAG_PRODUCT_SOURCES")
+            product_sources = (
+                ProductSources.load(sources_path, api.rag_index_id) if sources_path else None
+            )
             pg = PgRag(
                 api.rag_database_url.get_secret_value(),
                 api.rag_index_id,
                 load_pipeline(api.rag_pipeline),
                 publication_approved_index=os.environ.get("SARAG_RAG_PUBLICATION_APPROVED_INDEX"),
+                sources=product_sources,
             )
             if os.environ.get("SARAG_RAG_PRELOAD", "1") == "1":
                 _preload(pg)
@@ -438,12 +446,13 @@ def create_app(
             log.warning("trace=%s dispatch replayed", trace_id)
             return _error(409, "DISPATCH_REPLAYED", trace_id, "dispatch already used")
         history = [h.model_dump(exclude_none=True) for h in req.history]
+        scope = req.scope.model_dump() if req.scope is not None else None
         log.info(
             "trace=%s dispatch=%s tokens=%s", trace_id, dispatch.reservation_id, dispatch.tokens
         )
         try:
             result = await run_in_threadpool(
-                pgrag.answer, req.query, history, gen, dispatch.tokens, trace_id
+                pgrag.answer, req.query, history, gen, dispatch.tokens, trace_id, scope
             )
         except GenerationError as exc:
             status = GENERATION_STATUS.get(exc.code, 502)
@@ -485,6 +494,19 @@ class ProvenanceRequest(BaseModel):
     documents: tuple[DocumentId, ...] = Field(max_length=PROVENANCE_BATCH)
 
 
+ScopeId = Annotated[str, StringConstraints(pattern=r"^[A-Z0-9][A-Z0-9-]{1,31}$")]
+
+
+class AnswerScope(BaseModel):
+    """PFR-01: the programme (and cycle) the learner chose, validated by the BFF against the
+    approved publication. The API limits evidence to that programme's documents."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    programme_id: ScopeId
+    cycle_id: ScopeId | None = None
+
+
 class AnswerRequest(BaseModel):
     """The BFF's chat call: the question and the newest history turns that fit the contract."""
 
@@ -492,6 +514,7 @@ class AnswerRequest(BaseModel):
 
     query: str = Field(min_length=1, max_length=1000)
     history: tuple[HistoryTurn, ...] = Field(default=(), max_length=HISTORY_MESSAGES)
+    scope: AnswerScope | None = None
 
 
 def _preload(pg: PgRag) -> None:

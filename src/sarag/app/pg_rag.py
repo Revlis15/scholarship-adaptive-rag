@@ -51,17 +51,30 @@ import time
 import unicodedata
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
 from sarag.app.generation import GroundedGenerator, public_usage
 from sarag.app.history_contract import MAX_DEPENDENCIES
+from sarag.app.product_scope import (
+    ProductSources,
+    ScopeDecision,
+    inherited_programme,
+    interleave,
+    resolve,
+    terms,
+)
 from sarag.jobs.synthetic_registry import all_synthetic
 from sarag.pipeline.config import PipelineConfig
 from sarag.pipeline.context import ContextPack, Evidence, assemble_context_batch
 from sarag.pipeline.embedding import LocalModelEmbedder, make_embedder
 from sarag.pipeline.retrieval import Retriever
 from sarag.storage.postgres import PgIndexSearch, index_identity
+
+# The product scope decision of the ``answer`` call running in this thread (PFR-01/02). A context
+# variable, not an argument, so ``_retrieve(query)`` keeps one signature for every caller.
+_SCOPE: ContextVar[ScopeDecision | None] = ContextVar("sl_product_scope", default=None)
 
 
 class IndexBindingError(RuntimeError):
@@ -184,6 +197,7 @@ class PgRag:
         env: Mapping[str, str] | None = None,
         clock: Callable[[], float] = time.perf_counter,
         publication_approved_index: str | None = None,
+        sources: ProductSources | None = None,
     ) -> None:
         if pipeline.embedding.provider not in ("hashing_test", "sentence_transformers"):
             raise ValueError("the synthetic RAG backend uses a local or test embedder only")
@@ -204,6 +218,11 @@ class PgRag:
         self._conn: Any = None
         self._search: PgIndexSearch | None = None
         self._titles: dict[str, str] = {}
+        # Product layer (PFR-01/02/03): source metadata of this index, words per served document,
+        # the document of each member chunk. Never part of the research pipeline.
+        self._sources = sources if sources is not None and sources.index_id == index_id else None
+        self._doc_terms: dict[str, frozenset[str]] = {}
+        self._chunk_doc: dict[str, str] = {}
         self._df: dict[str, int] = {}
         self._n_chunks = 0
         self._generation = 0
@@ -276,12 +295,16 @@ class PgRag:
         """Caches of one policy generation: titles (this index only), term statistics, BM25."""
         search.reset_cache()
         self._titles = search.titles()
-        texts = search.member_texts()
+        rows = search.member_document_texts()
         df: dict[str, int] = {}
-        for text in texts:
+        doc_words: dict[str, set[str]] = {}
+        for _, doc, text in rows:
             for w in set(words(text)):
                 df[w] = df.get(w, 0) + 1
-        self._df, self._n_chunks = df, len(texts)
+            doc_words.setdefault(doc, set()).update(terms(text))
+        self._df, self._n_chunks = df, len(rows)
+        self._doc_terms = {d: frozenset(ws) for d, ws in doc_words.items()}
+        self._chunk_doc = {cid: doc for cid, doc, _ in rows}
 
     def _current(self) -> PgIndexSearch:
         """Per request (lock held): the open index, its policy re-read, caches current."""
@@ -327,14 +350,37 @@ class PgRag:
             "llm": {"model_id": "extractive-test-double", "backend": "TEST_DOUBLE"},
         }
 
+    def _decide(
+        self,
+        query: str,
+        scope: Mapping[str, str | None] | None,
+        history: Sequence[Mapping[str, Any]],
+    ) -> ScopeDecision:
+        """Product evidence eligibility for one question, on the current index caches."""
+        scope = scope or {}
+        with self._lock:
+            self._current()
+            return resolve(
+                query,
+                programme_id=scope.get("programme_id"),
+                cycle_id=scope.get("cycle_id"),
+                inherited=inherited_programme(history, self.index_ref, self._sources),
+                doc_terms=self._doc_terms,
+                sources=self._sources,
+            )
+
     def _retrieve(
         self, query: str
     ) -> tuple[Any, ContextPack, dict[str, str], dict[str, float], dict[str, Any]]:
+        decision = _SCOPE.get()
         with self._lock:
             t0 = self._clock()
             search = self._current()
+            dense: Any = search
+            if decision is not None and decision.groups is not None:
+                dense = _Scoped(search, decision.groups, self._chunk_doc)
             retriever = Retriever(
-                self.pipeline, lexical=search, dense=search, embedder=self._embedder
+                self.pipeline, lexical=dense, dense=dense, embedder=self._embedder
             )
             outcome = retriever.retrieve(query)
             t1 = self._clock()
@@ -374,10 +420,28 @@ class PgRag:
         generator: GroundedGenerator,
         budget_tokens: int,
         trace_id: uuid.UUID,
+        scope: Mapping[str, str | None] | None = None,
     ) -> dict[str, Any]:
         """``/api/v1/answer``: retrieval -> context -> one LLMPort call -> checked citations, plus
         the usage the BFF settles its reservation with. No evidence: ABSTAIN, no model call."""
-        _, full, titles, _, diagnostics = self._retrieve(query)
+        decision = self._decide(query, scope, history)
+        public_scope = decision.public()
+        if decision.reason is not None:
+            # Ineligible before retrieval (PFR-02): no evidence, no model call.
+            with self._lock:
+                titles = dict(self._titles)
+            out = self._result(trace_id, None, [], decision.reason, titles, {"hits": 0})
+            return {
+                **out,
+                "scope": public_scope,
+                "usage": {"input_tokens": 0, "output_tokens": 0, "source": "none"},
+                "provenance": self._provenance([]),
+            }
+        token = _SCOPE.set(decision)
+        try:
+            _, full, titles, _, diagnostics = self._retrieve(query)
+        finally:
+            _SCOPE.reset(token)
         # Only evidence that can be cited (it has a source locator) is shown to the model.
         candidates = [e for e in full.evidence if e.locators]
         diagnostics["generation"] = generator.spec
@@ -408,13 +472,16 @@ class PgRag:
             out = self._result(trace_id, None, [], reason, titles, diagnostics)
             return {
                 **out,
+                "scope": public_scope,
                 "usage": {"input_tokens": 0, "output_tokens": 0, "source": "none"},
                 "provenance": self._provenance([]),
             }
         # F2: what the model receives, recorded on the server, independent of what it will cite:
         # the evidence documents plus the complete dependency sets of the history turns kept.
         pack_docs = {e.document_id for e in pack.evidence}
-        turns, history_docs, left_out = self._fit_history(history, valid_docs, pack_docs)
+        turns, history_docs, left_out = self._fit_history(
+            history, valid_docs, pack_docs, decision.history_scope
+        )
         if left_out:
             diagnostics["history_left_out"] = left_out
         dispatched = [e.chunk_id for e in pack.evidence]
@@ -429,11 +496,16 @@ class PgRag:
         if not self._still_allowed(dispatched, history_docs):
             diagnostics["revoked_before_response"] = True
             out = self._result(trace_id, None, [], "SOURCE_REVOKED", titles, diagnostics)
-            return {**out, "usage": public_usage(g), "provenance": provenance}
+            return {
+                **out,
+                "scope": public_scope,
+                "usage": public_usage(g),
+                "provenance": provenance,
+            }
         out = self._result(
             trace_id, g.answer, g.cited, g.reason or "NO_EVIDENCE", titles, diagnostics
         )
-        return {**out, "usage": public_usage(g), "provenance": provenance}
+        return {**out, "scope": public_scope, "usage": public_usage(g), "provenance": provenance}
 
     def _provenance(self, documents: list[str]) -> dict[str, Any]:
         return {"index_id": self.index_id, "index_ref": self.index_ref, "documents": documents}
@@ -459,6 +531,7 @@ class PgRag:
         history: Sequence[Mapping[str, Any]],
         valid_docs: set[str],
         pack_docs: set[str],
+        eligible: frozenset[str] | None = None,
     ) -> tuple[list[dict[str, str]], set[str], int]:
         """The prompt history and the documents it adds to the answer's dependencies (F2).
 
@@ -490,6 +563,10 @@ class PgRag:
                 (index is None and not sources)
                 or (index == self.index_ref and set(sources) <= valid_docs)
             )
+            # Product scope (PFR-01 F): an earlier answer about documents outside this question's
+            # eligible set (another programme) is not carried into the prompt.
+            if usable and eligible is not None and sources and not set(sources) & eligible:
+                usable = False
             if usable and len(pack_docs | deps | set(sources or ())) > self.max_dependencies:
                 ended, usable = True, False
             if not usable:
@@ -532,6 +609,10 @@ class PgRag:
                     "label": e.label,
                     "excerpt": e.text[:300],
                     "source_label": titles.get(e.document_id, e.document_id),
+                    # PFR-03: public source facts; the official link only where verified.
+                    "source": (
+                        self._sources.public_source(e.document_id) if self._sources else None
+                    ),
                     "span_refs": list(e.locators),  # every element the chunk spans
                     "anchor": {
                         "citation_id": str(uuid.uuid4()),
@@ -579,3 +660,22 @@ def _extract(weight: Mapping[str, float], pack: ContextPack) -> tuple[str | None
         top = max(sentences, key=lambda x: (share(weight, covered(weight, x)), -len(x)))
         lines.append(f"- {top} [{e.label}]")
     return "Theo các tài liệu tổng hợp đã lập chỉ mục:\n" + "\n".join(lines), chosen
+
+
+class _Scoped:
+    """The served index seen through one product scope decision: dense search per group of
+    eligible documents, interleaved by rank; lexical hits filtered to the eligible documents."""
+
+    def __init__(
+        self, search: PgIndexSearch, groups: Sequence[frozenset[str]], chunk_doc: Mapping[str, str]
+    ) -> None:
+        self._search, self._groups, self._chunk_doc = search, list(groups), chunk_doc
+        self._eligible = frozenset().union(*groups)
+
+    def search_dense(self, vector: Sequence[float], k: int) -> list[tuple[str, float]]:
+        lists = [self._search.search_dense(vector, k, documents=sorted(g)) for g in self._groups]
+        return interleave(lists, k)
+
+    def search_lexical(self, query: str, k: int) -> list[tuple[str, float]]:
+        hits = self._search.search_lexical(query, max(k, len(self._chunk_doc)))
+        return [h for h in hits if self._chunk_doc.get(h[0]) in self._eligible][:k]

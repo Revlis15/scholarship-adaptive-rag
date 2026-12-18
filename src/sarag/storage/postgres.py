@@ -811,20 +811,35 @@ class PgIndexSearch:
     def member_texts(self) -> list[str]:
         return [r[0] for r in self._c.execute("SELECT c.text" + self._MEMBERS, (self._index,))]
 
+    def member_document_texts(self) -> list[tuple[str, str, str]]:
+        """(chunk_id, document_id, text) of every member chunk of an ADMITTED document."""
+        rows = self._c.execute(
+            "SELECT c.chunk_id, c.document_id, c.text" + self._MEMBERS, (self._index,)
+        ).fetchall()
+        return [(r[0], r[1], r[2]) for r in rows]
+
     def reset_cache(self) -> None:
         self._lexical = None
 
     # ---- retrieval ------------------------------------------------------------------------
-    def search_dense(self, vector: Sequence[float], k: int) -> Ranked:
+    def search_dense(
+        self, vector: Sequence[float], k: int, documents: Sequence[str] | None = None
+    ) -> Ranked:
+        """Nearest member chunks; with ``documents``, only chunks of those documents (product
+        evidence eligibility, ``sarag.app.product_scope``). Membership and admission as always."""
         dim = self._dim
+        only = " AND c.document_id = ANY(%s)" if documents is not None else ""
+        params: tuple[Any, ...] = (_vector_literal(vector), self._index, self._model)
+        if documents is not None:
+            params += (list(documents),)
         rows = self._c.execute(
             f"SELECT c.chunk_id, 1 - (e.embedding::vector({dim}) <=> %s::vector({dim})) AS score"
             f" FROM rag.chunk_embeddings e JOIN rag.chunks c USING (chunk_id)"
             f" JOIN rag.index_members m ON m.chunk_set_id = c.chunk_set_id AND m.index_id = %s"
             f" JOIN rag.documents d ON d.document_id = c.document_id AND d.admission = 'ADMITTED'"
-            f" WHERE e.model_key = %s"
+            f" WHERE e.model_key = %s{only}"
             f" ORDER BY e.embedding::vector({dim}) <=> %s::vector({dim}), c.chunk_id LIMIT %s",
-            (_vector_literal(vector), self._index, self._model, _vector_literal(vector), k),
+            (*params, _vector_literal(vector), k),
         ).fetchall()
         return [(r[0], float(r[1])) for r in rows]
 

@@ -131,6 +131,7 @@ class FakeRag:
 
     def __init__(self) -> None:
         self.answer_calls: list[tuple[Any, ...]] = []
+        self.scopes: list[Any] = []
         self.ask_calls = 0
         self.fail: Exception | None = None
 
@@ -141,10 +142,19 @@ class FakeRag:
         self.ask_calls += 1
         return {"action": "ABSTAIN", "answer": None, "reason_code": "NO_EVIDENCE", "citations": []}
 
-    def answer(self, query: str, history: Any, gen: Any, tokens: int, trace_id: uuid.UUID) -> Any:
+    def answer(
+        self,
+        query: str,
+        history: Any,
+        gen: Any,
+        tokens: int,
+        trace_id: uuid.UUID,
+        scope: Any = None,
+    ) -> Any:
         if self.fail:
             raise self.fail
         self.answer_calls.append((query, history, tokens))
+        self.scopes.append(scope)
         return {"action": "ANSWER", "answer": "x [E1]", "citations": [], "usage": {}}
 
 
@@ -281,3 +291,27 @@ def test_mode_must_match_the_model_backend() -> None:
     with pytest.raises(ValueError):
         GroundedGenerator(ExtractiveTestLLM(), mode="gemini")
     assert GroundedGenerator(ExtractiveTestLLM()).mode == "test-double"
+
+
+def test_answer_scope_reaches_retrieval_and_is_validated() -> None:
+    """PFR-01: the BFF's validated programme/cycle reaches PgRag.answer; malformed or extra scope
+    fields are refused before the reservation is consumed."""
+    rag = FakeRag()
+    c = _client(rag)
+    body = {"query": "Điều kiện?", "scope": {"programme_id": "HUST-009", "cycle_id": "HUST-040"}}
+    r = _post(c, body, rid=str(uuid.uuid4()), tok=3000, gen="test-double")
+    assert r.status_code == 200, r.text
+    assert rag.scopes == [{"programme_id": "HUST-009", "cycle_id": "HUST-040"}]
+    r = _post(c, {"query": "Điều kiện?"}, rid=str(uuid.uuid4()), tok=3000, gen="test-double")
+    assert r.status_code == 200 and rag.scopes[-1] is None
+    for bad in (
+        {"programme_id": "hust-009"},
+        {"programme_id": "HUST-009", "cycle_id": "../x"},
+        {"programme_id": "HUST-009", "documents": ["HUST-005"]},
+        {"cycle_id": "HUST-040"},
+    ):
+        r = _post(
+            c, {"query": "q", "scope": bad}, rid=str(uuid.uuid4()), tok=3000, gen="test-double"
+        )
+        assert r.status_code == 422, bad
+    assert len(rag.scopes) == 2

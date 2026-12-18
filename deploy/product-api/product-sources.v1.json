@@ -1,0 +1,877 @@
+{
+ "format": "sl-product-source-metadata",
+ "index_id": "sl-product-hust-strict79-bgem3-v1",
+ "note": "Product-only metadata (PFR-01/03). Built from the frozen corpus + registry manifests by reconcile_sources.py; research artifacts unchanged.",
+ "sources": {
+  "DOC-005": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-007"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-008": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-014"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-012": {
+   "cycle": "HUST-016",
+   "cycle_basis": "MANIFEST_LITERAL_EQUALS_EXPLORE_LABEL",
+   "programmes": [
+    "HUST-016"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-015": {
+   "cycle": "HUST-040",
+   "cycle_basis": "MANIFEST_LITERAL_EQUALS_EXPLORE_LABEL",
+   "programmes": [
+    "HUST-009"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-021": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-002"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-022": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-015"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "DOC-026": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-039"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "H26-A-029B90C619CA": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-PKU-CS-SUMMER-2026"
+   ],
+   "published": "2026-04-28",
+   "url": "https://soict.hust.edu.vn/co-hoi-tham-gia-summer-camp-2026-cua-truong-dai-hoc-bac-kinh.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-02D3A0BB1BF6": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-FULBRIGHT-VSR-2027"
+   ],
+   "published": "2026-05-20",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-gia-han-thoi-gian-nop-ho-so-hoc-bong-nghien-cuu-sinh-fulbright-toan-phan-tai-hoa-ky-nam-hoc-2027-653443.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-0C13722929ED": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-AYSEAS-2026"
+   ],
+   "published": "2026-05-14",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/chuong-trinh-trao-doi-sinh-vien-science-tokyo-ayseas-2026-tai-indonesia-tu-tuc-653440.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-1475F4C2699D": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-AGH-MECHATRONICS-2027"
+   ],
+   "published": "2026-11-09",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-dang-ky-tham-gia-khoa-hoc-quoc-te-tai-dai-hoc-agh-krakow-ba-lan-nam-2027-653464.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-1C29BBD59D91": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-CHINA-AUN-2026-27"
+   ],
+   "published": "2026-02-03",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-china-aun-scholarship-2026-2027-tai-trung-quoc-653411.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-2C79537F8EC1": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-NII-2026-CALL1"
+   ],
+   "published": "2026-02-26",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-thuc-tap-cho-hoc-vien-cao-hoc-nghien-cuu-sinh-tai-vien-tin-hoc-quoc-gia-nhat-ban-nii-2026-dot-1.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-3385E73CE789": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-014"
+   ],
+   "published": "2026-09-29",
+   "url": "https://seee.hust.edu.vn/vi/tin-tuc/2026-09-29_hoc-bong-tai-nang-samsung-2026-lan-2/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-3441174BC6F2": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-PKU-MTALENTS-2026"
+   ],
+   "published": "2026-05-13",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/peking-university-m-talents-summer-school-2026-co-hoi-trai-nghiem-hoc-thuat-quoc-te-danh-cho-sinh-vien-khoi-ky-thuat-va-khoa-hoc-vat-lieu-653439.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-512D48CA2F43": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-005"
+   ],
+   "published": "2026-08-10",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/call-discovernus-semester-2-ay2026-27-aug-dec-2026-scholarship-for-hust-students-653453.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-629430047E9C": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-LGE-TRACK-MAR2026"
+   ],
+   "published": "2026-03-16",
+   "url": "https://smse.hust.edu.vn/vi/tuyen-dung-hoc-bong/co-hoi-hoc-bong/thong-bao-dang-ky-phong-van-tuyen-dung-va-hoc-bong-lg-track-cung-cong-ty-tnhh-lg-electronics-viet-nam-hai-phong-54.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-760BE70B4D5C": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-COMMTECH-CREATIVE-2026"
+   ],
+   "published": "2026-05-29",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-ve-chuong-trinh-quoc-te-commtech-camp-highlight-2026-tai-institut-teknologi-sepuluh-nopember-its-indonesia-653446.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-764CEC2D5FEB": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-SAMSUNG-STP-UG-JUL2026"
+   ],
+   "published": "2026-07-06",
+   "url": "https://seee.hust.edu.vn/vi/tin-tuc/2026-07-06_hoc-bong-samsung-srv-stp-2026/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-7AAE8FDA6714": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-010"
+   ],
+   "published": "2026-02-06",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-hoc-bong-va-trao-doi-giao-duc-vi-phat-trien-giai-doan-2-seed-2-2026-2027-653412.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-7BCACEFF456C": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-GUILIN-STUDENT-SUMMER-2026"
+   ],
+   "published": "2026-06-05",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-dao-tao-tri-tue-nhan-tao-nam-2026-tai-truong-dai-hoc-cong-nghe-dien-tu-que-lam-653447.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-7EDE69D82B84": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROGRAM-AOTULE-SUMMER-2027"
+   ],
+   "published": "2026-11-05",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-ve-hoc-bong-chuong-trinh-trao-doi-he-tai-vien-khoa-hoc-tokyo-nhat-ban-2027-653463.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-7FC272793098": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-VIETCOMBANK-SOICT-2025-26"
+   ],
+   "published": "2026-05-07",
+   "url": "https://soict.hust.edu.vn/hoc-bong-vietcombank-cho-sinh-vien-truong-cntttt-nam-hoc-2025-2026.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-8175A797FC63": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-POSTECH-SUMMER-2026"
+   ],
+   "published": "2026-02-03",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-postech-summer-program-2026-han-quoc-653409.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-86EF31F9C52E": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-SAMSUNG-SIC-2026"
+   ],
+   "published": "2026-03-31",
+   "url": "https://smse.hust.edu.vn/vi/tuyen-dung-hoc-bong/co-hoi-hoc-bong/thong-bao-sinh-vien-dang-ky-tham-du-chuong-trinh-samsung-innovation-campus-2026-56.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-87238A876681": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-CAFOSCARI-HONOURS-2026-27"
+   ],
+   "published": "2026-02-24",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-ca-foscari-honours-scholarships-2026-2027-653415.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-967AF22801EB": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-SAMSUNG-IT3170-2025-1"
+   ],
+   "published": "2026-01-08",
+   "url": "https://soict.hust.edu.vn/hoc-bong-hoc-phi-samsung-mon-hoc-thuat-toan-ung-dung-it3170-it3170e-ky-2025-1.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-A79ABE8EE150": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-019-LMINT"
+   ],
+   "published": "2026-02-24",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-hoc-bong-lmint-scholarships-2026-co-hoi-hoc-thac-si-tai-university-of-brescia-italy-653414.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-ADFC96E5BEC2": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-NII-2026-CALL2"
+   ],
+   "published": "2026-09-12",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-thuc-tap-cho-hoc-vien-cao-hoc-nghien-cuu-sinh-tai-vien-tin-hoc-quoc-gia-nhat-ban-nii-2026-dot-2.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-AFDA257344EF": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-PKU-SUMMER-LAB-2026"
+   ],
+   "published": "2026-04-28",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-tin-chuong-trinh-international-summer-lab-project-tai-dai-hoc-bac-kinh-pku-co-hoi-nghien-cuu-quoc-te-danh-cho-sinh-vien-va-nha-khoa-hoc-tre-653436.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-BCC055A39C83": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-TIANJIN-MEDENG-2026"
+   ],
+   "published": "2026-04-16",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-tianjin-university-international-summer-research-camp-2026-653435.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-CC8F72883745": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-NUS-SPARK-2026"
+   ],
+   "published": "2026-03-17",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-toan-phan-tham-du-chuong-trinh-khoi-nghiep-tai-singapore-nus-asean-spark-fellowship-2026-653429.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-CD8AB2B2B79C": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-NTU-EECS-2027-28"
+   ],
+   "published": "2026-07-03",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-sau-dai-hoc-653449.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-D1204C386B1F": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-POSTECH-GYLP-2026-27"
+   ],
+   "published": "2026-02-03",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-global-young-leader-postech-653408.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-D5D540C50C22": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-NUS-YFP-2026"
+   ],
+   "published": "2026-02-24",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-chuong-trinh-hoc-bong-young-fellowship-programme-2026-tai-national-university-of-singapore-nus-singapore-653416.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-D82B7F0C2E49": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-DEAKIN-BLUE-MARBLE-2026"
+   ],
+   "published": "2026-05-08",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-ve-deakin-university-blue-marble-study-tour-2026-co-hoi-trai-nghiem-hoc-thuat-quoc-te-danh-cho-sinh-vien-dhbk-ha-noi-653438.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-EF07F2952494": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-IITGN-JULY-2026"
+   ],
+   "published": "2026-03-14",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/co-hoi-hoc-tap-sau-dai-hoc-tai-iit-gandhinagar-an-do-nam-2026-2027-653426.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-A-FC3349E63E2F": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-CATCANH-2026"
+   ],
+   "published": "2026-03-24",
+   "url": "https://seee.hust.edu.vn/vi/tin-tuc/2026-03-24_hoc-bong-cat-canh-2026/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-B04-KAGAWA1": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-CLC-KAGAWA-2026-27"
+   ],
+   "published": "2026-10-15",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-chuong-trinh-dao-tao-tieng-nhat-mien-phi-hust-kagawa/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-C3-NATV18": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-NATV-K18-2026-2027"
+   ],
+   "published": "2026-07-10",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-chuong-trinh-hop-tac-dao-tao-hust-natv-khoa-18-2026-2027/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-C3-NATV18-LAN2": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-NATV-K18-2026-2027"
+   ],
+   "published": "2026-09-11",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-chuong-trinh-hop-tac-dao-tao-hust-natv-khoa-18-2026-2027-lan-2/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-C3-PHR": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-PHR-LANGUAGE-2026-2028"
+   ],
+   "published": "2026-07-23",
+   "url": "https://clc.hust.edu.vn/tuyen-sinh-chuong-trinh-hoc-tieng-nhat-mien-phi-hust-phr-nam-2026/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-16F38CF7FB11F6": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-CLC-AIDEM-K9-2026-28"
+   ],
+   "published": "2026-07-28",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-khoa-9-chuong-trinh-hop-tac-dao-tao-tieng-nhat-hust-aidem-2026-2028-2/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-1D26AEE888B3D6": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-DEAKIN-RESEARCH-2026"
+   ],
+   "published": "2026-08-08",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-thuc-tap-hop-tac-nghien-cuu-tai-dh-deakin-uc.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-56E74337683634": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-CLC-LONGHUA-MANDARIN-2026-R2"
+   ],
+   "published": "2026-05-28",
+   "url": "https://clc.hust.edu.vn/thong-bao-ke-hoach-mo-lop-tieng-trung-mien-hoc-phi-dot-2/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-5AA6638B9E8D44": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-GTIP-2026"
+   ],
+   "published": "2026-03-26",
+   "url": "https://scls.hust.edu.vn/vi/news/thong-bao/tuyen-sinh-vien-tham-gia-du-an-g-tip-2026-han-chot-28-3-641.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-7EDFB4757187E3": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-TAIWAN-MOE-2026"
+   ],
+   "published": "2026-03-05",
+   "url": "https://clc.hust.edu.vn/hoc-bong-dai-loan-co-hoi-vang-chinh-phuc-tri-thuc-quoc-te/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-7F577EFE93D143": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-AGH-NAWA-SOIL-2026"
+   ],
+   "published": "2026-02-05",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "AMBIGUOUS_MAPPING"
+  },
+  "H26-PA-A2BA259CD8298A": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-CLC-AIDEM-K9-2026-28"
+   ],
+   "published": "2026-06-17",
+   "url": "https://clc.hust.edu.vn/thong-bao-tuyen-sinh-khoa-9-chuong-trinh-hop-tac-dao-tao-tieng-nhat-hust-aidem-2026-2028/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-A9A2F61C6DCF32": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-P-CTSV-204"
+   ],
+   "published": "2026-02-09",
+   "url": "https://clc.hust.edu.vn/hoc-bong-khoa-hoc-lay-chung-chi-ielts-5-0-quoc-te-do-quy-ccf-tai-tro/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-D631916101F5E9": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-WYOMING-RESEARCH-2026-R2"
+   ],
+   "published": "2026-03-30",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-thuc-tap-nghien-cuu-he-2026-tai-dai-hoc-wyoming-hoa-ky.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "H26-PA-E117C241C8404C": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "H26-PA-P-CLC-LONGHUA-MANDARIN-2026-R1"
+   ],
+   "published": "2026-04-09",
+   "url": "https://clc.hust.edu.vn/thong-bao-ke-hoach-mo-lop-tieng-trung-mien-hoc-phi/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HLK-004": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-034"
+   ],
+   "published": null,
+   "url": "https://hust.edu.vn/uploads/sys/su-kien-noi-bat/2026_06/ouicp-application-guidelines-2026_v2.pdf",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_EXACT_DOCUMENT"
+  },
+  "HLK-019": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-038"
+   ],
+   "published": null,
+   "url": "https://a2ascholarships.iccr.gov.in/assets/site/docs/applicant_guidelines_beforefilling.pdf",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_EXACT_DOCUMENT"
+  },
+  "HLK-022": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-038"
+   ],
+   "published": null,
+   "url": "https://a2ascholarships.iccr.gov.in/assets/site/docs/Guidelines_for_university.pdf",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_EXACT_DOCUMENT"
+  },
+  "HUC-001": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROGRAM-AOTULE-SUMMER-2027"
+   ],
+   "published": "2026-11-05",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-ve-hoc-bong-chuong-trinh-trao-doi-he-tai-vien-khoa-hoc-tokyo-nhat-ban-2027-653463.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-003": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-033"
+   ],
+   "published": "2026-09-17",
+   "url": "https://hust.edu.vn/vi/su-kien-noi-bat/hop-tac-doi-ngoai-truyen-thong/call-for-erasmus-ka1-credit-mobility-for-hust-students-angel-kanchev-university-of-ruse-bulgaria-2025-2026-654841.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-004": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-034"
+   ],
+   "published": "2026-06-22",
+   "url": "https://hust.edu.vn/vi/su-kien-noi-bat/hop-tac-doi-ngoai-truyen-thong/thong-bao-chuong-trinh-hoc-bong-chuong-trinh-trao-doi-sinh-vien-sau-dai-hoc-tai-dai-hoc-osaka-nam-2027-ouicp-2027-654813.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-006": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-036"
+   ],
+   "published": "2026-09-23",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-tuyen-sinh-sau-dai-hoc-va-hoc-bong-tai-iit-gandhinagar-an-do-653457.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-007": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-037"
+   ],
+   "published": "2026-06-30",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-va-nghien-cuu-tai-dai-hoc-luxembourg-653448.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-008": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-005"
+   ],
+   "published": null,
+   "url": "https://qldt.hust.edu.vn/students/hop-tac-doi-ngoai/5760900611964929",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-010": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-038"
+   ],
+   "published": "2026-03-27",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-hoc-bong-chinh-phu-an-do-iccr-nam-hoc-2026-2027-653434.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-019": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-041"
+   ],
+   "published": null,
+   "url": "https://fami.hust.edu.vn/thong-bao-sinh-vien/37954/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-020": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-042"
+   ],
+   "published": "2026-08-28",
+   "url": "https://fami.hust.edu.vn/thong-bao-sinh-vien/thong-bao-ve-viec-nop-ho-so-de-nghi-xet-cap-hoc-bong-sigma-gold-nam-hoc-2026-2027-cho-sinh-vien-nganh-toan/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUC-021": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-043"
+   ],
+   "published": "2026-08-26",
+   "url": "https://fami.hust.edu.vn/thong-bao-sinh-vien/2026-1-hoc-bong-thuoc-chuong-trinh-trong-diem-quoc-gia-phat-trien-toan-hoc-giai-doan-2021-2030-hoc-ky-1-nam-hoc-2026-2027/",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUST-001": {
+   "cycle": "HUST-001",
+   "cycle_basis": "EXPLORE_CYCLE_IS_THIS_SOURCE",
+   "programmes": [
+    "HUST-001"
+   ],
+   "published": "2026-05-14",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "HUST-003": {
+   "cycle": "HUST-003",
+   "cycle_basis": "EXPLORE_CYCLE_IS_THIS_SOURCE",
+   "programmes": [
+    "HUST-003"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "HUST-007": {
+   "cycle": "HUST-007",
+   "cycle_basis": "EXPLORE_CYCLE_IS_THIS_SOURCE",
+   "programmes": [
+    "HUST-007"
+   ],
+   "published": "2026-03-25",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "HUST-008": {
+   "cycle": "HUST-008",
+   "cycle_basis": "EXPLORE_CYCLE_IS_THIS_SOURCE",
+   "programmes": [
+    "HUST-008"
+   ],
+   "published": "2026-02-24",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "HUST-040": {
+   "cycle": "HUST-040",
+   "cycle_basis": "EXPLORE_CYCLE_IS_THIS_SOURCE",
+   "programmes": [
+    "HUST-009"
+   ],
+   "published": "2026-10-20",
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "RC1-SUP-20261114-001": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-045"
+   ],
+   "published": "2026-03-09",
+   "url": "https://hust.edu.vn/en/cooperation/general-information/call-discovernus-semester-1-ay2026-27-aug-dec-2026-scholarship-for-hust-students-651441.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V21-008": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-013"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "V21-009": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-013"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "V21-019": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "HUST-008"
+   ],
+   "published": null,
+   "url": null,
+   "url_kind": "NONE",
+   "verification": "URL_UNAVAILABLE"
+  },
+  "V22G-004": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-014"
+   ],
+   "published": "2026-09-21",
+   "url": "https://soict.hust.edu.vn/chuong-trinh-hoc-bong-tai-nang-samsung-2026.html?p=29209",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V22G-005": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-015"
+   ],
+   "published": "2026-10-28",
+   "url": "https://smse.hust.edu.vn/vi/news/tin-bai/thong-bao-ve-hoc-bong-giao-su-soon-gil-yoon-nam-2026-269.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V22G-009": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-017"
+   ],
+   "published": "2026-02-25",
+   "url": "https://smse.hust.edu.vn/vi/tuyen-dung-hoc-bong/co-hoi-hoc-bong/thong-bao-chuong-trinh-hoc-bong-thac-sy-va-tien-sy-gks-g-r-d-track-tai-yeungnam-university-cho-linh-vuc-khoa-hoc-va-ky-thuat-vat-lieu-52.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V22G-020": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-022"
+   ],
+   "published": "2026-10-15",
+   "url": "https://scls.hust.edu.vn/vi/news/tuyen-dung-hoc-bong/phan-bon-ca-mau-hat-ngoc-mua-vang-tiep-suc-sinh-vien-bach-khoa-ha-noi-746.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "V22G-024": {
+   "cycle": null,
+   "cycle_basis": null,
+   "programmes": [
+    "C0-PROVISIONAL-023"
+   ],
+   "published": "2026-05-15",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-dang-ky-tham-gia-chuong-trinh-netherlands-southeast-asia-semiconductor-talent-programme-2026-653442.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  }
+ },
+ "version": "1"
+}
