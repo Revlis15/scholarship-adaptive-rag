@@ -284,7 +284,7 @@ export class Controller {
   private askProvider(ctx: TurnCtx) {
     const c = this.S.chat, signedIn = this.opts.signedIn;
     const pairs = c.turns.flatMap((t) => (t.state === "GEMINI" ? [{ q: t.ctx.q, a: t.gen.answer }]
-      : t.state === "ANSWER" && t.api.answer ? [{ q: t.ctx.q, a: t.api.answer }] : []));
+      : t.state === "ANSWER" && t.api.answer ? [{ q: t.ctx.q, a: t.api.answer, ref: t.api.historyRef }] : []));
     return sendChat({
       message: ctx.q,
       threadId: signedIn ? c.threadId : null,

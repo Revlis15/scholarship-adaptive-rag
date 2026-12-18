@@ -310,7 +310,9 @@ export function Detail({ ctl, m }: ViewProps) {
         </div>
         <SaveInvite ctl={ctl} pid={p.id} />
         <p className="stamp">{scopeReachesBackend(ctl.opts.backend ?? (ctl.opts.mode === "provider" ? "gemini" : "r3"))
-          ? "Mở Chat AI sẽ gửi kèm mã chương trình và kỳ tuyển đã chọn để AI biết ngữ cảnh; câu trả lời của AI chưa được đối chiếu với nguồn HUST."
+          ? (ctl.opts.backend === "rag"
+            ? "Mở Chat AI sẽ giới hạn tìm kiếm trong tài liệu HUST của chương trình và kỳ tuyển đã chọn."
+            : "Mở Chat AI sẽ gửi kèm mã chương trình và kỳ tuyển đã chọn để AI biết ngữ cảnh; câu trả lời của AI chưa được đối chiếu với nguồn HUST.")
           : "Chương trình chỉ dùng để chỉ dẫn nguồn HUST. " + ALL_DATA_HINT}</p>
       </header>
       <div className="detail-grid">

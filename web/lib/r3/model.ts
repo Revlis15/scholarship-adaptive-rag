@@ -138,10 +138,10 @@ export function composerSentTo(backend: ChatBackend, model: string | null): stri
 }
 /** Whether the backend uses the programme scope. Only the Gemini and synthetic providers receive the
  *  programme context (policy.mjs systemFor); the RAG path and /api/ask search every indexed source. */
-export const scopeReachesBackend = (backend: ChatBackend) => backend === "gemini" || backend === "synthetic";
-/** F-01: what the programme picker is called and says. Where the backend does not use it (RAG,
- *  /api/ask) it is only a reference for the HUST pointers, and the UI says so; no programme
- *  filtering exists on those paths. */
+export const scopeReachesBackend = (backend: ChatBackend) => backend === "gemini" || backend === "synthetic" || backend === "rag";
+/** F-01: what the programme picker is called and says. Where the backend does not use it (R3,
+ *  /api/ask) it is only a reference for the HUST pointers, and the UI says so; the RAG API limits
+ *  evidence to the chosen programme (PFR-01). */
 export const ALL_DATA_HINT = "AI vẫn tra cứu toàn bộ dữ liệu đã lập chỉ mục.";
 export function scopeWords(backend: ChatBackend): { label: string; none: string; turn: string; hint: string | null; clear: string } {
   return scopeReachesBackend(backend)
@@ -149,8 +149,9 @@ export function scopeWords(backend: ChatBackend): { label: string; none: string;
     : { label: "Chương trình tham chiếu", none: "Chưa chọn", turn: "Chương trình tham chiếu", hint: ALL_DATA_HINT, clear: "Bỏ chương trình tham chiếu" };
 }
 export function scopeNote(backend: ChatBackend): string {
+  // PFR-01: the RAG API limits evidence to the chosen programme (and cycle, where bound).
+  if (backend === "rag") return "Chat AI chỉ tìm bằng chứng trong tài liệu HUST của chương trình đang chọn, và của đúng kỳ tuyển khi tài liệu ghi rõ kỳ. Bỏ phạm vi để hỏi về tất cả chương trình.";
   if (scopeReachesBackend(backend)) return "Mã chương trình và kỳ tuyển được gửi kèm câu hỏi; máy chủ thêm thông tin công khai của chương trình để AI biết bạn hỏi về chương trình nào. Nơi đọc trong nguồn HUST do ScholarLens tra, không do AI tạo.";
-  if (backend === "rag") return "Chương trình tham chiếu chỉ dùng để chỉ nơi đọc trong nguồn HUST bên dưới câu trả lời. " + ALL_DATA_HINT + " Chương trình không được gửi tới bước tìm kiếm hay mô hình.";
   return "Chương trình tham chiếu chỉ dùng ở giao diện để chỉ nơi đọc trong nguồn HUST. " + ALL_DATA_HINT + " Chương trình không được gửi tới backend.";
 }
 /** One plain-language line per technical answer label (A1); unknown labels are shown as they are. */
@@ -168,6 +169,10 @@ export const ANSWER_LABEL_TEXT = table<string>({
 export const primaryOf = (r: string) => (r === "chat" ? "chat" : "explore");
 export const REASONS = table<string>({
   NO_EVIDENCE: "Chưa tìm thấy thông tin phù hợp trong các nguồn hiện có.",
+  ENTITY_NOT_FOUND: "Không tìm thấy trường hoặc chương trình bạn nhắc tới trong các nguồn hiện có.",
+  ENTITY_NOT_IN_SCOPE: "Tài liệu của chương trình đang chọn không nhắc tới nội dung bạn hỏi.",
+  SCOPE_CONFLICT: "Câu hỏi nhắc tới một chương trình khác với chương trình đang chọn. Hãy chọn đúng chương trình, hoặc bỏ phạm vi, rồi hỏi lại.",
+  SCOPE_NO_SOURCES: "Chương trình hoặc kỳ tuyển đang chọn chưa có tài liệu trong Chat AI.",
   INSUFFICIENT_CONTEXT_BUDGET: "Bằng chứng vượt quá giới hạn ngữ cảnh.",
   MODEL_REPORTED_INSUFFICIENT: "Bằng chứng tìm được không đủ để trả lời câu hỏi này.",
   INVALID_CITATION: "Câu trả lời bị từ chối vì trích dẫn nguồn không hợp lệ.",
@@ -451,4 +456,21 @@ export function createModel(D: Snapshot) {
     return out;
   }
   return { D, byDoc, byProg, byCycle, rowsFor, refLookup, scopeLabel, makeCtx, cycleOf, supersededBy, checklistItems };
+}
+
+/** PFR-01/02: one plain line on how evidence was limited for an API answer (null: not limited). */
+export function scopeStamp(scope: { applied: string; cycle_filter: string | null; entities: string[]; not_found: string[] } | undefined): string | null {
+  if (!scope) return null;
+  const quote = (xs: string[]) => xs.map((x) => `«${x}»`).join(", ");
+  if (scope.not_found.length) return `Không có trong nguồn: ${quote(scope.not_found)}.`;
+  if (scope.applied.endsWith("+COMPARISON")) return "So sánh: bằng chứng lấy từ tài liệu của từng chương trình được nhắc tới.";
+  if (scope.applied === "PROGRAMME") {
+    if (scope.cycle_filter === "CYCLE") return "Bằng chứng chỉ lấy từ tài liệu của chương trình và kỳ tuyển đang chọn.";
+    if (scope.cycle_filter === "PROGRAMME_FALLBACK") return "Tài liệu chưa ghi rõ kỳ tuyển đang chọn: bằng chứng lấy từ tài liệu chung của chương trình, không lấy từ kỳ khác.";
+    return "Bằng chứng chỉ lấy từ tài liệu của chương trình đang chọn.";
+  }
+  if (scope.applied === "INHERITED") return "Câu hỏi tiếp nối: tìm trong tài liệu của chương trình ở câu trả lời trước.";
+  if (scope.applied === "ENTITY" && scope.entities.length) return `Chỉ dùng tài liệu có nhắc tới ${quote(scope.entities)}.`;
+  if (scope.applied === "UNAVAILABLE") return "Chưa giới hạn được theo chương trình đang chọn; bằng chứng có thể thuộc chương trình khác.";
+  return null;
 }

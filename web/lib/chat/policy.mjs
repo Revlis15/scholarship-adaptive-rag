@@ -3,6 +3,7 @@
 // it can never inject "facts" into the context, and nothing here invents a deadline, an amount,
 // a condition or a HUST citation.
 
+import { GUEST_REF, GUEST_REF_MAX_CHARS } from "./guest-ref.mjs";
 export const CHAT_LIMITS = Object.freeze({
   bodyBytes: 16_384,
   questionChars: 1000,
@@ -36,12 +37,15 @@ export function parseChatRequest(body) {
   if (cycleId !== null && programmeId === null) return bad("cycle without programme");
   if (!Array.isArray(history) || history.length > CHAT_LIMITS.historyMessages) return bad("history too long");
   for (const h of history) {
-    if (!isRecord(h) || Object.keys(h).some((k) => k !== "role" && k !== "content")) return bad("invalid history");
+    if (!isRecord(h) || Object.keys(h).some((k) => k !== "role" && k !== "content" && k !== "ref")) return bad("invalid history");
     if (h.role !== "user" && h.role !== "assistant") return bad("invalid history");
+    // PFR-04: a guest answer may carry the sealed reference the server issued with it (checked by
+    // the route; never trusted as provenance by itself).
+    if (h.ref !== undefined && (h.role !== "assistant" || typeof h.ref !== "string" || h.ref.length > GUEST_REF_MAX_CHARS || !GUEST_REF.test(h.ref))) return bad("invalid history");
     if (typeof h.content !== "string" || !h.content.trim() || h.content.length > CHAT_LIMITS.historyMessageChars) return bad("invalid history");
   }
   if (history.reduce((n, h) => n + h.content.length, 0) > CHAT_LIMITS.historyTotalChars) return bad("history too long");
-  return { ok: true, value: { message: message.trim(), threadId, programmeId, cycleId, history: history.map((h) => ({ role: h.role, content: h.content })) } };
+  return { ok: true, value: { message: message.trim(), threadId, programmeId, cycleId, history: history.map((h) => ({ role: h.role, content: h.content, ...(h.ref !== undefined ? { ref: h.ref } : {}) })) } };
 }
 
 /** The newest messages that fit the history limits, oldest first. */

@@ -12,6 +12,7 @@ import { currentViewer } from "@/lib/auth";
 import { CHAT_LIMITS, parseChatRequest, programmeContext, systemFor, trimHistory } from "@/lib/chat/policy.mjs";
 import { labelsFor } from "@/lib/chat/provenance.mjs";
 import { dependenciesOf, historyFor } from "@/lib/chat/answer-provenance.mjs";
+import { signGuestRef, verifyGuestRef } from "@/lib/chat/guest-ref.mjs";
 import { ProviderError, chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
 import { publicAnswer } from "@/lib/chat/rag-provider.mjs";
 import { publicSnapshot } from "@/lib/r3/snapshot";
@@ -66,6 +67,10 @@ export async function POST(request: NextRequest) {
   } catch {
     return fail(503, "PUBLICATION_UNAVAILABLE", "public data is not available");
   }
+  // PFR-01: a programme or cycle outside the approved publication (or a cycle of another
+  // programme) is refused before any limit is counted, never silently answered without it.
+  if (req.programmeId !== null && !snapshot.programmes.some((p) => p.id === req.programmeId)) return fail(422, "INPUT_INVALID", "unknown programme");
+  if (req.cycleId !== null && !snapshot.cycles.some((c) => c.id === req.cycleId && c.pid === req.programmeId)) return fail(422, "INPUT_INVALID", "unknown cycle");
 
   const viewer = await currentViewer();
   if (!viewer && req.threadId) return unauthenticated(); // a guest has no stored threads
@@ -95,8 +100,13 @@ export async function POST(request: NextRequest) {
   if (!lease) return fail(429, "BUSY", "another question is still being answered", 5);
 
   try {
-    // History: an account's own stored thread (never the browser's copy); a guest's session copy.
-    let history = trimHistory(req.history);
+    // History: an account's own stored thread (never the browser's copy); a guest's session copy,
+    // whose earlier answers keep their provenance only through the reference the server sealed
+    // with them (PFR-04); a missing, forged, altered or expired one leaves the answer unverified.
+    let history = trimHistory(req.history.map((h) => {
+      const v = h.role === "assistant" && h.ref ? verifyGuestRef({ secret, ref: h.ref, content: h.content }) : null;
+      return v ? { role: h.role, content: h.content, sources: v.docs, index: v.index } : { role: h.role, content: h.content };
+    }));
     if (viewer) {
       history = [];
       if (req.threadId) {
@@ -114,6 +124,8 @@ export async function POST(request: NextRequest) {
     const cycleOk = known && req.cycleId !== null && snapshot.cycles.some((c) => c.id === req.cycleId && c.pid === req.programmeId);
 
     const system = systemFor(context);
+    // PFR-01: the chosen programme (and cycle) reach retrieval; the API limits evidence to them.
+    const scope = known && req.programmeId ? { programme_id: req.programmeId, cycle_id: cycleOk ? req.cycleId : null } : null;
     const messages = [...history, { role: "user" as const, content: req.message }];
     if (quota && geminiQuotaNeeded) {
       const admission = await admitGeminiQuota(db, { quota, tokens: geminiInputUpperBound(system, messages) });
@@ -140,7 +152,7 @@ export async function POST(request: NextRequest) {
     const run = await runReserved(db, {
       id: reservationId, reserved, inputEstimate,
       // `dispatch` reaches only the RAG provider, which signs it into the API assertion.
-      call: (signal) => provider.generate({ system, messages, signal, dispatch: { id: reservationId, tokens: reserved } }),
+      call: (signal) => provider.generate({ system, messages, signal, dispatch: { id: reservationId, tokens: reserved }, scope }),
     });
     if (run.kind === "not-dispatched") {
       console.warn(`[chat] not dispatched ${run.reason}`);
@@ -186,7 +198,10 @@ export async function POST(request: NextRequest) {
       // Provenance stays on the server (it is for history checks, not for the browser).
       // Diagnostics only in a diagnostics build (same switch as the page).
       const publicRag = publicAnswer(result.rag, process.env.NODE_ENV === "development" || process.env.SARAG_SHOW_DIAGNOSTICS === "1");
-      return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: publicRag });
+      // PFR-04: a guest gets the answer's provenance sealed, to send back with it as history.
+      const deps = !viewer && result.rag.action === "ANSWER" && typeof result.rag.answer === "string" ? dependenciesOf(result.rag) : null;
+      const historyRef = deps && result.rag.answer ? signGuestRef({ secret, index: deps.index, docs: deps.docs, content: result.rag.answer }) : null;
+      return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: publicRag, ...(historyRef ? { historyRef } : {}) });
     }
     // C7: the provenance labels of the provider that really answered (never another vendor's).
     const labels = labelsFor(provider.name);

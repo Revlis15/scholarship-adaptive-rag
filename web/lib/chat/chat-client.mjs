@@ -3,6 +3,9 @@
 import { validApiAnswer } from "../r3/ask-client.mjs";
 import { provenanceMatches } from "./provenance.mjs";
 
+/** Same format as lib/chat/guest-ref.mjs (server side; the browser never reads the content). */
+const GUEST_REF = /^v1\.[A-Za-z0-9_-]{1,4000}\.[A-Za-z0-9_-]{43}$/;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RAG_LABELS = ["STAGING", "NON_BENCHMARK"];
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -39,7 +42,7 @@ export function classifyChatResponse(status, body, retryAfter = null) {
   // A RAG answer becomes an API answer turn (ANSWER / ABSTAIN with citations), plus the thread.
   if (status === 200 && isRecord(body) && "rag" in body) {
     return validRagChat(body)
-      ? { kind: "answer", answer: { ...body.rag, threadId: body.threadId, saved: body.saved } }
+      ? { kind: "answer", answer: { ...body.rag, threadId: body.threadId, saved: body.saved, ...(typeof body.historyRef === "string" && GUEST_REF.test(body.historyRef) ? { historyRef: body.historyRef } : {}) } }
       : failure("BAD_RESPONSE", status, "unexpected response");
   }
   if (status === 200 && validGenAnswer(body)) return { kind: "answer", answer: body };
@@ -51,7 +54,8 @@ export function guestHistory(pairs) {
   const msgs = [];
   for (const p of pairs) {
     msgs.push({ role: "user", content: p.q.slice(0, HISTORY.messageChars) });
-    msgs.push({ role: "assistant", content: p.a.slice(0, HISTORY.messageChars) });
+    // PFR-04: the reference the server sealed with this answer travels with it, unchanged.
+    msgs.push({ role: "assistant", content: p.a.slice(0, HISTORY.messageChars), ...(p.ref ? { ref: p.ref } : {}) });
   }
   let out = msgs.slice(-HISTORY.messages);
   while (out.length && (out.reduce((n, m) => n + m.content.length, 0) > HISTORY.totalChars || out[0].role !== "user")) out = out.slice(1);

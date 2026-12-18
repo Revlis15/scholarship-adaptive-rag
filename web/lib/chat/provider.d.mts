@@ -9,7 +9,7 @@ export type ChatProvider = {
   maxOutputTokens: number;
   /** Phase 8 RAG provider: its own reservation size (the API adds the evidence to the prompt). */
   reserveTokens?(input: { messages: HistoryMessage[] }): number;
-  generate(input: { system: string; messages: HistoryMessage[]; signal?: AbortSignal; dispatch?: { id: string; tokens: number } }): Promise<{ text: string; tokens: number | null; truncated: boolean; metrics: ProviderMetrics; rag?: import("../r3/ask-client.mjs").ApiAnswer }>;
+  generate(input: { system: string; messages: HistoryMessage[]; signal?: AbortSignal; dispatch?: { id: string; tokens: number }; scope?: { programme_id: string; cycle_id: string | null } | null }): Promise<{ text: string; tokens: number | null; truncated: boolean; metrics: ProviderMetrics; rag?: import("../r3/ask-client.mjs").ApiAnswer }>;
 };
 export function modelAllowed(model: unknown, env: Env): boolean;
 export function mapGeminiError(error: unknown): ProviderError;

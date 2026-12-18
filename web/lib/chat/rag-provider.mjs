@@ -138,8 +138,8 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
       const chars = messages.reduce((n, m) => n + m.content.length + 16, 0);
       return Math.ceil(chars / 2) + contextTokens + 400 + maxOutputTokens;
     },
-    /** @param {{ messages: {role: string, content: string}[], signal?: AbortSignal, dispatch: { id: string, tokens: number } }} input */
-    async generate({ messages, signal, dispatch }) {
+    /** @param {{ messages: {role: string, content: string}[], signal?: AbortSignal, dispatch: { id: string, tokens: number }, scope?: { programme_id: string, cycle_id: string | null } | null }} input */
+    async generate({ messages, signal, dispatch, scope = null }) {
       if (!dispatch?.id || !Number.isInteger(dispatch.tokens)) throw new ProviderError("PROVIDER_NOT_CONFIGURED");
       const started = performance.now();
       const query = String(messages.at(-1)?.content ?? "");
@@ -148,7 +148,8 @@ export function createRagProvider(env = process.env, { fetchImpl = fetch, iamHea
       // its answer ([] when it used no index evidence) or is left out with its question (guest
       // history, no provenance). The API decides again, with the evidence, at dispatch.
       const history = fitRagHistory(messages.slice(0, -1), query);
-      const body = JSON.stringify({ query, history });
+      // PFR-01: the programme/cycle the BFF validated against the approved publication.
+      const body = JSON.stringify(scope ? { query, history, scope } : { query, history });
       const bdy = createHash("sha256").update(body, "utf8").digest("hex");
       const metrics = (status, rag) => ({
         provider: provider.name, model: provider.model,
