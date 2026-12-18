@@ -106,9 +106,22 @@ function validAnchor(a) {
     validLocator(a.locator);
 }
 
+/** PFR-03: public facts about the cited document; a link only as an https URL of a known kind. */
+function validSource(s) {
+  if (s === undefined || s === null) return true;
+  if (!isRecord(s)) return false;
+  if (!(s.published === null || (typeof s.published === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.published)))) return false;
+  if (s.url === null) return s.url_kind === null && s.host === null;
+  let u;
+  try { u = new URL(s.url); } catch { return false; }
+  return u.protocol === "https:" && !u.username && !u.password && u.host === s.host &&
+    (s.url_kind === "DIRECT" || s.url_kind === "LANDING_PAGE") &&
+    (s.version_note === undefined || typeof s.version_note === "boolean");
+}
+
 function validCitation(c) {
   if (!(isRecord(c) && text(c.label) && typeof c.excerpt === "string" && text(c.source_label) &&
-    Array.isArray(c.span_refs) && c.span_refs.every(validLocator) && validAnchor(c.anchor))) return false;
+    Array.isArray(c.span_refs) && c.span_refs.every(validLocator) && validAnchor(c.anchor) && validSource(c.source))) return false;
   const primary = c.anchor.locator;
   if (primary.kind !== "gold_sanitized") return !c.span_refs.some((s) => s.kind === "gold_sanitized");
   return primary.identity.document_id === c.anchor.source_variant_id &&

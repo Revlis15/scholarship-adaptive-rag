@@ -30,7 +30,8 @@ function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
   if (!turn || !("api" in turn) || !c) {
     return <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Trích dẫn này không có trong câu trả lời của phiên hiện tại.</div>;
   }
-  // This response carries no verified source URL, publication date or cycle binding.
+  // PFR-03: the official link and publication date only where the API verified the source chain.
+  const src = c.source ?? null;
   const synthetic = turn.api.labels.includes("SYNTHETIC_ONLY");
   const format = c.span_refs[0]?.kind;
   return (
@@ -41,8 +42,14 @@ function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
       <div className="excerpt"><strong>Đoạn trích</strong><p>{c.excerpt.trim() ? c.excerpt : "Chưa có đoạn trích để hiển thị."}</p></div>
       <dl className="meta">
         <dt>Vị trí trong tài liệu</dt><dd>{c.span_refs.length ? locatorsText(c.span_refs) : "Chưa xác định vị trí"}</dd>
+        {src?.published && <><dt>Ngày công bố</dt><dd>{src.published.split("-").reverse().join("/")}</dd></>}
       </dl>
-      <p className="stamp">Chưa có liên kết gốc trong trích dẫn này.</p>
+      {src?.url
+        ? <>
+            <div className="actions"><a className="btn" href={src.url} target="_blank" rel="noopener noreferrer">{src.url_kind === "LANDING_PAGE" ? "Mở trang thông báo" : "Mở nguồn chính thức"} <Ic n="out" /><span className="sr-only"> (mở tab mới)</span></a></div>
+            <p className="stamp">{src.host}{src.url_kind === "LANDING_PAGE" ? " · trang thông báo có tài liệu đính kèm, không phải liên kết trực tiếp tới tệp" : ""}{src.version_note ? " · nội dung trang có thể đã được cập nhật sau thời điểm ScholarLens thu thập" : ""}</p>
+          </>
+        : <p className="stamp">Chưa có liên kết gốc đã xác minh cho tài liệu này.</p>}
     </>
   );
 }

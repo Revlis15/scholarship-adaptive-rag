@@ -8,6 +8,8 @@ export type ApiCitation = {
   label: string;
   excerpt: string;
   source_label: string;
+  /** PFR-03: publication date and the official link, only where the source chain is verified. */
+  source?: { published: string | null; url: string | null; url_kind: "DIRECT" | "LANDING_PAGE" | null; host: string | null; version_note?: boolean } | null;
   span_refs: Locator[];
   anchor: {
     citation_id: string;
@@ -29,6 +31,10 @@ export type ApiAnswer = {
   trace_id: string;
   build_id: string;
   diagnostics: Record<string, unknown>;
+  /** PFR-01/02: how the product layer limited the evidence of this answer. */
+  scope?: { applied: string; programme_id: string | null; cycle_id: string | null; cycle_filter: string | null; entities: string[]; not_found: string[]; comparison: boolean };
+  /** PFR-04: a guest answer's sealed provenance, sent back with it as history. */
+  historyRef?: string;
 };
 export function validApiAnswer(d: unknown, required?: string[]): d is ApiAnswer;
 export type ApiFailure = {
