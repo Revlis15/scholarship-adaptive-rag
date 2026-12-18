@@ -201,7 +201,12 @@ test("a guest can chat: the answer is labelled experimental and nothing is store
 test("a guest's page history reaches the model; a programme ID unknown to the public data adds no context", async () => {
   const before = gemini.calls.length;
   const history = [{ role: "user", content: "Câu trước" }, { role: "assistant", content: "Trả lời trước" }];
-  const r = await call("/api/chat", { body: { message: "Câu sau", programmeId: "DOC-023", history } });
+  // PFR-01: an ID outside the public data is refused before any model call (it used to be
+  // answered without context); either way it never adds context.
+  const unknown = await call("/api/chat", { body: { message: "Câu sau", programmeId: "DOC-023", history } });
+  assert.equal(unknown.status, 422);
+  assert.equal(gemini.calls.length, before);
+  const r = await call("/api/chat", { body: { message: "Câu sau", history } });
   assert.equal(r.status, 200);
   const sent = gemini.calls[before];
   assert.equal(sent.body.contents.length, 3);

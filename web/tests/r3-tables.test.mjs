@@ -347,18 +347,20 @@ test("privacy text follows the configured RAG generation provider and never over
 });
 
 test("the scope is described as sent only where the backend uses it", () => {
-  assert.equal(model.scopeReachesBackend("rag"), false);
+  // PFR-01: the RAG API now limits evidence to the chosen programme, so the UI says so.
+  assert.equal(model.scopeReachesBackend("rag"), true);
   assert.equal(model.scopeReachesBackend("r3"), false);
   assert.equal(model.scopeReachesBackend("gemini"), true);
   assert.equal(model.scopeReachesBackend("synthetic"), true);
-  assert.match(model.scopeNote("rag"), /AI vẫn tra cứu toàn bộ dữ liệu đã lập chỉ mục/);
+  assert.match(model.scopeNote("rag"), /chỉ tìm bằng chứng trong tài liệu HUST của chương trình đang chọn/);
+  assert.doesNotMatch(model.scopeNote("rag"), /không được gửi tới bước tìm kiếm|AI vẫn tra cứu toàn bộ/);
   assert.match(model.scopeNote("r3"), /AI vẫn tra cứu toàn bộ dữ liệu đã lập chỉ mục/);
   assert.match(model.privacyText("gemini", null), /tối đa sáu tin nhắn gần nhất/);
   for (const l of ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK", "LIVE_LLM"]) assert.ok(model.ANSWER_LABEL_TEXT[l], l);
 });
 
-test("F-01: RAG and r3 call the picker a reference programme and say the AI searches all data", () => {
-  for (const b of ["rag", "r3"]) {
+test("F-01: r3 calls the picker a reference programme and says the AI searches all data; RAG uses it as the scope", () => {
+  for (const b of ["r3"]) {
     const w = model.scopeWords(b);
     assert.equal(w.label, "Chương trình tham chiếu", b);
     assert.equal(w.turn, "Chương trình tham chiếu", b);
@@ -372,6 +374,9 @@ test("F-01: RAG and r3 call the picker a reference programme and say the AI sear
     assert.equal(w.hint, null, b);
     assert.match(model.scopeNote(b), /được gửi kèm câu hỏi/, b);
   }
+  const rag = model.scopeWords("rag");
+  assert.equal(rag.label, "Phạm vi");
+  assert.equal(rag.hint, null);
   assert.match(model.promptHint("eligibility", false, false), /“Chương trình đang hỏi”/);
 });
 
