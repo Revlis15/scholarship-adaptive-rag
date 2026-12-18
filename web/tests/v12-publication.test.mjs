@@ -5,7 +5,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { projectSnapshot } from "../lib/r3/metadata.mjs";
 import { publicProjection, publicationEnforced, validatePublication } from "../lib/r3/publication.mjs";
 import { programmeContext } from "../lib/chat/policy.mjs";
@@ -23,16 +22,17 @@ const pub = publicProjection(learner, manifest);
 const text = JSON.stringify(pub);
 const unpublished = data.docs.filter((d) => d.adm !== "ADMITTED");
 
-test("the manifest is the implementer's proposal, bound to this snapshot, and not approved by itself", () => {
-  assert.equal(manifest.status, "PENDING_OWNER_PUBLICATION_APPROVAL");
-  assert.equal(manifest.approvedBy, null);
-  assert.equal(manifest.approvedOn, null);
-  assert.equal(manifest.decisionSource, null);
+// D1 (18/12/2026): the file is the B1 candidate the owner approved (DUYỆT B1: 20 programmes, 22 cycles,
+// 53 sources); it was the implementer's proposal until then (propose-publication.mjs --check no longer applies).
+test("the manifest is the owner-approved B1 publication, bound to this snapshot", () => {
+  assert.equal(manifest.status, "OWNER_APPROVED");
+  assert.match(manifest.approvedBy, /DUYỆT B1/);
+  assert.equal(manifest.approvedOn, "2026-12-18");
+  assert.match(manifest.decisionSource, /DUYỆT B1/);
+  assert.deepEqual([manifest.programmes.length, manifest.cycles.length, manifest.docs.length], [20, 22, 53]);
   assert.equal(manifest.snapshotVersion, snap.snapshotVersion);
   assert.equal(manifest.snapshotSha256, snap.snapshotSha256);
   assert.deepEqual(validatePublication(manifest, snap, data), []);
-  const check = spawnSync(process.execPath, [path.join(WEB, "scripts/propose-publication.mjs"), "--check"], { encoding: "utf8" });
-  assert.equal(check.status, 0, check.stdout + check.stderr); // the file is exactly the documented rule
 });
 
 test("no PENDING or REJECTED record reaches the public projection, in any section", () => {
@@ -47,7 +47,7 @@ test("no PENDING or REJECTED record reaches the public projection, in any sectio
   // Titles that belong only to unpublished records are nowhere in the payload.
   const publishedTitles = new Set(pub.docs.map((d) => d.title));
   for (const d of unpublished) if (!publishedTitles.has(d.title)) assert.ok(!text.includes(JSON.stringify(d.title).slice(1, -1)), d.id);
-  assert.deepEqual([pub.counts.pending, pub.counts.rejected, pub.counts.docs], [0, 0, 60]);
+  assert.deepEqual([pub.counts.pending, pub.counts.rejected, pub.counts.docs], [0, 0, 53]);
 });
 
 test("no internal QA code, file hash or link-audit metadata is public", () => {
@@ -59,16 +59,17 @@ test("no internal QA code, file hash or link-audit metadata is public", () => {
   assert.equal(pub.admin, null);
 });
 
-test("withheld and unverified links stay out; the 50 public links pass admission + VERIFIED + policy", () => {
+test("withheld and unverified links stay out; the 43 public links pass admission + VERIFIED + policy", () => {
   for (const id of policy.mustWithhold) assert.ok(!pub.docs.some((d) => d.id === id && d.url));
   const raw = new Map(data.docs.map((d) => [d.id, d]));
   for (const d of data.docs) {
     if (!d.url) continue;
     const p = pub.docs.find((x) => x.id === d.id);
     if (d.adm !== "ADMITTED" || d.linkAudit?.status !== "VERIFIED") assert.ok(!text.includes(d.url), d.id);
+    else if (!manifest.docs.includes(d.id)) assert.equal(p, undefined, d.id); // not in the B1 publication
     else assert.equal(p?.url, d.url, d.id);
   }
-  assert.equal(pub.docs.filter((d) => d.url).length, 50);
+  assert.equal(pub.docs.filter((d) => d.url).length, 43);
   for (const d of pub.docs.filter((x) => x.url)) assert.equal(policy.entries[d.id].decision, "ALLOW", d.id);
   assert.ok([...raw.values()].length === 71);
 });
@@ -89,7 +90,7 @@ test("even a manifest that lists PENDING or REJECTED records publishes none of t
   const forced = { ...manifest, docs: [...manifest.docs, ...unpublished.map((d) => d.id)] };
   assert.ok(validatePublication(forced, snap, data).some((p) => /not ADMITTED/.test(p)));
   const p = publicProjection(learner, forced);
-  assert.equal(p.docs.length, 60);
+  assert.equal(p.docs.length, 53);
 });
 
 test("a manifest for another snapshot, an unknown field or a self-declared approval is refused", () => {
@@ -97,9 +98,9 @@ test("a manifest for another snapshot, an unknown field or a self-declared appro
   assert.match(bad({ snapshotSha256: "0".repeat(64) }).join(), /snapshotSha256 does not match/);
   assert.match(bad({ snapshotVersion: "HUST-R3-META-9" }).join(), /snapshotVersion does not match/);
   assert.match(bad({ status: "APPROVED" }).join(), /unknown status/);
-  assert.match(bad({ status: "OWNER_APPROVED" }).join(), /needs approvedBy/);
+  assert.match(bad({ status: "OWNER_APPROVED", approvedBy: null, approvedOn: null, decisionSource: null }).join(), /needs approvedBy/);
   assert.match(bad({ status: "OWNER_APPROVED", approvedBy: "PENDING", approvedOn: "2026-11-15", decisionSource: "x" }).join(), /needs approvedBy/);
-  assert.match(bad({ approvedBy: "someone" }).join(), /approval fields set/);
+  assert.match(bad({ status: "PENDING_OWNER_PUBLICATION_APPROVAL", approvedBy: "someone" }).join(), /approval fields set/);
   assert.match(bad({ fields: { ...manifest.fields, docs: [...manifest.fields.docs, "excerpt"] } }).join(), /docs\.excerpt is not publishable/);
   assert.match(bad({ fields: { ...manifest.fields, docs: ["pid", "title"] } }).join(), /must include id/);
   assert.match(bad({ cycles: ["NOPE-1"] }).join(), /cycle NOPE-1 is not in the snapshot/);
@@ -116,5 +117,5 @@ test("the shape the UI reads is intact: every programme has its cycles, every po
   for (const p of pub.programmes) for (const c of p.cycles) assert.ok(pub.cycles.some((x) => x.id === c), c);
   for (const row of Object.values(pub.coverage)) for (const cell of Object.values(row)) for (const r of cell.refs) assert.ok(docs.has(r.src));
   assert.ok(docs.has(pub.ui.defaultSource));
-  assert.deepEqual(pub.counts.tabs, { exchange: 9, degree: 10, research: 3 });
+  assert.deepEqual(pub.counts.tabs, { exchange: 7, degree: 10, research: 3 });
 });
