@@ -59,7 +59,7 @@ from sarag.app.history_contract import MAX_DEPENDENCIES
 from sarag.jobs.synthetic_registry import all_synthetic
 from sarag.pipeline.config import PipelineConfig
 from sarag.pipeline.context import ContextPack, Evidence, assemble_context_batch
-from sarag.pipeline.embedding import make_embedder
+from sarag.pipeline.embedding import LocalModelEmbedder, make_embedder
 from sarag.pipeline.retrieval import Retriever
 from sarag.storage.postgres import PgIndexSearch, index_identity
 
@@ -160,6 +160,15 @@ def covered(weight: Mapping[str, float], text: str) -> set[str]:
 def share(weight: Mapping[str, float], hit: set[str]) -> float:
     total = sum(weight.values())
     return sum(weight[w] for w in hit) / total if total > 0 else 0.0
+
+
+def warm_embedder(embedder: object) -> bool:
+    """Loads a local query encoder with one throw-away query (no network, no cost). Returns
+    whether it did; any other embedder is left alone."""
+    if not isinstance(embedder, LocalModelEmbedder):
+        return False
+    embedder.embed_query("warm-up")
+    return True
 
 
 class PgRag:
@@ -302,9 +311,12 @@ class PgRag:
 
     def warm(self) -> None:
         """Opens the connection and loads titles and term statistics ahead of the first question
-        (Phase 9: moves ~1 s of first-request latency to instance start-up)."""
+        (Phase 9: moves ~1 s of first-request latency to instance start-up). A local query
+        encoder (product: BGE-M3 on CPU) is loaded here as well, so the first question after a
+        cold start does not wait for the model; a remote embedder is never called here."""
         with self._lock:
             self._open()
+            warm_embedder(self._embedder)
 
     def meta(self) -> dict[str, Any]:
         return {

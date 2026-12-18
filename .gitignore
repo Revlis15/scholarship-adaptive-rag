@@ -52,3 +52,6 @@ Thumbs.db
 
 # Local GCP operator settings (account, project); see scripts/gcp/config.example.ps1
 scripts/gcp/config.local.ps1
+
+# product API image build context: pinned BGE-M3 weights (copied at build time, never committed)
+deploy/product-api/model/

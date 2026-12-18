@@ -1,0 +1,47 @@
+# ScholarLens product API image (GCP product deploy 2026-12-17): the private FastAPI service on
+# Cloud Run CPU serving the owner-approved HUST index. Same app as the root Dockerfile, plus the
+# E004M query encoder: BGE-M3 (revision 57aacf85...) on torch 2.15.0+cpu, versions and hashes taken
+# from the Stage A research lock (deploy/product-api/ml-cpu.lock). Packages also pinned by uv.lock
+# keep the uv.lock version. The weights are baked in (no download at start-up, offline only) and
+# checked against bge-m3.sha256. No corpus, Gold data, secrets or keys are in the image.
+# Build from the repository root, after deploy/product-api/model/ holds the pinned snapshot:
+#   docker build -f deploy/product-api/Dockerfile .
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_NO_CACHE=1 \
+    SARAG_ENV=gcp-product \
+    PORT=8000 \
+    HF_HOME=/opt/hf \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    HF_HUB_DISABLE_TELEMETRY=1 \
+    DO_NOT_TRACK=1
+
+COPY --from=ghcr.io/astral-sh/uv:0.11.21 /uv /usr/local/bin/uv
+
+WORKDIR /app
+COPY pyproject.toml uv.lock README.md ./
+COPY deploy/product-api/ml-cpu.lock /opt/ml-cpu.lock
+RUN uv sync --locked --no-dev --extra gcp --no-install-project \
+    && uv pip install --python /app/.venv/bin/python --require-hashes --no-deps -r /opt/ml-cpu.lock
+COPY src ./src
+COPY fixtures ./fixtures
+RUN uv sync --locked --no-dev --extra gcp --inexact \
+    && uv pip check --python /app/.venv/bin/python \
+    && /app/.venv/bin/python -c "import sarag, sentence_transformers, torch; assert torch.__version__ == '2.15.0+cpu'"
+
+ARG BGE_REV=57aacf8560157b7c1d4f771ce1a199877aeeec74
+COPY deploy/product-api/model/ /opt/hf/hub/models--BAAI--bge-m3/snapshots/${BGE_REV}/
+COPY deploy/product-api/bge-m3.sha256 /opt/bge-m3.sha256
+RUN cd /opt/hf/hub/models--BAAI--bge-m3/snapshots/${BGE_REV} && sha256sum -c --strict /opt/bge-m3.sha256 \
+    && mkdir -p /opt/hf/hub/models--BAAI--bge-m3/refs && printf %s "${BGE_REV}" > /opt/hf/hub/models--BAAI--bge-m3/refs/main \
+    && useradd --system --uid 10001 app \
+    && chown -R app /app
+
+USER app
+EXPOSE 8000
+CMD ["/app/.venv/bin/sarag-api"]
