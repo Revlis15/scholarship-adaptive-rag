@@ -244,7 +244,9 @@ test("F2: the chat route stores bound provenance, keeps it from the browser; the
   const route = fs.readFileSync(path.join(WEB, "app/api/chat/route.ts"), "utf8");
   assert.match(route, /const deps = result\.rag \? dependenciesOf\(result\.rag\) : null;/);
   assert.match(route, /\.\.\.\(deps \? \{ deps \} : \{\}\)/);
-  assert.match(route, /const \{ provenance: _provenance, \.\.\.publicRag \}/);
+  // The browser copy goes through publicAnswer() (provenance dropped; behaviour tested in phase8.test.mjs).
+  assert.match(route, /const publicRag = publicAnswer\(result\.rag, /);
+  assert.match(fs.readFileSync(path.join(WEB, "lib/chat/rag-provider.mjs"), "utf8"), /const \{ provenance: _provenance, diagnostics, \.\.\.rest \} = rag;/);
   assert.match(route, /rag: publicRag/);
   assert.match(route, /historyFor\(thread\.messages as .*, provider\.name\)/);
   const thread = fs.readFileSync(path.join(WEB, "app/api/threads/[id]/route.ts"), "utf8");

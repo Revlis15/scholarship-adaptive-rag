@@ -48,6 +48,19 @@ export function mapAnswerFailure(status, code) {
   return new ProviderError("PROVIDER_ERROR");
 }
 
+/**
+ * The API answer as the browser may see it: provenance stays on the server (history checks) and
+ * the retrieval/generation diagnostics (timings, legs, pipeline and prompt digests, model spec)
+ * only reach a diagnostics build (`showDiagnostics`). Citation anchors stay: the client maps and
+ * validates citations by them.
+ * @param {Record<string, unknown>} rag
+ * @param {boolean} showDiagnostics
+ */
+export function publicAnswer(rag, showDiagnostics) {
+  const { provenance: _provenance, diagnostics, ...rest } = rag;
+  return { ...rest, diagnostics: showDiagnostics && diagnostics && typeof diagnostics === "object" ? diagnostics : {} };
+}
+
 export const ABSTAIN_TEXT = "Chưa tìm thấy bằng chứng trong các nguồn đã lập chỉ mục để trả lời câu hỏi này.";
 
 /**

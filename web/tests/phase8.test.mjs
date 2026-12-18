@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { getChatProvider } from "../lib/chat/provider.mjs";
-import { ABSTAIN_TEXT, GENERATION_MODES, createRagProvider, mapAnswerFailure } from "../lib/chat/rag-provider.mjs";
+import { ABSTAIN_TEXT, GENERATION_MODES, createRagProvider, mapAnswerFailure, publicAnswer } from "../lib/chat/rag-provider.mjs";
 import { classifyChatResponse } from "../lib/chat/chat-client.mjs";
 import { signAssertion } from "../lib/assertion.mjs";
 
@@ -146,4 +146,22 @@ test("F-02: an answer whose labels do not match the authorised mode is never sho
     const p = createRagProvider({ ...ENV, SARAG_RAG_GENERATION_LABEL: mode }, { fetchImpl: fakeFetch(200, { ...API_ANSWER, labels }), iamHeaders: async () => ({}) });
     await assert.rejects(p.generate({ messages: msgs, dispatch: { id: RID, tokens: 5000 } }), { code: "PROVIDER_BAD_RESPONSE" }, mode + " " + labels.join(","));
   }
+});
+
+test("rag answer to the browser: no provenance, diagnostics only in a diagnostics build, anchors kept", () => {
+  const anchor = { citation_id: "c1", request_trace_id: "t", build_id: "b", chunk_id: "k", source_variant_id: "DOC-1", issued_at: "2026-12-18T00:00:00Z", scope_id: null, locator: {} };
+  const rag = {
+    labels: ["LIVE_LLM"], action: "ANSWER", answer: "x", reason_code: null, trace_id: "t", build_id: "b",
+    citations: [{ label: "E1", excerpt: "e", source_label: "s", span_refs: [{}], anchor }],
+    usage: { input_tokens: 1, output_tokens: 1, source: "provider" },
+    diagnostics: { prompt_sha256: "p", pipeline_config: "h", legs: ["dense"], generation: { model_id: "m" } },
+    provenance: { index_id: "i", index_ref: "r", documents: ["DOC-1"] },
+  };
+  const pub = publicAnswer(rag, false);
+  assert.equal("provenance" in pub, false);
+  assert.deepEqual(pub.diagnostics, {});
+  assert.deepEqual(pub.citations[0].anchor, anchor);
+  assert.equal(JSON.stringify(pub).includes("prompt_sha256"), false);
+  assert.deepEqual(publicAnswer(rag, true).diagnostics, rag.diagnostics);
+  assert.equal("provenance" in publicAnswer(rag, true), false);
 });

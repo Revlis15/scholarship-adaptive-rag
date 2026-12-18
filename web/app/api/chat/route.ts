@@ -13,6 +13,7 @@ import { CHAT_LIMITS, parseChatRequest, programmeContext, systemFor, trimHistory
 import { labelsFor } from "@/lib/chat/provenance.mjs";
 import { dependenciesOf, historyFor } from "@/lib/chat/answer-provenance.mjs";
 import { ProviderError, chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
+import { publicAnswer } from "@/lib/chat/rag-provider.mjs";
 import { publicSnapshot } from "@/lib/r3/snapshot";
 import { fail, jsonBody, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
 import { getDb } from "@/lib/server/db";
@@ -183,7 +184,8 @@ export async function POST(request: NextRequest) {
     if (result.rag) {
       // Phase 8: the API answer (labels, action, citations, trace) for the cited-answer view.
       // Provenance stays on the server (it is for history checks, not for the browser).
-      const { provenance: _provenance, ...publicRag } = result.rag as typeof result.rag & { provenance?: unknown };
+      // Diagnostics only in a diagnostics build (same switch as the page).
+      const publicRag = publicAnswer(result.rag, process.env.NODE_ENV === "development" || process.env.SARAG_SHOW_DIAGNOSTICS === "1");
       return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: publicRag });
     }
     // C7: the provenance labels of the provider that really answered (never another vendor's).
