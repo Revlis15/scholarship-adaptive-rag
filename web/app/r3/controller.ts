@@ -274,6 +274,9 @@ export class Controller {
       if (failed) failed.retried = true;
     }
     c.pending = false;
+    // D2 UAT: a first question after a cold start can run out of time before the model is called
+    // (PROVIDER_WARMING, nothing charged). The API is warm now: retry it once, automatically.
+    if (out.kind === "error" && out.code === "PROVIDER_WARMING" && retryOf == null) queueMicrotask(() => this.retry(t));
     // The result takes focus unless the user moved elsewhere during the request. Some browsers do
     // not focus a clicked button, so "has not moved" is compared with the focus at send time.
     if (atEnd && opener && (a === document.body || a === focusAtSend || a?.dataset?.a === opener)) this.focusTurn = t.id;
@@ -348,7 +351,7 @@ export class Controller {
     let text = a.answer ?? "";
     if (withSources && a.citations.length) {
       const head = a.labels.includes("SYNTHETIC_ONLY") ? "Nguồn (dữ liệu tổng hợp của backend STAGING, không phải nguồn HUST):" : "Nguồn:";
-      text += "\n\n" + head + "\n" + a.citations.map((c) => c.label + ": " + c.source_label).join("\n");
+      text += "\n\n" + head + "\n" + a.citations.map((c) => c.label + ": " + (this.m.byDoc[c.anchor.source_variant_id]?.title ?? c.source_label)).join("\n");
     }
     this.writeClip(text);
   }

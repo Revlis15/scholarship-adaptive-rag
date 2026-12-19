@@ -94,7 +94,10 @@
 .student .landing-info {display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
 .student .landing-info .link {color:var(--muted);font-size:13px;min-height:40px;margin:0}
 .student .chat.started {gap:6px}
-.student .chat.started .conversation {padding-inline:max(4px,calc((100% - var(--measure))/2));border:none;overflow-anchor:none}
+/* D2 UAT: the scrollbar of the conversation took width on one side only, so the turns sat off the
+   composer's axis. Reserve the gutter on both sides and centre the turns at the composer's width. */
+.student .chat.started .conversation {padding-inline:4px;scrollbar-gutter:stable both-edges;border:none;overflow-anchor:none}
+.student .chat.started .conversation>* {width:100%;max-width:var(--measure);margin-inline:auto}
 .student .chat.started .composer {max-width:var(--measure)}
 .student .chat.started .new-reply {position:static;width:auto;flex:none;margin:0 auto;min-height:36px}
 .student .turn {border:0;gap:10px;padding:16px 0}
@@ -235,6 +238,9 @@
 .student .sources summary,.student .trust-list summary {cursor:pointer;padding-block:12px;color:var(--fg)}
 .student .drawer .excerpt p {margin-top:6px;white-space:pre-wrap}
 .student .drawer .meta {row-gap:8px}
+.student .tech-details {border-top:1px solid var(--border);padding-top:4px}
+.student .tech-details summary {font-size:13px;color:var(--muted)}
+.student .tech-details dd {font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .student .prog-issuer:empty {display:none}
 .student .detail-head .published {display:inline-block}
 .student .answer-table th {font-size:14px;line-height:1.45;font-weight:600;color:var(--fg)}

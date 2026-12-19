@@ -33,6 +33,7 @@ const PROVIDER_STATUS: Record<string, number> = {
   PROVIDER_RATE_LIMITED: 503,
   PROVIDER_QUOTA_EXHAUSTED: 503,
   PROVIDER_TIMEOUT: 504,
+  PROVIDER_WARMING: 503,
   PROVIDER_ERROR: 502,
   PROVIDER_BAD_RESPONSE: 502,
   PROVIDER_BLOCKED: 422,
@@ -162,7 +163,8 @@ export async function POST(request: NextRequest) {
     if (run.kind === "provider-error") {
       const code = run.error instanceof ProviderError ? run.error.code : "PROVIDER_ERROR";
       const metrics = run.error instanceof ProviderError ? run.error.metrics : undefined;
-      console.warn(JSON.stringify({ severity: "WARNING", event: "chat_provider", code, ...metrics }));
+      const modelNotCalled = (run.error as { modelNotCalled?: boolean } | null)?.modelNotCalled === true;
+      console.warn(JSON.stringify({ severity: "WARNING", event: "chat_provider", code, modelNotCalled, ...metrics }));
       const retry = run.error instanceof ProviderError ? run.error.retryAfter : null;
       return fail(PROVIDER_STATUS[code] ?? 502, code, "the AI provider could not answer", retry);
     }

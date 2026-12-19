@@ -50,7 +50,9 @@ function providerFailure(status, code) {
   // C2: refused before retrieval (payload not the one signed, or the reservation already used).
   if (code === "DISPATCH_PAYLOAD_MISMATCH" || code === "DISPATCH_REPLAYED") return new ProviderError("PROVIDER_AUTH");
   // DEADLINE_TOO_SHORT: the API had too little of the request's time left to call the model.
-  if (code === "UPSTREAM_TIMEOUT" || code === "DEADLINE_TOO_SHORT" || status === 504) return new ProviderError("PROVIDER_TIMEOUT");
+  // D2 UAT: after a cold start (~45 s) the model is not called at all; a retry now finds the API warm.
+  if (code === "DEADLINE_TOO_SHORT") return new ProviderError("PROVIDER_WARMING", 1);
+  if (code === "UPSTREAM_TIMEOUT" || status === 504) return new ProviderError("PROVIDER_TIMEOUT");
   // The model provider refused for its quota (Gemini Free Tier): said plainly, no retry hint.
   if (code === "UPSTREAM_QUOTA_EXHAUSTED") return new ProviderError("PROVIDER_QUOTA_EXHAUSTED");
   if (code === "BUDGET_TOO_SMALL") return new ProviderError("PROVIDER_INPUT_LIMIT");

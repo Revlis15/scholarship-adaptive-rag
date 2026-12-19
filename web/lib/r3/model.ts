@@ -200,6 +200,7 @@ export const ERRORS = table<string>({
   PROVIDER_RATE_LIMITED: "Dịch vụ AI đang quá tải hoặc hết hạn mức. Vui lòng thử lại sau ít phút.",
   PROVIDER_QUOTA_EXHAUSTED: "Chat AI đã dùng hết hạn mức miễn phí của Google Gemini. Bạn vẫn dùng được Khám phá và mở nguồn chính thức; Chat AI hoạt động lại khi hạn mức được làm mới (thường sau nửa đêm giờ Thái Bình Dương).",
   PROVIDER_TIMEOUT: "Dịch vụ AI phản hồi quá lâu.",
+  PROVIDER_WARMING: "Hệ thống vừa khởi động sau thời gian không hoạt động nên chưa kịp tạo câu trả lời; AI chưa được gọi và câu hỏi không bị tính vào hạn mức AI.",
   PROVIDER_ERROR: "Dịch vụ AI gặp lỗi.",
   PROVIDER_BAD_RESPONSE: "Dịch vụ AI trả về câu trả lời rỗng hoặc không hợp lệ, nên không hiển thị.",
   PROVIDER_BLOCKED: "Dịch vụ AI từ chối trả lời câu hỏi này theo bộ lọc an toàn. Hãy diễn đạt lại.",

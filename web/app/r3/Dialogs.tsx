@@ -1,4 +1,4 @@
-import { locatorsText } from "@/lib/r3/ask-client.mjs";
+import { citationTitle, locationSummary, readableExcerpt, technicalLocators } from "@/lib/r3/evidence.mjs";
 import { SYN, TIER, dateText, docKindText, primaryOf, privacyText, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
@@ -23,7 +23,7 @@ function DrawerHead({ lb }: { lb: string }) {
 }
 
 /** A citation returned by the backend: synthetic, with the provenance the API supplied. */
-function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
+function ApiCitationBody({ ctl, m }: Pick<ViewProps, "ctl" | "m">) {
   const x = ctl.S.d;
   const turn = ctl.S.chat.turns.find((t) => String(t.id) === x?.loc);
   const c = turn && "api" in turn ? turn.api.citations.find((y) => y.label === x?.lb) : undefined;
@@ -34,14 +34,15 @@ function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
   const src = c.source ?? null;
   const synthetic = turn.api.labels.includes("SYNTHETIC_ONLY");
   const format = c.span_refs[0]?.kind;
+  const excerpt = readableExcerpt(c.excerpt);
   return (
     <>
-      <p className="drawer-title">{c.source_label}</p>
+      <p className="drawer-title">{citationTitle(c, m.byDoc)}</p>
       {format && ["pdf", "html", "xlsx"].includes(format) && <p className="stamp">Định dạng tài liệu · {format.toUpperCase()}</p>}
       {synthetic && <p className="notice neutral"><strong>Nguồn mô phỏng</strong>Không phải tài liệu tuyển sinh của HUST.</p>}
-      <div className="excerpt"><strong>Đoạn trích</strong><p>{c.excerpt.trim() ? c.excerpt : "Chưa có đoạn trích để hiển thị."}</p></div>
+      <div className="excerpt"><strong>Đoạn trích</strong><p>{excerpt || "Phần đầu của đoạn được dùng chỉ gồm dữ liệu kỹ thuật của trang. Hãy mở nguồn để đọc nguyên văn."}</p></div>
       <dl className="meta">
-        <dt>Vị trí trong tài liệu</dt><dd>{c.span_refs.length ? locatorsText(c.span_refs) : "Chưa xác định vị trí"}</dd>
+        <dt>Vị trí trong tài liệu</dt><dd>{locationSummary(c.span_refs)}</dd>
         {src?.published && <><dt>Ngày công bố</dt><dd>{src.published.split("-").reverse().join("/")}</dd></>}
       </dl>
       {src?.url
@@ -50,6 +51,14 @@ function ApiCitationBody({ ctl }: Pick<ViewProps, "ctl">) {
             <p className="stamp">{src.host}{src.url_kind === "LANDING_PAGE" ? " · trang thông báo có tài liệu đính kèm, không phải liên kết trực tiếp tới tệp" : ""}{src.version_note ? " · nội dung trang có thể đã được cập nhật sau thời điểm ScholarLens thu thập" : ""}</p>
           </>
         : <p className="stamp">Chưa có liên kết gốc đã xác minh cho tài liệu này.</p>}
+      <details className="tech-details">
+        <summary>Chi tiết kỹ thuật</summary>
+        <dl className="meta">
+          <dt>Mã tài liệu</dt><dd className="mono">{c.anchor.source_variant_id}</dd>
+          <dt>Vị trí chính xác</dt><dd className="mono">{c.span_refs.length ? technicalLocators(c.span_refs).map((l, i) => <span key={i}>{i > 0 && <br />}{l}</span>) : "Chưa xác định vị trí"}</dd>
+          <dt>Đoạn</dt><dd className="mono">{c.anchor.chunk_id}</dd>
+        </dl>
+      </details>
     </>
   );
 }
@@ -147,7 +156,7 @@ export function Drawer({ ctl, m }: ViewProps) {
       <div key={JSON.stringify(S.d)} className="drawer evidence" role={ctl.splitSource ? "complementary" : "dialog"}
         inert={S.help || S.hist || S.nav} aria-modal={ctl.splitSource ? undefined : true} aria-labelledby="dr-title" tabIndex={-1}>
         <DrawerHead lb={S.d.lb} />
-        {S.d.src === API_SOURCE ? <ApiCitationBody ctl={ctl} /> : <SourceBody ctl={ctl} m={m} />}
+        {S.d.src === API_SOURCE ? <ApiCitationBody ctl={ctl} m={m} /> : <SourceBody ctl={ctl} m={m} />}
       </div>
     </>
   );

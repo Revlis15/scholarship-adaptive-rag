@@ -3,6 +3,7 @@ import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-c
 import { timeText, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, scopeNote, scopeReachesBackend, scopeStamp, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { premiseLines, PREMISE_REST_UNCHECKED } from "@/lib/r3/premise.mjs";
 import { answerDeadline, deadlineLines } from "@/lib/r3/deadline.mjs";
+import { citationTitle, locationSummary } from "@/lib/r3/evidence.mjs";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
@@ -182,6 +183,8 @@ function ErrorBody({ t, err }: { t: Turn; err: ApiFailure }) {
       {err.code === "UNAUTHENTICATED" && <Btn a="signin" cls="btn">Đăng nhập lại</Btn>}
       {t.retried
         ? <p className="stamp">Đã thử lại câu hỏi này ở lượt bên dưới.</p>
+        : err.code === "PROVIDER_WARMING" && t.retryOf == null
+        ? <p className="stamp" role="status">Đang tự động thử lại câu hỏi này…</p>
         : <div className="actions"><Btn a="retry" arg={t.id} cls="btn primary" aria-label={"Thử lại câu hỏi: " + t.ctx.q}>Thử lại</Btn></div>}
     </div>
   );
@@ -201,7 +204,7 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
         {sources.length > 0 && (
           <div className="sources">
             <h3 className="sources-title">Nguồn đã trích khi trả lời</h3>
-            <ul>{sources.map((s) => <li className="ref-line" key={s.label}><span className="mono">{s.label.replace(/^E(?=\d+$)/, "")} · {s.source}</span></li>)}</ul>
+            <ul>{sources.map((s) => <li className="ref-line" key={s.label}><span>{s.label.replace(/^E(?=\d+$)/, "")} · {m.byDoc[s.source]?.title ?? s.source}</span></li>)}</ul>
           </div>
         )}
         <div className="provenance"><p className="stamp">Lịch sử chỉ lưu tên nguồn, không lưu vị trí trích dẫn chi tiết.</p></div>
@@ -277,7 +280,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
             {t.api.citations.map((c) => (
               <li className="ref-line" key={c.anchor.citation_id}>
                 <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn " + c.label.slice(1)}>{c.label.slice(1)}</Btn>
-                <span>{c.source_label} · {c.span_refs.length > 1 ? c.span_refs.length + " vị trí trong tài liệu" : c.span_refs.length ? "1 vị trí trong tài liệu" : "Chưa xác định vị trí"}</span>
+                <span>{citationTitle(c, m.byDoc)} · {locationSummary(c.span_refs)}</span>
               </li>
             ))}
           </ul>

@@ -4,9 +4,9 @@
 //   * A date the answer states in a deadline sentence is a date RECORDED IN A SOURCE, shown with a
 //     "not verified" warning; a date in a publication sentence ("công bố", "ban hành") is not
 //     taken as a deadline.
-//   * A date before today (Asia/Ho_Chi_Minh) is called past; several different dates are flagged
-//     (different milestones, or sources that disagree); a deadline question answered without any
-//     date, or not answered, is NOT_FOUND.
+//   * Each date is classed by its label (deadline, registration close, opening, programme dates);
+//     only deadline dates are checked against today (Asia/Ho_Chi_Minh), and only several different
+//     deadline dates are flagged; a deadline question answered without one is NOT_FOUND.
 // Corpus, manifest and verification status are never changed here.
 
 export const DEADLINE_TZ = "Asia/Ho_Chi_Minh";
@@ -50,45 +50,108 @@ function datesIn(sentence) {
     const mo = +(m[2] ?? m[5] ?? m[8]);
     const d = +(m[3] ?? m[4] ?? m[7]);
     if (!valid(y, mo, d)) continue;
-    found.push({ y, mo, d, at: m.index });
+    found.push({ y, mo, d, at: m.index, end: m.index + m[0].length });
   }
   for (let i = found.length - 1; i >= 0; i--) if (found[i].y === null && i + 1 < found.length) found[i].y = found[i + 1].y;
   return found;
 }
 
-/** Deadline dates stated in an answer, "YYYY-MM-DD" or "--MM-DD" (year unknown), in order. */
-export function deadlineDates(answer) {
+// D2-UAT: what a date is for, from the words just before it (the closest label wins). Only DUE
+// dates are application deadlines; the others are shown as what they are, never as a deadline or
+// as a conflict. Registration close ("kết thúc đăng ký") is a deadline only when no DUE date is
+// stated: a source page can label a programme date as a registration date (HUST-003 shows the
+// exchange period under "Ngày bắt đầu/kết thúc đăng ký" while its own "Hạn nộp hồ sơ" is earlier).
+const KINDS = [
+  ["PUBLISHED", PUBLICATION_WORDS],
+  ["PROGRAMME", /\b(bat dau|ket thuc) (chuong trinh|trao doi|khoa hoc|hoc ky|ky hoc|mobility|du an|chuyen di|thuc tap)|khoi hanh|nhap hoc|thoi gian (thuc hien|trao doi|hoc tap|dien ra)|ngay (di|ve|den)|bat dau (hoc|di)|mobility\b/g],
+  ["OPENS", /\b(mo dang ky|bat dau dang ky|bat dau nhan ho so|mo cong|mo nhan ho so|tu ngay)\b/g],
+  ["REG_CLOSE", /\b(ket thuc dang ky|ket thuc nhan ho so|dong dang ky|dong cong)\b/g],
+  ["DUE", /\b(han nop|han chot|han cuoi|han dang ky|han ung tuyen|het han|truoc ngay|cham nhat|deadline|thoi han)\b/g],
+];
+const RANGE = /^\s*(?:-|–|—|den|toi|den het|den ngay)\s*(?:ngay\s*)?$/;
+
+function kindBefore(segment) {
+  const s = fold(segment).replace(LIMITS, " ");
+  let best = null, at = -1;
+  for (const [kind, re] of KINDS) {
+    const g = new RegExp(re.source, "g");
+    for (const m of s.matchAll(g)) if (m.index >= at) { at = m.index; best = kind; }
+  }
+  return best ?? "RECORDED"; // a date in a deadline sentence without a closer label
+}
+
+/**
+ * Every date in the deadline sentences of an answer, with what it is for.
+ * @returns {{ iso: string, kind: "DUE" | "REG_CLOSE" | "OPENS" | "PROGRAMME" | "RECORDED" }[]}
+ */
+export function classifiedDates(answer) {
   if (typeof answer !== "string") return [];
   const out = [];
   for (const sentence of answer.split(/(?<=[!?;\n])|\.(?=\s|$)/)) {
-    const folded = fold(sentence);
-    if (!DEADLINE_WORDS.test(folded.replace(LIMITS, " "))) continue;
-    for (const x of datesIn(sentence)) {
-      // the words just before the date decide: "công bố ngày 12/10" is a publication date
-      const before = fold(sentence.slice(Math.max(0, x.at - 40), x.at));
-      const pub = before.search(PUBLICATION_WORDS);
-      const due = before.replace(LIMITS, " ").search(DEADLINE_WORDS);
-      if (pub >= 0 && pub > due) continue;
+    if (!DEADLINE_WORDS.test(fold(sentence).replace(LIMITS, " "))) continue;
+    const ds = datesIn(sentence);
+    const kinds = [];
+    ds.forEach((x, i) => {
+      const from = i ? ds[i - 1].end : 0;
+      const between = sentence.slice(from, x.at);
+      // "11/03/2026 – 10/04/2026", "từ 01/11 đến 20/11": one window, opening and closing
+      if (i && RANGE.test(fold(between))) {
+        const prev = kinds[i - 1];
+        if (prev === "PROGRAMME" || prev === "PUBLISHED") { kinds.push(prev); return; }
+        kinds[i - 1] = "OPENS";
+        kinds.push(prev === "REG_CLOSE" ? "REG_CLOSE" : "DUE");
+        return;
+      }
+      kinds.push(kindBefore(sentence.slice(Math.max(from, x.at - 60), x.at)));
+    });
+    ds.forEach((x, i) => {
+      if (kinds[i] === "PUBLISHED") return;
       const iso = x.y ? `${x.y}-${pad(x.mo)}-${pad(x.d)}` : `--${pad(x.mo)}-${pad(x.d)}`;
-      if (!out.includes(iso)) out.push(iso);
-    }
+      if (!out.some((o) => o.iso === iso && o.kind === kinds[i])) out.push({ iso, kind: kinds[i] });
+    });
   }
   return out;
+}
+
+const uniq = (xs) => [...new Set(xs)];
+
+/** The application deadline dates an answer states: DUE dates, else registration close, else
+ *  dates recorded in a deadline sentence without a closer label. "YYYY-MM-DD" or "--MM-DD". */
+export function deadlineDates(answer) {
+  return pickDeadline(classifiedDates(answer)).dates;
+}
+
+function pickDeadline(all) {
+  const of = (k) => uniq(all.filter((x) => x.kind === k).map((x) => x.iso));
+  const due = of("DUE"), reg = of("REG_CLOSE"), rec = of("RECORDED");
+  const dates = due.length ? due : reg.length ? reg : rec;
+  const tier = due.length ? "DUE" : reg.length ? "REG_CLOSE" : rec.length ? "RECORDED" : null;
+  return {
+    dates, tier,
+    opens: of("OPENS").filter((d) => !dates.includes(d)),
+    otherClose: tier === "DUE" ? reg.filter((d) => !dates.includes(d)) : [],
+    programme: of("PROGRAMME").filter((d) => !dates.includes(d)),
+  };
 }
 
 /**
  * The deadline status of an answer.
  * @param {{ question: string, answer: string | null, verified?: { date: string } | null, now?: number }} input
- * @returns {null | { status: "VERIFIED" | "SOURCE_UNVERIFIED" | "NOT_FOUND", dates: string[], past: string[], several: boolean, today: string }}
  */
 export function answerDeadline({ question, answer, verified = null, now = Date.now() }) {
   const today = todayIso(now);
-  const dates = deadlineDates(answer);
-  if (!dates.length && !isDeadlineQuestion(question)) return null;
-  if (verified?.date) return { status: "VERIFIED", dates: [verified.date], past: verified.date < today ? [verified.date] : [], several: false, today };
-  if (!dates.length) return { status: "NOT_FOUND", dates: [], past: [], several: false, today };
-  const past = dates.filter((d) => !d.startsWith("--") && d < today);
-  return { status: "SOURCE_UNVERIFIED", dates, past, several: dates.length > 1, today };
+  const all = classifiedDates(answer);
+  if (!all.length && !isDeadlineQuestion(question)) return null;
+  const p = pickDeadline(all);
+  const extra = { opens: p.opens, otherClose: p.otherClose, programme: p.programme };
+  if (verified?.date) return { status: "VERIFIED", dates: [verified.date], past: verified.date < today ? [verified.date] : [], several: false, today, ...extra };
+  if (!p.dates.length) {
+    if (!isDeadlineQuestion(question)) return null;
+    return { status: "NOT_FOUND", dates: [], past: [], several: false, today, ...extra };
+  }
+  const past = p.dates.filter((d) => !d.startsWith("--") && d < today);
+  // several = more than one DIFFERENT date for the same thing: the sources (or rounds) disagree
+  return { status: "SOURCE_UNVERIFIED", dates: p.dates, past, several: p.dates.length > 1, today, ...extra };
 }
 
 /**
@@ -104,10 +167,13 @@ export function deadlineLines(n) {
   } else if (n.status === "VERIFIED") {
     out.push(`Hạn nộp đã xác minh: ${list(n.dates)}.`);
   } else {
-    out.push(`Hạn nộp chưa được xác minh. Ngày được ghi nhận trong tài liệu nguồn: ${list(n.dates)}.`);
-    if (n.several) out.push("Câu trả lời nêu nhiều ngày khác nhau: có thể là các mốc khác nhau, hoặc các nguồn ghi không thống nhất.");
+    out.push(`Hạn nộp chưa được xác minh. Hạn nộp ghi trong tài liệu nguồn: ${list(n.dates)}.`);
+    if (n.several) out.push("Câu trả lời nêu nhiều hạn nộp khác nhau: có thể thuộc các đợt hoặc đối tượng khác nhau, hoặc các nguồn ghi không thống nhất.");
   }
-  if (n.past.length) out.push(`Đã qua so với hôm nay (${dateVi(n.today)}, giờ Việt Nam): ${list(n.past)}. Kỳ tuyển này có thể đã kết thúc.`);
+  if (n.opens?.length) out.push(`Ngày mở nhận hồ sơ ghi trong nguồn: ${list(n.opens)} (không phải hạn nộp).`);
+  if (n.otherClose?.length) out.push(`Nguồn còn ghi “kết thúc đăng ký” ngày ${list(n.otherClose)}, khác hạn nộp hồ sơ nêu trên; có thể là mốc khác, hãy đối chiếu.`);
+  if (n.programme?.length) out.push(`Ngày bắt đầu/kết thúc chương trình hoặc chuyến đi (không phải hạn nộp): ${list(n.programme)}.`);
+  if (n.past.length) out.push(`Hạn nộp đã qua so với hôm nay (${dateVi(n.today)}, giờ Việt Nam): ${list(n.past)}.${n.past.length === n.dates.length ? " Kỳ tuyển này có thể đã kết thúc." : ""}`);
   out.push("Hãy đối chiếu thông báo chính thức trước khi nộp hồ sơ.");
   return out;
 }

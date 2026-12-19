@@ -1,0 +1,60 @@
+// D2 UAT: how a citation reads in the source panel. Presentation only: the API's excerpt, labels and
+// locators are unchanged and stay available under "Chi tiết kỹ thuật"; nothing is added to the
+// source text, only machine values (page-data IDs, millisecond timestamps) and redaction markers
+// are removed or put in plain words.
+import { locatorText } from "./ask-client.mjs";
+
+const CODE = /^[A-Z]{2,5}-\d{2,4}[A-Z]?$/;
+// 12+ digits standing alone: a page-data ID or a millisecond timestamp, never prose.
+const MACHINE_NUMBER = /(^|[\s(])\d{12,}(?=$|[\s),.;])/g;
+
+/**
+ * The document title to show: the catalogue title, else the API label unless it is only a code.
+ * @param {{ source_label: string, anchor?: { source_variant_id?: string } }} c
+ * @param {Record<string, { title?: string }>} byDoc
+ */
+export function citationTitle(c, byDoc = {}) {
+  const id = c?.anchor?.source_variant_id;
+  const fromCatalogue = id && byDoc[id]?.title;
+  if (fromCatalogue) return fromCatalogue;
+  const label = typeof c?.source_label === "string" ? c.source_label.trim() : "";
+  return label && !CODE.test(label) ? label : "Tài liệu nguồn (chưa có tiêu đề hiển thị)";
+}
+
+/** The excerpt without machine values; redaction markers in words. "" when nothing readable is left. */
+export function readableExcerpt(text) {
+  if (typeof text !== "string") return "";
+  const out = text
+    .replace(MACHINE_NUMBER, "$1")
+    .replace(/\[REDACTED_URLS?\]/g, "[liên kết đã ẩn]")
+    .replace(/\[REDACTED_[A-Z_]+\]/g, "[thông tin đã ẩn]")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n\s*\n+/g, "\n")
+    .trim();
+  return (out.match(/\p{L}/gu) ?? []).length >= 12 ? out : "";
+}
+
+const isPath = (s) => typeof s === "string" && (s.startsWith("/") || s.startsWith("__NEXT_DATA__") || s.startsWith("$."));
+
+/** Where in the document, in plain words: PDF pages, or "trang web" for HTML element paths. */
+export function locationSummary(refs) {
+  if (!Array.isArray(refs) || !refs.length) return "Chưa xác định vị trí";
+  const pages = new Set(), kinds = new Set();
+  for (const r of refs) {
+    const ref = r?.kind === "gold_sanitized" ? r.locator : null;
+    if (r?.kind === "pdf" && r.page) pages.add(r.page);
+    else if (ref && typeof ref === "object" && ref.page) pages.add(ref.page);
+    else if (r?.kind === "html" || isPath(ref)) kinds.add(typeof ref === "string" && ref.startsWith("__NEXT_DATA__") ? "data" : "web");
+    else kinds.add("other");
+  }
+  const parts = [];
+  if (pages.size) parts.push("Trang " + [...pages].sort((a, b) => a - b).join(", "));
+  if (kinds.has("web") || kinds.has("data")) parts.push("Nội dung trang web" + (kinds.has("data") ? " (gồm dữ liệu kỹ thuật của trang)" : ""));
+  if (kinds.has("other") && !parts.length) parts.push("Vị trí trong tài liệu");
+  return parts.join(" · ") + (refs.length > 1 ? ` · ${refs.length} vị trí` : "");
+}
+
+/** The exact locators, for the collapsed technical details (audit). */
+export function technicalLocators(refs) {
+  return Array.isArray(refs) ? refs.map((r) => (r?.kind === "gold_sanitized" && typeof r.locator === "string" ? r.locator : locatorText(r))) : [];
+}
