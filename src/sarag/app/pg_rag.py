@@ -55,6 +55,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+from sarag.app.citation_support import best_excerpt, bind_markers, supported_facts
 from sarag.app.generation import GroundedGenerator, public_usage
 from sarag.app.history_contract import MAX_DEPENDENCIES
 from sarag.app.product_scope import (
@@ -615,13 +616,22 @@ class PgRag:
                 **base,
             }
         issued = datetime.now(UTC).isoformat()
+        # D2 UAT-2: markers only where the cited text states the sentence's facts verbatim, and an
+        # excerpt cut from the cited text where it supports the answer (not its first 300 chars).
+        answer, bound = bind_markers(answer or "", [(e.label, e.text) for e in cited])
+        if bound:
+            diagnostics["citations_bound_by_server"] = sum(bound.values())
         citations = []
         for e in cited:
             locator = e.locators[0]
             citations.append(
                 {
                     "label": e.label,
-                    "excerpt": e.text[:300],
+                    "excerpt": best_excerpt(e.text, answer),
+                    "support": {
+                        "facts": supported_facts(e.text, answer),
+                        "bound_by_server": e.label in bound,
+                    },
                     "source_label": titles.get(e.document_id, e.document_id),
                     # PFR-03: public source facts; the official link only where verified.
                     "source": (
