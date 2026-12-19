@@ -99,6 +99,7 @@ gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --r
 
 | Đích | Revision |
 |---|---|
+| D2 trang pháp lý (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-legal-da9b9f5` |
 | D2 Final UAT (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-fuat-8854561` |
 | D2 UAT 2 | API `scholarlens-api-d2u2-6ecdecd`, web `scholarlens-web-d2u2-6ecdecd` |
 | D1 (nghiệm thu 19/12) | API `scholarlens-api-d1f-33bf3cc`, web `scholarlens-web-d1f2-9caa8a1` |
@@ -152,6 +153,21 @@ Mở web (API **vẫn private**: chỉ `sl-web-run` gọi được):
 ```powershell
 gcloud run services add-iam-policy-binding scholarlens-web --project=scholarlens-dev --region=asia-southeast1 --member=allUsers --role=roles/run.invoker
 ```
+
+Kiểm thử từ bên ngoài ngay sau khi mở (máy không đăng nhập Google Cloud, không cookie):
+
+```powershell
+$W = "https://scholarlens-web-799956999127.asia-southeast1.run.app"
+foreach ($u in "/", "/privacy", "/terms") { "$u " + (Invoke-WebRequest "$W$u" -MaximumRedirection 0 -SkipHttpErrorCheck).StatusCode }   # cần 200
+(Invoke-WebRequest "https://scholarlens-api-799956999127.asia-southeast1.run.app/ready" -SkipHttpErrorCheck).StatusCode            # cần 403
+```
+
+Google Auth Platform → Branding:
+- trang chủ `$W`;
+- chính sách `$W/privacy`;
+- điều khoản `$W/terms`.
+
+`*.run.app` nằm trong Public Suffix List: authorized domain là cả host. Nếu Google không chấp nhận, để trống ba URL này; scope cơ bản không cần brand verification.
 
 Rollback phát hành:
 - Gỡ đúng binding trên: `remove-iam-policy-binding … --member=allUsers --role=roles/run.invoker`.
