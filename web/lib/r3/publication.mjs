@@ -151,6 +151,18 @@ export function publicProjection(snapshot, pub) {
   return { programmes, cycles, docs, coverage, subcalls, doc026, issues: [], supersedes, counts, typeLabel: { ...snapshot.typeLabel }, ui, admin: null };
 }
 
+/**
+ * The publication gate as one pure decision (lib/r3/snapshot.ts applies it to the bundled
+ * manifest): an invalid manifest is never served; a valid one that is not OWNER_APPROVED is not
+ * served by a server that enforces approval. Pure, so tests can drive it with fixtures.
+ * @returns {{ ok: true } | { ok: false, reason: "INVALID" | "NOT_APPROVED" }}
+ */
+export function publicationDecision(pub, snapshotManifest, data, env = process.env) {
+  if (validatePublication(pub, snapshotManifest, data).length) return { ok: false, reason: "INVALID" };
+  if (pub.status !== APPROVED && publicationEnforced(env)) return { ok: false, reason: "NOT_APPROVED" };
+  return { ok: true };
+}
+
 /** A server that must not serve an unapproved publication: Netlify (SITE_ID, reserved at runtime;
  *  NETLIFY/CONTEXT at build), Cloud Run (K_SERVICE), or an explicit opt-in. */
 export function publicationEnforced(env = process.env) {

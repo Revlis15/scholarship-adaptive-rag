@@ -253,18 +253,30 @@ test("SEC-01: a guest asking for a REJECTED or PENDING record by link gets nothi
   for (const id of ["HUST-026", "DOC-002", "DOC-023"]) assert.ok(!recordIn(html, id), id);
 });
 
-test("SEC-01: a server that enforces approval publishes nothing while the manifest is pending", async () => {
+// Final UAT A2: the manifest is bundled at build time and has been OWNER_APPROVED since B1
+// (18/12/2026). The enforced server is checked against the bundled status; the PENDING case runs on
+// independent fixtures in tests/sec01-gate.test.mjs (same gate, publicationDecision).
+const BUNDLED = JSON.parse(fs.readFileSync(path.join(WEB_DIR, "publication/PUBLICATION_MANIFEST.json"), "utf8"));
+test("SEC-01: a server that enforces approval serves exactly what the bundled manifest allows", async () => {
   const r = await fetch(apps.enforced.base);
   const html = await r.text();
   assert.equal(r.status, 200);
-  // The app shell is served (navigation, sign-in, Chat notice), built from constants: no record at all.
-  assert.match(html, /Chat AI chưa khả dụng/);
-  assert.match(html, /publicationPending/);
-  for (const s of ["HUST-007", "Erasmus", "DOC-005", "Ulsan"]) assert.ok(!html.includes(s), s);
   const plain = html.replaceAll('\\"', '"');
-  for (const x of [...data.programmes, ...data.docs, ...data.cycles]) assert.ok(!plain.includes(`"${x.id}"`) && !html.includes(x.id), x.id);
-  assert.ok(!/"programmes":\[\{/.test(plain), "no programme objects in the payload");
-  const c = await chat(apps.enforced.base, "x");
-  assert.equal(c.status, 503);
-  assert.equal(c.json.error.code, "PUBLICATION_UNAVAILABLE");
+  if (BUNDLED.status !== "OWNER_APPROVED") {
+    // The app shell is served (navigation, sign-in, Chat notice), built from constants: no record at all.
+    assert.match(html, /Chat AI chưa khả dụng/);
+    assert.match(html, /publicationPending/);
+    for (const x of [...data.programmes, ...data.docs, ...data.cycles]) assert.ok(!plain.includes(`"${x.id}"`) && !html.includes(x.id), x.id);
+    const c = await chat(apps.enforced.base, "x");
+    assert.equal(c.status, 503);
+    assert.equal(c.json.error.code, "PUBLICATION_UNAVAILABLE");
+    return;
+  }
+  // Approved: the public projection, and nothing the manifest does not list.
+  assert.doesNotMatch(html, /Chat AI chưa khả dụng/);
+  assert.ok(!/"publicationPending":true/.test(plain));
+  assert.ok(recordIn(plain, "DOC-005"), "a published record is served");
+  const listed = new Set(BUNDLED.docs);
+  for (const d of data.docs) if (!listed.has(d.id)) assert.ok(!recordIn(plain, d.id), d.id + " is not in the manifest");
+  for (const d of data.docs) if (d.sha) assert.ok(!html.includes(d.sha), d.id + " sha");
 });

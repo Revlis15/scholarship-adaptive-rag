@@ -19,3 +19,4 @@ export type PublicationManifest = {
 export function validatePublication(pub: unknown, snapshotManifest: { snapshotVersion: string; snapshotSha256: string }, data: unknown): string[];
 export function publicProjection(snapshot: Snapshot, pub: unknown): Snapshot;
 export function publicationEnforced(env?: Record<string, string | undefined>): boolean;
+export function publicationDecision(pub: unknown, snapshotManifest: { snapshotVersion: string; snapshotSha256: string }, data: unknown, env?: Record<string, string | undefined>): { ok: true } | { ok: false; reason: "INVALID" | "NOT_APPROVED" };

@@ -9,7 +9,7 @@
 // Only a server-authorised admin gets the admin projection.
 import { data, overlay, publication, schema, snapshotManifest } from "./content";
 import { projectSnapshot } from "./metadata.mjs";
-import { APPROVED, publicProjection, publicationEnforced, validatePublication } from "./publication.mjs";
+import { publicProjection, publicationDecision } from "./publication.mjs";
 import type { Snapshot } from "./model";
 
 export class PublicationUnavailable extends Error {
@@ -21,9 +21,8 @@ export class PublicationUnavailable extends Error {
 
 /** Throws PublicationUnavailable when the public projection may not be served. */
 function checkedPublication() {
-  const problems = validatePublication(publication, snapshotManifest, data);
-  if (problems.length) throw new PublicationUnavailable("publication manifest invalid");
-  if (publication.status !== APPROVED && publicationEnforced()) throw new PublicationUnavailable("publication not approved by the owner");
+  const decision = publicationDecision(publication, snapshotManifest, data);
+  if (!decision.ok) throw new PublicationUnavailable(decision.reason === "INVALID" ? "publication manifest invalid" : "publication not approved by the owner");
   return publication;
 }
 
