@@ -1,7 +1,8 @@
-import { useLayoutEffect, useState, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, useRef, type ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
 import { timeText, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, scopeNote, scopeReachesBackend, scopeStamp, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
-import { premiseLines } from "@/lib/r3/premise.mjs";
+import { premiseLines, PREMISE_REST_UNCHECKED } from "@/lib/r3/premise.mjs";
+import { answerDeadline, deadlineLines } from "@/lib/r3/deadline.mjs";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
@@ -269,6 +270,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
         <AnswerText t={t} text={t.api.answer ?? ""} labels={new Set(t.api.citations.map((c) => c.label))} />
         {scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
         {premiseLines(t.api.scope).map((line) => <p className="stamp" key={line}>{line}</p>)}
+        <DeadlineNotice q={t.ctx.q} answer={t.api.answer ?? null} />
         <details className="sources">
           <summary className="sources-title">Tài liệu tham khảo ({t.api.citations.length})</summary>
           <ul>
@@ -298,6 +300,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
           <>
             <h3>Cần làm rõ câu hỏi</h3>
             {premise.map((line) => <p key={line}>{line}</p>)}
+            <p className="stamp">{PREMISE_REST_UNCHECKED}</p>
           </>
         ) : (
           <>
@@ -306,6 +309,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
           </>
         )}
         {!premise.length && scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
+        {!premise.length && (code === "MODEL_REPORTED_INSUFFICIENT" || code === "NO_EVIDENCE") && <DeadlineNotice q={t.ctx.q} answer={null} />}
 
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
@@ -324,6 +328,25 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
       {body}
     </div>
   );
+}
+
+/** D2-03: the deadline state of a turn, from the shared rule (today in Vietnam, at render time). */
+function DeadlineNotice({ q, answer }: { q: string; answer: string | null }) {
+  const lines = deadlineLines(answerDeadline({ question: q, answer }));
+  return lines.length ? <div className="notice neutral deadline-notice" role="note" aria-label="Lưu ý về hạn nộp">{lines.map((line) => <p key={line}>{line}</p>)}</div> : null;
+}
+
+/** D2-07: after a few seconds a first question may be waiting for the service to start (cold
+ *  start, about 40 s); say so, so the page does not look stuck. */
+function SlowStart() {
+  const [slow, setSlow] = useState(0);
+  useEffect(() => {
+    const a = setTimeout(() => setSlow(1), 6000);
+    const b = setTimeout(() => setSlow(2), 30000);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, []);
+  if (!slow) return null;
+  return <p className="stamp" role="status">{slow === 1 ? "Hệ thống đang khởi động sau một thời gian không hoạt động. Câu hỏi đầu tiên có thể mất tới khoảng 1 phút; vui lòng không tải lại trang." : "Vẫn đang xử lý. Câu trả lời sẽ hiện ở đây khi sẵn sàng."}</p>;
 }
 
 const SAMPLES: [string, string][] = [["eligibility", "Ai thuộc đối tượng của chương trình này?"], ["documents", "Hồ sơ của chương trình này nêu ở đâu?"], ["process", "Nộp hồ sơ theo hình thức nào?"], ["deadlines", "Mốc thời gian được nêu ở đâu?"], ["benefits", "Học bổng và quyền lợi được nêu ở đâu?"], ["credit", "Tín chỉ có được công nhận không?"]];
@@ -439,6 +462,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
               <div className="turn pending-turn">
                 <p className="q">{c.pendingQ}</p>
                 <p role="status" className="stamp pending"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{backend === "gemini" ? "Đang tạo câu trả lời bằng Gemini…" : "Đang tìm trong nguồn và tạo câu trả lời…"}</p>
+                <SlowStart />
               </div>
             )}
           </div>

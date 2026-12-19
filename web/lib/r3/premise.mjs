@@ -3,6 +3,9 @@
 // Only fields the API sent are used; an unknown kind or a malformed finding is left out. React
 // renders the lines as text (no HTML).
 
+/** D2-05: shown under every premise conflict: the facts not named above are not confirmed either. */
+export const PREMISE_REST_UNCHECKED = "ScholarLens chưa kiểm chứng các chi tiết khác trong câu hỏi (ví dụ bậc học, thời gian, số tiền); không coi chúng là đúng.";
+
 const PROGRAMME_KIND = { exchange: "chương trình trao đổi", degree: "chương trình học lấy bằng", research: "chương trình nghiên cứu" };
 const strs = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === "string" || typeof x === "number").map(String);
 const kindText = (k) => (Object.hasOwn(PROGRAMME_KIND, k) ? PROGRAMME_KIND[k] : null);

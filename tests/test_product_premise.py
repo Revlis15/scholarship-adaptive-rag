@@ -257,3 +257,17 @@ def test_registry_only_documents_do_not_hide_the_catalogue_programme() -> None:
         sources=s,
     )
     assert d.reason == "PREMISE_CONFLICT" and d.premise[0]["programme_id"] == "X-KES"
+
+
+# --- D2-05: several premises in one question ------------------------------------------------
+
+
+def test_several_false_premises_are_all_reported_with_the_conflict() -> None:
+    # named programme (bound-country path): wrong country AND a master's audience
+    d = decide("Học bổng thạc sĩ KESX ở Hàn Quốc kéo dài hai năm phải không?")
+    assert d.reason == "PREMISE_CONFLICT" and kinds(d) == ["COUNTRY", "AUDIENCE"]
+    # chosen programme (check_premise path): wrong country, degree type and audience
+    d = decide("Chương trình thạc sĩ lấy bằng ở Hàn Quốc cần gì?", "X-KES")
+    assert d.reason == "PREMISE_CONFLICT"
+    assert kinds(d) == ["COUNTRY", "PROGRAMME_TYPE", "AUDIENCE"]
+    assert [p["kind"] for p in d.public()["premise"]] == kinds(d)

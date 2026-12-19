@@ -1,6 +1,7 @@
 import { ALL_DATA_HINT, CAT, ST, citeArg, dateText, snapshotText, scopeReachesBackend, type Model, type Programme, type Ref } from "@/lib/r3/model";
 import type { Controller } from "./controller";
 import { Btn, Ic, Tag, TierTag } from "./ui";
+import { CATALOGUE_DEADLINE_NOTE, cycleDeadline } from "@/lib/r3/deadline.mjs";
 
 export type ViewProps = { ctl: Controller; m: Model };
 
@@ -110,7 +111,7 @@ function issuersOf(p: Programme, m: Model) {
 /** One CTA for every programme type: an exchange without funding is not called a scholarship (F-01). */
 export const CHAT_CTA = "Hỏi AI về chương trình này";
 export const NO_FUNDING = "Chưa có dữ liệu xác minh";
-export const NO_DEADLINE = "Chưa xác minh hạn nộp";
+export const NO_DEADLINE = "Chưa có hạn nộp đã xác minh"; // = cycleDeadline() of a cycle without verified metadata
 
 function SaveInvite({ctl,pid}: Pick<ViewProps,"ctl"> & {pid:string}) {
   return ctl.S.saveInvite === pid ? (
@@ -228,7 +229,7 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
         </div>
       </section>}
       {/* Cycle only carries publication dates, never application deadlines. */}
-      {!savedOnly && list.length > 0 && <p className="deadline-note">Hạn nộp chưa xác minh. Xem thông báo chính thức trước khi đăng ký.</p>}
+      {!savedOnly && list.length > 0 && <p className="deadline-note">{CATALOGUE_DEADLINE_NOTE}</p>}
       <div className="results" aria-live="polite">
         <strong>{list.length} chương trình</strong>
         {!savedOnly && <details><summary>Phạm vi dữ liệu</summary><DataNote m={m}/></details>}
@@ -299,7 +300,7 @@ export function Detail({ ctl, m }: ViewProps) {
             <div className="actions cycle-pick" role="group" aria-label="Kỳ tuyển">
               {cy.map((x) => <Btn key={x.id} a="pick-cycle" arg={x.id} cls="tab" aria-pressed={c === x.id}>{x.label}</Btn>)}
             </div>
-          <span id="d-cycle">{NO_DEADLINE}</span>
+          <span id="d-cycle">{c ? cycleDeadline(m.byCycle[c]).text : NO_DEADLINE}</span>
         </div>
         {c && <p aria-live="polite">{m.byCycle[c].kind} · <span className="published">Công bố {dateText(m.byCycle[c].pub)}</span></p>}
         <div className="actions detail-actions">

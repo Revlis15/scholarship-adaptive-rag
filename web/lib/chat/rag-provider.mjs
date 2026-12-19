@@ -32,13 +32,25 @@ export const GENERATION_MODES = Object.freeze(["test-double", "gemini", "openai"
 /** The answer label each mode must carry; the other one means the API ran something else. */
 const MODE_LABEL = Object.freeze({ "test-double": "TEST_DOUBLE", gemini: "LIVE_LLM", openai: "LIVE_LLM" });
 
+/** D2-06: API refusals that are decided before the model call, by the API itself (our own,
+ *  authenticated service): no model call happened, so the reservation is settled at 0. Every
+ *  other failure keeps the conservative charge (ratelimit.mjs chargeFor). */
+const MODEL_NOT_CALLED = new Set(["GENERATION_MODE_MISMATCH", "DISPATCH_PAYLOAD_MISMATCH", "DISPATCH_REPLAYED", "BUDGET_TOO_SMALL", "DEADLINE_TOO_SHORT"]);
+
 /** API failures as chat provider codes (route.ts maps them to HTTP and to the charge). */
 export function mapAnswerFailure(status, code) {
+  const failure = providerFailure(status, code);
+  if (MODEL_NOT_CALLED.has(code)) failure.modelNotCalled = true;
+  return failure;
+}
+
+function providerFailure(status, code) {
   // Refused before generation: charged like any other pre-generation refusal (ratelimit.mjs).
   if (code === "GENERATION_MODE_MISMATCH") return new ProviderError("PROVIDER_NOT_CONFIGURED");
   // C2: refused before retrieval (payload not the one signed, or the reservation already used).
   if (code === "DISPATCH_PAYLOAD_MISMATCH" || code === "DISPATCH_REPLAYED") return new ProviderError("PROVIDER_AUTH");
-  if (code === "UPSTREAM_TIMEOUT" || status === 504) return new ProviderError("PROVIDER_TIMEOUT");
+  // DEADLINE_TOO_SHORT: the API had too little of the request's time left to call the model.
+  if (code === "UPSTREAM_TIMEOUT" || code === "DEADLINE_TOO_SHORT" || status === 504) return new ProviderError("PROVIDER_TIMEOUT");
   // The model provider refused for its quota (Gemini Free Tier): said plainly, no retry hint.
   if (code === "UPSTREAM_QUOTA_EXHAUSTED") return new ProviderError("PROVIDER_QUOTA_EXHAUSTED");
   if (code === "BUDGET_TOO_SMALL") return new ProviderError("PROVIDER_INPUT_LIMIT");

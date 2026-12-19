@@ -1,0 +1,10 @@
+export const DEADLINE_TZ: string;
+export function todayIso(now?: number): string;
+export function dateVi(iso: string): string;
+export function isDeadlineQuestion(q: unknown): boolean;
+export function deadlineDates(answer: unknown): string[];
+export type AnswerDeadline = { status: "VERIFIED" | "SOURCE_UNVERIFIED" | "NOT_FOUND"; dates: string[]; past: string[]; several: boolean; today: string };
+export function answerDeadline(input: { question: string; answer: string | null; verified?: { date: string } | null; now?: number }): AnswerDeadline | null;
+export function deadlineLines(n: AnswerDeadline | null): string[];
+export function cycleDeadline(cycle: unknown, now?: number): { status: "NOT_VERIFIED" | "VERIFIED" | "VERIFIED_PAST"; text: string };
+export const CATALOGUE_DEADLINE_NOTE: string;

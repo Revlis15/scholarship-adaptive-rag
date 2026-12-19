@@ -1,0 +1,65 @@
+# ScholarLens product: deploy one private Cloud Run revision with the runtime configuration the
+# owner accepted (D1 R2, 19/12/2026; D2 readiness). No traffic moves, IAM is not touched:
+#   pwsh deploy/product/deploy_private.ps1 -Service api -Image <AR>/api@sha256:... -Commit abc1234 -Suffix d2-abc1234 -Tag t-d2
+# Then verify on the tag URL and move traffic with update-traffic (docs/SCHOLARLENS_PRODUCT_RUNTIME_RUNBOOK.md).
+# Every value here is non-secret; secrets are referenced by name and pinned version only.
+param(
+  [Parameter(Mandatory)][ValidateSet("api", "web")][string]$Service,
+  [Parameter(Mandatory)][ValidatePattern("@sha256:[0-9a-f]{64}$")][string]$Image,
+  [Parameter(Mandatory)][ValidatePattern("^[0-9a-f]{7,40}$")][string]$Commit,
+  [Parameter(Mandatory)][ValidatePattern("^[a-z0-9-]{1,30}$")][string]$Suffix,
+  [Parameter(Mandatory)][ValidatePattern("^[a-z][a-z0-9-]{0,40}$")][string]$Tag
+)
+$ErrorActionPreference = "Stop"
+$Project = "scholarlens-dev"; $Region = "asia-southeast1"
+$Sql = "scholarlens-dev:asia-southeast1:sl-dev-pg"
+$ApiUrl = "https://scholarlens-api-799956999127.asia-southeast1.run.app"
+$WebUrl = "https://scholarlens-web-799956999127.asia-southeast1.run.app"
+$Index = "sl-product-hust-strict79-bgem3-v1"
+$IndexIdentity = "5f81f7edccf68cf6896dc6ec9257a1b7756738d4967b506ab9e5a04803863378"
+$G = @("--project=$Project", "--region=$Region")
+
+if ($Service -eq "api") {
+  $vars = @(
+    "SARAG_ENV=gcp-product", "SARAG_DEMO_ENABLED=true", "SARAG_RAG_BACKEND=postgres",
+    "SARAG_RAG_INDEX_ID=$Index", "SARAG_RAG_PUBLICATION_APPROVED_INDEX=$Index@$IndexIdentity",
+    "SARAG_RAG_PIPELINE=/opt/sl/pipeline.json", "SARAG_RAG_PRELOAD=1",
+    # Gemini: primary model; the fallback gemini-3.1-flash-lite is a manual switch of this value.
+    "SARAG_GENERATION_PROVIDER=gemini", "GEMINI_MODEL=gemini-3.5-flash-lite", "GEMINI_FREE_TIER_VERIFIED=1",
+    "SARAG_GENERATION_MAX_OUTPUT_TOKENS=400", "SARAG_GENERATION_TIMEOUT_S=20",
+    "SARAG_RATE_PER_MINUTE=30", "SARAG_TESTERS=chat@bff.internal", "SARAG_GIT_COMMIT=$Commit"
+  )
+  $secrets = "SARAG_RAG_DATABASE_URL=api-database-url:1;SARAG_REPLAY_DATABASE_URL=api-replay-database-url:1;SARAG_API_ASSERTION_KEY=api-assertion-key:1;GEMINI_API_KEY=gemini-api-key:2"
+  $flags = @(
+    "--service-account=sl-api-run@$Project.iam.gserviceaccount.com",
+    # 1 vCPU / 4 GiB (BGE-M3 mmapped: ~2.1 GB RSS peak), gen2, CPU only during requests and
+    # start-up (boosted), scale to zero, one instance.
+    "--cpu=1", "--memory=4Gi", "--execution-environment=gen2", "--cpu-throttling", "--cpu-boost",
+    "--min-instances=0", "--max-instances=1", "--concurrency=10", "--timeout=60",
+    # /ready answers 200 only once the index is open and the encoder loaded (90 x 2 s window).
+    "--startup-probe=httpGet.path=/ready,httpGet.port=8080,periodSeconds=2,timeoutSeconds=1,failureThreshold=90"
+  )
+} else {
+  $vars = @(
+    "NEXTAUTH_URL=$WebUrl", "CHAT_PROVIDER=rag", "SARAG_CLIENT_IP_MODE=auto", "SARAG_SHOW_DIAGNOSTICS=0",
+    "SARAG_API_URL=$ApiUrl", "SARAG_API_IAM_AUDIENCE=$ApiUrl",
+    "GOOGLE_CLIENT_ID=799956999127-r53sbvpa4e3g3nin5qjq264eqno4q616.apps.googleusercontent.com",
+    "CHAT_USER_PER_MINUTE=4", "CHAT_USER_PER_DAY=20", "CHAT_GUEST_PER_MINUTE=2", "CHAT_GUEST_PER_DAY=10",
+    "CHAT_GUEST_GLOBAL_PER_DAY=50", "CHAT_GLOBAL_INFLIGHT=2", "CHAT_DAILY_TOKEN_BUDGET=150000",
+    # The product pipeline sends up to 8 x 1200-character chunks: ~5300 tokens of evidence.
+    "CHAT_RAG_CONTEXT_TOKENS=5600",
+    "SARAG_RAG_PRINCIPAL=chat@bff.internal", "SARAG_RAG_GENERATION_LABEL=gemini", "SARAG_GIT_COMMIT=$Commit"
+  )
+  $secrets = "SARAG_DATABASE_URL=web-database-url:1;NEXTAUTH_SECRET=nextauth-secret:1;SARAG_API_ASSERTION_KEY=api-assertion-key:1;GOOGLE_CLIENT_SECRET=google-client-secret:3"
+  $flags = @(
+    "--service-account=sl-web-run@$Project.iam.gserviceaccount.com",
+    "--cpu=1", "--memory=512Mi", "--cpu-throttling", "--cpu-boost",
+    "--min-instances=0", "--max-instances=2", "--concurrency=20", "--timeout=90",
+    "--startup-probe=httpGet.path=/api/health,httpGet.port=8080,periodSeconds=1,timeoutSeconds=1,failureThreshold=60"
+  )
+}
+
+gcloud run deploy "scholarlens-$Service" @G "--image=$Image" "--revision-suffix=$Suffix" `
+  "--no-traffic" "--tag=$Tag" "--no-allow-unauthenticated" "--ingress=all" "--port=8080" `
+  "--add-cloudsql-instances=$Sql" "--set-env-vars=^;^$($vars -join ';')" "--set-secrets=^;^$secrets" @flags
+if ($LASTEXITCODE -ne 0) { throw "deploy failed" }

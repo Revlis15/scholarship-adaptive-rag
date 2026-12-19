@@ -22,6 +22,7 @@ import { clientIdentity } from "@/lib/server/client-identity.mjs";
 import { runReserved } from "@/lib/server/dispatch.mjs";
 import { acquireLease, admit, admitGeminiQuota, estimateTokens, geminiInputUpperBound, geminiQuota, limitsFromEnv, releaseLease, reserveBudget, serverNow, subjectKey } from "@/lib/server/ratelimit.mjs";
 import { getThread, saveTurn } from "@/lib/server/store.mjs";
+import { answerDeadline } from "@/lib/r3/deadline.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -201,7 +202,9 @@ export async function POST(request: NextRequest) {
       // PFR-04: a guest gets the answer's provenance sealed, to send back with it as history.
       const deps = !viewer && result.rag.action === "ANSWER" && typeof result.rag.answer === "string" ? dependenciesOf(result.rag) : null;
       const historyRef = deps && result.rag.answer ? signGuestRef({ secret, index: deps.index, docs: deps.docs, content: result.rag.answer }) : null;
-      return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: publicRag, ...(historyRef ? { historyRef } : {}) });
+      // D2-03: the deadline state of this answer by the shared rule (the page renders the same).
+      const deadline = answerDeadline({ question: req.message, answer: result.rag.action === "ANSWER" ? result.text : null });
+      return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: publicRag, ...(historyRef ? { historyRef } : {}), ...(deadline ? { deadline } : {}) });
     }
     // C7: the provenance labels of the provider that really answered (never another vendor's).
     const labels = labelsFor(provider.name);

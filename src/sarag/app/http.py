@@ -64,6 +64,7 @@ LIVE_LABELS = ("STAGING", "SYNTHETIC_ONLY", "LIVE_LLM", "NON_BENCHMARK")
 GENERATION_STATUS = {
     "BUDGET_TOO_SMALL": 422,
     "UPSTREAM_TIMEOUT": 504,
+    "DEADLINE_TOO_SHORT": 504,  # D2-06: too little time left, no model call
     "UPSTREAM_QUOTA_EXHAUSTED": 429,
     "MODEL_PROVIDER_ERROR": 503,
     "OUTPUT_SCHEMA_INVALID": 502,
@@ -460,8 +461,8 @@ def create_app(
             "trace=%s dispatch=%s tokens=%s", trace_id, dispatch.reservation_id, dispatch.tokens
         )
         try:
-            # No model call on an expired assertion: the BFF has stopped waiting (its provider
-            # deadline is shorter than the assertion lifetime), so a call would only spend quota.
+            # The model call is bounded by the time the BFF still waits (its provider deadline is
+            # shorter than the assertion lifetime); none when too little is left (D2-06).
             result = await run_in_threadpool(
                 lambda: pgrag.answer(
                     req.query,

@@ -477,7 +477,8 @@ def test_index_must_match_the_pipeline_and_be_approved_for_serving(
 
 
 def test_no_model_call_once_the_caller_gave_up(db_url: str, tmp_path: Path) -> None:
-    """D1: ``not_after`` in the past: retrieval runs, the provider is never called."""
+    """D1/D2-06: retrieval runs; the provider is called only with enough of the caller's time
+    left, and for at most that long."""
     from sarag.app.generation import GenerationError, GroundedGenerator
     from sarag.app.pg_rag import PgRag
     from sarag.domain.answer.llm import ExtractiveTestLLM
@@ -498,8 +499,18 @@ def test_no_model_call_once_the_caller_gave_up(db_url: str, tmp_path: Path) -> N
         rag.answer(
             query, [], GroundedGenerator(llm), 20_000, uuid.uuid4(), not_after=time.time() - 1
         )
-    assert exc.value.code == "UPSTREAM_TIMEOUT" and llm.calls == []
+    assert exc.value.code == "DEADLINE_TOO_SHORT" and llm.calls == []
+    # D2-06: 10 s before expiry the caller waits ~2 s more (8 s margin): still no call
+    with pytest.raises(GenerationError) as exc:
+        rag.answer(
+            query, [], GroundedGenerator(llm), 20_000, uuid.uuid4(), not_after=time.time() + 10
+        )
+    assert exc.value.code == "DEADLINE_TOO_SHORT" and llm.calls == []
+    # 20 s before expiry the caller waits ~12 s more: one call, bounded by that time
     out = rag.answer(
-        query, [], GroundedGenerator(llm), 20_000, uuid.uuid4(), not_after=time.time() + 60
+        query, [], GroundedGenerator(llm), 20_000, uuid.uuid4(), not_after=time.time() + 20
     )
     assert len(llm.calls) == 1 and out["action"] in ("ANSWER", "ABSTAIN")
+    assert 10.0 < llm.calls[0].timeout_s <= 12.0
+    rag.answer(query, [], GroundedGenerator(llm), 20_000, uuid.uuid4(), not_after=time.time() + 60)
+    assert llm.calls[1].timeout_s == 20.0  # the configured generation timeout still caps it

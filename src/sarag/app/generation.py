@@ -78,6 +78,10 @@ def render(question: str, history: Sequence[Mapping[str, str]], pack: ContextPac
     return "\n\n".join(blocks)
 
 
+# D2-06: below this many seconds left for the caller, a model call is not started.
+MIN_CALL_S = 3.0
+
+
 class GroundedGenerator:
     def __init__(
         self,
@@ -108,7 +112,14 @@ class GroundedGenerator:
         history: Sequence[Mapping[str, str]],
         pack: ContextPack,
         budget_tokens: int,
+        *,
+        deadline_s: float | None = None,
     ) -> Generated:
+        """``deadline_s``: the seconds the caller still waits (D2-06). The model call gets at most
+        that long (and never more than ``timeout_s``); with less than ``MIN_CALL_S`` left there is
+        no call at all (``DEADLINE_TOO_SHORT``), since its answer could not reach the caller."""
+        if deadline_s is not None and deadline_s < MIN_CALL_S:
+            raise GenerationError("DEADLINE_TOO_SHORT")  # refused before any provider call
         rendered = render(question, history, pack)
         prompt_in = (
             estimate_tokens(prompts.SYSTEM_PROMPT) + estimate_tokens(rendered) + PROMPT_OVERHEAD
@@ -121,7 +132,7 @@ class GroundedGenerator:
             prompt=rendered,
             max_output_tokens=allowance,
             temperature=0.2,
-            timeout_s=self.timeout_s,
+            timeout_s=self.timeout_s if deadline_s is None else min(self.timeout_s, deadline_s),
             json_schema=prompts.RESPONSE_SCHEMA,
         )
         sha = prompts.prompt_sha256(prompts.SYSTEM_PROMPT, rendered)

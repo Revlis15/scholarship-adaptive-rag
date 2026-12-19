@@ -499,12 +499,22 @@ def resolve(
             if sources.programmes[pid].country and sources.programmes[pid].country not in asked
         )
         if clash:
+            # D2-05: the other premises of the same question are checked too and reported with
+            # the conflict (a wrong level next to a wrong country), so none is left implied.
+            who = programme_id or str(clash[0]["programme_id"])
+            more, more_notes = (
+                check_premise(query, who, cycle_id, sources) if not compare else ((), ())
+            )
             return make(
                 None,
                 "PREMISE_CONFLICT",
                 "PROGRAMME" if programme_id else "ENTITY",
                 labels=tuple(e.text for e in known),
-                premise=clash,
+                premise=(
+                    *clash,
+                    *(c for c in more if c["kind"] != "COUNTRY"),
+                    *more_notes,
+                ),
             )
     if sources is not None and not compare:
         subject = programme_id or named_programme(known, sources)
@@ -517,7 +527,7 @@ def resolve(
                 "PREMISE_CONFLICT",
                 "PROGRAMME" if programme_id else "ENTITY",
                 labels=tuple(e.text for e in known),
-                premise=conflicts,
+                premise=(*conflicts, *notes),  # D2-05: the notes too, nothing left implied
             )
         if subject in sources.programmes:
             # a country checked against the catalogue is a verified premise, not a missing name

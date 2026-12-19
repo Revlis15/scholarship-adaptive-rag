@@ -55,7 +55,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
-from sarag.app.generation import GenerationError, GroundedGenerator, public_usage
+from sarag.app.generation import GroundedGenerator, public_usage
 from sarag.app.history_contract import MAX_DEPENDENCIES
 from sarag.app.product_scope import (
     ProductSources,
@@ -152,6 +152,9 @@ STOPWORDS = frozenset(
 )
 _WORD = re.compile(r"\w+", re.UNICODE)
 _SENTENCE = re.compile(r"(?<=[.!?;:])\s+|\n+")
+# D2-06: the BFF stops waiting 55 s after its dispatch and signs the 60 s assertion up to ~3 s
+# later, so it gives up 5 to ~8 s before the assertion expires.
+CALLER_MARGIN_S = 8.0
 MIN_OVERLAP = 0.5
 MIN_EXTRA = 0.2
 MAX_CITED = 3
@@ -426,8 +429,9 @@ class PgRag:
     ) -> dict[str, Any]:
         """``/api/v1/answer``: retrieval -> context -> one LLMPort call -> checked citations, plus
         the usage the BFF settles its reservation with. No evidence: ABSTAIN, no model call.
-        ``not_after`` (epoch seconds): from then on the caller no longer waits, so the model is
-        not called (``UPSTREAM_TIMEOUT``)."""
+        ``not_after`` (epoch seconds, the assertion's expiry): the caller stops waiting
+        ``CALLER_MARGIN_S`` before it, so the model call is bounded by what is left, and not made
+        at all when too little is left (``DEADLINE_TOO_SHORT``)."""
         decision = self._decide(query, scope, history)
         public_scope = decision.public()
         if decision.reason is not None:
@@ -490,10 +494,14 @@ class PgRag:
             diagnostics["history_left_out"] = left_out
         dispatched = [e.chunk_id for e in pack.evidence]
         provenance = self._provenance(sorted(pack_docs | history_docs))
-        if not_after is not None and time.time() >= not_after:
-            raise GenerationError("UPSTREAM_TIMEOUT")  # the caller gave up: no provider call
+        # D2-06: the model gets only the time the caller still waits (it stops waiting
+        # CALLER_MARGIN_S before the assertion expires); too little left: no call at all.
+        extra: dict[str, float] = {}
+        if not_after is not None:
+            extra["deadline_s"] = not_after - CALLER_MARGIN_S - time.time()
         t2 = self._clock()
-        g = generator.generate(query, turns, pack, budget_tokens)  # GenerationError propagates
+        # GenerationError propagates
+        g = generator.generate(query, turns, pack, budget_tokens, **extra)
         diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)
         diagnostics["prompt_sha256"] = g.prompt_sha256
         # Response decision point (F2): every dispatched item and every history dependency must

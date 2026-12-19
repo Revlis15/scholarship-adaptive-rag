@@ -1304,7 +1304,7 @@ await vguard("AC-04", async () => {
 await vguard("AC-05", async () => {
   const p = await openHash("#/explore", 1440, 900, LEARNER);
   const cards = await p.$$eval(".prog", (x) => x.map((c) => ({ h: c.querySelector("h3").innerText, dt: [...c.querySelectorAll("dt")].map((d) => d.innerText.toLowerCase()), dd: [...c.querySelectorAll("dd")].map((d) => d.innerText), btn: [...c.querySelectorAll("button")].map((b) => b.innerText.trim()) })));
-  const bad = cards.filter((c) => c.dt.join("|") !== "quốc gia|bậc học|mức tài trợ|kỳ tuyển|hạn nộp" || c.dd[2] !== "Chưa có dữ liệu xác minh" || c.dd[4] !== "Chưa xác minh hạn nộp" || c.btn.join("|") !== "Xem chi tiết|Mở Chat về chương trình này");
+  const bad = cards.filter((c) => c.dt.join("|") !== "quốc gia|bậc học|mức tài trợ|kỳ tuyển|hạn nộp" || c.dd[2] !== "Chưa có dữ liệu xác minh" || c.dd[4] !== "Chưa có hạn nộp đã xác minh" || c.btn.join("|") !== "Xem chi tiết|Mở Chat về chương trình này");
   const text0 = await text(p, ".prog-grid");
   v11("AC-05: 22 cards, each with the same five facts, missing funding and deadline said as such, two actions", cards.length === 22 && !bad.length && !/toàn phần|đang mở|full/i.test(text0), JSON.stringify(bad.slice(0, 2)));
   await p.close();

@@ -7,7 +7,7 @@
 //   3. call(signal)         the provider, aborted by the earlier of the provider deadline and the
 //                           lease-derived deadline, so no upstream HTTP call is open after the lease.
 // Whatever happens, the reservation is settled once: usage or a conservative charge if the provider
-// was called, 0 if it never was. If settlement cannot be written, expiry settles it later (in full
+// was called, 0 if it never was (or the API reports it refused before the model call). If settlement cannot be written, expiry settles it later (in full
 // for a dispatched reservation, 0 for one that never was).
 // Invariant at the level of this application: an upstream provider HTTP call is only open while its
 // reservation is DISPATCHED and unexpired, so it holds its global slot. An aborted HTTP call does not
@@ -56,7 +56,10 @@ export async function runReserved(db, { id, reserved, inputEstimate, call, clock
     result = await call(AbortSignal.timeout(Math.min(PROVIDER_DEADLINE_MS, Math.floor(left))));
   } catch (error) {
     const code = typeof error?.code === "string" ? error.code : "PROVIDER_ERROR";
-    await settleOrDefer(db, { id, charged: chargeFor({ reserved, inputEstimate, outcome: code, usedTokens: null }), outcome: code });
+    // D2-06: the API said it refused before any model call (rag-provider MODEL_NOT_CALLED): 0.
+    // Anything else, including a timeout, may have reached the model: the conservative charge.
+    const charged = error?.modelNotCalled === true ? 0 : chargeFor({ reserved, inputEstimate, outcome: code, usedTokens: null });
+    await settleOrDefer(db, { id, charged, outcome: code });
     return { kind: "provider-error", error, code };
   }
   await settleOrDefer(db, { id, charged: chargeFor({ reserved, inputEstimate, outcome: "SUCCESS", usedTokens: result.tokens }), outcome: "SUCCESS" });

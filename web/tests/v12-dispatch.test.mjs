@@ -274,3 +274,26 @@ test("D1: timeout order generation < BFF provider deadline < API assertion lifet
   assert.ok(PROVIDER_DEADLINE_MS < LIFETIME_S * 1000);
   assert.ok(DISPATCH_LEASE_MS - DISPATCH_SAFETY_MS >= PROVIDER_DEADLINE_MS);
 });
+
+test("D2-06: an API refusal before the model call settles at 0 once; an unknown provider state keeps the full charge", async () => {
+  const { mapAnswerFailure } = await import("../lib/chat/rag-provider.mjs");
+  for (const code of ["BUDGET_TOO_SMALL", "DEADLINE_TOO_SHORT", "GENERATION_MODE_MISMATCH", "DISPATCH_PAYLOAD_MISMATCH", "DISPATCH_REPLAYED"]) {
+    assert.equal(mapAnswerFailure(code === "DEADLINE_TOO_SHORT" ? 504 : 422, code).modelNotCalled, true, code);
+  }
+  for (const [status, code] of [[504, "UPSTREAM_TIMEOUT"], [503, "MODEL_PROVIDER_ERROR"], [502, "OUTPUT_SCHEMA_INVALID"], [500, undefined]]) {
+    assert.equal(mapAnswerFailure(status, code).modelNotCalled, undefined, String(code));
+  }
+  await fresh();
+  const day = async () => (await q("SELECT used_tokens::int u, reserved::int r, inflight::int i FROM chat_budget_days"))[0];
+  const r = await reserve();
+  const out = await run(r.id, provider(async () => { throw mapAnswerFailure(422, "BUDGET_TOO_SMALL"); }));
+  assert.deepEqual([out.kind, out.code], ["provider-error", "PROVIDER_INPUT_LIMIT"]);
+  assert.deepEqual(await row(r.id), { status: "SETTLED", outcome: "PROVIDER_INPUT_LIMIT", c: 0, dispatched: true });
+  assert.deepEqual(await day(), { u: 0, r: 0, i: 0 });
+  assert.equal(await settleBudget(p1, { id: r.id, charged: 100, outcome: "LATE" }), false); // settled once
+  assert.equal(await held(), 0);
+  const t = await reserve();
+  await run(t.id, provider(async () => { throw mapAnswerFailure(504, "UPSTREAM_TIMEOUT"); }));
+  assert.deepEqual(await row(t.id), { status: "SETTLED", outcome: "PROVIDER_TIMEOUT", c: 100, dispatched: true });
+  assert.deepEqual(await day(), { u: 100, r: 0, i: 0 });
+});
