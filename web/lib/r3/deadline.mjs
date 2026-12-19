@@ -136,9 +136,11 @@ function pickDeadline(all) {
 
 /**
  * The deadline status of an answer.
- * @param {{ question: string, answer: string | null, verified?: { date: string } | null, now?: number }} input
+ * `supported`: the dates the cited sources state verbatim (API citation support), or null when
+ * unknown; a deadline date outside it is flagged as not shown by the cited excerpts (D2 UAT-2).
+ * @param {{ question: string, answer: string | null, verified?: { date: string } | null, now?: number, supported?: string[] | null }} input
  */
-export function answerDeadline({ question, answer, verified = null, now = Date.now() }) {
+export function answerDeadline({ question, answer, verified = null, now = Date.now(), supported = null }) {
   const today = todayIso(now);
   const all = classifiedDates(answer);
   if (!all.length && !isDeadlineQuestion(question)) return null;
@@ -150,8 +152,10 @@ export function answerDeadline({ question, answer, verified = null, now = Date.n
     return { status: "NOT_FOUND", dates: [], past: [], several: false, today, ...extra };
   }
   const past = p.dates.filter((d) => !d.startsWith("--") && d < today);
+  const inSource = (d) => supported.includes(d) || supported.some((s) => s.slice(-6) === d.slice(-6) && (s.startsWith("--") || d.startsWith("--")));
+  const unsupported = Array.isArray(supported) ? p.dates.filter((d) => !inSource(d)) : [];
   // several = more than one DIFFERENT date for the same thing: the sources (or rounds) disagree
-  return { status: "SOURCE_UNVERIFIED", dates: p.dates, past, several: p.dates.length > 1, today, ...extra };
+  return { status: "SOURCE_UNVERIFIED", dates: p.dates, past, several: p.dates.length > 1, today, ...extra, ...(unsupported.length ? { unsupported } : {}) };
 }
 
 /**
@@ -169,6 +173,7 @@ export function deadlineLines(n) {
   } else {
     out.push(`Hạn nộp chưa được xác minh. Hạn nộp ghi trong tài liệu nguồn: ${list(n.dates)}.`);
     if (n.several) out.push("Câu trả lời nêu nhiều hạn nộp khác nhau: có thể thuộc các đợt hoặc đối tượng khác nhau, hoặc các nguồn ghi không thống nhất.");
+    if (n.unsupported?.length) out.push(`Không tìm thấy ngày ${list(n.unsupported)} nguyên văn trong các đoạn nguồn được dẫn; đừng dựa vào ngày này khi chưa mở nguồn chính thức.`);
   }
   if (n.opens?.length) out.push(`Ngày mở nhận hồ sơ ghi trong nguồn: ${list(n.opens)} (không phải hạn nộp).`);
   if (n.otherClose?.length) out.push(`Nguồn còn ghi “kết thúc đăng ký” ngày ${list(n.otherClose)}, khác hạn nộp hồ sơ nêu trên; có thể là mốc khác, hãy đối chiếu.`);

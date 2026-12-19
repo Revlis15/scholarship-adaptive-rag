@@ -3,7 +3,7 @@ import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-c
 import { timeText, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, scopeNote, scopeReachesBackend, scopeStamp, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { premiseLines, PREMISE_REST_UNCHECKED } from "@/lib/r3/premise.mjs";
 import { answerDeadline, deadlineLines } from "@/lib/r3/deadline.mjs";
-import { citationTitle, locationSummary } from "@/lib/r3/evidence.mjs";
+import { citationNotes, citationTitle, locationSummary, supportedFacts } from "@/lib/r3/evidence.mjs";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
@@ -273,7 +273,8 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
         <AnswerText t={t} text={t.api.answer ?? ""} labels={new Set(t.api.citations.map((c) => c.label))} />
         {scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
         {premiseLines(t.api.scope).map((line) => <p className="stamp" key={line}>{line}</p>)}
-        <DeadlineNotice q={t.ctx.q} answer={t.api.answer ?? null} />
+        {citationNotes(t.api.answer, t.api.citations).map((line) => <p className="stamp" key={line}>{line}</p>)}
+        <DeadlineNotice q={t.ctx.q} answer={t.api.answer ?? null} supported={supportedFacts(t.api.citations)} />
         <details className="sources">
           <summary className="sources-title">Tài liệu tham khảo ({t.api.citations.length})</summary>
           <ul>
@@ -334,8 +335,8 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
 }
 
 /** D2-03: the deadline state of a turn, from the shared rule (today in Vietnam, at render time). */
-function DeadlineNotice({ q, answer }: { q: string; answer: string | null }) {
-  const lines = deadlineLines(answerDeadline({ question: q, answer }));
+function DeadlineNotice({ q, answer, supported = null }: { q: string; answer: string | null; supported?: string[] | null }) {
+  const lines = deadlineLines(answerDeadline({ question: q, answer, supported }));
   return lines.length ? <div className="notice neutral deadline-notice" role="note" aria-label="Lưu ý về hạn nộp">{lines.map((line) => <p key={line}>{line}</p>)}</div> : null;
 }
 

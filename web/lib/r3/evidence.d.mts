@@ -2,3 +2,6 @@ export function citationTitle(c: { source_label: string; anchor?: { source_varia
 export function readableExcerpt(text: unknown): string;
 export function locationSummary(refs: unknown[]): string;
 export function technicalLocators(refs: unknown[]): string[];
+export function supportedFacts(citations: unknown): string[] | null;
+export function citationNotes(answer: unknown, citations: unknown): string[];
+export function supportLine(c: unknown): string | null;

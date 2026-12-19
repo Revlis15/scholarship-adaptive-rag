@@ -119,9 +119,16 @@ function validSource(s) {
     (s.version_note === undefined || typeof s.version_note === "boolean");
 }
 
+/** D2 UAT-2: the answer's facts (dates "YYYY-MM-DD"/"--MM-DD", amounts) this source states verbatim. */
+function validSupport(s) {
+  if (s === undefined) return true;
+  return isRecord(s) && exactKeys(s, ["facts", "bound_by_server"]) && typeof s.bound_by_server === "boolean" &&
+    Array.isArray(s.facts) && s.facts.length <= 40 && s.facts.every((f) => typeof f === "string" && /^(\d{4}|-)-\d{2}-\d{2}$|^\d{3,11}$/.test(f));
+}
+
 function validCitation(c) {
   if (!(isRecord(c) && text(c.label) && typeof c.excerpt === "string" && text(c.source_label) &&
-    Array.isArray(c.span_refs) && c.span_refs.every(validLocator) && validAnchor(c.anchor) && validSource(c.source))) return false;
+    Array.isArray(c.span_refs) && c.span_refs.every(validLocator) && validAnchor(c.anchor) && validSource(c.source) && validSupport(c.support))) return false;
   const primary = c.anchor.locator;
   if (primary.kind !== "gold_sanitized") return !c.span_refs.some((s) => s.kind === "gold_sanitized");
   return primary.identity.document_id === c.anchor.source_variant_id &&

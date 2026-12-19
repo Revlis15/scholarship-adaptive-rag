@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { citationTitle, locationSummary, readableExcerpt, technicalLocators } from "../lib/r3/evidence.mjs";
+import { citationNotes, citationTitle, locationSummary, readableExcerpt, supportedFacts, supportLine, technicalLocators } from "../lib/r3/evidence.mjs";
+import { answerDeadline, deadlineLines } from "../lib/r3/deadline.mjs";
+import { validApiAnswer } from "../lib/r3/ask-client.mjs";
 
 const ID = { document_id: "HUST-003", document_version: "v1" };
 const html = (locator) => ({ kind: "gold_sanitized", identity: ID, locator });
@@ -51,9 +53,69 @@ test("the panel uses the readable forms; locators, document code and chunk sit i
   assert.ok(chat.includes("citationTitle(c, m.byDoc)") && !chat.includes("{c.source_label} ·"));
 });
 
-test("chat layout: the conversation and the composer share one axis and width", () => {
+// UAT-2: the 8396c22 rule passed a test like this one and still failed in the browser (the
+// composer kept `margin:0` from `.student .composer`). The evidence is the browser measurement,
+// tests/d2-layout.browser.mjs (28 cases); this static guard only keeps the two boxes identical.
+test("chat layout: the composer uses the conversation's box (padding, gutters, centred measure)", () => {
   const css = readFileSync(new URL("../app/v2.css", import.meta.url), "utf8");
-  assert.match(css, /\.student \.chat\.started \.conversation \{[^}]*scrollbar-gutter:stable both-edges/);
+  const rule = (sel) => (css.match(new RegExp(sel.replace(/[.*>]/g, "\\$&") + " \\{([^}]*)\\}")) ?? [])[1] ?? "";
+  const conv = rule(".student .chat.started .conversation"), comp = rule(".student .chat.started .composer");
+  for (const decl of ["padding-inline:4px", "scrollbar-gutter:stable both-edges"]) {
+    assert.ok(conv.includes(decl) && comp.includes(decl), decl);
+  }
+  assert.ok(comp.includes("width:100%") && comp.includes("max-width:none") && comp.includes("margin-inline:0"), comp);
+  assert.match(css, /\.student \.chat\.started \.composer>\.composer-row,\.student \.chat\.started \.composer>small \{width:100%;max-width:var\(--measure\);margin-inline:auto\}/);
   assert.match(css, /\.student \.chat\.started \.conversation>\* \{[^}]*max-width:var\(--measure\);margin-inline:auto/);
-  assert.match(css, /\.student \.chat\.started \.composer \{max-width:var\(--measure\)\}/);
+  // the narrow-screen padding is shared too
+  assert.match(css, /\.student \.chat\.started \.conversation,\.student \.chat\.started \.composer \{padding-inline:2px\}/);
+});
+
+test("support: facts the cited sources state, notes on how sources are attached, one panel line", () => {
+  const c = (label, facts, bound) => ({ label, support: { facts, bound_by_server: bound } });
+  assert.deepEqual(supportedFacts([c("E1", ["2026-02-20"], true), c("E2", ["2026-02-20", "850"], false)]), ["2026-02-20", "850"]);
+  assert.equal(supportedFacts([c("E1", [], false), { label: "E2" }]), null); // older API: unknown, not "none"
+  assert.equal(supportedFacts([]), null);
+  assert.deepEqual(citationNotes("Hạn nộp là 20/2/2026 [E1].", [c("E1", ["2026-02-20"], false)]), []);
+  assert.deepEqual(citationNotes("Hạn nộp là 20/2/2026.", [c("E1", [], false)]), ["Câu trả lời không gắn nguồn cho từng ý; các tài liệu bên dưới được dẫn cho toàn bộ câu trả lời."]);
+  const bound = citationNotes("Hạn nộp là 20/2/2026 [E1]. Chương trình dành cho sinh viên.", [c("E1", ["2026-02-20"], true)]);
+  assert.equal(bound.length, 2);
+  assert.match(bound[0], /do hệ thống gắn/);
+  assert.match(bound[1], /Câu không có nhãn nguồn/);
+  assert.equal(supportLine(c("E1", ["2026-02-20", "--04-10", "850"], true)), "Nguồn này ghi nguyên văn: 20/02/2026, 10/04, 850.");
+  assert.equal(supportLine(c("E1", [], false)), "Nguồn này không ghi nguyên văn ngày hoặc số nào của câu trả lời.");
+  assert.equal(supportLine({ label: "E1" }), null);
+});
+
+test("deadline: a date no cited source states is flagged, never presented as sourced", () => {
+  const now = Date.UTC(2026, 11, 19, 5);
+  const ok = answerDeadline({ question: "Hạn nộp hồ sơ khi nào?", answer: "Hạn nộp hồ sơ là ngày 20/2/2026.", now, supported: ["2026-02-20"] });
+  assert.equal(ok.unsupported, undefined);
+  const missing = answerDeadline({ question: "Hạn nộp hồ sơ khi nào?", answer: "Hạn nộp hồ sơ là ngày 20/2/2026.", now, supported: [] });
+  assert.deepEqual(missing.unsupported, ["2026-02-20"]);
+  assert.ok(deadlineLines(missing).some((l) => l.startsWith("Không tìm thấy ngày 20/02/2026 nguyên văn trong các đoạn nguồn được dẫn")));
+  // unknown support (older API): no flag
+  assert.equal(answerDeadline({ question: "Hạn nộp hồ sơ khi nào?", answer: "Hạn nộp hồ sơ là ngày 20/2/2026.", now }).unsupported, undefined);
+  // the source wrote the day without the year
+  assert.equal(answerDeadline({ question: "Hạn nộp hồ sơ khi nào?", answer: "Hạn nộp hồ sơ là ngày 20/2/2026.", now, supported: ["--02-20"] }).unsupported, undefined);
+});
+
+test("the panel says which answer it belongs to, and closes when a new question is sent", () => {
+  const dialogs = readFileSync(new URL("../app/r3/Dialogs.tsx", import.meta.url), "utf8");
+  assert.match(dialogs, /Nguồn \[\{c\.label\.slice\(1\)\}\] của câu trả lời cho:/);
+  assert.ok(dialogs.includes("supportLine(c)"));
+  const ctl = readFileSync(new URL("../app/r3/controller.ts", import.meta.url), "utf8");
+  assert.match(ctl, /private async send\([^)]*\) \{\s*const c = this\.S\.chat;[\s\S]{0,200}if \(this\.S\.d\?\.src === API_SOURCE\) \{ this\.S\.d = null;/);
+});
+
+test("a citation's support is accepted only in its exact shape", () => {
+  const LOC = { kind: "html", element_path: "/html[1]/body[1]/p[1]", capture_ref: "x" };
+  const cit = (support) => ({ label: "E1", excerpt: "…", source_label: "T", span_refs: [LOC], ...(support === undefined ? {} : { support }),
+    anchor: { citation_id: "c1", request_trace_id: "t", build_id: "b", chunk_id: "ch", source_variant_id: "HUST-003", issued_at: "2026-12-19T00:00:00Z", scope_id: null, locator: LOC } });
+  const ans = (support) => ({ labels: ["STAGING", "NON_BENCHMARK"], action: "ANSWER", answer: "A [E1]", reason_code: null, citations: [cit(support)], trace_id: "t", build_id: "b", diagnostics: {} });
+  const ok = (s) => validApiAnswer(ans(s), ["STAGING", "NON_BENCHMARK"]);
+  assert.equal(ok(undefined), true);
+  assert.equal(ok({ facts: ["2026-02-20", "--04-10", "850"], bound_by_server: true }), true);
+  for (const bad of [null, { facts: ["20/02/2026"], bound_by_server: true }, { facts: [], bound_by_server: "yes" }, { facts: [], bound_by_server: false, extra: 1 }, { facts: "x", bound_by_server: false }]) {
+    assert.equal(ok(bad), false, JSON.stringify(bad));
+  }
 });

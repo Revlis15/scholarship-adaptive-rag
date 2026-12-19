@@ -11,6 +11,8 @@ export type ApiCitation = {
   /** PFR-03: publication date and the official link, only where the source chain is verified. */
   source?: { published: string | null; url: string | null; url_kind: "DIRECT" | "LANDING_PAGE" | null; host: string | null; version_note?: boolean } | null;
   span_refs: Locator[];
+  /** D2 UAT-2: the answer's facts this source states verbatim; whether the API placed its marker. */
+  support?: { facts: string[]; bound_by_server: boolean };
   anchor: {
     citation_id: string;
     request_trace_id: string;

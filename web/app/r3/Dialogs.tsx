@@ -1,4 +1,4 @@
-import { citationTitle, locationSummary, readableExcerpt, technicalLocators } from "@/lib/r3/evidence.mjs";
+import { citationTitle, locationSummary, readableExcerpt, supportLine, technicalLocators } from "@/lib/r3/evidence.mjs";
 import { SYN, TIER, dateText, docKindText, primaryOf, privacyText, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
@@ -37,10 +37,12 @@ function ApiCitationBody({ ctl, m }: Pick<ViewProps, "ctl" | "m">) {
   const excerpt = readableExcerpt(c.excerpt);
   return (
     <>
+      <p className="stamp turn-ref">Nguồn [{c.label.slice(1)}] của câu trả lời cho: “{turn.ctx.q.length > 90 ? turn.ctx.q.slice(0, 90) + "…" : turn.ctx.q}”</p>
       <p className="drawer-title">{citationTitle(c, m.byDoc)}</p>
       {format && ["pdf", "html", "xlsx"].includes(format) && <p className="stamp">Định dạng tài liệu · {format.toUpperCase()}</p>}
       {synthetic && <p className="notice neutral"><strong>Nguồn mô phỏng</strong>Không phải tài liệu tuyển sinh của HUST.</p>}
       <div className="excerpt"><strong>Đoạn trích</strong><p>{excerpt || "Phần đầu của đoạn được dùng chỉ gồm dữ liệu kỹ thuật của trang. Hãy mở nguồn để đọc nguyên văn."}</p></div>
+      {supportLine(c) && <p className="stamp">{supportLine(c)}</p>}
       <dl className="meta">
         <dt>Vị trí trong tài liệu</dt><dd>{locationSummary(c.span_refs)}</dd>
         {src?.published && <><dt>Ngày công bố</dt><dd>{src.published.split("-").reverse().join("/")}</dd></>}

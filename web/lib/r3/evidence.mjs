@@ -58,3 +58,30 @@ export function locationSummary(refs) {
 export function technicalLocators(refs) {
   return Array.isArray(refs) ? refs.map((r) => (r?.kind === "gold_sanitized" && typeof r.locator === "string" ? r.locator : locatorText(r))) : [];
 }
+
+/** D2 UAT-2: the facts the cited sources state verbatim (API support), or null when not reported. */
+export function supportedFacts(citations) {
+  if (!Array.isArray(citations) || !citations.length || !citations.every((c) => c?.support && Array.isArray(c.support.facts))) return null;
+  return [...new Set(citations.flatMap((c) => c.support.facts))];
+}
+
+const INLINE = /\[E\d+\]/;
+/** Plain notes on how the answer's sources are attached (no notes for an answer the model marked). */
+export function citationNotes(answer, citations) {
+  if (!Array.isArray(citations) || !citations.length || typeof answer !== "string") return [];
+  const notes = [];
+  if (citations.some((c) => c?.support?.bound_by_server)) notes.push("Nhãn nguồn trong câu trả lời do hệ thống gắn: chỉ ở câu có ngày hoặc số khớp nguyên văn với đoạn nguồn mà mô hình đã dẫn.");
+  if (!INLINE.test(answer)) notes.push("Câu trả lời không gắn nguồn cho từng ý; các tài liệu bên dưới được dẫn cho toàn bộ câu trả lời.");
+  else if (citations.some((c) => c?.support?.bound_by_server) && answer.split(/(?<=[.!?])\s+/).some((s) => s.trim() && !INLINE.test(s))) notes.push("Câu không có nhãn nguồn là câu chưa khớp nguyên văn với nguồn nào; hãy đối chiếu tài liệu bên dưới.");
+  return notes;
+}
+
+const dateWords = (f) => (/^\d{4}-/.test(f) ? f.split("-").reverse().join("/") : /^--/.test(f) ? f.slice(2).split("-").reverse().join("/") : f);
+/** One line for the panel: which of the answer's facts this excerpt's source states. */
+export function supportLine(c) {
+  const s = c?.support;
+  if (!s || !Array.isArray(s.facts)) return null;
+  return s.facts.length
+    ? "Nguồn này ghi nguyên văn: " + s.facts.map(dateWords).join(", ") + "."
+    : "Nguồn này không ghi nguyên văn ngày hoặc số nào của câu trả lời.";
+}

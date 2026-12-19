@@ -257,6 +257,8 @@ export class Controller {
   }
   private async send(ctx: TurnCtx, retryOf: number | null, opener?: string) {
     const c = this.S.chat;
+    // D2 UAT-2: a source pane left open belongs to an earlier answer; close it for the new one.
+    if (this.S.d?.src === API_SOURCE) { this.S.d = null; window.history.replaceState(null, "", this.closeDrawerHash()); }
     this.threadRead?.abort();
     const { signal } = this.lifetime;
     const focusAtSend = document.activeElement;

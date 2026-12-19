@@ -94,11 +94,15 @@
 .student .landing-info {display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
 .student .landing-info .link {color:var(--muted);font-size:13px;min-height:40px;margin:0}
 .student .chat.started {gap:6px}
-/* D2 UAT: the scrollbar of the conversation took width on one side only, so the turns sat off the
-   composer's axis. Reserve the gutter on both sides and centre the turns at the composer's width. */
+/* D2 UAT-2 (measured in Chrome): `.student .composer {margin:0}` above outranks the global
+   `.chat.started>* {margin-inline:auto}` (same specificity, later sheet), so the composer stuck to the
+   left edge while the turns were centred: 191 px apart at 1440 px, 431 px at 1920 px. The composer
+   now uses the conversation's own box model: full width, the same inline padding and the same
+   reserved scrollbar gutters, with its content centred at the same measure. Same axis, same width. */
 .student .chat.started .conversation {padding-inline:4px;scrollbar-gutter:stable both-edges;border:none;overflow-anchor:none}
 .student .chat.started .conversation>* {width:100%;max-width:var(--measure);margin-inline:auto}
-.student .chat.started .composer {max-width:var(--measure)}
+.student .chat.started .composer {width:100%;max-width:none;margin-inline:0;padding-inline:4px;overflow:hidden;scrollbar-gutter:stable both-edges}
+.student .chat.started .composer>.composer-row,.student .chat.started .composer>small {width:100%;max-width:var(--measure);margin-inline:auto}
 .student .chat.started .new-reply {position:static;width:auto;flex:none;margin:0 auto;min-height:36px}
 .student .turn {border:0;gap:10px;padding:16px 0}
 .student .q {font-size:16px;line-height:1.55;background:#eff2f6;padding:10px 16px}
@@ -197,7 +201,7 @@
   .student .composer-row {padding:8px;gap:4px}
   .student .landing #chat-input {min-height:44px}
   .student #scope-toggle {padding:5px;font-size:12px;gap:4px}
-  .student .chat.started .conversation {padding-inline:2px}
+  .student .chat.started .conversation,.student .chat.started .composer {padding-inline:2px}
   .student .answer .cite {min-height:36px;min-width:36px}
   .student .topbar .help-btn {display:none}
   .student .prog-kind {text-transform:none;letter-spacing:0}

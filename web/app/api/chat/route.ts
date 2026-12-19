@@ -23,6 +23,7 @@ import { runReserved } from "@/lib/server/dispatch.mjs";
 import { acquireLease, admit, admitGeminiQuota, estimateTokens, geminiInputUpperBound, geminiQuota, limitsFromEnv, releaseLease, reserveBudget, serverNow, subjectKey } from "@/lib/server/ratelimit.mjs";
 import { getThread, saveTurn } from "@/lib/server/store.mjs";
 import { answerDeadline } from "@/lib/r3/deadline.mjs";
+import { supportedFacts } from "@/lib/r3/evidence.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -206,7 +207,7 @@ export async function POST(request: NextRequest) {
       const historyRef = deps && result.rag.answer ? signGuestRef({ secret, index: deps.index, docs: deps.docs, content: result.rag.answer }) : null;
       // D2-03: the deadline state of this answer by the shared rule (the page renders the same).
       // Not under a premise conflict: that question is asked back first (same rule as the page).
-      const deadline = result.rag.reason_code === "PREMISE_CONFLICT" ? null : answerDeadline({ question: req.message, answer: result.rag.action === "ANSWER" ? result.text : null });
+      const deadline = result.rag.reason_code === "PREMISE_CONFLICT" ? null : answerDeadline({ question: req.message, answer: result.rag.action === "ANSWER" ? result.text : null, supported: supportedFacts(result.rag.citations) });
       return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: publicRag, ...(historyRef ? { historyRef } : {}), ...(deadline ? { deadline } : {}) });
     }
     // C7: the provenance labels of the provider that really answered (never another vendor's).
