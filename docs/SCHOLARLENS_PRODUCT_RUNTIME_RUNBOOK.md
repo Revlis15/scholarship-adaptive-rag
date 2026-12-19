@@ -104,7 +104,7 @@ gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --r
 | D2 Final UAT (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-fuat-8854561` |
 | D2 UAT 2 | API `scholarlens-api-d2u2-6ecdecd`, web `scholarlens-web-d2u2-6ecdecd` |
 | D1 (nghiệm thu 19/12) | API `scholarlens-api-d1f-33bf3cc`, web `scholarlens-web-d1f2-9caa8a1` |
-| OPS-01 (synthetic) | API `scholarlens-api-ops01-e50dce2`, web `scholarlens-web-ops01iso-e50dce2` |
+| OPS-01 (synthetic) | API `scholarlens-api-ops01-e50dce2`, web `scholarlens-web-ops01iso-e50dce2`. Web chạy bằng `sl-synth-web-run`: phải cấp lại `run.invoker` trên API cho tài khoản này trước (đã gỡ ngày 19/12/2026). |
 
 ```powershell
 gcloud run services update-traffic scholarlens-api --project=scholarlens-dev --region=asia-southeast1 --to-revisions=scholarlens-api-d1f-33bf3cc=100
@@ -137,7 +137,7 @@ Invoke-RestMethod -Method Post -Uri "$u`:setIamPolicy" -Headers @{Authorization=
 
 Kiểm tra:
 - Annotation IAP không còn.
-- `run.invoker` của web chỉ còn `sl-web-run` và `sl-synth-web-run`; của API cũng chỉ hai service account đó.
+- `run.invoker` của web chỉ còn `sl-web-run` và `sl-synth-web-run` (và `allUsers` sau khi phát hành). Của API chỉ còn `sl-web-run`: quyền của `sl-synth-web-run` trên API đã bị gỡ ngày 19/12/2026.
 - `getIamPolicy` của IAP không còn binding nào.
 - Owner tự xóa OAuth client sinh tự động cho IAP. Không xóa client `799956999127-r53s…` của Google Login trong ứng dụng.
 
