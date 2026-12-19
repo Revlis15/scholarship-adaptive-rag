@@ -480,6 +480,18 @@ def create_app(
         except Exception as exc:  # database faults etc.: private incident, redacted answer
             incidents.record(trace_id, exc)
             return _error(503, ErrorCode.RETRIEVER_UNAVAILABLE, trace_id, "retrieval unavailable")
+        # D2-07: the stage timings of one answer (numbers and codes only, no text), so retrieval
+        # and model time can be told apart in the logs (cold-start measurements).
+        diag = result.get("diagnostics") or {}
+        log.info(
+            "trace=%s timings retrieval_ms=%s context_ms=%s generation_ms=%s action=%s reason=%s",
+            trace_id,
+            diag.get("retrieval_ms"),
+            diag.get("context_ms"),
+            diag.get("generation_ms"),
+            result.get("action"),
+            result.get("reason_code"),
+        )
         labels = list(LABELS) if gen.llm.spec.backend == "TEST_DOUBLE" else list(LIVE_LABELS)
         if getattr(pgrag, "synthetic", True) is False:  # a published (owner-approved) index
             labels.remove("SYNTHETIC_ONLY")

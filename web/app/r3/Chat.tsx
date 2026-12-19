@@ -309,7 +309,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
           </>
         )}
         {!premise.length && scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
-        {!premise.length && (code === "MODEL_REPORTED_INSUFFICIENT" || code === "NO_EVIDENCE") && <DeadlineNotice q={t.ctx.q} answer={null} />}
+        {code !== "PREMISE_CONFLICT" && <DeadlineNotice q={t.ctx.q} answer={null} />}
 
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}

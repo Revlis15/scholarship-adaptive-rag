@@ -203,7 +203,8 @@ export async function POST(request: NextRequest) {
       const deps = !viewer && result.rag.action === "ANSWER" && typeof result.rag.answer === "string" ? dependenciesOf(result.rag) : null;
       const historyRef = deps && result.rag.answer ? signGuestRef({ secret, index: deps.index, docs: deps.docs, content: result.rag.answer }) : null;
       // D2-03: the deadline state of this answer by the shared rule (the page renders the same).
-      const deadline = answerDeadline({ question: req.message, answer: result.rag.action === "ANSWER" ? result.text : null });
+      // Not under a premise conflict: that question is asked back first (same rule as the page).
+      const deadline = result.rag.reason_code === "PREMISE_CONFLICT" ? null : answerDeadline({ question: req.message, answer: result.rag.action === "ANSWER" ? result.text : null });
       return ok({ provider: provider.name, model: provider.model, labels: result.rag.labels, answer: result.text, truncated: false, threadId, saved, rag: publicRag, ...(historyRef ? { historyRef } : {}), ...(deadline ? { deadline } : {}) });
     }
     // C7: the provenance labels of the provider that really answered (never another vendor's).
