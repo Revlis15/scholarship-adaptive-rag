@@ -262,3 +262,34 @@
   .student .prog {padding:9px 12px;row-gap:2px}
   .student .prog-grid {gap:8px}
 }
+
+/* /privacy and /terms (app/r3/Legal.tsx): static reading pages; the app shell never mounts there,
+   so the boot notice (layout.tsx) must not appear. */
+body:has(.legal) #boot-note{display:none!important}
+.legal{min-height:100dvh;background:var(--bg)}
+.legal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px max(16px,calc((100% - 760px)/2));background:var(--sidebar);color:var(--on-sidebar)}
+.legal-head a{color:var(--on-sidebar);text-decoration:none;font-size:13px}
+.legal-head a:hover,.legal-head a[aria-current=page]{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.legal-head nav{display:flex;gap:16px}
+.legal-brand{font-weight:700;font-size:15px!important;color:#fff!important}
+.legal-body{max-width:760px;margin:0 auto;padding:28px 16px 48px;font-size:15px;line-height:1.65}
+.legal-body h1{font-size:26px;line-height:1.25;margin:0 0 4px}
+.legal-body h2{font-size:17px;margin:28px 0 8px}
+.legal-body p,.legal-body ul{margin:0 0 10px}
+.legal-body ul{padding-left:20px;list-style:disc}
+.legal-body li{margin-bottom:6px}
+.legal-body a{color:var(--cite-fg)}
+.legal-body code{font-size:13px;background:var(--muted-bg);padding:1px 4px;border-radius:4px}
+.legal-table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 10px;background:var(--card)}
+.legal-table th,.legal-table td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+.legal-table th{background:var(--muted-bg)}
+.legal-back{margin-top:32px!important}
+.legal-links{display:flex;flex-wrap:wrap;gap:4px 12px}
+@media (max-width:560px){
+  .legal-body{padding:20px 14px 40px;font-size:15px}
+  .legal-body h1{font-size:22px}
+  .legal-table thead{display:none}
+  .legal-table tr{display:block;border:1px solid var(--border);border-radius:6px;margin-bottom:8px}
+  .legal-table td{display:block;border:0}
+  .legal-table td:first-child{font-weight:600;padding-bottom:0}
+}

@@ -209,20 +209,32 @@ export function Help({ backend, model, about, synthetic }: { backend: ChatBacken
             <h3 id="hp-privacy">Quyền riêng tư</h3>
             <ul className="privacy-list">
               <li>{privacyText(backend, model)}</li>
-              <li>Không đăng nhập: hội thoại chỉ nằm trong trang đang mở và mất khi tải lại trang. ScholarLens chỉ lưu bộ đếm lượt hỏi gắn với mã băm của địa chỉ mạng để chống lạm dụng.</li>
+              <li>Không đăng nhập: hội thoại chỉ nằm trong trang đang mở và mất khi tải lại trang. ScholarLens chỉ lưu bộ đếm lượt hỏi để chống lạm dụng, không lưu nội dung câu hỏi hay địa chỉ IP gốc.</li>
               <li>Đăng nhập bằng Google (không bắt buộc): ScholarLens lưu tên, email, ảnh đại diện, chương trình đã lưu và lịch sử Chat AI vào tài khoản. Không yêu cầu quyền Gmail, danh bạ hay Google Drive.</li>
               <li>Bạn có thể xóa từng cuộc trò chuyện, toàn bộ lịch sử, hoặc xóa tài khoản cùng mọi dữ liệu trong menu tài khoản.</li>
             </ul>
             <p className="stamp">Khám phá và Chi tiết đọc snapshot metadata công khai đã được lọc; nguồn chưa được phép công khai không hiển thị liên kết.</p>
+            <LegalLinks />
           </>
         ) : (
           <>
             <h3 id="hp-privacy">Quyền riêng tư</h3>
             <p className="stamp">{privacyText(backend, model)} Danh mục dùng bản dữ liệu đã lưu.</p>
+            <LegalLinks />
           </>
         )}
       </div>
     </>
+  );
+}
+
+/** /privacy and /terms open in a new tab: a guest conversation lives only in this page. */
+function LegalLinks() {
+  return (
+    <p className="stamp legal-links">
+      <a href="/privacy" target="_blank" rel="noopener">Chính sách quyền riêng tư</a>
+      <a href="/terms" target="_blank" rel="noopener">Điều khoản sử dụng</a>
+    </p>
   );
 }
 
@@ -247,6 +259,7 @@ function AccountBlock({ ctl, where, viewer, loginAvailable }: Pick<ViewProps, "c
             ? <button type="button" className="btn primary signin-btn" data-a="signin" data-arg="">Đăng nhập bằng Google</button>
             : <span className="stamp">Đăng nhập tạm thời không khả dụng.</span>}
           <small>Không bắt buộc. Đăng nhập để lưu chương trình và lịch sử Chat AI.</small>
+          {loginAvailable && <small>Khi đăng nhập, bạn đồng ý với <a href="/terms" target="_blank" rel="noopener">Điều khoản</a> và <a href="/privacy" target="_blank" rel="noopener">Chính sách quyền riêng tư</a>.</small>}
         </div>
         {collapse}
       </div>
