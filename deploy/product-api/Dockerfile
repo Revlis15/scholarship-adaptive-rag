@@ -50,6 +50,9 @@ ENV SARAG_PRODUCT_SOURCES=/opt/sl/product-sources.v2.json
 # c71be4c9...), so the API checks the index against the same chunking and embedding settings.
 COPY deploy/product-api/pipeline.wave2-e004m-extended.json /opt/sl/pipeline.json
 ENV SARAG_RAG_PIPELINE=/opt/sl/pipeline.json
+# D1 runtime: the API runs on 1 vCPU; torch otherwise starts one thread per host core, and on one
+# vCPU that made a query embedding ~25x slower (3.3 s instead of 0.13 s, local 1-CPU measurement).
+ENV OMP_NUM_THREADS=1
 
 USER app
 EXPOSE 8000

@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -473,3 +474,32 @@ def test_index_must_match_the_pipeline_and_be_approved_for_serving(
         "ANSWER",
         "ABSTAIN",
     }
+
+
+def test_no_model_call_once_the_caller_gave_up(db_url: str, tmp_path: Path) -> None:
+    """D1: ``not_after`` in the past: retrieval runs, the provider is never called."""
+    from sarag.app.generation import GenerationError, GroundedGenerator
+    from sarag.app.pg_rag import PgRag
+    from sarag.domain.answer.llm import ExtractiveTestLLM
+    from sarag.jobs.cli import load_pipeline
+    from sarag.storage.postgres import connect, migrate
+
+    migrate(db_url)
+    _stage(tmp_path, DOCS[:3])
+    _run(tmp_path, db_url)
+    with connect(db_url) as conn:
+        (text,) = conn.execute(
+            "SELECT text FROM rag.chunks WHERE document_id = 'SYN-HTML-1' ORDER BY ordinal LIMIT 1"
+        ).fetchone()
+    query = " ".join(text.split()[:10])
+    rag = PgRag(db_url, "smoke-idx", load_pipeline("smoke-hashing"))
+    llm = ExtractiveTestLLM()
+    with pytest.raises(GenerationError) as exc:
+        rag.answer(
+            query, [], GroundedGenerator(llm), 20_000, uuid.uuid4(), not_after=time.time() - 1
+        )
+    assert exc.value.code == "UPSTREAM_TIMEOUT" and llm.calls == []
+    out = rag.answer(
+        query, [], GroundedGenerator(llm), 20_000, uuid.uuid4(), not_after=time.time() + 60
+    )
+    assert len(llm.calls) == 1 and out["action"] in ("ANSWER", "ABSTAIN")

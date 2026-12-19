@@ -264,3 +264,13 @@ test("R2: many contenders over two instances, some expiring before dispatch: nev
   assert.equal(undispatchedCalls, 0);
   assert.equal(shared.calls, Number((await q("SELECT count(*) n FROM chat_reservations WHERE outcome = 'SUCCESS'"))[0].n));
 });
+
+test("D1: timeout order generation < BFF provider deadline < API assertion lifetime", async () => {
+  const { LIFETIME_S } = await import("../lib/assertion.mjs");
+  const generationS = 20; // SARAG_GENERATION_TIMEOUT_S of the API (deploy configuration)
+  assert.equal(PROVIDER_DEADLINE_MS, 55_000);
+  assert.ok(generationS * 1000 < PROVIDER_DEADLINE_MS);
+  // The API skips the model call once the assertion expired; the BFF has stopped waiting by then.
+  assert.ok(PROVIDER_DEADLINE_MS < LIFETIME_S * 1000);
+  assert.ok(DISPATCH_LEASE_MS - DISPATCH_SAFETY_MS >= PROVIDER_DEADLINE_MS);
+});

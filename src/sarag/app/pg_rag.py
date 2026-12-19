@@ -55,7 +55,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
-from sarag.app.generation import GroundedGenerator, public_usage
+from sarag.app.generation import GenerationError, GroundedGenerator, public_usage
 from sarag.app.history_contract import MAX_DEPENDENCIES
 from sarag.app.product_scope import (
     ProductSources,
@@ -421,9 +421,13 @@ class PgRag:
         budget_tokens: int,
         trace_id: uuid.UUID,
         scope: Mapping[str, str | None] | None = None,
+        *,
+        not_after: float | None = None,
     ) -> dict[str, Any]:
         """``/api/v1/answer``: retrieval -> context -> one LLMPort call -> checked citations, plus
-        the usage the BFF settles its reservation with. No evidence: ABSTAIN, no model call."""
+        the usage the BFF settles its reservation with. No evidence: ABSTAIN, no model call.
+        ``not_after`` (epoch seconds): from then on the caller no longer waits, so the model is
+        not called (``UPSTREAM_TIMEOUT``)."""
         decision = self._decide(query, scope, history)
         public_scope = decision.public()
         if decision.reason is not None:
@@ -486,6 +490,8 @@ class PgRag:
             diagnostics["history_left_out"] = left_out
         dispatched = [e.chunk_id for e in pack.evidence]
         provenance = self._provenance(sorted(pack_docs | history_docs))
+        if not_after is not None and time.time() >= not_after:
+            raise GenerationError("UPSTREAM_TIMEOUT")  # the caller gave up: no provider call
         t2 = self._clock()
         g = generator.generate(query, turns, pack, budget_tokens)  # GenerationError propagates
         diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)

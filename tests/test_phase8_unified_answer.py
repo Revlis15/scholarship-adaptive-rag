@@ -132,6 +132,7 @@ class FakeRag:
     def __init__(self) -> None:
         self.answer_calls: list[tuple[Any, ...]] = []
         self.scopes: list[Any] = []
+        self.not_after: list[float | None] = []
         self.ask_calls = 0
         self.fail: Exception | None = None
 
@@ -150,11 +151,13 @@ class FakeRag:
         tokens: int,
         trace_id: uuid.UUID,
         scope: Any = None,
+        not_after: float | None = None,
     ) -> Any:
         if self.fail:
             raise self.fail
         self.answer_calls.append((query, history, tokens))
         self.scopes.append(scope)
+        self.not_after.append(not_after)
         return {"action": "ANSWER", "answer": "x [E1]", "citations": [], "usage": {}}
 
 
@@ -315,3 +318,13 @@ def test_answer_scope_reaches_retrieval_and_is_validated() -> None:
         )
         assert r.status_code == 422, bad
     assert len(rag.scopes) == 2
+
+
+def test_answer_endpoint_passes_the_assertion_expiry_as_not_after() -> None:
+    """D1: the API stops before the model call once the BFF no longer waits (assertion exp)."""
+    rag = FakeRag()
+    exp = int(time.time()) + 60
+    r = _post(
+        _client(rag), {"query": "x"}, rid=str(uuid.uuid4()), tok=3000, gen="test-double", exp=exp
+    )
+    assert r.status_code == 200 and rag.not_after == [float(exp)]

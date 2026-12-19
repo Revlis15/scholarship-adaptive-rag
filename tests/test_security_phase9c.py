@@ -691,7 +691,7 @@ class _Rag:
     def ask(self, *a: Any) -> dict[str, Any]:
         return {}
 
-    def answer(self, *a: Any) -> dict[str, Any]:
+    def answer(self, *a: Any, **kw: Any) -> dict[str, Any]:
         self.calls += 1
         return {"action": "ABSTAIN", "answer": None, "citations": [], "usage": {}}
 

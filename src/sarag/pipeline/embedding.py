@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
@@ -103,12 +104,17 @@ class LocalModelEmbedder(_Batched):
             )
         self.config = config
         self._inner: SentenceTransformerEmbedder | None = None
+        self._init_lock = threading.Lock()  # one model per process, also under concurrent calls
 
     def _raw(self, texts: list[str], task_type: str | None) -> list[list[float]]:
         if self._inner is None:
-            self._inner = SentenceTransformerEmbedder(
-                self.config.spec(), local_files_only=True, batch_size=self.config.batch_size
-            )
+            with self._init_lock:
+                if self._inner is None:
+                    self._inner = SentenceTransformerEmbedder(
+                        self.config.spec(),
+                        local_files_only=True,
+                        batch_size=self.config.batch_size,
+                    )
         return self._inner.embed(texts)
 
 

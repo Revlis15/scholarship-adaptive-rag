@@ -34,8 +34,11 @@ import { createHmac } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
 /** The longest a provider call can run: /api/chat aborts it after this (and the SDK times out
- *  earlier). A reservation, and so its slot, must outlive it; see limitsFromEnv. */
-export const PROVIDER_DEADLINE_MS = 30_000;
+ *  earlier). A reservation, and so its slot, must outlive it; see limitsFromEnv. D1: 55 s, so a
+ *  question that waits for a cold API instance (start-up incl. the query encoder) still gets its
+ *  answer; below the API request timeout (60 s) and the 60 s API assertion lifetime, above the
+ *  generation timeout (20 s). */
+export const PROVIDER_DEADLINE_MS = 55_000;
 /** Rows in chat_global_slots (migration 20261116090000): the highest usable global cap. */
 export const MAX_GLOBAL_SLOTS = 64;
 /** Margin after the provider deadline before an unsettled reservation may expire. */

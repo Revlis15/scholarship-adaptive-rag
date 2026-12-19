@@ -170,6 +170,7 @@ def create_app(
     generator: GroundedGenerator | None = None,
     replay: ReplayStore | None = None,
     clock: Callable[[], float] = time.time,
+    readiness: Readiness | None = None,
 ) -> FastAPI:
     api = api or ApiSettings.from_env()
     if generator is None and api.demo_enabled and api.rag_backend == "postgres":
@@ -204,7 +205,7 @@ def create_app(
                 sources=product_sources,
             )
             if os.environ.get("SARAG_RAG_PRELOAD", "1") == "1":
-                _preload(pg)
+                readiness = _preload(pg)
         if rag is None and pg is None:
             principals = [t.strip().lower() for t in api.testers]
             rag = build_sandbox_rag(
@@ -244,9 +245,16 @@ def create_app(
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.get("/readyz")
-    @app.get("/ready")
-    def readyz() -> dict[str, Any]:
+    # D1: with a start-up preload, ready only once the index is open and the query encoder is
+    # loaded (the Cloud Run startup probe: no traffic, and full CPU, until then); never ready
+    # after the preload failed, so the instance is replaced instead of serving cold.
+    @app.get("/readyz", response_model=None)
+    @app.get("/ready", response_model=None)
+    def readyz() -> dict[str, Any] | JSONResponse:
+        if readiness is not None and readiness.state != "ready":
+            return JSONResponse(
+                status_code=503, content={"ready": False, "state": readiness.state, "env": api.env}
+            )
         return {"ready": True, "demo_enabled": rag is not None or pg is not None, "env": api.env}
 
     if verifier is None or (rag is None and pg is None):
@@ -451,8 +459,18 @@ def create_app(
             "trace=%s dispatch=%s tokens=%s", trace_id, dispatch.reservation_id, dispatch.tokens
         )
         try:
+            # No model call on an expired assertion: the BFF has stopped waiting (its provider
+            # deadline is shorter than the assertion lifetime), so a call would only spend quota.
             result = await run_in_threadpool(
-                pgrag.answer, req.query, history, gen, dispatch.tokens, trace_id, scope
+                lambda: pgrag.answer(
+                    req.query,
+                    history,
+                    gen,
+                    dispatch.tokens,
+                    trace_id,
+                    scope,
+                    not_after=float(dispatch.expires_at),
+                )
             )
         except GenerationError as exc:
             status = GENERATION_STATUS.get(exc.code, 502)
@@ -517,16 +535,51 @@ class AnswerRequest(BaseModel):
     scope: AnswerScope | None = None
 
 
-def _preload(pg: PgRag) -> None:
-    """Loads the index in the background at start-up; a failure is retried by the first request."""
+class Readiness:
+    """Start-up state of the served index and query encoder: loading, ready or failed."""
+
+    def __init__(self) -> None:
+        self.state = "loading"
+        self.attempts = 0
+        self.seconds: float | None = None
+
+
+PRELOAD_ATTEMPTS = 4
+PRELOAD_RETRY_S = 2.0  # doubled after each failed attempt: 2 + 4 + 8 s
+
+
+def _preload(
+    pg: PgRag,
+    *,
+    attempts: int = PRELOAD_ATTEMPTS,
+    retry_s: float = PRELOAD_RETRY_S,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Readiness:
+    """Loads the index and the query encoder once, in the background, while the server already
+    answers /health; /ready reports the result. A transient failure (database not reachable yet)
+    is retried; after the last attempt the state stays ``failed`` (no false readiness)."""
+    readiness = Readiness()
 
     def run() -> None:
-        try:
-            pg.warm()
-        except Exception:  # database not reachable yet: the first question opens it again
-            log.warning("rag preload failed; the first request will load the index")
+        started = time.perf_counter()
+        for attempt in range(1, attempts + 1):
+            readiness.attempts = attempt
+            try:
+                pg.warm()
+            except Exception as exc:  # no message: it may name the database or the index
+                log.warning("rag preload attempt %d failed: %s", attempt, type(exc).__name__)
+                if attempt < attempts:
+                    sleep(retry_s * 2 ** (attempt - 1))
+                continue
+            readiness.seconds = round(time.perf_counter() - started, 1)
+            readiness.state = "ready"
+            log.info("rag preload ready in %.1f s (attempt %d)", readiness.seconds, attempt)
+            return
+        readiness.state = "failed"
+        log.error("rag preload failed after %d attempts; the instance stays not ready", attempts)
 
     threading.Thread(target=run, name="rag-preload", daemon=True).start()
+    return readiness
 
 
 def _public(answer: GroundedAnswer, rag: SandboxRAG) -> dict[str, Any]:
