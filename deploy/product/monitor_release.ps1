@@ -44,6 +44,14 @@ $api = Read-Log 'resource.type="cloud_run_revision" AND resource.labels.service_
   "  preload failed: " + @($api | Where-Object { $_.textPayload -match 'preload failed' }).Count
 $oom = Read-Log 'resource.type="cloud_run_revision" AND textPayload:"Memory limit"' 50
 "memory-limit events: $($oom.Count)"
+# Instance starts (cold starts and restarts) from Cloud Run's system log.
+$sys = Read-Log 'resource.type="cloud_run_revision" AND logName:"run.googleapis.com%2Fvarlog%2Fsystem" AND textPayload:"Starting new instance"' 200
+($sys | Group-Object { $_.resource.labels.service_name } | ForEach-Object { "instance starts $($_.Name): $($_.Count)" }) -join "  "
+# Requests the private API refused before the app (no invoker): 401/403 in its request log, by path.
+$apiReq = Read-Log 'resource.type="cloud_run_revision" AND resource.labels.service_name="scholarlens-api" AND httpRequest.status>=100' 2000
+"api requests: $($apiReq.Count)  refused (401/403): " + @($apiReq | Where-Object { [int]$_.httpRequest.status -in 401, 403 }).Count
+$apiReq | Where-Object { [int]$_.httpRequest.status -in 401, 403 } | Group-Object { ([uri]$_.httpRequest.requestUrl).AbsolutePath } |
+  ForEach-Object { "  refused $($_.Name): $($_.Count)" }
 
 # 4. Access: the API must stay private, the web public.
 foreach ($s in "scholarlens-api", "scholarlens-web") {
