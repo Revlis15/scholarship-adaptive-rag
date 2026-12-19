@@ -176,6 +176,16 @@ Rollback phát hành:
 
 ## 10. Theo dõi 48 giờ sau phát hành
 
+Phát hành Public Beta: 19/12/2026 14:51Z.
+- Web `scholarlens-web-beta-9b306dd`, API `scholarlens-api-fuat-8854561`.
+- Backup trước phát hành `1797691640662`.
+- Chỉ giữ tag `t-beta`. Gỡ các tag cũ vì `allUsers` áp cho mọi URL tag của service.
+
+```powershell
+pwsh deploy/product/monitor_release.ps1 -Since 2026-12-19T14:51:00Z   # chỉ đọc
+```
+
+
 - Log của API: `rag preload ready`, lỗi 5xx, `DEADLINE_TOO_SHORT`, OOM.
 - `chat_budget_days`: `used` so với 150.000; `inflight=0` khi rảnh.
 - Số request 429 (`RATE_LIMITED`, `BUSY`, `BUDGET_EXHAUSTED`).
