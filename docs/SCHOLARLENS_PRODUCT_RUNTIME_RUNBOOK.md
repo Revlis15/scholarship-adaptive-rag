@@ -53,7 +53,7 @@ Gemini 20 s < BFF 55 s (`PROVIDER_DEADLINE_MS`) < assertion 60 s = API request 6
 
 | Giới hạn | Giá trị |
 |---|---|
-| Khách | 2 câu/phút, 10 câu/ngày |
+| Khách | 4 câu/phút, 30 câu/ngày, dùng chung một bộ đếm trên Cloud Run (không tin IP client) |
 | Tổng mọi khách | 50 câu/ngày |
 | Người đăng nhập | 4 câu/phút, 20 câu/ngày |
 | Đồng thời | 2 request toàn hệ thống; 1 request cho mỗi người (lease, trả 429 `BUSY`) |
@@ -99,6 +99,7 @@ gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --r
 
 | Đích | Revision |
 |---|---|
+| Public Beta (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-beta-9b306dd` |
 | D2 trang pháp lý (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-legal-da9b9f5` |
 | D2 Final UAT (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-fuat-8854561` |
 | D2 UAT 2 | API `scholarlens-api-d2u2-6ecdecd`, web `scholarlens-web-d2u2-6ecdecd` |
