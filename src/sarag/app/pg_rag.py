@@ -618,7 +618,11 @@ class PgRag:
         issued = datetime.now(UTC).isoformat()
         # D2 UAT-2: markers only where the cited text states the sentence's facts verbatim, and an
         # excerpt cut from the cited text where it supports the answer (not its first 300 chars).
-        answer, bound = bind_markers(answer or "", [(e.label, e.text) for e in cited])
+        answer, bound = bind_markers(
+            answer or "",
+            [(e.label, e.text) for e in cited],
+            {e.label: self._doc_terms.get(e.document_id, frozenset()) for e in cited},
+        )
         if bound:
             diagnostics["citations_bound_by_server"] = sum(bound.values())
         citations = []
