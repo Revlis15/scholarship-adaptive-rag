@@ -8,6 +8,7 @@ encoder is created once per process even when several threads ask for it at the 
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from typing import Any
@@ -130,3 +131,31 @@ def test_query_encoder_is_created_once_under_concurrent_start(
     for t in threads:
         t.join()
     assert created == [1]
+
+
+def test_prefetch_reads_every_segment_and_skips_what_is_missing(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http_mod, "PREFETCH_SEGMENT", 4)
+    lib = tmp_path / "lib"
+    (lib / "pkg").mkdir(parents=True)
+    (lib / "pkg" / "a.py").write_bytes(b"x" * 10)  # 3 segments
+    (lib / "b.so").write_bytes(b"")  # empty file: 1 task
+    weights = tmp_path / "model.safetensors"
+    weights.write_bytes(b"y" * 9)  # 3 segments
+    done = http_mod._prefetch([str(lib), str(weights), str(tmp_path / "missing")], workers=3)
+    assert done.wait(5)
+    assert http_mod._prefetch([]).is_set()
+
+
+def test_preload_prefetches_configured_paths_without_waiting(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[list[str]] = []
+    monkeypatch.setattr(http_mod, "_prefetch", lambda roots: seen.append(roots))
+    monkeypatch.setenv(
+        "SARAG_PRELOAD_PREFETCH", os.pathsep.join([f"{tmp_path}/a", f"{tmp_path}/b"])
+    )
+    readiness = _preload(FakeRag())  # type: ignore[arg-type]
+    _wait(readiness, "ready")
+    assert seen == [[f"{tmp_path}/a", f"{tmp_path}/b"]]

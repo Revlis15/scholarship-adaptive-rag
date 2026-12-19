@@ -53,6 +53,10 @@ ENV SARAG_RAG_PIPELINE=/opt/sl/pipeline.json
 # D1 runtime: the API runs on 1 vCPU; torch otherwise starts one thread per host core, and on one
 # vCPU that made a query embedding ~25x slower (3.3 s instead of 0.13 s, local 1-CPU measurement).
 ENV OMP_NUM_THREADS=1
+# D1 runtime: read the libraries the preload imports in parallel at start (Cloud Run reads image
+# files on first access; one file at a time made the imports I/O-bound). Measured on Cloud Run gen2,
+# 1 vCPU: preload 30.4 s without, 21.8 s with this list, 25.0 s when the model weights were added.
+ENV SARAG_PRELOAD_PREFETCH=/app/.venv/lib/python3.12/site-packages/torch:/app/.venv/lib/python3.12/site-packages/numpy:/app/.venv/lib/python3.12/site-packages/numpy.libs:/app/.venv/lib/python3.12/site-packages/scipy:/app/.venv/lib/python3.12/site-packages/scipy.libs:/app/.venv/lib/python3.12/site-packages/sklearn:/app/.venv/lib/python3.12/site-packages/scikit_learn.libs:/app/.venv/lib/python3.12/site-packages/transformers:/app/.venv/lib/python3.12/site-packages/sentence_transformers:/app/.venv/lib/python3.12/site-packages/tokenizers:/app/.venv/lib/python3.12/site-packages/safetensors:/app/.venv/lib/python3.12/site-packages/huggingface_hub
 
 USER app
 EXPOSE 8000

@@ -24,11 +24,12 @@ import hashlib
 import json
 import logging
 import os
+import queue
 import threading
 import time
 import uuid
 from collections import defaultdict, deque
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Request
@@ -535,6 +536,61 @@ class AnswerRequest(BaseModel):
     scope: AnswerScope | None = None
 
 
+PREFETCH_WORKERS = 16
+PREFETCH_SEGMENT = 64 << 20
+
+
+def _prefetch(roots: Sequence[str], workers: int = PREFETCH_WORKERS) -> threading.Event:
+    """Reads every file under ``roots`` once, in parallel daemon threads, in the given order (the
+    libraries first, then the model weights in 64 MiB segments). Cloud Run reads image files on
+    first access; the imports and the model load did that one file at a time, which made a cold
+    start I/O-bound. Only timing changes: unreadable files are skipped, nothing is kept, and the
+    preload does not wait for it. Returns an event set when every segment was read."""
+    tasks: queue.SimpleQueue[tuple[str, int] | None] = queue.SimpleQueue()
+    count = 0
+    for root in roots:
+        paths = (
+            [root]
+            if os.path.isfile(root)
+            else sorted(os.path.join(d, f) for d, _, files in os.walk(root) for f in files)
+        )
+        for path in paths:
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                continue
+            for offset in range(0, max(size, 1), PREFETCH_SEGMENT):
+                tasks.put((path, offset))
+                count += 1
+    done = threading.Event()
+    left = [count]
+    lock = threading.Lock()
+
+    def worker() -> None:
+        while (task := tasks.get()) is not None:
+            path, offset = task
+            try:
+                with open(path, "rb") as fh:
+                    fh.seek(offset)
+                    end = offset + PREFETCH_SEGMENT
+                    while fh.tell() < end and fh.read(min(1 << 20, end - fh.tell())):
+                        pass
+            except OSError:
+                pass
+            with lock:
+                left[0] -= 1
+                if left[0] == 0:
+                    done.set()
+
+    if count == 0:
+        done.set()
+        return done
+    for _ in range(workers):
+        tasks.put(None)
+        threading.Thread(target=worker, name="rag-prefetch", daemon=True).start()
+    return done
+
+
 class Readiness:
     """Start-up state of the served index and query encoder: loading, ready or failed."""
 
@@ -562,6 +618,7 @@ def _preload(
 
     def run() -> None:
         started = time.perf_counter()
+        _prefetch([p for p in os.environ.get("SARAG_PRELOAD_PREFETCH", "").split(os.pathsep) if p])
         for attempt in range(1, attempts + 1):
             readiness.attempts = attempt
             try:
