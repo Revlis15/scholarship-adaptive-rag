@@ -3,7 +3,7 @@ import "./globals.css";
 import "./v2.css";
 
 export const metadata: Metadata = {
-  title: "ScholarLens HUST – STAGING",
+  title: "ScholarLens – Trợ lý AI học bổng và trao đổi quốc tế",
   robots: { index: false, follow: false },
 };
 
