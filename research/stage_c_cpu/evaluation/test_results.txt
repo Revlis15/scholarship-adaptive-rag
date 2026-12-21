@@ -1,0 +1,20 @@
+test_contrasts_and_na (test_evaluation.EvaluationTests.test_contrasts_and_na) ... ok
+test_gas_and_repeat (test_evaluation.EvaluationTests.test_gas_and_repeat) ... ok
+test_historical_inputs (test_evaluation.EvaluationTests.test_historical_inputs) ... ok
+test_missing_duplicate_wrong_order (test_evaluation.EvaluationTests.test_missing_duplicate_wrong_order) ... ok
+test_offline_intake_and_receipt_rejection (test_evaluation.EvaluationTests.test_offline_intake_and_receipt_rejection) ... ok
+test_package (test_evaluation.EvaluationTests.test_package) ... ok
+test_schema_and_index (test_evaluation.EvaluationTests.test_schema_and_index) ... ok
+test_ties (test_evaluation.EvaluationTests.test_ties) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 4.801s
+
+OK
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 1.491s
+
+OK
+
+Offline export verification: 140/140 stdin payloads match input bytes. Claude one-packet workspace: 4/4 files verified. No dispatch.
