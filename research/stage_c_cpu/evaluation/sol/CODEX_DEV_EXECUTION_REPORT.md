@@ -1,0 +1,7 @@
+# STAGE_C_CODEX_DEV_WAITING_FOR_CLAUDE_SEAL
+
+Sol đã khóa. Hai gói Dev giữ SHA-256 0d4c22d2a1526b55c92df31e33036ec95a9a97a2363efd5e2f2dba91491b7d43. Đã kiểm lại 15 packet chính (365 mục) và 2 packet lặp (30 mục). Dev canary đạt. Lệnh run dừng trước dispatch khi coordination/CLAUDE_DEV_STATUS.json ghi STAGE_C_CLAUDE_OWNER_ACTION_REQUIRED, selftest chờ login, calibration chưa chạy, 0/395 và seal_verified=false. Codex 0/395, chưa có seal hay phân tích.
+
+Từ thư mục evaluation chạy python -I -B sol/dev.py run sau khi Claude Controller hoàn thành xác thực riêng, calibration Sonnet medium, 395 mục và seal trong inbox/claude. Lệnh kiểm lại seal bằng adapter Sonnet đã công bố, không gửi kết quả Claude vào Sol. Chỉ chạy tiếp với cấu hình Sol đã khóa và quota Team còn dùng được. Nếu định dạng trạng thái cuối khác dự kiến, đối chiếu schema với controller Claude trước khi chạy. Mỗi mục được cấp một phiên, chỉ thử lại lỗi schema/index theo 07. Cần đối soát nếu còn lỗi sau retry. Khi đủ hai seal, phân tích bằng analysis.py trong sol, GAS từng judge riêng, D_Qwen bằng trung bình A–D trên câu chung, E thăm dò. Không chọn model khi còn thiếu điều kiện.
+
+Ngoại suy tuyến tính từ calibration cho 395 mục cho khoảng 1,67 giờ, 4.459.674 input và 125.627 output, chưa bao gồm thời gian đợi quota. Kích thước Dev khác synthetic. Không cam kết đủ quota. Hạn mức ghi sau calibration reset lúc 17:28:25 ngày 22/12 và 07:45:26 ngày 27/12/2026 UTC+7.

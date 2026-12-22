@@ -1,0 +1,38 @@
+sol/test_bridge.py
+test_canary_evidence (__main__.BridgeTests.test_canary_evidence) ... ok
+test_connect_policy (__main__.BridgeTests.test_connect_policy) ... ok
+test_denies_foreign_input (__main__.BridgeTests.test_denies_foreign_input) ... ok
+test_frozen_queue (__main__.BridgeTests.test_frozen_queue) ... ok
+test_negative_cmd (__main__.BridgeTests.test_negative_cmd) ... ok
+test_order_and_reservation (__main__.BridgeTests.test_order_and_reservation) ... ok
+test_preserve_ambiguous (__main__.BridgeTests.test_preserve_ambiguous) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.147s
+
+OK
+sol/test_dev.py
+test_ambiguous (__main__.TestDev.test_ambiguous) ... ok
+test_canary (__main__.TestDev.test_canary) ... ok
+test_closed (__main__.TestDev.test_closed) ... ok
+test_fake_seal (__main__.TestDev.test_fake_seal) ... ok
+test_package (__main__.TestDev.test_package) ... ok
+test_publish (__main__.TestDev.test_publish) ... ok
+test_recovery (__main__.TestDev.test_recovery) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.272s
+
+OK
+test_evaluation.py
+........
+----------------------------------------------------------------------
+Ran 8 tests in 1.288s
+
+OK
+../execution/scripts/test_stagec_scoring.py
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.571s
+
+OK
