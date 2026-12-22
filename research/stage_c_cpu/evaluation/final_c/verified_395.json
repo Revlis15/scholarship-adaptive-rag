@@ -1,0 +1,38 @@
+{
+  "completed": 395,
+  "main": 365,
+  "repeat": 30,
+  "remaining": 0,
+  "attempts": 395,
+  "first": "2026-12-22T06:36:58.008654+00:00",
+  "last": "2026-12-22T13:53:21.480023+00:00",
+  "seconds": 26183.471369,
+  "usage": {
+    "input_tokens": 5006273,
+    "cached_input_tokens": 3100160,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 186958,
+    "reasoning_output_tokens": 51714
+  },
+  "gate": {
+    "planType": "team",
+    "spendControlReached": false,
+    "rateLimitReachedType": null,
+    "primary": {
+      "usedPercent": 73,
+      "windowDurationMins": 300,
+      "resetsAt": 1797960815
+    },
+    "secondary": {
+      "usedPercent": 73,
+      "windowDurationMins": 10080,
+      "resetsAt": 1798332326
+    },
+    "exact_model_listed": true,
+    "medium_supported": true
+  },
+  "last_gate_ready": true,
+  "checked": "2026-12-22T13:54:56.554103+00:00",
+  "claude": "c0fe5fbd94ee2de399e1217a756adf30b8f77c3287fd02cdec4b5d09cb82bf84",
+  "sol": "b6ec4304e2f8842a08fb682c0364756aa4ef2d5e8b46c01189af70f485629d4c"
+}

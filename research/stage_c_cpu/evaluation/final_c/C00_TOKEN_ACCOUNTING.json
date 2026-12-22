@@ -1,0 +1,70 @@
+{
+  "metrics": {
+    "prompt": {
+      "n": 73,
+      "min": 1165,
+      "mean": 1885.04,
+      "p95": 2370,
+      "max": 2523,
+      "sum": 137608
+    },
+    "passages": {
+      "n": 73,
+      "min": 769,
+      "mean": 1484.04,
+      "p95": 1972,
+      "max": 2122,
+      "sum": 108335
+    },
+    "system": {
+      "n": 73,
+      "min": 267,
+      "mean": 267,
+      "p95": 267,
+      "max": 267,
+      "sum": 19491
+    },
+    "question": {
+      "n": 73,
+      "min": 13,
+      "mean": 25.89,
+      "p95": 38,
+      "max": 46,
+      "sum": 1890
+    },
+    "wrapped_question": {
+      "n": 73,
+      "min": 19,
+      "mean": 31.89,
+      "p95": 44,
+      "max": 52,
+      "sum": 2328
+    },
+    "non_evidence": {
+      "n": 73,
+      "min": 303,
+      "mean": 315.89,
+      "p95": 328,
+      "max": 336,
+      "sum": 23060
+    },
+    "evidence_rendered": {
+      "n": 73,
+      "min": 849,
+      "mean": 1569.15,
+      "p95": 2058,
+      "max": 2206,
+      "sum": 114548
+    },
+    "window_remaining_4096": {
+      "n": 73,
+      "min": 3248,
+      "mean": 3268.11,
+      "p95": 3279,
+      "max": 3281,
+      "sum": 238572
+    }
+  },
+  "tokenizer": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+  "bundle": "ec62977122d3c3ea03b0555cae711a6cdc71aa5a2f325de03a6e2e4f020741e6"
+}
