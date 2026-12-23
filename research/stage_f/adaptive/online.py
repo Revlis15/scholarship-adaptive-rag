@@ -1,4 +1,4 @@
-"""SL26-RP1-ADAPTIVE-ONLINE-V1: retrieval, routing and reranking with real models inside the pinned vLLM CPU image (torch and transformers only).
+"""SL26-RP1-ADAPTIVE-ONLINE-V2: retrieval, routing and reranking with real models inside the pinned vLLM CPU image (torch and transformers only).
 online.py stage | online.py run.  Dev parity gate first; only per-stage timings, routes and prompts are written. No generation here."""
 import json, os, sys, time
 from pathlib import Path
@@ -16,18 +16,17 @@ def main(cmd, embedder=A.Embedder, scorer=A.Scorer, count=None):
     t = time.perf_counter(); em = embedder(M/"bge-m3"); sc = scorer(M/"reranker", Path(__file__).resolve().parent); load = time.perf_counter()-t; dl = float(os.environ["DEADLINE_EPOCH"]); pack = P.Packer(fr["head"], fr["tail"], GP.render_user, count)
     th = cfg["thresholds"]; pipe = lambda q: P.Pipeline(em, idx, texts, sc, P.Policy(th["by_question"][q["qid"]] if "by_question" in th else th["global"]), pack); up = lambda n, o: g.upload(cfg["bucket"], cfg["output_prefix"]+n, P.canon(o).encode())
     for q in qs[:3]: pipe(q).prepare(q["qid"], q["question"], "always")  # warm-up, not recorded
-    rec = []; ok = True; frozen = json.loads((I/"parity.json").read_text("utf8")) if "parity.json" in cfg["inputs"] else None; bad = []
-    for mode, n in cfg["passes"]:
-        j = P.Journal(out/"journal", fp)
-        for q in qs[:n]:
+    modes = cfg["modes"]; rec = []; ok = True; frozen = json.loads((I/"parity.json").read_text("utf8")) if "parity.json" in cfg["inputs"] else None; bad = []; j = P.Journal(out/"journal", fp)
+    for i, q in enumerate(qs):  # the order of the configurations rotates with the question, so drift of the host hits all of them equally
+        for mode in modes[i % len(modes):]+modes[:i % len(modes)]:
             had = j.get(q["qid"], mode); r, ok = P.run(pipe(q), [(q["qid"], q["question"])], (mode,), j, dl)
             if not ok: break
-            rec += r
-            if frozen: bad += A.parity(r, frozen)
+            rec += r; bad += A.parity(r, frozen) if frozen else []
             if had is None and not isinstance(up(f"items/{mode}/{q['qid']}.json", j.get(q["qid"], mode)), int): raise P.Stop("CREATE_CONFLICT")
             if bad: break
         if not ok or bad: break
-    S = lambda rs: {k: dict(mean=sum(v)/len(v), p50=pct(v, .5), p95=pct(v, .95)) for k in ("embed", "dense", "route", "rerank", "pack", "total") if (v := [sum(r["seconds"].values()) if k == "total" else r["seconds"][k] for r in rs])}
-    status = "PARITY_FAILED" if bad else "COMPLETE" if ok else "DEADLINE"; rc = dict(status=status, fingerprint=fp, load_seconds=load, parity_checked=bool(frozen), parity_problems=bad, records=len(rec), latency={m: S([r for r in rec if r["mode"] == m]) for m, _ in cfg["passes"] if any(r["mode"] == m for r in rec)}, reranked={m: sum(r["reranked"] for r in rec if r["mode"] == m) for m, _ in cfg["passes"]})
-    up(f"receipt.{status}.{g.ATTEMPT}.json", rc); print(json.dumps(rc)); return 0 if status == "COMPLETE" else 1
+    full = {q["qid"] for q in qs if sum(r["qid"] == q["qid"] for r in rec) == len(modes)}; S = lambda rs: {k: dict(n=len(v), mean=sum(v)/len(v), p50=pct(v, .5), p95=pct(v, .95)) for k in ("embed", "dense", "route", "rerank", "pack", "total") if (v := [sum(r["seconds"].values()) if k == "total" else r["seconds"][k] for r in rs])}
+    import torch, transformers
+    status = "PARITY_FAILED" if bad else "COMPLETE" if ok else "DEADLINE"; rc = dict(status=status, fingerprint=fp, load_seconds=load, versions=dict(torch=torch.__version__, transformers=transformers.__version__, threads=torch.get_num_threads()), parity_checked=bool(frozen), parity_problems=bad, parity=A.parity_detail(rec, frozen) if frozen and rec else None, records=len(rec), questions_with_all_modes=len(full), latency={m: S([r for r in rec if r["mode"] == m and r["qid"] in full]) for m in modes}, reranked={m: sum(r["reranked"] for r in rec if r["mode"] == m) for m in modes})
+    up(f"receipt.{status}.{g.ATTEMPT}.json", rc); print(json.dumps(rc)); return dict(COMPLETE=0, DEADLINE=3).get(status, 1)
 if __name__ == "__main__": sys.exit(main(sys.argv[1]))

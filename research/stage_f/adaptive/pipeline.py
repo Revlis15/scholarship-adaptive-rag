@@ -63,7 +63,7 @@ class Pipeline:
         t = c(); dense = self.index.search(v); ms["dense"] = c()-t; t = c(); d = self.policy(dense); ms["route"] = c()-t
         go = d["rerank"] if mode == "adaptive" else mode == "always"; t = c(); ranked = rerank(question, dense, self.texts, self.score) if go else dense; ms["rerank"] = c()-t if go else 0.
         t = c(); p = self.packer(question, ranked, self.texts); ms["pack"] = c()-t
-        return dict(qid=qid, mode=mode, decision=d, reranked=go, branch="G024R" if go else "G024", dense_top50=dense, shown=[x["chunk_id"] for x in p["passages"]], seconds=ms, **p)
+        return dict(qid=qid, mode=mode, decision=d, reranked=go, branch="G024R" if go else "G024", dense_top50=dense, rerank30=[dict(chunk_id=x["chunk_id"], score=x["rerank_score"]) for x in ranked] if go else None, shown=[x["chunk_id"] for x in p["passages"]], seconds=ms, **p)
 
 class Journal:
     """One sealed file per question; resume skips valid records and refuses records of another configuration."""

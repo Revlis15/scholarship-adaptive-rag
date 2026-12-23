@@ -1,0 +1,23 @@
+{
+ "V001": {
+  "new_generations": 90,
+  "repeats": 10,
+  "vm_hours": 0.8,
+  "usd": 0.57,
+  "usd_x1_5": 0.84
+ },
+ "T900": {
+  "new_generations": 108,
+  "repeats": 10,
+  "vm_hours": 0.91,
+  "usd": 0.65,
+  "usd_x1_5": 0.96
+ },
+ "one judging batch": {
+  "judgments_per_judge": 218,
+  "luna_hours": 0.8,
+  "luna_5h_points_about": 2,
+  "sonnet_minutes": 10
+ },
+ "total_usd": 1.22
+}

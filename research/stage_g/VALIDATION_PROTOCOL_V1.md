@@ -1,5 +1,7 @@
 # Validation V001 và Final Test T900: giao thức chờ duyệt · 23/12/2026
 
+**Đã được thay bằng `VALIDATION_PROTOCOL_V2.md`.**
+
 `SL26-RP1-STAGE-G-PROTOCOL-V1` · Validation và Test **đang đóng**. Cỡ mẫu lấy từ tài liệu loại trừ đã khóa; chưa đọc câu hỏi hay kết quả nào của hai tập này.
 
 ## 1. Giới hạn quyết định thiết kế

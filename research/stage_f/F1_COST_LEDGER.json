@@ -1,0 +1,21 @@
+{
+ "status": "LIST_ESTIMATE_NOT_INVOICE",
+ "cap_usd": 0.9,
+ "instance": "sl-stagef-adaptive-v1-20261223",
+ "id": "1987271406580558324",
+ "running_seconds": 3195.462,
+ "vm_estimate": 0.5795,
+ "disk_estimate": 0.0209,
+ "ancillary_allowance": 0.03,
+ "judge_api_usd": 0,
+ "total_estimate": 0.63,
+ "remaining_under_cap": 0.27,
+ "cleanup": {
+  "instances": 0,
+  "disks": 0,
+  "addresses": 0,
+  "snapshots": 0,
+  "temporary_ar_reader": "removed, policy empty",
+  "temporary_model_read": "removed, bucket bindings identical to before"
+ }
+}

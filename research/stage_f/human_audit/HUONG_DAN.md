@@ -20,6 +20,6 @@
 
 Người đã đọc kết quả từng câu của Stage E, hoặc đã soạn Golden, nên được ghi rõ trong báo cáo vì không hoàn toàn độc lập. Nếu chỉ có một người chấm thì không có độ đồng thuận giữa người với người.
 
-**Đầu ra:** tỷ lệ cùng điểm, kappa theo từng ý, chênh lệch GAS; theo tầng và quy về tỷ lệ tổng thể. Với 30 câu, kappa chỉ là ước lượng thô. Audit xong thì nhãn chỉ đổi thành "đã kiểm mẫu 30 câu", không phải "đã được người xác nhận toàn bộ".
+**Đầu ra:** tỷ lệ cùng điểm, kappa theo từng ý, chênh lệch GAS; theo tầng và quy về 146 câu. Phần quy về tổng thể dùng trọng số nghịch đảo xác suất được chọn (`inclusion.py`), vì mẫu chia tầng, chia đôi tầng từ chối và mỗi câu hỏi chỉ lấy một lần. Kappa theo tầng không có trọng số. Với 30 câu, kappa chỉ là ước lượng thô. Audit xong thì nhãn chỉ đổi thành "đã kiểm mẫu 30 câu", không phải "đã được người xác nhận toàn bộ".
 
 **Bảo mật:** thư mục này không vào Git, không tải lên đâu.

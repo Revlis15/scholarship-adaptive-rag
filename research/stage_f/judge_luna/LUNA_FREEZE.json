@@ -1,0 +1,45 @@
+{
+  "decision": "REPLACE_SOL",
+  "gates": {
+    "identity": true,
+    "isolation": true,
+    "calibration": true,
+    "no_critical": true,
+    "quota_benefit": true
+  },
+  "model": "gpt-6-luna",
+  "reasoning": "medium",
+  "cli": "codex-cli 0.179.0",
+  "config": "56d03b08e4bcb378cade57b840f05e63c6f841982ed6150048ee0e0155a5d681",
+  "worker": "38f94bfe3829fe63d4c54ec88498a815d55a325733e6a52bf522ddd86c936e3a",
+  "summary": "e969b367f92e2cad8c2f8052e98e7ffa3eebf9cdadfbf103fe8501b61660c640",
+  "calibration": "79abe7cdff22d5d7de78edabeb5e94a599b00559b7c0b8c05dac6ae538b4f7fc",
+  "usage": {
+    "luna": {
+      "seconds": 1897,
+      "tokens": {
+        "input_tokens": 1282472,
+        "cached_input_tokens": 663552,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 24068,
+        "reasoning_output_tokens": 243
+      },
+      "rise_5h": 2,
+      "rise_week": 0,
+      "same_windows": true
+    },
+    "sol": {
+      "seconds": 2135,
+      "tokens": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 1066240,
+        "input_tokens": 1580644,
+        "output_tokens": 44526,
+        "reasoning_output_tokens": 11555
+      },
+      "rise_5h": 33,
+      "rise_week": 5,
+      "same_windows": true
+    }
+  }
+}

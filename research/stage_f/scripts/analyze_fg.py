@@ -45,7 +45,7 @@ def scores(folder, j000, need, packets, seals):
     return {k: {a: {r["qid"]: gas.score_item(r["gold_answer_kind"], need[r["qid"]], r["generation_failure"], sd.get(("main", ids.get((a, r["qid"])))), V.check)["gas"] for r in rows} for a, rows in j000.items()} for k, sd in seals.items()}
 def main_f1():
     import os; os.chdir(R/"stage_c/evaluation"); import audit_f as Q
-    for l in (F/"SHA256SUMS_F1_FREEZE.txt").read_text("utf8").splitlines(): h, n = l.split("  ", 1); assert Q.A.sha(F/n) == h, n
+    for l in (F/"SHA256SUMS_F1_FREEZE_V2.txt").read_text("utf8").splitlines(): h, n = l.split("  ", 1); assert Q.A.sha(F/n) == h, n
     x = {"sonnet": Q.seal(F/"evaluation/inbox/sonnet", "claude"), "sol": Q.seal(F/"evaluation/inbox/sol/packets", "codex")}; cov = Q.A.read(F/"evaluation/READ_COVERAGE.json")["gaps"]; assert cov == 0
     j = {"G024": Q.A.rows(R/"stage_e/evaluation/j000/G024.j000.jsonl"), "G024R": Q.A.rows(F/"evaluation/j000/G024R.j000.jsonl")}; assert not any(r["generation_failure"] or r.get("citation_valid") is False for v in j.values() for r in v)
     its = {y["item_id"]: y for p in Q.main for y in Q.A.rows(p)}; need = {m["qid"]: len(its[m["item_id"]]["gold_required_claims"]) for m in Q.A.rows(F/"evaluation/TREATMENT_MAPPING_SEALED.jsonl")}; g = scores(F/"evaluation", j, need, None, {k: v[0] for k, v in x.items()}); ids = sorted(g["sonnet"]["G024"]); assert len(ids) == 73 and None not in [z for v in g.values() for w in v.values() for z in w.values()]
