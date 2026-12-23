@@ -1,0 +1,3 @@
+Validation freeze manifest (384 files, kept outside Git): sha256 1ba8fbcd7d95848773ab02452eab57d064431c7513e7e9e5042c8cfdae2e5d4b
+Pre-opening freeze manifest: sha256 584c8dceb9d8e823af0d4e7f4627e85fb5448048628bb354f2aa511cbf2b99dd
+Status: VALIDATION_T1_REPEAT_GATE_FAILED_PENDING_OWNER_DECISION. Final Test closed.

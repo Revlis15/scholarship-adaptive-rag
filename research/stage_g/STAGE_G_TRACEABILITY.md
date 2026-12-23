@@ -1,4 +1,4 @@
-# Stage G: bảng truy vết (đang cập nhật) · 23/12/2026
+# Stage G: bảng truy vết (đang cập nhật) · 24/12/2026
 
 Tất cả trên 73 câu Dev, PROVISIONAL_NOT_HUMAN_VALIDATED. Dòng chưa xong để trống, không điền trước.
 
@@ -13,6 +13,6 @@ Tất cả trên 73 câu Dev, PROVISIONAL_NOT_HUMAN_VALIDATED. Dòng chưa xong 
 | Rerank có chọn lọc có ích? | F0 | `stage_f/F0_REPORT.md` | Chưa xác lập với tín hiệu chính | Rerank có chọn lọc hiệu quả; giảm độ trễ; `margin15` đã được xác nhận |
 | Tín hiệu từ khóa có chọn được câu nên dùng BM25/hybrid? | A002 | `stage_f/a002/A002_REPORT.md` | Không có bằng chứng với tín hiệu đã thử (chính: −0,0103 ở cả hai judge) | BM25/hybrid vô ích với corpus khác |
 | Adaptive có hơn Best Fixed? | F1 (G024, G024R), G007 | `stage_f/F1_REPORT.md` | Đủ điều kiện vào Validation; chưa xác lập lợi ích (Sonnet +0,022 [−0,038; +0,082], Luna +0,035 [−0,021; +0,095]) | Adaptive tốt hơn hoặc rẻ hơn G024; giảm độ trễ end-to-end; luôn rerank có lợi hay có hại |
-| Kết quả có tổng quát hóa? | V001, T900 | chưa mở | – | – |
+| Kết quả có tổng quát hóa? | V001, T900 | `stage_g/VALIDATION_REPORT.md`; T900 chưa mở | V001 sinh đủ 4 nhánh × 30 câu; rerank 7/30; cổng lặp T1 không đạt ở G024/G024R (8/10) | Mọi kết luận về chất lượng: chưa chấm, chưa tính GAS |
 
 **Khung báo cáo cuối:** (1) câu hỏi và dữ liệu; (2) giao thức, judge, cách chống thiên lệch; (3) kết quả A–F gồm cả kết quả âm; (4) Best Fixed và Adaptive; (5) Validation, Test; (6) giới hạn; (7) tách biệt với Public Beta; (8) phụ lục hash và chi phí.
