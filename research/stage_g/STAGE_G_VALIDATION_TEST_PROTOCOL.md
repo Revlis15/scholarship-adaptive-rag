@@ -1,5 +1,7 @@
 # Stage G: giao thức Validation và Final Test (dự thảo) · 23/12/2026
 
+**Đã được thay bằng `VALIDATION_PROTOCOL_V1.md`.** Giữ lại để tra cứu.
+
 Chưa duyệt. Validation và Test **đang đóng**; tài liệu này không đọc nội dung hay kết quả của chúng.
 
 **Điều kiện mở Validation:** Best Fixed đã khóa; chính sách Adaptive đã khóa hoặc được bỏ có ghi lý do; hash mã, prompt, model, index, judge đã khóa; owner duyệt riêng cả việc mở và ngân sách.

@@ -1,5 +1,7 @@
 # Stage F: mức sẵn sàng · 23/12/2026
 
+**Cập nhật cuối ngày 23/12:** A001 hoãn, vẫn trong roadmap. A002 đã phát lại, kết quả âm, loại khỏi ứng viên. Hướng chính là F1 (`F1_PROTOCOL.md`). Bảng dưới là trạng thái trước cập nhật này.
+
 Chưa có thí nghiệm Adaptive nào chạy trên dữ liệu thật. Router là prototype nghiên cứu (`scripts/router.py`), không thuộc Public Beta.
 
 | ID | Câu hỏi | Dữ liệu cần | Tình trạng | Việc còn thiếu |
