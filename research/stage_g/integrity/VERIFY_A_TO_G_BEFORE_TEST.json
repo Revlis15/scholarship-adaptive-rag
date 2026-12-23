@@ -1,0 +1,83 @@
+{
+ "all_ok": true,
+ "manifests": {
+  "Stage A": {
+   "manifest_sha256": "d54199e73f7e2092caf73987ae7e2f63b09b2d446e39d2e445aa596a82f2ca28",
+   "files": 1676,
+   "ok": 1676,
+   "bad": []
+  },
+  "Stage B": {
+   "manifest_sha256": "553d0e507f0a0f8edb1872e5e4251ef46a98f39e69133b58596ce64081193c65",
+   "files": 93,
+   "ok": 93,
+   "bad": []
+  },
+  "Preprocessing freeze": {
+   "manifest_sha256": "2b837adc8395b3297f360dc6f31135657572847957cd2395cd5a289cbd96e408",
+   "files": 36,
+   "ok": 36,
+   "bad": []
+  },
+  "Preprocessing results": {
+   "manifest_sha256": "46ab2e5d9f8338c0a2b77ea01b55aa94b7db03505de5d3bc8d20d3ebcbfc60dd",
+   "files": 65,
+   "ok": 65,
+   "bad": []
+  },
+  "Stage C": {
+   "manifest_sha256": "77e8fec1f742726dc732c413fcba64f1d9fb3734c49558e5ecb3e7cc37dcea36",
+   "files": 2476,
+   "ok": 2476,
+   "bad": []
+  },
+  "Stage D": {
+   "manifest_sha256": "514ff93b108629d23523316969aa8a47bd7f235e5d89bdc14504c26f0bbe0a5c",
+   "files": 1385,
+   "ok": 1385,
+   "bad": []
+  },
+  "Stage E": {
+   "manifest_sha256": "452234bba33e8504f7137093397a7bfca51d810ef5c28971f7ff75ba5d181927",
+   "files": 4451,
+   "ok": 4451,
+   "bad": []
+  },
+  "Stage F0": {
+   "manifest_sha256": "1833923cf0f4ac9e0e929b2f6bd7d806c614808295ba421608242d6db10b3c35",
+   "files": 8,
+   "ok": 8,
+   "bad": []
+  },
+  "A002": {
+   "manifest_sha256": "d198558c9bcaa8d3029616afd05826866e5a4f934a52ae965d0a96c79f92d0b8",
+   "files": 6,
+   "ok": 6,
+   "bad": []
+  },
+  "F1 protocol V3 + Luna": {
+   "manifest_sha256": "a1892cf9ca24e84605848795469a313fc8e95a34a0869b781983f256df2560c2",
+   "files": 48,
+   "ok": 48,
+   "bad": []
+  },
+  "F1 result": {
+   "manifest_sha256": "7bf00d8c964fe31550a2a633db668d43d9a43795ddbf16e791b2f188245378f1",
+   "files": 28,
+   "ok": 28,
+   "bad": []
+  },
+  "G pre-opening": {
+   "manifest_sha256": "584c8dceb9d8e823af0d4e7f4627e85fb5448048628bb354f2aa511cbf2b99dd",
+   "files": 20,
+   "ok": 20,
+   "bad": []
+  },
+  "G Validation": {
+   "manifest_sha256": "1ba8fbcd7d95848773ab02452eab57d064431c7513e7e9e5042c8cfdae2e5d4b",
+   "files": 384,
+   "ok": 384,
+   "bad": []
+  }
+ }
+}

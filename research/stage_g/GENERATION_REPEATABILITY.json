@@ -1,0 +1,60 @@
+{
+ "VALIDATION": {
+  "C00": {
+   "n": 10,
+   "identical": 10,
+   "differences": []
+  },
+  "G024": {
+   "n": 5,
+   "identical": 4,
+   "differences": [
+    {
+     "first_different_token": 46,
+     "main_tokens": 119,
+     "repeat_tokens": 111
+    }
+   ]
+  },
+  "G024R": {
+   "n": 5,
+   "identical": 4,
+   "differences": [
+    {
+     "first_different_token": 1,
+     "main_tokens": 101,
+     "repeat_tokens": 54
+    }
+   ]
+  }
+ },
+ "TEST": {
+  "C00": {
+   "n": 10,
+   "identical": 9,
+   "differences": [
+    {
+     "first_different_token": 35,
+     "main_tokens": 57,
+     "repeat_tokens": 54
+    }
+   ]
+  },
+  "G024": {
+   "n": 5,
+   "identical": 4,
+   "differences": [
+    {
+     "first_different_token": 45,
+     "main_tokens": 121,
+     "repeat_tokens": 97
+    }
+   ]
+  },
+  "G024R": {
+   "n": 5,
+   "identical": 5,
+   "differences": []
+  }
+ }
+}
