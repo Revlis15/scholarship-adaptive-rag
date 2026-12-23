@@ -1,0 +1,26 @@
+{
+ "status": "LIST_ESTIMATE_NOT_INVOICE",
+ "cap_usd": 1.5,
+ "instance": "sl-staged-ctx-v1-20261223",
+ "id": "1324194276451978077",
+ "creation": "2026-12-23T02:45:06.631Z",
+ "start": "2026-12-23T02:45:12.549Z",
+ "stop": "2026-12-23T03:36:07.855Z",
+ "running_seconds": 3055.306,
+ "vm_hour": 0.65291352,
+ "vm_estimate": 0.5541,
+ "disk_estimate": 0.0194,
+ "ancillary_allowance": 0.03,
+ "judge_api_usd": 0,
+ "prices_checked": "Cloud Billing Catalog, Singapore, 2026-12-23",
+ "cleanup": {
+  "instances": 0,
+  "disks": 0,
+  "addresses": 0,
+  "snapshots": 0,
+  "temporary_ar_reader": "removed, policy empty",
+  "other_iam_changes": 0
+ },
+ "total_estimate": 0.604,
+ "remaining_under_cap": 0.896
+}
