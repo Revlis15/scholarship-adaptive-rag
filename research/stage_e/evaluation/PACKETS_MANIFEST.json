@@ -1,0 +1,137 @@
+{
+ "version": "SL26-RP1-STAGEE-JUDGE-PACKETS-V1",
+ "seed": 20261224,
+ "main": 557,
+ "repeat": 30,
+ "packets": {
+  "main_packet_01.jsonl": {
+   "items": 25,
+   "sha256": "2d951623b32ac7faaa1886ccd26f05a18765a671aae7cecac1a7a62c4ae5d385"
+  },
+  "main_packet_02.jsonl": {
+   "items": 25,
+   "sha256": "c2c193e6f93bf4eebf92b239d60dad9eff1669c0f619f9903d38a4d8b7723b24"
+  },
+  "main_packet_03.jsonl": {
+   "items": 25,
+   "sha256": "5d53176d6ad633316d310758b0641b671e4e7d5de36da0082ec422c982a0a334"
+  },
+  "main_packet_04.jsonl": {
+   "items": 25,
+   "sha256": "dfa4e60ef489a30611b0986c603575b3dd5e386b1c6391c526f7999c52826f1a"
+  },
+  "main_packet_05.jsonl": {
+   "items": 25,
+   "sha256": "3af0ff0922e4377e58c7387ee34b5ac4b6c2ca107209166271fb2b2faa5682f4"
+  },
+  "main_packet_06.jsonl": {
+   "items": 25,
+   "sha256": "1486becd4e72fe0c147c068204bd2a3d5ab7d3c7e417b62dcde80834e959c56c"
+  },
+  "main_packet_07.jsonl": {
+   "items": 25,
+   "sha256": "e3ef01f2c08f92edbecd2e9491799c32a52c550ecaab22b8ae5addfcc5ddbb01"
+  },
+  "main_packet_08.jsonl": {
+   "items": 25,
+   "sha256": "e756ff1b57b4fc098ebaa2ae9ea09e5b3e34dcc8f3f1a3691b798ac6387ea5e4"
+  },
+  "main_packet_09.jsonl": {
+   "items": 25,
+   "sha256": "f2cbef1caf3cf099b2f230e25146275cae29d67e2d5fa6afaebcdc650b886fb6"
+  },
+  "main_packet_10.jsonl": {
+   "items": 25,
+   "sha256": "943655a9e9f60f3ea29d0bd848034dc737a7a0240578145d8427f4ba97201104"
+  },
+  "main_packet_11.jsonl": {
+   "items": 25,
+   "sha256": "65921e2a0da1bd55abdee6203e27c07782227f48add46b700e11f8d6e7cb840d"
+  },
+  "main_packet_12.jsonl": {
+   "items": 25,
+   "sha256": "f7fb208ed386e037b57598566f2019b64136462c92e87f0f54b660441e4ffdd0"
+  },
+  "main_packet_13.jsonl": {
+   "items": 25,
+   "sha256": "717c673659656613977c154f131de00fe3d3c8fc5c76624a89767a925148c739"
+  },
+  "main_packet_14.jsonl": {
+   "items": 25,
+   "sha256": "f1c80310ea6f34371a1c069728fc02fc9f889b9c0ca47f54bd5f22b4eed41487"
+  },
+  "main_packet_15.jsonl": {
+   "items": 25,
+   "sha256": "9362596d6393d424be021b9386bb2c27fbefea8808abf6ea3c35e181509c503c"
+  },
+  "main_packet_16.jsonl": {
+   "items": 25,
+   "sha256": "b4755c9c92778898ec1546b01cf1656d5a2c1fdbb4461eea6248c870450000e6"
+  },
+  "main_packet_17.jsonl": {
+   "items": 25,
+   "sha256": "c81d86c0aa19066fe1ef47470dd057624b2aca180ee49e8a242908425d8f8ab8"
+  },
+  "main_packet_18.jsonl": {
+   "items": 25,
+   "sha256": "a6b976e72b203ab99826c0b249612223f5f43a69d46537d6dd8aab2c07db9e76"
+  },
+  "main_packet_19.jsonl": {
+   "items": 25,
+   "sha256": "5a4c219534ae2bef3b7f25337a7a669758b3a2dfe14b881177ff34e19470fbc8"
+  },
+  "main_packet_20.jsonl": {
+   "items": 25,
+   "sha256": "64d2ee55ce801d6bb1fde92030b1ba4930a7eeaadc69c6864f59079b15739921"
+  },
+  "main_packet_21.jsonl": {
+   "items": 25,
+   "sha256": "15737b1f1eb991e207c84d6d13c04ab64582c96e3eb2e1eb84a400ffe7d16d84"
+  },
+  "main_packet_22.jsonl": {
+   "items": 25,
+   "sha256": "940c9988fc0a4e732a4bfdf3d827514c871246bf841727e10003b81a1c3a3d38"
+  },
+  "main_packet_23.jsonl": {
+   "items": 7,
+   "sha256": "d99cc39dc5ac5902f0d5fa09af255c68301e32f183a227f5757b0a6f54ddb25e"
+  },
+  "repeat_packet_01.jsonl": {
+   "items": 25,
+   "sha256": "4fe1c5a45ecf6de3d1f9ba738d11c2241f46d5cabece315c06c6e4c195bde57c"
+  },
+  "repeat_packet_02.jsonl": {
+   "items": 5,
+   "sha256": "d358ddfedd851f103cfd3cadd8f319e8ce077c109bbcaa6e8e1572bc219f6832"
+  }
+ },
+ "generation_failures": 0,
+ "identity_strings_redacted": 0,
+ "reused_from_c00": 27,
+ "c00_per_packet": [
+  1,
+  7,
+  4,
+  4,
+  3,
+  4,
+  2,
+  5,
+  3,
+  4,
+  7,
+  2,
+  3,
+  1,
+  5,
+  3,
+  1,
+  2,
+  3,
+  3,
+  1,
+  4,
+  1
+ ],
+ "mapping_sha256": "ddbca8301a041f96758c57fc8dbb42098ec9cb5ca48ca6ad112d78eea77dd498"
+}

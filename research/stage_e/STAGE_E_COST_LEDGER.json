@@ -1,0 +1,26 @@
+{
+ "status": "LIST_ESTIMATE_NOT_INVOICE",
+ "cap_usd": 2.3,
+ "instance": "sl-stagee-fixed-v1-20261223",
+ "id": "13950009578285896",
+ "creation": "2026-12-22T21:01:27.638-08:00",
+ "start": "2026-12-22T21:01:34.210-08:00",
+ "stop": "2026-12-22T23:17:46.757-08:00",
+ "running_seconds": 8172.547,
+ "vm_hour": 0.65291352,
+ "vm_estimate": 1.4822,
+ "disk_estimate": 0.0532,
+ "disk_note": "150 GB, creation to stop plus 300 s until deletion",
+ "ancillary_allowance": 0.03,
+ "judge_api_usd": 0,
+ "cleanup": {
+  "instances": 0,
+  "disks": 0,
+  "addresses": 0,
+  "snapshots": 0,
+  "temporary_ar_reader": "removed, policy empty",
+  "other_iam_changes": 0
+ },
+ "total_estimate": 1.565,
+ "remaining_under_cap": 0.735
+}

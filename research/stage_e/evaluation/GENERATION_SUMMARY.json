@@ -1,0 +1,247 @@
+{
+ "G001": {
+  "main": {
+   "n": 73,
+   "finish": {
+    "stop": 73
+   },
+   "prompt_tokens": 146953,
+   "output_tokens": 6160,
+   "wall_s": 814.92
+  },
+  "repeat": {
+   "n": 10,
+   "finish": {
+    "stop": 10
+   },
+   "prompt_tokens": 20116,
+   "output_tokens": 942,
+   "wall_s": 160.33
+  },
+  "repeat_token_identical": 8,
+  "load_s": 155.1,
+  "stage_s": 13.6,
+  "peak_gib": 30.46,
+  "cpu": "Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz",
+  "activation": "torch.bfloat16",
+  "attempts": 1,
+  "reused_c00": 0,
+  "j000": {
+   "format": {
+    "STRICT": 73
+   },
+   "generation_failures": 0,
+   "invalid_citations": 0
+  }
+ },
+ "G002": {
+  "main": {
+   "n": 73,
+   "finish": {
+    "stop": 73
+   },
+   "prompt_tokens": 158300,
+   "output_tokens": 6593,
+   "wall_s": 909.59
+  },
+  "repeat": {
+   "n": 10,
+   "finish": {
+    "stop": 10
+   },
+   "prompt_tokens": 20751,
+   "output_tokens": 950,
+   "wall_s": 166.57
+  },
+  "repeat_token_identical": 8,
+  "load_s": 155.2,
+  "stage_s": 13.6,
+  "peak_gib": 30.54,
+  "cpu": "Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz",
+  "activation": "torch.bfloat16",
+  "attempts": 1,
+  "reused_c00": 0,
+  "j000": {
+   "format": {
+    "STRICT": 73
+   },
+   "generation_failures": 0,
+   "invalid_citations": 0
+  }
+ },
+ "G003": {
+  "main": {
+   "n": 73,
+   "finish": {
+    "stop": 73
+   },
+   "prompt_tokens": 158637,
+   "output_tokens": 6654,
+   "wall_s": 915.77
+  },
+  "repeat": {
+   "n": 10,
+   "finish": {
+    "stop": 10
+   },
+   "prompt_tokens": 21707,
+   "output_tokens": 973,
+   "wall_s": 200.84
+  },
+  "repeat_token_identical": 8,
+  "load_s": 155.0,
+  "stage_s": 13.6,
+  "peak_gib": 30.4,
+  "cpu": "Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz",
+  "activation": "torch.bfloat16",
+  "attempts": 1,
+  "reused_c00": 0,
+  "j000": {
+   "format": {
+    "STRICT": 73
+   },
+   "generation_failures": 0,
+   "invalid_citations": 0
+  }
+ },
+ "G005": {
+  "main": {
+   "n": 73,
+   "finish": {
+    "stop": 73
+   },
+   "prompt_tokens": 139009,
+   "output_tokens": 6468,
+   "wall_s": 788.25
+  },
+  "repeat": {
+   "n": 10,
+   "finish": {
+    "stop": 10
+   },
+   "prompt_tokens": 17938,
+   "output_tokens": 974,
+   "wall_s": 147.16
+  },
+  "repeat_token_identical": 8,
+  "load_s": 155.2,
+  "stage_s": 13.6,
+  "peak_gib": 30.39,
+  "cpu": "Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz",
+  "activation": "torch.bfloat16",
+  "attempts": 1,
+  "reused_c00": 0,
+  "j000": {
+   "format": {
+    "STRICT": 73
+   },
+   "generation_failures": 0,
+   "invalid_citations": 0
+  }
+ },
+ "G021": {
+  "main": {
+   "n": 46,
+   "finish": {
+    "stop": 46
+   },
+   "prompt_tokens": 74572,
+   "output_tokens": 4110,
+   "wall_s": 436.91
+  },
+  "repeat": {
+   "n": 10,
+   "finish": {
+    "stop": 10
+   },
+   "prompt_tokens": 16412,
+   "output_tokens": 1029,
+   "wall_s": 100.98
+  },
+  "repeat_token_identical": 9,
+  "load_s": 158.0,
+  "stage_s": 14.3,
+  "peak_gib": 30.01,
+  "cpu": "Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz",
+  "activation": "torch.bfloat16",
+  "attempts": 1,
+  "reused_c00": 27,
+  "j000": {
+   "format": {
+    "STRICT": 73
+   },
+   "generation_failures": 0,
+   "invalid_citations": 0
+  }
+ },
+ "G023": {
+  "main": {
+   "n": 73,
+   "finish": {
+    "stop": 73
+   },
+   "prompt_tokens": 137316,
+   "output_tokens": 6680,
+   "wall_s": 780.6
+  },
+  "repeat": {
+   "n": 10,
+   "finish": {
+    "stop": 10
+   },
+   "prompt_tokens": 17993,
+   "output_tokens": 954,
+   "wall_s": 149.44
+  },
+  "repeat_token_identical": 6,
+  "load_s": 155.9,
+  "stage_s": 13.6,
+  "peak_gib": 30.31,
+  "cpu": "Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz",
+  "activation": "torch.bfloat16",
+  "attempts": 1,
+  "reused_c00": 0,
+  "j000": {
+   "format": {
+    "STRICT": 73
+   },
+   "generation_failures": 0,
+   "invalid_citations": 0
+  }
+ },
+ "G024": {
+  "main": {
+   "n": 73,
+   "finish": {
+    "stop": 73
+   },
+   "prompt_tokens": 139068,
+   "output_tokens": 6686,
+   "wall_s": 815.39
+  },
+  "repeat": {
+   "n": 10,
+   "finish": {
+    "stop": 10
+   },
+   "prompt_tokens": 18233,
+   "output_tokens": 1068,
+   "wall_s": 162.69
+  },
+  "repeat_token_identical": 8,
+  "load_s": 157.1,
+  "stage_s": 13.6,
+  "peak_gib": 30.35,
+  "cpu": "Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz",
+  "activation": "torch.bfloat16",
+  "attempts": 1,
+  "reused_c00": 0,
+  "j000": {
+   "format": {
+    "STRICT": 73
+   },
+   "generation_failures": 0,
+   "invalid_citations": 0
+  }
+ }
+}
