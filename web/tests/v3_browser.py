@@ -518,6 +518,32 @@ def every_page_fits_and_the_read_only_admin_opens(x):
     assert "Chưa ghi nhận quyết định" in p.inner_text("aside [role=status]")
 
 
+@test
+def a_page_that_cannot_start_says_so(x):
+    p = x.open()
+    p.goto("about:blank")
+    p.route(re.compile(r"/_next/static/.*\.js"), lambda r: r.abort())
+    p.goto(BASE + "/")
+    assert not p.locator("#boot-note").is_visible(), "the load notice flashes on a normal load"
+    p.locator("#boot-note").wait_for(state="visible", timeout=12000)
+    assert "tải lại trang" in p.inner_text("#boot-note")
+
+
+@test
+def a_restricted_or_broken_source_offers_no_link(x):
+    ctx = x.browser.new_context(viewport={"width": x.w, "height": x.h}, locale="vi-VN", extra_http_headers={"x-client": str(x.client), "x-survey": "admin"})
+    x.contexts.append(ctx)
+    p = x.open(ctx=ctx, hash="#/source?s=DOC-005")
+    p.locator('main [data-a="cite"]').first.click()
+    body = p.locator("[role=dialog]")
+    for state, text in (("restricted", "Nguồn bị hạn chế truy cập"), ("broken", "Không thể mở trích dẫn")):
+        p.select_option("#dr-access", state)
+        assert text in body.inner_text(), state
+        assert body.locator("a.btn").count() == 0, state
+    p.select_option("#dr-access", "available")
+    assert "Không thể mở trích dẫn" not in body.inner_text()
+
+
 def run(spec):
     (name, w, h, client), part = spec
     out = []
