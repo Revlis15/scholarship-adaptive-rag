@@ -1,0 +1,5 @@
+﻿split,questions,reranked
+Dev (out of fold),73,20
+Validation,30,7
+Test,36,6
+Held-out pooled,66,13
