@@ -271,3 +271,81 @@ def test_several_false_premises_are_all_reported_with_the_conflict() -> None:
     assert d.reason == "PREMISE_CONFLICT"
     assert kinds(d) == ["COUNTRY", "PROGRAMME_TYPE", "AUDIENCE"]
     assert [p["kind"] for p in d.public()["premise"]] == kinds(d)
+
+
+def test_an_institution_with_two_programmes_in_one_country_keeps_its_country_check() -> None:
+    """Corpus refresh 24/12/2026: a second programme of the same institution must not switch off the
+    "X ở Y" check; two programmes in different countries fix no country."""
+
+    def with_second(country: str):
+        meta = {
+            **META,
+            "programmes": {
+                **META["programmes"],
+                "X-WRN2": {
+                    "name": "Wren WRNP — tiến sĩ",
+                    "country": country,
+                    "level": "Tiến sĩ",
+                    "type": "degree",
+                    "cycles": {},
+                },
+            },
+            "sources": {
+                **META["sources"],
+                "WRN-2": {"programmes": ["X-WRN2"], "explore_programmes": ["X-WRN2"], "cycles": []},
+            },
+        }
+        return resolve(
+            "So sánh KESX ở Nhật Bản và Wren ở Hàn Quốc",
+            programme_id=None,
+            cycle_id=None,
+            inherited=None,
+            doc_terms={**DOC_TERMS, "WRN-2": terms("Wren University WRNP doctoral scholarship")},
+            sources=ProductSources.from_json(meta, INDEX),
+        )
+
+    same = with_second("Đài Loan")
+    assert same.reason == "PREMISE_CONFLICT" and kinds(same) == ["COUNTRY"]
+    assert with_second("Canada").reason != "PREMISE_CONFLICT"
+
+
+def test_an_institution_with_two_programmes_is_still_another_programme() -> None:
+    """Corpus refresh 24/12/2026: asked under a chosen programme, the name of an institution with
+    two catalogue programmes is a scope conflict, and a comparison takes both sides. A word shared
+    by the notices of two programmes, but not in their names, identifies nothing."""
+    second = {
+        "name": "Wren WRNP — tiến sĩ",
+        "country": "Đài Loan",
+        "level": "Tiến sĩ",
+        "type": "degree",
+        "cycles": {},
+    }
+    meta = {
+        **META,
+        "programmes": {**META["programmes"], "X-WRN2": second},
+        "sources": {
+            **META["sources"],
+            "WRN-2": {"programmes": ["X-WRN2"], "explore_programmes": ["X-WRN2"], "cycles": []},
+        },
+    }
+    docs = {
+        **DOC_TERMS,
+        "WRN-1": terms("Wren University WRNM master scholarship Đài Loan TOEFL"),
+        "WRN-2": terms("Wren University WRNP doctoral scholarship TOEFL"),
+    }
+
+    def ask(q: str):
+        return resolve(
+            q,
+            programme_id="X-KES",
+            cycle_id=None,
+            inherited=None,
+            doc_terms=docs,
+            sources=ProductSources.from_json(meta, INDEX),
+        )
+
+    assert ask("Wren yêu cầu gì?").reason == "SCOPE_CONFLICT"
+    both = ask("So sánh quyền lợi với Wren")
+    assert both.reason is None and both.eligible is not None
+    assert {"WRN-1", "WRN-2", "KES-1"} <= both.eligible
+    assert ask("TOEFL yêu cầu gì?").reason == "ENTITY_NOT_IN_SCOPE"

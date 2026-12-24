@@ -1,16 +1,16 @@
 {
   "format": "scholarlens-public-publication/1",
-  "publicationId": "HUST-R3-PUBLIC-PROPOSAL-1-gcp-product-candidate-20261217",
-  "status": "OWNER_APPROVED",
-  "snapshotVersion": "HUST-R3-META-2.1.4",
-  "snapshotSha256": "ec2f2f99e539e01e17d207a84f8e8d0301f7cc723f10d3fe088f56d66ec962fe",
-  "approvedBy": "project owner (chat decision DUYỆT B1)",
-  "approvedOn": "2026-12-18",
-  "decisionSource": "Owner decision DUYỆT B1, 18/12/2026: 20 programmes, 22 cycles, 53 sources of the B1 V2 candidate (PDA package 06_OWNER_B1_PUBLICATION_REVIEW_V2.xlsx sha256 2e50f400...055f); withheld sources and unverified deadlines kept",
+  "publicationId": "HUST-R3-PUBLIC-PROPOSAL-2-product-corpus-refresh-20261224",
+  "status": "PENDING_OWNER_PUBLICATION_APPROVAL",
+  "snapshotVersion": "HUST-R3-META-2.2.0",
+  "snapshotSha256": "44a83e64d4ec003700c55610e752afadd4e530c8905e4d81cd5fef30b36f746c",
+  "approvedBy": null,
+  "approvedOn": null,
+  "decisionSource": null,
   "proposal": {
-    "by": "implementer (Claude Code), V12 security corrective pass",
-    "on": "2026-11-15",
-    "rule": "All programmes and cycles; ADMITTED source records only; fields without content-verification code, file hash or link-audit metadata; source links only when ADMITTED and link audit VERIFIED. PENDING and REJECTED records are not published."
+    "by": "implementer (Claude Code), product corpus refresh",
+    "on": "2026-12-24",
+    "rule": "The scope approved on 2026-12-18 (B1: 20 programmes, 22 cycles, 53 sources), unchanged, plus the 6 programmes, 7 cycles and 10 sources of the refresh. Withheld records stay withheld."
   },
   "fields": {
     "programmes": [
@@ -76,7 +76,13 @@
     "HUST-024",
     "HUST-028",
     "HUST-029",
-    "HUST-038"
+    "HUST-038",
+    "HUST-043",
+    "HUST-044",
+    "HUST-045",
+    "HUST-046",
+    "HUST-047",
+    "HUST-048"
   ],
   "cycles": [
     "HUST-001",
@@ -100,7 +106,14 @@
     "HUST-028",
     "HUST-029",
     "HUST-038",
-    "HUST-040"
+    "HUST-040",
+    "HUST-043",
+    "HUST-044",
+    "HUST-045",
+    "HUST-046",
+    "HUST-047",
+    "HUST-048",
+    "HUST-049"
   ],
   "docs": [
     "HUST-001",
@@ -155,7 +168,17 @@
     "V21-015",
     "V21-016",
     "V21-018",
-    "V21-019"
+    "V21-019",
+    "HUST-043",
+    "HUST-044",
+    "HUST-045",
+    "HUST-046",
+    "HUST-047",
+    "HUST-048",
+    "HUST-049",
+    "DOC-028",
+    "DOC-029",
+    "DOC-030"
   ],
   "withheld": {
     "docs": [

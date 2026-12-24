@@ -559,6 +559,96 @@
         "reason": "Content equals the archived copy (similarity 1.0); the record title overlaps only 0.75.",
         "reasonCode": "ARCHIVE_MATCH_TITLE_BELOW_THRESHOLD"
       }
+    },
+    "HUST-043": {
+      "decision": "ALLOW",
+      "sha256": "112c72276e442331da51acfd46e2472841b1fb6341af93d5e5765d1d051e48be",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "HUST-044": {
+      "decision": "ALLOW",
+      "sha256": "46449c2d049340be0ae451db3fafe36125b8c9f70cafe4f10fa566f04d599dec",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "HUST-045": {
+      "decision": "ALLOW",
+      "sha256": "e12fe118e652f0d3123e8454ac1d35299e48d91942fa759f2abf5d1f1d1e5c8b",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "HUST-046": {
+      "decision": "ALLOW",
+      "sha256": "ccef6e0cd1f24f35b21317c4e4104f94528c426d9f082cb766adbf7365cfb89f",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "HUST-047": {
+      "decision": "ALLOW",
+      "sha256": "3e0c3259e719a181f2bfc766b6a8b5e6672eac6b237550785a606b87faf384d0",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "HUST-048": {
+      "decision": "ALLOW",
+      "sha256": "2d3f8ebdef8e325216dbc9f16574855ed9dcb23027691e1dfb77569b88718fa3",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "HUST-049": {
+      "decision": "ALLOW",
+      "sha256": "61ac8b4c59dfd5d8ce4cc45d1fcfc69e01554420edb4d37457656ef915e76db5",
+      "host": "smse.hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "DOC-028": {
+      "decision": "ALLOW",
+      "sha256": "54c0569602696b8c0d5eb905f56462fa2b23981b6175369d0148dd4b38df2be3",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "DOC-029": {
+      "decision": "ALLOW",
+      "sha256": "ee5bb4b99c08f5883a46ad51a8b82094131ae642152730acfff2c83f6fa754ff",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
+    },
+    "DOC-030": {
+      "decision": "ALLOW",
+      "sha256": "951d2ea981250a62d0d504be486693a28208576c5eca4132d125ad8045847568",
+      "host": "hust.edu.vn",
+      "audit": {
+        "status": "VERIFIED",
+        "date": "2026-12-24"
+      }
     }
   }
 }

@@ -179,7 +179,7 @@ test("a link's audit status must match the policy and exists only with a link", 
 test("the candidate's link audit status follows the F-01 audit", () => {
   const data = read("data.json");
   const count = (status) => data.docs.filter((d) => d.linkAudit?.status === status).length;
-  assert.equal(count("VERIFIED"), 54);
+  assert.equal(count("VERIFIED"), 64); // 54 of the F-01 audit + 10 links of the refresh of 2026-12-24
   assert.deepEqual(data.docs.filter((d) => d.linkAudit?.status === "NOT_VERIFIED").map((d) => d.id).sort(), ["DOC-016", "V21-016", "V21-018"]);
   assert.equal(data.docs.filter((d) => d.url === null && d.linkAudit !== null).length, 0);
   // Content verification is a separate field and did not move.
@@ -215,8 +215,8 @@ test("owner decisions after the F-01 audit are in the candidate", () => {
     assert.ok(pol.entries[id].audit.reason.length > 0, id);
   }
   const allowed = Object.values(pol.entries).filter((e) => e.decision === "ALLOW").length;
-  assert.equal(allowed, 57);
-  assert.equal(data.docs.filter((d) => d.url).length, 57);
+  assert.equal(allowed, 67);
+  assert.equal(data.docs.filter((d) => d.url).length, 67);
   // Year as printed in the source, nothing corrected, status unchanged.
   assert.equal(overlay.admin.anomaly.rows[0][2], "trước 17h00 ngày 10.04.2025 (Thứ Sáu)");
   assert.equal(overlay.admin.anomaly.rows[1][2], "trước 24h00 ngày 12.04.2026");

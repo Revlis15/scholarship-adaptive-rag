@@ -617,17 +617,30 @@ def named_programme(known: Sequence[Entity], sources: ProductSources) -> str | N
     return next(iter(found)) if len(found) == 1 else None
 
 
-def _catalogue_programme(e: Entity, sources: ProductSources) -> str | None:
-    """The catalogue programme a name identifies: at least half of the documents mentioning it are
-    mapped to the catalogue, and those all map to one programme (documents known only under a
-    registry ID neither identify nor contradict)."""
+def _catalogue_programmes(e: Entity, sources: ProductSources) -> frozenset[str]:
+    """The catalogue programmes a name belongs to: at least half of the documents mentioning it are
+    mapped to the catalogue (documents known only under a registry ID neither identify nor
+    contradict); otherwise none."""
     mapped = {
         d: [p for p in sources.subject_programmes_of(d) if p in sources.programmes] for d in e.docs
     }
-    progs = {p for ps in mapped.values() for p in ps}
-    if len(progs) != 1 or 2 * sum(1 for ps in mapped.values() if ps) < len(e.docs):
-        return None
-    return next(iter(progs))
+    if 2 * sum(1 for ps in mapped.values() if ps) < len(e.docs):
+        return frozenset()
+    return frozenset(p for ps in mapped.values() for p in ps)
+
+
+def _catalogue_programme(e: Entity, sources: ProductSources) -> str | None:
+    """The one catalogue programme a name identifies, if it is a single one."""
+    progs = _catalogue_programmes(e, sources)
+    return next(iter(progs)) if len(progs) == 1 else None
+
+
+def _country_programme(e: Entity, sources: ProductSources) -> str | None:
+    """A programme that fixes the country of a name. An institution with several programmes (all of
+    them in one verified country) still has a verified country, so "X ở Y" is still checked."""
+    progs = _catalogue_programmes(e, sources)
+    where = {sources.programmes[p].country for p in progs}
+    return min(progs) if progs and len(where) == 1 and None not in where else None
 
 
 def _fold_map(text: str) -> tuple[str, list[int]]:
@@ -659,7 +672,7 @@ def bound_countries(
     spans.sort(key=lambda s: s[0])
     out = []
     for i, (_, end, e) in enumerate(spans):
-        pid = _catalogue_programme(e, sources)
+        pid = _country_programme(e, sources)
         if pid is None or end >= len(idx):
             continue
         stop = idx[spans[i + 1][0]] if i + 1 < len(spans) else len(text)
@@ -748,11 +761,20 @@ def check_premise(
 
 def _one_other_programme(e: Entity, sources: ProductSources | None, chosen: str | None) -> bool:
     """A name identifies another programme when every document mentioning it belongs to one and
-    the same programme, which is not the chosen one (metadata needed; otherwise it is not)."""
+    the same programme, or to programmes that all carry the name in the catalogue, and none of them
+    is the chosen one (metadata needed; otherwise it is not)."""
     if sources is None:
         return False
     progs = {p for d in e.docs for p in sources.subject_programmes_of(d)}
-    return len(progs) == 1 and chosen not in progs
+    if chosen in progs:
+        return False
+    if len(progs) == 1:
+        return True
+    # An institution with several programmes: the name is part of the catalogue name of each of them
+    # (a common word that several notices share is not).
+    listed = _catalogue_programmes(e, sources)
+    word = re.compile(rf"(?<!\w){re.escape(e.text)}(?!\w)")
+    return len(listed) > 1 and all(word.search(fold(sources.programmes[p].name)) for p in listed)
 
 
 def inherited_programme(

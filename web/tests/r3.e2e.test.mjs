@@ -241,12 +241,13 @@ test("fields the screens do not use are not in any page payload", async () => {
 // content/hust_r3/SNAPSHOT_MANIFEST.json (since HUST-R3-META-2.1.1): the links of DOC-023 and DOC-024
 // removed (F-02), those of DOC-017, DOC-020, DOC-025 and HUST-026 removed (owner decision after the
 // F-01 audit, HUST-R3-META-2.1.3), fields no screen reads dropped, and docs[].linkAudit added (UX-01,
-// HUST-R3-META-2.1.4). Change this pin only with a new export
+// HUST-R3-META-2.1.4). HUST-R3-META-2.2.0 adds the product corpus refresh of 2026-12-24 (6
+// programmes, 7 cycles, 10 sources); earlier records are unchanged. Change this pin only with a new export
 // and a new manifest entry, never to make a failing test pass.
 test("the served data is the exported candidate snapshot, and the manifest records it", () => {
   const bytes = fs.readFileSync(path.join(WEB_DIR, "content/hust_r3/data.json"));
   const sha = createHash("sha256").update(bytes).digest("hex");
-  assert.equal(sha, "17b23256d38c3d4b81e4a827b8850106fd9ec88ceded451e1eb2b49238e9cc37");
+  assert.equal(sha, "537c1071d6d2f814e728ec8c53d20215383c0cc72ea43e8564e476ed518782c1");
   const manifest = JSON.parse(fs.readFileSync(path.join(WEB_DIR, "content/hust_r3/SNAPSHOT_MANIFEST.json"), "utf8"));
   assert.equal(manifest.files["data.json"], sha);
   assert.deepEqual(manifest.controlledDelta.urlsWithheld.map((x) => x.id).sort(), ["DOC-017", "DOC-020", "DOC-023", "DOC-024", "DOC-025", "HUST-026"]);

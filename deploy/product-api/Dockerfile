@@ -44,8 +44,8 @@ RUN cd /opt/hf/hub/models--BAAI--bge-m3/snapshots/${BGE_REV} && sha256sum -c --s
 
 # PFR-01/03: product source metadata of the served index (programme/cycle of each source,
 # verified official links). Versioned; built from the source registry, research data unchanged.
-COPY deploy/product-api/product-sources.v2.json /opt/sl/product-sources.v2.json
-ENV SARAG_PRODUCT_SOURCES=/opt/sl/product-sources.v2.json
+COPY deploy/product-api/product-sources.v3.json /opt/sl/product-sources.v3.json
+ENV SARAG_PRODUCT_SOURCES=/opt/sl/product-sources.v3.json
 # D1: the pipeline of the served index (bytes of the B2 index package pipeline.json, config hash
 # c71be4c9...), so the API checks the index against the same chunking and embedding settings.
 COPY deploy/product-api/pipeline.wave2-e004m-extended.json /opt/sl/pipeline.json
