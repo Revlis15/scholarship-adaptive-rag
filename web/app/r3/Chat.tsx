@@ -3,7 +3,7 @@ import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-c
 import { CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, dateText, scopeNote, scopeStamp, SCOPE_WORDS, shortNotice, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { premiseLines, PREMISE_REST_UNCHECKED } from "@/lib/r3/premise.mjs";
 import { answerDeadline, deadlineLines } from "@/lib/r3/deadline.mjs";
-import { citationNotes, citationTitle, numberCitations, supportedFacts } from "@/lib/r3/evidence.mjs";
+import { citationNotes, citationTitle, numberCitations, sourceRows, supportedFacts } from "@/lib/r3/evidence.mjs";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import { Btn, Ic, Tag, TierTag, type ViewProps } from "./ui";
@@ -178,13 +178,13 @@ function Actions({ t }: { t: Turn }) {
 }
 
 /** B07: one line per document, with every number that points into it, its name and publication date. */
-function Sources({ items, open }: { items: { nums: number[]; title: string; date: string | null; arg: string | null }[]; open: string | null }) {
+function Sources({ items, open }: { items: { nums: number[]; title: string; same: number | null; date: string | null; arg: string | null }[]; open: string | null }) {
   if (!items.length) return null;
   return (
     <section className="sources" aria-label="Nguồn của câu trả lời">
       <h3>Nguồn</h3>
       <ul>{items.map((s) => {
-        const row = <><span>{s.nums.join(", ")}</span><span className="src-title">{s.title}</span>{s.date && <span className="stamp"><span className="sr-only">Công bố </span>{s.date}</span>}</>;
+        const row = <><span>{s.nums.join(", ")}</span><span><span className="src-title">{s.title}</span>{s.same && <span className="stamp">Cùng thông báo với nguồn {s.same}</span>}</span>{s.date && <span className="stamp"><span className="sr-only">Công bố </span>{s.date}</span>}</>;
         return <li key={s.nums[0]}>{s.arg ? <Btn a="cite" arg={s.arg} cls="src-item" aria-current={open === s.arg || undefined}>{row}</Btn> : <div className="src-item">{row}</div>}</li>;
       })}</ul>
     </section>
@@ -218,13 +218,13 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
     // Phase 8: a RAG answer reopened from the stored history. It keeps labels and source IDs only, so
     // a number opens the document's own record when the catalogue has one, and is plain text otherwise.
     const cited = (t.gen.sources ?? []).map((s) => ({ label: s.label, source_label: s.source, anchor: { source_variant_id: s.source } }));
-    const { numbers, documents } = numberCitations(t.gen.answer, cited);
+    const cites = numberCitations(t.gen.answer, cited), { numbers, documents } = cites;
     const argOf = (id: string) => (m.byDoc[id] ? id + "||" : null);
     const marks: Marks = new Map(cited.map((c) => [c.label, { n: numbers.get(c.label)!, arg: argOf(c.anchor.source_variant_id), name: citationTitle(c, m.titles) }]));
     return (
       <div className="a">
         <AnswerText text={t.gen.answer} marks={marks} open={openArg(ctl)} />
-        <Sources open={openArg(ctl)} items={documents.map((d) => ({ nums: d.labels.map((l) => numbers.get(l)!), title: citationTitle(d.first, m.titles), date: knownDate(m.byDoc[d.id]?.pub), arg: argOf(d.id) }))} />
+        <Sources open={openArg(ctl)} items={sourceRows(cites, m.titles).map((d) => ({ ...d, date: knownDate(m.byDoc[d.id]?.pub), arg: argOf(d.id) }))} />
         {documents.length > 0 && <p className="stamp">Câu trả lời đã lưu chỉ giữ tên nguồn, không giữ đoạn trích. Hỏi lại để xem đoạn trích.</p>}
         <HustPointers t={t} m={m} />
         <Actions t={t} />
@@ -266,14 +266,14 @@ function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDia
   } else if (t.state === "ERROR") {
     body = <ErrorBody t={t} err={t.err} />;
   } else if (t.state === "ANSWER") {
-    const { numbers, documents } = numberCitations(t.api.answer ?? null, t.api.citations);
+    const cites = numberCitations(t.api.answer ?? null, t.api.citations), { numbers } = cites;
     const marks: Marks = new Map(t.api.citations.map((c) => [c.label, { n: numbers.get(c.label)!, arg: `${API_SOURCE}|${t.id}|${c.label}`, name: citationTitle(c, m.titles) }]));
     body = (
       <div className="a">
         <TrialBadge labels={t.api.labels} />
         <AnswerText text={t.api.answer ?? ""} marks={marks} open={openArg(ctl)} />
         <DeadlineNotice q={t.ctx.q} answer={t.api.answer ?? null} supported={supportedFacts(t.api.citations)} />
-        <Sources open={openArg(ctl)} items={documents.map((d) => ({ nums: d.labels.map((l) => numbers.get(l)!), title: citationTitle(d.first, m.titles), date: knownDate(d.first.source?.published ?? m.byDoc[d.id]?.pub), arg: `${API_SOURCE}|${t.id}|${d.labels[0]}` }))} />
+        <Sources open={openArg(ctl)} items={sourceRows(cites, m.titles).map((d) => ({ ...d, date: knownDate(d.first.source?.published ?? m.byDoc[d.id]?.pub), arg: `${API_SOURCE}|${t.id}|${d.labels[0]}` }))} />
         {[scopeStamp(t.api.scope), ...premiseLines(t.api.scope), ...citationNotes(t.api.answer, t.api.citations)].filter(Boolean).map((line) => <p className="stamp" key={line}>{line}</p>)}
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
@@ -465,7 +465,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
       </form>
       {started || unavailable ? null : (
         <ul className="prompts" aria-label="Câu hỏi gợi ý">
-          {(programme ? CONTEXTUAL : GENERAL).map((label) => <li key={label}><Btn a="suggest" arg={label} cls="">{label}<Ic n="arrow" /></Btn></li>)}
+          {(programme ? CONTEXTUAL : GENERAL).map((label) => <li key={label}><Btn a="suggest" arg={label} cls="prompt">{label}<Ic n="arrow" /></Btn></li>)}
         </ul>
       )}
     </div>

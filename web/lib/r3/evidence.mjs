@@ -109,6 +109,21 @@ export function numberCitations(answer, citations) {
   return { order, numbers, documents: [...documents].map(([id, labels]) => ({ id, labels, first: known.get(labels[0]) })) };
 }
 
+/**
+ * One row per document for the source list. Two sources of one announcement keep their own IDs and
+ * numbers; the later row says which number it repeats (`same`). Only a known name is compared: the
+ * fallback "Tài liệu trên …" names a site, not a document.
+ */
+export function sourceRows({ numbers, documents }, titles) {
+  const seen = new Map();
+  return documents.map(({ id, labels, first }) => {
+    const nums = labels.map((l) => numbers.get(l)), title = citationTitle(first, titles);
+    const same = seen.get(title) ?? null;
+    if (titles[id]?.title === title && same === null) seen.set(title, nums[0]);
+    return { id, labels, first, nums, title, same };
+  });
+}
+
 /** The answer as copied: the same numbers as on the page, and with `titles` its list of sources. */
 export function copyText(answer, citations, titles = null) {
   const { numbers, documents } = numberCitations(answer, citations);

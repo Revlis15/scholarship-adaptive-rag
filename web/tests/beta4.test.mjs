@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { catalogueModel } from "./emit-model.mjs";
 import { visibleTitles } from "../lib/r3/source-titles.mjs";
-import { citationTitle, copyText, markFacts, numberCitations } from "../lib/r3/evidence.mjs";
+import { citationTitle, copyText, markFacts, numberCitations, sourceRows } from "../lib/r3/evidence.mjs";
 
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const file = JSON.parse(read("content/source-titles.json"));
@@ -20,9 +20,11 @@ test("B01: a proposed name is shown only after approval, and preview never works
 });
 
 test("B01: no name in the file is an internal code, and an approval is a plain true", () => {
-  assert.equal(Object.keys(file.titles).length, 66);
+  assert.equal(Object.keys(file.titles).length, 92); // every source of the index; approved by the owner on 25/12/2026
   for (const [id, t] of Object.entries(file.titles)) {
-    assert.equal(typeof t.approved, "boolean", id);
+    assert.equal(t.approved, true, id);
+    assert.doesNotMatch(t.title, /^THÔNG BÁO|^Thông báo| - Đại học Bách Khoa Hà Nội$/, id);
+    assert.notEqual(t.title, t.title.toUpperCase(), id);
     assert.ok(t.title.length >= 10 && !INTERNAL.test(t.title), id);
     assert.deepEqual(Object.keys(t).sort(), ["approved", "title"], id);
   }
@@ -36,6 +38,18 @@ test("B01: a source ID is never the title, for every index source, approved or n
     assert.equal(citationTitle({ source_label: id }, {}), "Tài liệu nguồn chưa có tên hiển thị", id);
     assert.equal(citationTitle({ source_label: id }, { [id]: { title: "Tên đã duyệt" } }), "Tên đã duyệt", id);
   }
+});
+
+test("B01: two sources of one announcement keep their numbers; the later row says so; fallbacks are never compared", () => {
+  const pair = ["H26-A-7EDE69D82B84", "HUC-001"], titles = Object.fromEntries(Object.entries(file.titles).map(([id, t]) => [id, { title: t.title }]));
+  const cite = (label, id) => ({ label, source_label: id, source: { host: "hust.edu.vn" }, anchor: { source_variant_id: id } });
+  const rows = sourceRows(numberCitations("a [E1] b [E2] c [E3]", [cite("E1", pair[0]), cite("E2", "HUC-004"), cite("E3", pair[1])]), titles);
+  assert.deepEqual(rows.map((r) => [r.id, r.nums, r.same]), [[pair[0], [1], null], ["HUC-004", [2], null], [pair[1], [3], 1]]);
+  assert.equal(rows[0].title, rows[2].title);
+  const unnamed = sourceRows(numberCitations("a [E1] b [E2]", [cite("E1", "NO-1"), cite("E2", "NO-2")]), titles);
+  assert.deepEqual(unnamed.map((r) => r.same), [null, null]);
+  const byName = Map.groupBy(Object.entries(file.titles), ([, t]) => t.title);
+  assert.deepEqual([...byName.values()].filter((v) => v.length > 1).map((v) => v.map(([id]) => id)), [pair], "only this pair shares a name");
 });
 
 /* B02: the statement follows the code on both sides of the API */

@@ -1,269 +1,373 @@
 {
  "note": "Display names of index sources (presentation only). An entry is used only when the owner approved it.",
  "titles": {
+  "DOC-005": {
+   "title": "2026 Fall Exchange Student (University of Ulsan): Admission Guideline",
+   "approved": true
+  },
+  "DOC-008": {
+   "title": "INTENSE, Spring 2027 (National Yang Ming Chiao Tung University, NYCU): Admission Guidelines",
+   "approved": true
+  },
+  "DOC-012": {
+   "title": "Okazaki Kaheita International Scholarship Foundation 2027: Guide to Application",
+   "approved": true
+  },
+  "DOC-015": {
+   "title": "OUICP-S 2027 (Osaka University): Application Guidelines",
+   "approved": true
+  },
+  "DOC-021": {
+   "title": "UMOVE(ME) 2025 (University of Minho): Application Guide, March 2026",
+   "approved": true
+  },
+  "DOC-022": {
+   "title": "IEI Program 2027, Category D-a (Kyushu University): Application Guidelines",
+   "approved": true
+  },
+  "DOC-026": {
+   "title": "Quy định xét, cấp học bổng trao đổi nước ngoài (Quyết định 12044/QĐ-ĐHBK)",
+   "approved": true
+  },
+  "DOC-028": {
+   "title": "SIT Asia Scholarship, Fall 2027 (Shibaura Institute of Technology): Application Guidelines, Additional Applications",
+   "approved": true
+  },
+  "DOC-029": {
+   "title": "CCU/CoE International Internship Program 2027 (National Chung Cheng University): Research Topics",
+   "approved": true
+  },
+  "DOC-030": {
+   "title": "PhD Positions in AI Robotics, Fall 2027 (NRSL, National Cheng Kung University)",
+   "approved": true
+  },
+  "DOC-031": {
+   "title": "AOTULE Summer Program 2027 (Institute of Science Tokyo): Call for Applications",
+   "approved": true
+  },
   "H26-A-029B90C619CA": {
    "title": "Summer Camp 2026 của Đại học Bắc Kinh (Trung Quốc)",
-   "approved": false
+   "approved": true
   },
   "H26-A-02D3A0BB1BF6": {
    "title": "Gia hạn nộp hồ sơ học bổng nghiên cứu sinh Fulbright toàn phần tại Hoa Kỳ, năm học 2027",
-   "approved": false
+   "approved": true
   },
   "H26-A-0C13722929ED": {
    "title": "Trao đổi sinh viên Science Tokyo – AYSEAS 2026 tại Indonesia (tự túc)",
-   "approved": false
+   "approved": true
   },
   "H26-A-1475F4C2699D": {
    "title": "Khóa học quốc tế tại Đại học AGH Krakow (Ba Lan) năm 2027",
-   "approved": false
+   "approved": true
   },
   "H26-A-1C29BBD59D91": {
    "title": "Học bổng China-AUN Scholarship 2026/2027 tại Trung Quốc",
-   "approved": false
+   "approved": true
   },
   "H26-A-2C79537F8EC1": {
    "title": "Thực tập tại Viện Tin học Quốc gia Nhật Bản (NII) 2026, đợt 1, cho học viên cao học và nghiên cứu sinh",
-   "approved": false
+   "approved": true
   },
   "H26-A-3385E73CE789": {
    "title": "Học bổng Tài năng Samsung (STP Master) 2026, lần 2, cho học viên thạc sĩ",
-   "approved": false
+   "approved": true
   },
   "H26-A-3441174BC6F2": {
    "title": "M-Talents Summer School 2026 tại Đại học Bắc Kinh (Trung Quốc)",
-   "approved": false
+   "approved": true
   },
   "H26-A-512D48CA2F43": {
-   "title": "DiscoverNUS học kỳ 2 năm học 2026–27 (01–05/2027): học bổng cho sinh viên HUST",
-   "approved": false
+   "title": "DiscoverNUS học kỳ 2 năm học 2026–2027 (01–05/2027): học bổng cho sinh viên HUST",
+   "approved": true
   },
   "H26-A-629430047E9C": {
    "title": "Phỏng vấn tuyển dụng và học bổng LG Track, LG Electronics Việt Nam Hải Phòng",
-   "approved": false
+   "approved": true
   },
   "H26-A-760BE70B4D5C": {
    "title": "CommTECH Camp Highlight 2026 tại Institut Teknologi Sepuluh Nopember (Indonesia)",
-   "approved": false
+   "approved": true
   },
   "H26-A-764CEC2D5FEB": {
    "title": "Học bổng Tài năng Samsung (STP) 2026, Samsung R&D Center Vietnam",
-   "approved": false
+   "approved": true
   },
   "H26-A-7AAE8FDA6714": {
    "title": "Học bổng và Trao đổi Giáo dục vì Phát triển SEED-2 tại Canada, năm học 2026–2027",
-   "approved": false
+   "approved": true
   },
   "H26-A-7BCACEFF456C": {
    "title": "Chương trình đào tạo Trí tuệ nhân tạo 2026 tại Đại học Công nghệ Điện tử Quế Lâm (Trung Quốc)",
-   "approved": false
+   "approved": true
   },
   "H26-A-7EDE69D82B84": {
    "title": "Học bổng trao đổi hè 2027 tại Viện Khoa học Tokyo (Nhật Bản)",
-   "approved": false
+   "approved": true
   },
   "H26-A-7FC272793098": {
    "title": "Học bổng Vietcombank cho sinh viên Trường CNTT&TT, năm học 2025–2026",
-   "approved": false
+   "approved": true
   },
   "H26-A-8175A797FC63": {
    "title": "POSTECH Summer Program 2026 (Hàn Quốc)",
-   "approved": false
+   "approved": true
   },
   "H26-A-86EF31F9C52E": {
    "title": "Samsung Innovation Campus 2026",
-   "approved": false
+   "approved": true
   },
   "H26-A-87238A876681": {
    "title": "Học bổng Ca’ Foscari Honours Scholarships 2026/2027",
-   "approved": false
+   "approved": true
   },
   "H26-A-967AF22801EB": {
    "title": "Học bổng học phí Samsung cho môn Thuật toán ứng dụng (IT3170/IT3170E), kỳ 2025.1",
-   "approved": false
+   "approved": true
   },
   "H26-A-A79ABE8EE150": {
    "title": "Học bổng thạc sĩ LMINT Scholarships 2026 tại University of Brescia (Ý)",
-   "approved": false
+   "approved": true
   },
   "H26-A-ADFC96E5BEC2": {
    "title": "Thực tập tại Viện Tin học Quốc gia Nhật Bản (NII) 2026, đợt 2, cho học viên cao học và nghiên cứu sinh",
-   "approved": false
+   "approved": true
   },
   "H26-A-AFDA257344EF": {
    "title": "International Summer Lab Project tại Đại học Bắc Kinh (PKU)",
-   "approved": false
+   "approved": true
   },
   "H26-A-BCC055A39C83": {
    "title": "Tianjin University International Summer Research Camp 2026",
-   "approved": false
+   "approved": true
   },
   "H26-A-CC8F72883745": {
    "title": "NUS ASEAN SPARK Fellowship 2026: học bổng toàn phần chương trình khởi nghiệp tại Singapore",
-   "approved": false
+   "approved": true
   },
   "H26-A-CD8AB2B2B79C": {
    "title": "Học bổng sau đại học tại Đại học Quốc gia Đài Loan",
-   "approved": false
+   "approved": true
   },
   "H26-A-D1204C386B1F": {
    "title": "Học bổng Global Young Leader của POSTECH (Hàn Quốc)",
-   "approved": false
+   "approved": true
   },
   "H26-A-D5D540C50C22": {
-   "title": "Young Fellowship Programme 2026 tại National University of Singapore (NUS)",
-   "approved": false
+   "title": "Học bổng Young Fellowship Programme 2026 tại National University of Singapore (NUS)",
+   "approved": true
   },
   "H26-A-D82B7F0C2E49": {
    "title": "Deakin University Blue Marble Study Tour 2026",
-   "approved": false
+   "approved": true
   },
   "H26-A-EF07F2952494": {
    "title": "Học tập sau đại học tại IIT Gandhinagar (Ấn Độ), năm 2026–2027",
-   "approved": false
+   "approved": true
   },
   "H26-A-FC3349E63E2F": {
    "title": "Học bổng Cất Cánh 2026 cho sinh viên STEM",
-   "approved": false
+   "approved": true
   },
   "H26-B04-KAGAWA1": {
    "title": "Tuyển sinh chương trình đào tạo tiếng Nhật miễn phí HUST – Kagawa",
-   "approved": false
+   "approved": true
   },
   "H26-C3-NATV18": {
    "title": "Tuyển sinh chương trình hợp tác đào tạo HUST-NATV khóa 18 (2026–2027)",
-   "approved": false
+   "approved": true
   },
   "H26-C3-NATV18-LAN2": {
    "title": "Tuyển sinh chương trình hợp tác đào tạo HUST-NATV khóa 18 (2026–2027), lần 2",
-   "approved": false
+   "approved": true
   },
   "H26-C3-PHR": {
    "title": "Tuyển sinh chương trình học tiếng Nhật miễn phí HUST – PHR (năm 2026)",
-   "approved": false
+   "approved": true
   },
   "H26-PA-16F38CF7FB11F6": {
    "title": "Tuyển sinh khóa 9, đợt 2, chương trình đào tạo tiếng Nhật HUST-AIDEM (2026–2028)",
-   "approved": false
+   "approved": true
   },
   "H26-PA-1D26AEE888B3D6": {
    "title": "Thực tập hợp tác nghiên cứu tại Đại học Deakin (Úc)",
-   "approved": false
+   "approved": true
   },
   "H26-PA-56E74337683634": {
    "title": "Kế hoạch mở lớp tiếng Trung miễn học phí, đợt 2",
-   "approved": false
+   "approved": true
   },
   "H26-PA-5AA6638B9E8D44": {
    "title": "Tuyển sinh viên tham gia Dự án G-TIP 2026",
-   "approved": false
+   "approved": true
   },
   "H26-PA-7EDFB4757187E3": {
-   "title": "Học bổng Đài Loan – Cơ hội vàng chinh phục tri thức quốc tế",
-   "approved": false
+   "title": "Học bổng Đài Loan",
+   "approved": true
   },
   "H26-PA-7F577EFE93D143": {
    "title": "Khóa học do Dự án phát triển đối tác chiến lược giữa các đại học Ba Lan và Việt Nam tài trợ",
-   "approved": false
+   "approved": true
   },
   "H26-PA-A2BA259CD8298A": {
    "title": "Tuyển sinh khóa 9 chương trình đào tạo tiếng Nhật HUST-AIDEM (2026–2028)",
-   "approved": false
+   "approved": true
   },
   "H26-PA-A9A2F61C6DCF32": {
    "title": "Học bổng khóa học lấy chứng chỉ IELTS 5.0 quốc tế do Quỹ CCF tài trợ",
-   "approved": false
+   "approved": true
   },
   "H26-PA-D631916101F5E9": {
    "title": "Thực tập nghiên cứu hè 2026 tại Đại học Wyoming (Hoa Kỳ)",
-   "approved": false
+   "approved": true
   },
   "H26-PA-E117C241C8404C": {
    "title": "Kế hoạch mở lớp tiếng Trung miễn học phí",
-   "approved": false
+   "approved": true
   },
   "HLK-004": {
    "title": "OUICP 2026 (Osaka University): Application Guidelines",
-   "approved": false
+   "approved": true
   },
   "HLK-019": {
-   "title": "Học bổng ICCR 2026–27: quy định dành cho sinh viên nước ngoài",
-   "approved": false
+   "title": "Học bổng ICCR 2026–2027: quy định dành cho sinh viên nước ngoài",
+   "approved": true
   },
   "HLK-022": {
-   "title": "Học bổng ICCR 2026–27: hướng dẫn dành cho các trường đại học Ấn Độ",
-   "approved": false
+   "title": "Học bổng ICCR 2026–2027: hướng dẫn dành cho các trường đại học Ấn Độ",
+   "approved": true
   },
   "HUC-001": {
    "title": "Học bổng trao đổi hè 2027 tại Viện Khoa học Tokyo (Nhật Bản)",
-   "approved": false
+   "approved": true
   },
   "HUC-003": {
    "title": "Erasmus+ KA1 tại University of Ruse “Angel Kanchev” (Bulgaria) cho sinh viên HUST",
-   "approved": false
+   "approved": true
   },
   "HUC-004": {
    "title": "Học bổng trao đổi sinh viên sau đại học tại Đại học Osaka năm 2027 (OUICP 2027)",
-   "approved": false
+   "approved": true
   },
   "HUC-006": {
    "title": "Tuyển sinh sau đại học và học bổng tại IIT Gandhinagar (Ấn Độ)",
-   "approved": false
+   "approved": true
   },
   "HUC-007": {
    "title": "Học bổng trao đổi và nghiên cứu tại Đại học Luxembourg",
-   "approved": false
+   "approved": true
   },
   "HUC-008": {
-   "title": "DiscoverNUS học kỳ 2 năm học 2026–27 (01–05/2027)",
-   "approved": false
+   "title": "DiscoverNUS học kỳ 2 năm học 2026–2027 (01–05/2027)",
+   "approved": true
   },
   "HUC-010": {
    "title": "Học bổng Chính phủ Ấn Độ (ICCR) năm học 2026–2027",
-   "approved": false
+   "approved": true
   },
   "HUC-019": {
    "title": "Học bổng FaMI 2026, Khoa Toán – Tin, năm học 2026–2027",
-   "approved": false
+   "approved": true
   },
   "HUC-020": {
    "title": "Học bổng Sigma Gold năm học 2026–2027 cho sinh viên ngành Toán",
-   "approved": false
+   "approved": true
   },
   "HUC-021": {
    "title": "Học bổng Chương trình trọng điểm quốc gia phát triển Toán học 2021–2030, học kỳ 1 năm học 2026–2027",
-   "approved": false
+   "approved": true
+  },
+  "HUST-001": {
+   "title": "Học bổng trao đổi sinh viên Erasmus+ ICM 2026–2027 tại Đại học Trento (Ý)",
+   "approved": true
   },
   "HUST-003": {
    "title": "Trao đổi sinh viên tại Đại học Porto, Bồ Đào Nha [MOBILE25]",
-   "approved": false
+   "approved": true
+  },
+  "HUST-007": {
+   "title": "Học bổng trao đổi sinh viên kỳ Thu 2026 tại Đại học Ulsan (Hàn Quốc)",
+   "approved": true
+  },
+  "HUST-008": {
+   "title": "Trao đổi học kỳ Thu 2026 tại National Cheng Kung University (NCKU), Đài Loan",
+   "approved": true
   },
   "HUST-040": {
    "title": "Trao đổi ngắn hạn và trung hạn có cấp chứng chỉ tại Đại học Osaka, Nhật Bản (OUICP-S 2027)",
-   "approved": false
+   "approved": true
+  },
+  "HUST-043": {
+   "title": "Học bổng thạc sĩ SIT Asia Scholarship 2027 tại Nhật Bản",
+   "approved": true
+  },
+  "HUST-044": {
+   "title": "Học bổng Fulbright năm học 2028–2029 và các chương trình trao đổi, hỗ trợ giáo dục của Chính phủ Hoa Kỳ",
+   "approved": true
+  },
+  "HUST-045": {
+   "title": "Học bổng toàn phần Pioneer Scholarship Programme tại University of Oxford (Vương quốc Anh)",
+   "approved": true
+  },
+  "HUST-046": {
+   "title": "Khóa học quốc tế “Modern Trenchless Technologies” tại Ba Lan năm 2027",
+   "approved": true
+  },
+  "HUST-047": {
+   "title": "Thực tập nghiên cứu quốc tế năm 2027 tại Đại học Quốc lập Trung Chính (Đài Loan)",
+   "approved": true
+  },
+  "HUST-048": {
+   "title": "PhD Opportunities in AI and Robotics at National Cheng Kung University (NCKU), Fall 2027",
+   "approved": true
+  },
+  "HUST-049": {
+   "title": "Các chương trình thực tập quốc tế và thạc sĩ tại National Chung Cheng University (Đài Loan) năm 2027",
+   "approved": true
+  },
+  "HUST-050": {
+   "title": "Các chương trình học bổng và tài trợ dự án hợp tác quốc tế của DAAD",
+   "approved": true
+  },
+  "HUST-053": {
+   "title": "Buổi giới thiệu học bổng đại học và sau đại học của Đại học Quốc gia Seoul (Hàn Quốc)",
+   "approved": true
   },
   "RC1-SUP-20261114-001": {
-   "title": "DiscoverNUS học kỳ 1 năm học 2026–27 (08–12/2026): học bổng cho sinh viên HUST",
-   "approved": false
+   "title": "DiscoverNUS học kỳ 1 năm học 2026–2027 (08–12/2026): học bổng cho sinh viên HUST",
+   "approved": true
+  },
+  "V21-008": {
+   "title": "International Master Program in Smart Manufacturing (INTENSE), Fall 2026: Admission Brochure",
+   "approved": true
+  },
+  "V21-009": {
+   "title": "International Master Program in Smart Manufacturing (INTENSE) tại CCU, Đài Loan",
+   "approved": true
+  },
+  "V21-019": {
+   "title": "NCKU AISSM Student Exchange Program 2026–2027: Information Sheet",
+   "approved": true
   },
   "V22G-004": {
    "title": "Chương trình Học bổng Tài năng Samsung 2026",
-   "approved": false
+   "approved": true
   },
   "V22G-005": {
    "title": "Học bổng Giáo sư Soon-Gil Yoon năm 2026",
-   "approved": false
+   "approved": true
   },
   "V22G-009": {
    "title": "Học bổng thạc sĩ và tiến sĩ GKS-G R&D Track tại Yeungnam University, ngành Khoa học và Kỹ thuật vật liệu",
-   "approved": false
+   "approved": true
   },
   "V22G-020": {
    "title": "Học bổng “Hạt Ngọc Mùa Vàng” của Phân bón Cà Mau",
-   "approved": false
+   "approved": true
   },
   "V22G-024": {
    "title": "Netherlands – Southeast Asia Semiconductor Talent Programme 2026",
-   "approved": false
+   "approved": true
   }
  }
 }
