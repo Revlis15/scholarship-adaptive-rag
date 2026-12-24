@@ -349,3 +349,44 @@ def test_an_institution_with_two_programmes_is_still_another_programme() -> None
     assert both.reason is None and both.eligible is not None
     assert {"WRN-1", "WRN-2", "KES-1"} <= both.eligible
     assert ask("TOEFL yêu cầu gì?").reason == "ENTITY_NOT_IN_SCOPE"
+
+
+def test_a_full_name_repeated_by_an_overview_notice_still_identifies_its_programme() -> None:
+    """Corpus refresh 24/12/2026: an overview of the same family repeats the full name of one
+    programme ("Fulbright VSR"). The comparison must keep both sides."""
+    second = {
+        "name": "Wren — tổng quan học bổng",
+        "country": "Đài Loan",
+        "level": "Thạc sĩ, tiến sĩ",
+        "type": None,
+        "cycles": {},
+    }
+    first = {**META["programmes"]["X-WRN"], "name": "Wren WRNM — học bổng thạc sĩ"}
+    meta = {
+        **META,
+        "programmes": {**META["programmes"], "X-WRN": first, "X-WRN2": second},
+        "sources": {
+            **META["sources"],
+            "WRN-2": {"programmes": ["X-WRN2"], "explore_programmes": ["X-WRN2"], "cycles": []},
+        },
+    }
+    text = "Wren WRNM master scholarship Đài Loan"
+    docs = {**DOC_TERMS, "WRN-1": terms(text), "WRN-2": terms(text + " overview")}
+
+    def ask(q: str):
+        return resolve(
+            q,
+            programme_id="X-KES",
+            cycle_id=None,
+            inherited=None,
+            doc_terms=docs,
+            sources=ProductSources.from_json(meta, INDEX),
+        )
+
+    both = ask("So sánh quyền lợi với Wren WRNM")
+    assert both.reason is None and both.eligible is not None
+    assert {"WRN-1", "WRN-2", "KES-1"} <= both.eligible
+    assert ask("Wren WRNM yêu cầu gì?").reason == "SCOPE_CONFLICT"
+    assert ask("WRNM yêu cầu gì?").reason == "SCOPE_CONFLICT"
+    second["country"] = "Canada"  # no common country: the shared word identifies nothing
+    assert ask("WRNM yêu cầu gì?").reason == "ENTITY_NOT_IN_SCOPE"

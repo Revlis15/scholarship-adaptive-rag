@@ -9,15 +9,15 @@ import { exportSnapshot } from "../lib/r3/metadata.mjs";
 import { DIGEST_FORMAT, MANIFEST_STATUS, snapshotDigest } from "./snapshot-digest.mjs";
 
 const CONTENT = path.resolve(import.meta.dirname, "../content/hust_r3");
-const VERSION = "HUST-R3-META-2.2.0";
+const VERSION = "HUST-R3-META-2.2.1";
 // What this version changes against the previous one, recorded in the manifest and so in the digest.
 const CHANGES_SINCE_PREVIOUS = {
   previousVersion: "HUST-R3-META-2.1.4",
-  decision: "Product corpus refresh of 2026-12-24 (HUST notices published 2026-11-17 to 2026-12-24); candidate, waits for the owner",
-  programmesAdded: ["HUST-043", "HUST-044", "HUST-045", "HUST-046", "HUST-047", "HUST-048"],
-  cyclesAdded: ["HUST-043", "HUST-044", "HUST-045", "HUST-046", "HUST-047", "HUST-048", "HUST-049"],
-  docsAdded: ["HUST-043", "HUST-044", "HUST-045", "HUST-046", "HUST-047", "HUST-048", "HUST-049", "DOC-028", "DOC-029", "DOC-030"],
-  auditStatusRecorded: "The 10 added links were opened once without credentials on 2026-12-24: all HTTP 200",
+  decision: "Product corpus refresh of 2026-12-24 (HUST notices published 2026-11-17 to 2026-12-24, and four of 2026-10-22 to 2026-11-11 by owner decision); candidate, waits for the owner publication record",
+  programmesAdded: ["HUST-043", "HUST-044", "HUST-045", "HUST-046", "HUST-047", "HUST-048", "HUST-050", "HUST-051", "HUST-052", "HUST-053"],
+  cyclesAdded: ["HUST-043", "HUST-044", "HUST-045", "HUST-046", "HUST-047", "HUST-048", "HUST-049", "HUST-050", "HUST-051", "HUST-052", "HUST-053"],
+  docsAdded: ["HUST-043", "HUST-044", "HUST-045", "HUST-046", "HUST-047", "HUST-048", "HUST-049", "HUST-050", "HUST-051", "HUST-052", "HUST-053", "DOC-028", "DOC-029", "DOC-030", "DOC-031"],
+  auditStatusRecorded: "The 15 added links were opened once without credentials on 2026-12-24: all HTTP 200",
   unchanged: ["records, URLs and decisions of version 2.1.4", "schema.json"],
 };
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");

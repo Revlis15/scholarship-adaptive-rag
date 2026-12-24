@@ -1,8 +1,8 @@
 {
  "format": "sl-product-source-metadata",
- "index_id": "sl-product-hust-rolling89-bgem3-v1",
+ "index_id": "sl-product-hust-rolling92-bgem3-v1",
  "mapping_version": "sl-product-mapping-v2",
- "note": "Product-only metadata. v2 (PDA-01/02/04) for the 79 carried-over sources, unchanged; 10 sources of the 24/12/2026 refresh added from SOURCE_CANDIDATE_REGISTER.json. Research artifacts unchanged.",
+ "note": "Product-only metadata. v2 (PDA-01/02/04) for the 79 carried-over sources; 13 sources of the 24/12/2026 refresh added from SOURCE_CANDIDATE_REGISTER.json; H26-A-7EDE69D82B84, HUC-001 and H26-A-1475F4C2699D gain their new Explore programme by the same official URL. Research artifacts unchanged.",
  "programmes": {
   "HUST-001": {
    "country": "Ý",
@@ -345,7 +345,7 @@
    "country": "Ba Lan",
    "cycles": {
     "HUST-046": {
-     "kind": "Khóa học ngắn hạn có hỗ trợ kinh phí",
+     "kind": "Khóa học ngắn hạn có hỗ trợ kinh phí · đã qua hạn đăng ký 13/12/2026 ghi trong thông báo",
      "label": "2027"
     }
    },
@@ -358,7 +358,7 @@
    "country": "Đài Loan",
    "cycles": {
     "HUST-047": {
-     "kind": "Thực tập nghiên cứu (diện học bổng hoặc tự túc)",
+     "kind": "Thực tập nghiên cứu (diện học bổng hoặc tự túc) · đã qua hạn 30/11/2026 ghi trong thông báo",
      "label": "2027"
     }
    },
@@ -378,6 +378,58 @@
    "in_b1": false,
    "level": "Tiến sĩ",
    "name": "NCKU NRSL — nghiên cứu sinh AI Robotics",
+   "type": "degree"
+  },
+  "HUST-050": {
+   "country": null,
+   "cycles": {
+    "HUST-050": {
+     "kind": "Thông báo tổng quan, không phải học bổng cho sinh viên Việt Nam",
+     "label": "Cập nhật 10/2026"
+    }
+   },
+   "in_b1": false,
+   "level": "Người Đức (sinh viên, nghiên cứu sinh, giảng viên, nhà nghiên cứu); trường đại học Đức",
+   "name": "DAAD — học bổng cho người Đức và tài trợ dự án hợp tác",
+   "type": null
+  },
+  "HUST-051": {
+   "country": "Nhật Bản",
+   "cycles": {
+    "HUST-051": {
+     "kind": "Trao đổi nghiên cứu 3 tháng có trợ cấp · đã qua hạn đăng ký 25/11/2026 ghi trong thông báo",
+     "label": "Hè 2027"
+    }
+   },
+   "in_b1": false,
+   "level": "Đại học năm cuối, sau đại học",
+   "name": "Science Tokyo — trao đổi hè AOTULE",
+   "type": "exchange"
+  },
+  "HUST-052": {
+   "country": "Ba Lan",
+   "cycles": {
+    "HUST-052": {
+     "kind": "Khóa học ngắn hạn có hỗ trợ kinh phí · đã qua hạn đăng ký 13/12/2026 ghi trong thông báo",
+     "label": "2027"
+    }
+   },
+   "in_b1": false,
+   "level": "Đại học, thạc sĩ",
+   "name": "AGH — Điều khiển và tạo mẫu ảo cơ điện tử",
+   "type": "exchange"
+  },
+  "HUST-053": {
+   "country": "Hàn Quốc",
+   "cycles": {
+    "HUST-053": {
+     "kind": "Học bổng cấp bằng",
+     "label": "Thu 2027"
+    }
+   },
+   "in_b1": false,
+   "level": "Đại học, sau đại học",
+   "name": "SNU — học bổng đại học và sau đại học (Kỹ thuật)",
    "type": "degree"
   }
  },
@@ -724,6 +776,40 @@
    "url_kind": "DIRECT",
    "verification": "VERIFIED_EXACT_DOCUMENT"
   },
+  "DOC-031": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-051": "DIRECT_OFFICIAL_NOTICE"
+   },
+   "cycles": [
+    "HUST-051"
+   ],
+   "document_version": {
+    "raw_sha256": "832c549dc8d8d6103ddbc242781a40ab4e9aa6950ea15a03068a2a809cd40054",
+    "sanitized_sha256": "6ba1199cc82480397174b5332df4edf594f5b026f5347492895a91abd2d714d0"
+   },
+   "explore_programmes": [
+    "HUST-051"
+   ],
+   "mappings": [
+    {
+     "basis": "DIRECT_OFFICIAL_NOTICE",
+     "programme_id": "HUST-051"
+    },
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-051"
+    }
+   ],
+   "programmes": [
+    "HUST-051"
+   ],
+   "published": null,
+   "research_admission": "NOT_IN_RESEARCH_CORPUS",
+   "url": "https://hust.edu.vn/uploads/sys/hop-tac-doi-ngoai/2026_11/2aotule_cfa_program_outline_2027.pdf",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_EXACT_DOCUMENT"
+  },
   "H26-A-029B90C619CA": {
    "applicability": "PROGRAMME_SPECIFIC",
    "cycle_bases": {},
@@ -820,14 +906,20 @@
    "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
   },
   "H26-A-1475F4C2699D": {
-   "applicability": "PROGRAMME_SPECIFIC",
-   "cycle_bases": {},
-   "cycles": [],
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-052": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-052"
+   ],
    "document_version": {
     "raw_sha256": "7755ea20febf854a68e22495ef25637ae1717fb4bd53e361a83489725e256009",
     "sanitized_sha256": "f5d777bcad79e2d89a872e736d5a9450827b266fd284369147a8bc30d054b517"
    },
-   "explore_programmes": [],
+   "explore_programmes": [
+    "HUST-052"
+   ],
    "mappings": [
     {
      "basis": "SOURCE_MANIFEST_LITERAL",
@@ -836,10 +928,15 @@
     {
      "basis": "WAVE3_COVERAGE_MATRIX",
      "programme_id": "H26-P-AGH-MECHATRONICS-2027"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-052"
     }
    ],
    "programmes": [
-    "H26-P-AGH-MECHATRONICS-2027"
+    "H26-P-AGH-MECHATRONICS-2027",
+    "HUST-052"
    ],
    "published": "2026-11-09",
    "research_admission": "APPROVED_INTERNAL",
@@ -1159,14 +1256,20 @@
    "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
   },
   "H26-A-7EDE69D82B84": {
-   "applicability": "PROGRAMME_SPECIFIC",
-   "cycle_bases": {},
-   "cycles": [],
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-051": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-051"
+   ],
    "document_version": {
     "raw_sha256": "dc104851e65ce03f82c74dc355b1dd73fa358b91300fbdcdeecb3cac8b261fdc",
     "sanitized_sha256": "c6123af0be203929ca6070f07e31a4f16341fc352d37e285faf2c680a2b1a9a7"
    },
-   "explore_programmes": [],
+   "explore_programmes": [
+    "HUST-051"
+   ],
    "mappings": [
     {
      "basis": "SOURCE_MANIFEST_LITERAL",
@@ -1175,10 +1278,15 @@
     {
      "basis": "WAVE3_COVERAGE_MATRIX",
      "programme_id": "C0-PROGRAM-AOTULE-SUMMER-2027"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-051"
     }
    ],
    "programmes": [
-    "C0-PROGRAM-AOTULE-SUMMER-2027"
+    "C0-PROGRAM-AOTULE-SUMMER-2027",
+    "HUST-051"
    ],
    "published": "2026-11-05",
    "research_admission": "APPROVED_INTERNAL",
@@ -2165,14 +2273,20 @@
    "verification": "VERIFIED_EXACT_DOCUMENT"
   },
   "HUC-001": {
-   "applicability": "PROGRAMME_SPECIFIC",
-   "cycle_bases": {},
-   "cycles": [],
+   "applicability": "SHARED_MULTI_PROGRAMME",
+   "cycle_bases": {
+    "HUST-051": "EXPLORE_CYCLE_DOCUMENT_SAME_OFFICIAL_URL"
+   },
+   "cycles": [
+    "HUST-051"
+   ],
    "document_version": {
     "raw_sha256": "afaaf9f3ac5527cd87890184c38a08c6f9bcca676f25545a8f665ed431b6f89e",
     "sanitized_sha256": "974d8d5728d9689e094d9c13e6b20eecf9d202909912a4a619c0fc00d546b1be"
    },
-   "explore_programmes": [],
+   "explore_programmes": [
+    "HUST-051"
+   ],
    "mappings": [
     {
      "basis": "SOURCE_MANIFEST_LITERAL",
@@ -2181,10 +2295,15 @@
     {
      "basis": "WAVE3_COVERAGE_MATRIX",
      "programme_id": "C0-PROGRAM-AOTULE-SUMMER-2027"
+    },
+    {
+     "basis": "EXPLORE_SAME_OFFICIAL_URL",
+     "programme_id": "HUST-051"
     }
    ],
    "programmes": [
-    "C0-PROGRAM-AOTULE-SUMMER-2027"
+    "C0-PROGRAM-AOTULE-SUMMER-2027",
+    "HUST-051"
    ],
    "published": "2026-11-05",
    "research_admission": "APPROVED_INTERNAL",
@@ -2873,6 +2992,74 @@
    "published": "2026-11-27",
    "research_admission": "NOT_IN_RESEARCH_CORPUS",
    "url": "https://smse.hust.edu.vn/vi/tuyen-dung-hoc-bong/co-hoi-hoc-bong/thong-bao-cac-chuong-trinh-thuc-tap-quoc-te-va-thac-si-tai-national-chung-cheng-university-dai-loan-nam-2027-75.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUST-050": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-050": "DIRECT_OFFICIAL_NOTICE"
+   },
+   "cycles": [
+    "HUST-050"
+   ],
+   "document_version": {
+    "raw_sha256": "ad42b7da22e026ad3bae58fc308947ee5a2dac7e8273df9b550b6c4e9eda1f2a",
+    "sanitized_sha256": "34e41a767147bdd8054e577312ac542664d6258c818e8eee08265d021c1d1373"
+   },
+   "explore_programmes": [
+    "HUST-050"
+   ],
+   "mappings": [
+    {
+     "basis": "DIRECT_OFFICIAL_NOTICE",
+     "programme_id": "HUST-050"
+    },
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-050"
+    }
+   ],
+   "programmes": [
+    "HUST-050"
+   ],
+   "published": "2026-10-22",
+   "research_admission": "NOT_IN_RESEARCH_CORPUS",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/cap-nhat-thong-tin-cac-chuong-trinh-hoc-bong-va-tai-tro-du-an-hop-tac-quoc-te-cua-daad-653461.html",
+   "url_kind": "DIRECT",
+   "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
+  },
+  "HUST-053": {
+   "applicability": "PROGRAMME_SPECIFIC",
+   "cycle_bases": {
+    "HUST-053": "DIRECT_OFFICIAL_NOTICE"
+   },
+   "cycles": [
+    "HUST-053"
+   ],
+   "document_version": {
+    "raw_sha256": "b06cae2a999a7959afa15aa9b9488cd5adb79da570e88e4e1d6581eb71a505d7",
+    "sanitized_sha256": "d10177140efc0edfd35cf5e6c2c4ee2865af195e5fbe939c81bf3e47360d295b"
+   },
+   "explore_programmes": [
+    "HUST-053"
+   ],
+   "mappings": [
+    {
+     "basis": "DIRECT_OFFICIAL_NOTICE",
+     "programme_id": "HUST-053"
+    },
+    {
+     "basis": "EXPLORE_SAME_SOURCE_ID",
+     "programme_id": "HUST-053"
+    }
+   ],
+   "programmes": [
+    "HUST-053"
+   ],
+   "published": "2026-11-11",
+   "research_admission": "NOT_IN_RESEARCH_CORPUS",
+   "url": "https://hust.edu.vn/vi/hop-tac-doi-ngoai/tin-tuc-hoc-bong/thong-bao-buoi-gioi-thieu-hoc-bong-dai-hoc-sau-dai-hoc-cua-dai-hoc-quoc-gia-seoul-han-quoc-653465.html",
    "url_kind": "DIRECT",
    "verification": "VERIFIED_SOURCE_WITH_VERSION_LIMITATION"
   },

@@ -32,6 +32,9 @@ if ($Service -eq "api") {
   $secrets = "SARAG_RAG_DATABASE_URL=api-database-url:1;SARAG_REPLAY_DATABASE_URL=api-replay-database-url:1;SARAG_API_ASSERTION_KEY=api-assertion-key:1;GEMINI_API_KEY=gemini-api-key:2"
   $flags = @(
     "--service-account=sl-api-run@$Project.iam.gserviceaccount.com",
+    # API only. On the web service gcloud would remove the allUsers invoker binding of the public
+    # beta at once (IAM is per service, not per revision), even for a revision without traffic.
+    "--no-allow-unauthenticated",
     # 1 vCPU / 4 GiB (BGE-M3 mmapped: ~2.1 GB RSS peak), gen2, CPU only during requests and
     # start-up (boosted), scale to zero, one instance.
     "--cpu=1", "--memory=4Gi", "--execution-environment=gen2", "--cpu-throttling", "--cpu-boost",
@@ -60,6 +63,6 @@ if ($Service -eq "api") {
 }
 
 gcloud run deploy "scholarlens-$Service" @G "--image=$Image" "--revision-suffix=$Suffix" `
-  "--no-traffic" "--tag=$Tag" "--no-allow-unauthenticated" "--ingress=all" "--port=8080" `
+  "--no-traffic" "--tag=$Tag" "--ingress=all" "--port=8080" `
   "--add-cloudsql-instances=$Sql" "--set-env-vars=^;^$($vars -join ';')" "--set-secrets=^;^$secrets" @flags
 if ($LASTEXITCODE -ne 0) { throw "deploy failed" }

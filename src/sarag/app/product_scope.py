@@ -770,11 +770,20 @@ def _one_other_programme(e: Entity, sources: ProductSources | None, chosen: str 
         return False
     if len(progs) == 1:
         return True
-    # An institution with several programmes: the name is part of the catalogue name of each of them
-    # (a common word that several notices share is not).
+    # A name shared by several programmes identifies them when all of them are in one verified
+    # country and at least one carries it in its catalogue name (an institution, or a programme
+    # that an overview notice of the same family repeats). A common word that notices share is not
+    # in a name; a name the chosen programme carries itself is not another programme.
     listed = _catalogue_programmes(e, sources)
     word = re.compile(rf"(?<!\w){re.escape(e.text)}(?!\w)")
-    return len(listed) > 1 and all(word.search(fold(sources.programmes[p].name)) for p in listed)
+    names = {
+        p: word.search(fold(sources.programmes[p].name))
+        for p in (*listed, chosen)
+        if p in sources.programmes
+    }
+    if len(listed) < 2 or names.get(chosen or "") or not any(names[p] for p in listed):
+        return False
+    return _country_programme(e, sources) is not None or all(names[p] for p in listed)
 
 
 def inherited_programme(

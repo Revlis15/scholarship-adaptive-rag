@@ -47,7 +47,7 @@ test("no PENDING or REJECTED record reaches the public projection, in any sectio
   // Titles that belong only to unpublished records are nowhere in the payload.
   const publishedTitles = new Set(pub.docs.map((d) => d.title));
   for (const d of unpublished) if (!publishedTitles.has(d.title)) assert.ok(!text.includes(JSON.stringify(d.title).slice(1, -1)), d.id);
-  assert.deepEqual([pub.counts.pending, pub.counts.rejected, pub.counts.docs], [0, 0, 63]);
+  assert.deepEqual([pub.counts.pending, pub.counts.rejected, pub.counts.docs], [0, 0, 68]);
 });
 
 test("no internal QA code, file hash or link-audit metadata is public", () => {
@@ -59,7 +59,7 @@ test("no internal QA code, file hash or link-audit metadata is public", () => {
   assert.equal(pub.admin, null);
 });
 
-test("withheld and unverified links stay out; the 53 public links pass admission + VERIFIED + policy", () => {
+test("withheld and unverified links stay out; the 58 public links pass admission + VERIFIED + policy", () => {
   for (const id of policy.mustWithhold) assert.ok(!pub.docs.some((d) => d.id === id && d.url));
   const raw = new Map(data.docs.map((d) => [d.id, d]));
   for (const d of data.docs) {
@@ -69,9 +69,9 @@ test("withheld and unverified links stay out; the 53 public links pass admission
     else if (!manifest.docs.includes(d.id)) assert.equal(p, undefined, d.id); // not in the B1 publication
     else assert.equal(p?.url, d.url, d.id);
   }
-  assert.equal(pub.docs.filter((d) => d.url).length, 53);
+  assert.equal(pub.docs.filter((d) => d.url).length, 58);
   for (const d of pub.docs.filter((x) => x.url)) assert.equal(policy.entries[d.id].decision, "ALLOW", d.id);
-  assert.ok([...raw.values()].length === 81);
+  assert.ok([...raw.values()].length === 86);
 });
 
 test("an unlisted record or field is absent even if it is ADMITTED: the manifest, not admission, decides", () => {
@@ -90,7 +90,7 @@ test("even a manifest that lists PENDING or REJECTED records publishes none of t
   const forced = { ...manifest, docs: [...manifest.docs, ...unpublished.map((d) => d.id)] };
   assert.ok(validatePublication(forced, snap, data).some((p) => /not ADMITTED/.test(p)));
   const p = publicProjection(learner, forced);
-  assert.equal(p.docs.length, 63);
+  assert.equal(p.docs.length, 68);
 });
 
 test("a manifest for another snapshot, an unknown field or a self-declared approval is refused", () => {
@@ -117,5 +117,5 @@ test("the shape the UI reads is intact: every programme has its cycles, every po
   for (const p of pub.programmes) for (const c of p.cycles) assert.ok(pub.cycles.some((x) => x.id === c), c);
   for (const row of Object.values(pub.coverage)) for (const cell of Object.values(row)) for (const r of cell.refs) assert.ok(docs.has(r.src));
   assert.ok(docs.has(pub.ui.defaultSource));
-  assert.deepEqual(pub.counts.tabs, { exchange: 8, degree: 14, research: 4 });
+  assert.deepEqual(pub.counts.tabs, { exchange: 10, degree: 15, research: 5 });
 });

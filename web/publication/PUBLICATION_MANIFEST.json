@@ -1,16 +1,16 @@
 {
   "format": "scholarlens-public-publication/1",
-  "publicationId": "HUST-R3-PUBLIC-PROPOSAL-2-product-corpus-refresh-20261224",
+  "publicationId": "HUST-R3-PUBLIC-PROPOSAL-3-product-corpus-refresh-20261224",
   "status": "PENDING_OWNER_PUBLICATION_APPROVAL",
-  "snapshotVersion": "HUST-R3-META-2.2.0",
-  "snapshotSha256": "44a83e64d4ec003700c55610e752afadd4e530c8905e4d81cd5fef30b36f746c",
+  "snapshotVersion": "HUST-R3-META-2.2.1",
+  "snapshotSha256": "e36082fabeec232b8bac3169705eb3ab659c9bed353a8a9e5698d218f344d1d4",
   "approvedBy": null,
   "approvedOn": null,
   "decisionSource": null,
   "proposal": {
     "by": "implementer (Claude Code), product corpus refresh",
     "on": "2026-12-24",
-    "rule": "The scope approved on 2026-12-18 (B1: 20 programmes, 22 cycles, 53 sources), unchanged, plus the 6 programmes, 7 cycles and 10 sources of the refresh. Withheld records stay withheld."
+    "rule": "The scope approved on 2026-12-18 (B1: 20 programmes, 22 cycles, 53 sources), unchanged, plus the 10 programmes, 11 cycles and 15 sources of the refresh. Withheld records stay withheld."
   },
   "fields": {
     "programmes": [
@@ -82,7 +82,11 @@
     "HUST-045",
     "HUST-046",
     "HUST-047",
-    "HUST-048"
+    "HUST-048",
+    "HUST-050",
+    "HUST-051",
+    "HUST-052",
+    "HUST-053"
   ],
   "cycles": [
     "HUST-001",
@@ -113,6 +117,10 @@
     "HUST-046",
     "HUST-047",
     "HUST-048",
+    "HUST-050",
+    "HUST-051",
+    "HUST-052",
+    "HUST-053",
     "HUST-049"
   ],
   "docs": [
@@ -176,9 +184,14 @@
     "HUST-047",
     "HUST-048",
     "HUST-049",
+    "HUST-050",
+    "HUST-051",
+    "HUST-052",
+    "HUST-053",
     "DOC-028",
     "DOC-029",
-    "DOC-030"
+    "DOC-030",
+    "DOC-031"
   ],
   "withheld": {
     "docs": [

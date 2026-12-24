@@ -1,14 +1,14 @@
 {
-  "snapshotVersion": "HUST-R3-META-2.2.0",
+  "snapshotVersion": "HUST-R3-META-2.2.1",
   "schemaVersion": "hust-r3-metadata/1",
   "digestFormat": "hust-r3-snapshot-digest/1",
   "status": "CANDIDATE",
-  "sourceSha256": "2df41127e4aa2be38b77bfba2022f92915a47300c413fc7579460b514e9061cd",
+  "sourceSha256": "20c8c256bec90694ad08ce17db4bae44350063c750075311f8861c9476204920",
   "files": {
-    "data.json": "537c1071d6d2f814e728ec8c53d20215383c0cc72ea43e8564e476ed518782c1",
+    "data.json": "886f0e506bbf295903e3601ac224207aeb894e219cc71e4f0fbe15d04ad31488",
     "overlay.json": "c5f49471af98f4be97e11aedb04e580423e98708c87782bf6577fb482434a2ac",
     "schema.json": "d909b52a4756c1a7fe184167ff7a0bc703d4d4fe86ec5ed17b3447f7cce26709",
-    "url-policy.json": "d517f271436b7179c03c75715f91a58a99a3e89b45171b6bf05bc425215d75a1"
+    "url-policy.json": "7a7971d7e86c35dc0f4be811305abdae862cb91a77c37ebd78acba448702934b"
   },
   "controlledDelta": {
     "urlsWithheld": [
@@ -40,14 +40,18 @@
     "fieldsDropped": [],
     "sincePreviousVersion": {
       "previousVersion": "HUST-R3-META-2.1.4",
-      "decision": "Product corpus refresh of 2026-12-24 (HUST notices published 2026-11-17 to 2026-12-24); candidate, waits for the owner",
+      "decision": "Product corpus refresh of 2026-12-24 (HUST notices published 2026-11-17 to 2026-12-24, and four of 2026-10-22 to 2026-11-11 by owner decision); candidate, waits for the owner publication record",
       "programmesAdded": [
         "HUST-043",
         "HUST-044",
         "HUST-045",
         "HUST-046",
         "HUST-047",
-        "HUST-048"
+        "HUST-048",
+        "HUST-050",
+        "HUST-051",
+        "HUST-052",
+        "HUST-053"
       ],
       "cyclesAdded": [
         "HUST-043",
@@ -56,7 +60,11 @@
         "HUST-046",
         "HUST-047",
         "HUST-048",
-        "HUST-049"
+        "HUST-049",
+        "HUST-050",
+        "HUST-051",
+        "HUST-052",
+        "HUST-053"
       ],
       "docsAdded": [
         "HUST-043",
@@ -66,16 +74,21 @@
         "HUST-047",
         "HUST-048",
         "HUST-049",
+        "HUST-050",
+        "HUST-051",
+        "HUST-052",
+        "HUST-053",
         "DOC-028",
         "DOC-029",
-        "DOC-030"
+        "DOC-030",
+        "DOC-031"
       ],
-      "auditStatusRecorded": "The 10 added links were opened once without credentials on 2026-12-24: all HTTP 200",
+      "auditStatusRecorded": "The 15 added links were opened once without credentials on 2026-12-24: all HTTP 200",
       "unchanged": [
         "records, URLs and decisions of version 2.1.4",
         "schema.json"
       ]
     }
   },
-  "snapshotSha256": "44a83e64d4ec003700c55610e752afadd4e530c8905e4d81cd5fef30b36f746c"
+  "snapshotSha256": "e36082fabeec232b8bac3169705eb3ab659c9bed353a8a9e5698d218f344d1d4"
 }
