@@ -7,7 +7,7 @@ function uniq<T>(xs: T[]) {
 }
 
 /** "§1 · p1–2" as a reader says it. The stored locator is the key and is not changed. */
-export const placeText = (loc: string | null) => (loc ?? "").replace(/§(?=[\dIVX])/g, "Mục ").replace(/\bArt(?=\d)/g, "Điều ").replace(/\bpp?(?=\d)/g, "trang ").replace("trang PDF", "trang");
+const placeText = (loc: string | null) => (loc ?? "").replace(/§(?=[\dIVX])/g, "Mục ").replace(/\bArt(?=\d)/g, "Điều ").replace(/\bpp?(?=\d)/g, "trang ").replace("trang PDF", "trang");
 
 /** F14: text compared without accents or case ("nhat ban" finds "Nhật Bản"). */
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi").replace(/\s+/g, " ").trim();

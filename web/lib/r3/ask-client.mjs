@@ -181,11 +181,3 @@ export function locatorText(loc) {
   }
   return UNKNOWN_LOCATION;
 }
-
-/**
- * @param {unknown[]} locators
- * @returns {string}
- */
-export function locatorsText(locators) {
-  return locators.length ? locators.map(locatorText).join(", ") : UNKNOWN_LOCATION;
-}

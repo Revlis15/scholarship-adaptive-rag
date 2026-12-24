@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { locatorText, locatorsText, validApiAnswer } from "../lib/r3/ask-client.mjs";
+import { locatorText, validApiAnswer } from "../lib/r3/ask-client.mjs";
 import { classifyChatResponse, sendChat } from "../lib/chat/chat-client.mjs";
 
 // Shapes follow _public() in src/sarag/app/http.py and CitationView in domain/answer/models.py.
@@ -213,6 +213,4 @@ test("locatorText has a safe fallback for any input", () => {
   for (const bad of [null, undefined, 1, "x", [], {}, { kind: "docx" }, { kind: { a: 1 } }, { kind: "pdf", page: {} }, { kind: "html", element_path: {} }, { kind: "xlsx", sheet: "s" }]) {
     assert.equal(locatorText(bad), "không rõ", JSON.stringify(bad));
   }
-  assert.equal(locatorsText([]), "không rõ");
-  assert.equal(locatorsText([{ kind: "pdf", page: 1 }, null]), "PDF trang 1, không rõ");
 });

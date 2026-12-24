@@ -51,4 +51,3 @@ export type ApiFailure = {
 };
 export const INLINE_CITATION: RegExp;
 export function locatorText(loc: unknown): string;
-export function locatorsText(locators: unknown[]): string;

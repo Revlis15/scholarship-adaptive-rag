@@ -2,7 +2,7 @@
   "name": "sarag-web",
   "private": true,
   "version": "0.1.0",
-  "description": "STAGING ScholarLens R3 UI + BFF; the chat uses the synthetic baseline RAG (TEST DOUBLE models)",
+  "description": "ScholarLens web app and BFF: Chat AI and the programme catalogue",
   "scripts": {
     "dev": "next dev",
     "build": "node scripts/check-r3-metadata.mjs && next build && node scripts/check-r3-metadata.mjs --build",
