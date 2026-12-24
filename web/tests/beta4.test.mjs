@@ -158,3 +158,29 @@ test("B10: newest publication date first; a programme without one comes last and
   assert.match(row, /"Công bố " \+ dateText\(pub\) : "Chưa rõ ngày công bố"/);
   assert.doesNotMatch(row, /deadline|Hạn nộp/i); // the row never puts a publication date where a deadline is expected
 });
+
+/* B11 (D1b): nothing a merged page could open is lost */
+test("B11: the detail page opens every source place the three merged pages did", async () => {
+  const m = await catalogueModel();
+  const key = (r) => r.src + "|" + (r.loc ?? "");
+  let checked = 0;
+  for (const c of m.D.cycles) {
+    const { places, gaps } = m.readingGuide(c.id), shown = new Set(places.map((x) => key(x.ref)));
+    const rows = [c.id, ...(m.D.subcalls[c.id] ?? []).map((s) => s.row)];
+    for (const row of rows) for (const cell of Object.values(m.D.coverage[row])) for (const r of cell.refs) { assert.ok(shown.has(key(r)), c.id + " " + key(r)); checked++; }
+    for (const it of m.D.ui.checklistOverrides[c.id] ?? []) { assert.ok(shown.has(key(it)), c.id + " " + key(it)); checked++; }
+    for (const x of places) assert.ok(x.topic && m.byDoc[x.ref.src], c.id); // each one opens a real record
+    // a topic is reported missing once, and never both "sourced" and missing in the same row
+    const missing = gaps.flatMap((g) => g.topics);
+    assert.equal(new Set(missing).size, missing.length, c.id);
+  }
+  assert.ok(checked > 200, String(checked));
+});
+test("B11: the chips and the button hand the programme over to Chat; nothing is sent by itself", () => {
+  const learner = read("app/r3/Learner.tsx"), ctl = read("app/r3/controller.ts");
+  assert.match(learner, /a="ask" arg=\{p\.id \+ "\|" \+ q\}/);
+  const ask = ctl.slice(ctl.indexOf('a === "ask"'), ctl.indexOf('a === "pick-cycle"'));
+  assert.match(ask, /S\.chat\.input = question/);
+  assert.doesNotMatch(ask, /this\.(ask|send|sendComposer)\(/);
+  assert.doesNotMatch(learner, /Checklist|Eligibility\(|ScopeBar/);
+});

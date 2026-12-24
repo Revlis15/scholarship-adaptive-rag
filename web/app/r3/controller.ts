@@ -43,7 +43,6 @@ export type State = {
   saveInvite: string | null;
   /** One short status line (copy result), read by a polite live region. */
   note: string;
-  checks: Record<string, Record<string, boolean>>;
   reg: { q: string; pid: string; cycle: string; tier: string; type: string; adm: string; page: number };
   ap: { role: string; decision: string; reason: string; confirm: boolean; record: string };
 };
@@ -89,7 +88,6 @@ export class Controller {
       acct: { open: false, confirmDelete: false, busy: false },
       saveInvite: null,
       note: "",
-      checks: {},
       reg: { q: "", pid: "", cycle: "", tier: "", type: "", adm: "", page: 1 },
       ap: { role: "", decision: "HOLD", reason: "", confirm: false, record: "" },
     };
@@ -654,16 +652,16 @@ export class Controller {
     else if (a === "ex-save") { if (this.m.byProg[arg]) void this.toggleSaved(arg); return; }
     else if (a === "ask") {
       // Keep a cycle the learner already chose for this programme (F-03); never guess one among several.
-      const p = this.m.byProg[arg];
+      const [pid, question] = arg.split("|"), p = this.m.byProg[pid];
       if (!p) return;
-      const kept = S.p === arg && S.c && this.m.byCycle[S.c]?.pid === arg ? S.c : null;
-      S.p = arg; S.c = kept ?? (p.cycles.length === 1 ? p.cycles[0] : null);
+      const kept = S.p === pid && S.c && this.m.byCycle[S.c]?.pid === pid ? S.c : null;
+      S.p = pid; S.c = kept ?? (p.cycles.length === 1 ? p.cycles[0] : null);
+      if (question) { S.chat.input = question; this.routeRet = "#chat-input"; } // filled in, never sent for the learner
       this.go(this.hashFor("chat"));
     }
     else if (a === "pick-cycle") { S.c = arg; this.go(this.hashFor(S.r)); }
     else if (a === "clarify") { const x = arg.split("|"); this.clarify(x[0], x[1]); return; }
     else if (a === "retry") { this.retry(S.chat.turns.find((u) => String(u.id) === arg)); return; }
-    else if (a === "check-reset") { if (S.c) delete S.checks[S.c]; }
     else if (a === "open-source") { S.s = arg; this.go(this.hashFor("source")); }
     else if (a === "reg-page") { S.reg.page = Number(arg); }
     else if (a === "ap-commit") {
@@ -695,11 +693,6 @@ export class Controller {
       // F01: a complete scope closes the picker in a conversation, so the composer stays put.
       if (S.c && S.chat.turns.length) { S.chat.scopeOpen = false; this.ret = "#chat-input"; } else this.ret = "#scope-c";
       this.render(); this.setHash(); return;
-    }
-    else if (f === "check") {
-      if (!S.c) return;
-      const m = (S.checks[S.c] = S.checks[S.c] || {}), i = t.dataset.i as string;
-      if (t.checked) m[i] = true; else delete m[i];
     }
     else if (f === "dr-access") S.access = v;
     else if (f === "ap-role") { S.ap.role = v; S.ap.confirm = false; }

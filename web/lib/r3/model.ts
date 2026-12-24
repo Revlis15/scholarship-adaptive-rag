@@ -76,15 +76,13 @@ export const ROUTES = table<{ t: string; s: string; admin: boolean }>({
   saved: { t: "Chương trình đã lưu", s: "S-U01", admin: false },
   detail: { t: "Chi tiết chương trình", s: "S-U07", admin: false },
   chat: { t: "Chat AI", s: "S-U02", admin: false },
-  eligibility: { t: "Điều kiện ứng tuyển", s: "S-U05", admin: false },
-  checklist: { t: "Hồ sơ & mốc", s: "S-U06", admin: false },
   sources: { t: "Danh mục nguồn", s: "S-A02", admin: true },
   source: { t: "Chi tiết nguồn & QA", s: "S-A03", admin: true },
   approval: { t: "Phê duyệt phạm vi", s: "S-A04", admin: true },
   builds: { t: "Bản dựng chỉ mục", s: "S-A05", admin: true },
 });
 /** Pages that were merged into another one: an old link opens the page that holds the content now. */
-export const MOVED_ROUTES = table<string>({ conflict: "detail" });
+export const MOVED_ROUTES = table<string>({ eligibility: "detail", checklist: "detail", conflict: "detail" });
 /** Which backend answers Chat AI, from the server's chat mode and provider model: the unified RAG
  *  path through FastAPI, the synthetic test double, Gemini directly, or the R3 backend (/api/ask). */
 export type ChatBackend = "rag" | "synthetic" | "gemini" | "r3";
@@ -455,25 +453,29 @@ export function createModel(snapshot: Snapshot) {
   /** Newest first; programmes without a verified date come last, in catalogue order. */
   const newestFirst = (list: readonly Programme[]) => [...list].sort((a, b) => (publishedOn(b) ?? "").localeCompare(publishedOn(a) ?? ""));
   const supersededBy = (id: string) => D.supersedes.find((r) => r.b === id)?.a ?? null;
-  function checklistItems(cid: string) {
-    const out: { g: string; t: string; r: Ref; due?: boolean | null }[] = [];
-    const fixed = D.ui.checklistOverrides[cid];
-    if (fixed) {
-      return fixed.map((it) => ({ g: it.g, t: it.t, due: it.due, r: refLookup(it.src, it.loc) ?? { src: it.src, loc: it.loc } }));
+  /** B11: every place the data names for a cycle, by topic, and the topics without a place by state.
+   *  A programme's curated reading items (ui.checklistOverrides) are added where the coverage table
+   *  does not already point to the same place. */
+  function readingGuide(cid: string) {
+    const places: { topic: string; ref: Ref; partial: boolean }[] = [], gaps: { st: string; topics: string[] }[] = [];
+    for (const cat of Object.keys(CAT)) {
+      if (!D.coverage[cid]?.[cat]) continue;
+      for (const { label, cell } of rowsFor(cid, cat)) {
+        const topic = CAT[cat] + (label ? " · " + label : "");
+        for (const ref of cell.refs) places.push({ topic, ref, partial: cell.st === "PARTIAL" });
+        if (cell.st !== "SOURCED" && cell.st !== "PARTIAL") {
+          const gap = gaps.find((g) => g.st === cell.st);
+          if (gap) gap.topics.push(topic); else gaps.push({ st: cell.st, topics: [topic] });
+        }
+      }
     }
-    ([["documents", null], ["process", null], ["deadlines", true], ["benefits", null], ["obligations", null]] as const).forEach(([cat, due]) => {
-      rowsFor(cid, cat).forEach((row) => {
-        if (row.cell.st !== "SOURCED" && row.cell.st !== "PARTIAL") return;
-        row.cell.refs.forEach((r) => {
-          const d = byDoc[r.src];
-          const g = cat === "benefits" ? "Học bổng" : cat === "obligations" ? "Nghĩa vụ, phí và bảo hiểm" : d && d.tier === "partner" ? "Đường nộp tại trường đối tác" : "Đường nộp tại HUST";
-          out.push({ g, t: CAT[cat] + (row.label ? " · " + row.label : ""), r, due });
-        });
-      });
-    });
-    return out;
+    for (const it of D.ui.checklistOverrides[cid] ?? []) {
+      if (places.some((x) => x.ref.src === it.src && x.ref.loc === it.loc)) continue;
+      places.push({ topic: it.t, ref: refLookup(it.src, it.loc) ?? { src: it.src, loc: it.loc }, partial: false });
+    }
+    return { places, gaps };
   }
-  return { D, titles, byDoc, byProg, byCycle, rowsFor, refLookup, scopeLabel, makeCtx, cycleOf, publishedOn, newestFirst, supersededBy, checklistItems };
+  return { D, titles, byDoc, byProg, byCycle, rowsFor, refLookup, scopeLabel, makeCtx, cycleOf, publishedOn, newestFirst, supersededBy, readingGuide };
 }
 
 /** PFR-01/02: one plain line on how evidence was limited for an API answer (null: not limited). */

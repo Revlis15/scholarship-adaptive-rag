@@ -6,7 +6,7 @@ import { Controller } from "./controller";
 import { AdminHead, AdminNav, Approval, Builds, SourceDetail, Sources } from "./Admin";
 import { Chat } from "./Chat";
 import { Drawer, Help } from "./Dialogs";
-import { Checklist, Detail, Eligibility, Explore } from "./Learner";
+import { Detail, Explore } from "./Learner";
 import { Sidebar, TopBar } from "./Shell";
 import { Ic } from "./ui";
 
@@ -22,8 +22,6 @@ function Screen({ ctl, m, showDiagnostics, model }: { ctl: Controller; m: Model;
     case "explore": return <Explore ctl={ctl} m={m} savedOnly={false} />;
     case "saved": return <Explore ctl={ctl} m={m} savedOnly />;
     case "detail": return <Detail ctl={ctl} m={m} />;
-    case "eligibility": return <Eligibility ctl={ctl} m={m} />;
-    case "checklist": return <Checklist ctl={ctl} m={m} />;
     case "sources": return <Sources ctl={ctl} m={m} />;
     case "source": return <SourceDetail ctl={ctl} m={m} />;
     case "approval": return <Approval ctl={ctl} m={m} />;

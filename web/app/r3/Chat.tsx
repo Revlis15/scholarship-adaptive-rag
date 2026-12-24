@@ -414,7 +414,7 @@ const GENERAL = [
   "Chương trình nào hỗ trợ học phí và sinh hoạt phí?",
   "Tôi cần chuẩn bị những giấy tờ gì để ứng tuyển?",
 ];
-export const CONTEXTUAL = [
+const CONTEXTUAL = [
   "Điều kiện tham gia là gì?",
   "Cần chuẩn bị giấy tờ nào?",
   "Được hỗ trợ khoản nào?",

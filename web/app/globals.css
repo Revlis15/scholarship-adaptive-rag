@@ -168,7 +168,7 @@ html:not([data-mounted]) #boot-note{display:block;visibility:hidden;animation:sl
   .act:hover{color:var(--fg)}
   .followups{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:12px}
   .chip{min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:20px;background:var(--bg);font-size:var(--t4);text-align:left}
-  .chip:hover{background:var(--hover)}
+  .chip:hover:not([aria-pressed=true]){background:var(--hover)}
   .chip[aria-pressed=true]{background:var(--fg);border-color:var(--fg);color:#fff}
   .new-reply{align-self:center;min-height:40px;margin-bottom:4px;flex:none}
   .pending{display:flex;align-items:center;gap:8px}
@@ -220,7 +220,7 @@ html:not([data-mounted]) #boot-note{display:block;visibility:hidden;animation:sl
   [data-a=ex-save][aria-pressed=true] .icon{fill:currentColor}
   .empty{padding:48px 0;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
   .ex-foot{margin-top:20px;font-size:var(--t4)}
-  .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 24px;border-block:1px solid var(--line);padding:14px 0;margin:16px 0}
+  .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px 24px;border-block:1px solid var(--line);padding:14px 0;margin:16px 0}
   .facts dt{font-size:var(--t5);color:var(--muted)}
   .facts dd{font-size:var(--t4);font-weight:560;overflow-wrap:anywhere}
   .cycle-pick{margin:0 0 16px}

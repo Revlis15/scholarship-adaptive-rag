@@ -252,7 +252,7 @@ test("only Chat and Explore are primary destinations", () => {
   const learner = Object.keys(model.ROUTES).filter((r) => !model.ROUTES[r].admin);
   assert.deepEqual([...new Set(learner.map(model.primaryOf))].sort(), ["chat", "explore"]);
   assert.equal(model.primaryOf("chat"), "chat");
-  for (const r of ["explore", "saved", "detail", "eligibility", "checklist"]) assert.equal(model.primaryOf(r), "explore", r);
+  for (const r of ["explore", "saved", "detail"]) assert.equal(model.primaryOf(r), "explore", r);
 });
 
 test("an inherited programme or cycle name is not a scope; a real ID is", () => {

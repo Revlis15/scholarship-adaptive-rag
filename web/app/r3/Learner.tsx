@@ -1,82 +1,13 @@
-import { ALL_DATA_HINT, CAT, ST, citeArg, dateText, snapshotText, scopeReachesBackend, type Model, type Programme, type Ref } from "@/lib/r3/model";
-import { Btn, FilterSelect, Ic, Tag, TierTag, type ViewProps } from "./ui";
+import { ST, TIER, citeArg, dateText, snapshotText, type Model, type Programme } from "@/lib/r3/model";
+import { Btn, FilterSelect, Ic, type ViewProps } from "./ui";
 import { CATALOGUE_DEADLINE_NOTE, cycleDeadline } from "@/lib/r3/deadline.mjs";
-
 
 function uniq<T>(xs: T[]) {
   return xs.filter((v, i, a) => a.indexOf(v) === i);
 }
 
-function SrcLine({ refs, m }: { refs: Ref[]; m: Model }) {
-  return (
-    <>
-      {refs.map((r, i) => {
-        const d = m.byDoc[r.src];
-        return (
-          <span className="src-line" key={i}>
-            {d && <TierTag t={d.tier} />}
-            <span>{r.loc || d?.title}{r.name && " · " + r.name}</span>
-            <Btn a="cite" arg={citeArg(r)} cls="link" aria-label={"Mở nguồn " + (d?.title ?? "") + " " + (r.loc ?? "")}>Mở nguồn</Btn>
-          </span>
-        );
-      })}
-    </>
-  );
-}
-
-/* Shared scope bar: same control on Chat, Eligibility, Checklist, Conflict */
-export function ScopeBar({ ctl, m, chat }: ViewProps & { chat?: boolean }) {
-  const S = ctl.S, p = S.p ? m.byProg[S.p] : null, cycles = p ? p.cycles : [];
-  return (
-    <section className="card scope" aria-label="Phạm vi">
-      <label className="field">Chương trình
-        <select data-f="scope-p" id="scope-p" value={S.p ?? ""} onChange={ctl.field}>
-          <option value="">Chưa chọn chương trình</option>
-          {m.D.programmes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
-      </label>
-      <label className="field">Chu kỳ / call
-        <select data-f="scope-c" id="scope-c" value={S.c ?? ""} onChange={ctl.field} disabled={!p}>
-          <option value="">Chưa rõ chu kỳ</option>
-          {cycles.map((id) => <option key={id} value={id}>{m.byCycle[id].label}</option>)}
-        </select>
-      </label>
-      <div className="tags scope-tags">
-        {!p ? <Tag cls="neutral">Chưa chọn chương trình</Tag> : S.c ? <Tag>Chu kỳ đã biết · từ manifest</Tag> : <Tag cls="neutral">Chưa rõ chu kỳ</Tag>}
-        {p && <><Tag cls="tier-hust">{p.nHust} Thông báo HUST</Tag><Tag cls="tier-partner">{p.nPartner} Tài liệu đối tác</Tag></>}
-      </div>
-      <p className="scope-note">
-        Chưa rõ chu kỳ là một lựa chọn riêng: hệ thống hỏi lại, không tự đoán.
-        {chat && " Phạm vi này chỉ dùng ở giao diện và để chỉ vị trí đọc trong nguồn HUST; hệ thống tìm kiếm không nhận phạm vi."}
-      </p>
-    </section>
-  );
-}
-
-function NeedScope({ what, ctl, m }: ViewProps & { what: string }) {
-  const S = ctl.S;
-  if (!S.p) {
-    return (
-      <section className="card empty">
-        <h2>Chọn chương trình để xem {what}</h2>
-        <p>Mỗi chương trình có nguồn riêng. Không có quy tắc chung cho mọi chương trình.</p>
-        <div className="actions" style={{ justifyContent: "center", marginTop: 12 }}>
-          <Btn a="nav" arg="explore" cls="btn primary">Mở Khám phá</Btn>
-        </div>
-      </section>
-    );
-  }
-  const p = m.byProg[S.p];
-  return (
-    <section className="card">
-      <h2>Chọn chu kỳ của {p.name}</h2>
-      <p style={{ margin: "6px 0 12px", color: "var(--muted)", fontSize: 13 }}>Chương trình có {p.cycles.length} chu kỳ trong nguồn. Điều kiện của chu kỳ này không tự áp dụng cho chu kỳ khác.</p>
-      <div className="actions">
-        {p.cycles.map((id) => <Btn key={id} a="pick-cycle" arg={id}>{m.byCycle[id].label}</Btn>)}
-      </div>
-    </section>
-  );
-}
+/** "§1 · p1–2" as a reader says it. The stored locator is the key and is not changed. */
+export const placeText = (loc: string | null) => (loc ?? "").replace(/§(?=[\dIVX])/g, "Mục ").replace(/\bArt(?=\d)/g, "Điều ").replace(/\bpp?(?=\d)/g, "trang ").replace("trang PDF", "trang");
 
 /** F14: text compared without accents or case ("nhat ban" finds "Nhật Bản"). */
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi").replace(/\s+/g, " ").trim();
@@ -91,11 +22,9 @@ function dataRange(m: Model) {
 function issuersOf(p: Programme, m: Model) {
   return uniq(m.D.docs.filter((d) => d.pid === p.id && d.tier === "partner" && d.adm === "ADMITTED" && d.issuer && d.issuer !== "UNKNOWN" && d.issuer !== "UNVERIFIED").map((d) => d.issuer));
 }
-/** v1.1 card wording for values the snapshot does not hold. */
 /** One CTA for every programme type: an exchange without funding is not called a scholarship (F-01). */
-export const CHAT_CTA = "Hỏi AI về chương trình này";
-export const NO_FUNDING = "Chưa có dữ liệu xác minh";
-export const NO_DEADLINE = "Chưa có hạn nộp đã xác minh"; // = cycleDeadline() of a cycle without verified metadata
+const CHAT_CTA = "Hỏi AI về chương trình này";
+const NO_DEADLINE = "Chưa có hạn nộp đã xác minh"; // = cycleDeadline() of a cycle without verified metadata
 
 /** The stored notes name documents by ID ("DOC-026, Quyết định …"); a reader gets the document's name. */
 const plainRule = (s: string) => s.replace(/\b[A-Z]{3,4}-\d{3} \(([^)]+)\)/g, "$1").replace(/\b[A-Z]{3,4}-\d{3}, /g, "").replace(/\b\d{4}-\d{2}-\d{2}\b/g, dateText);
@@ -223,249 +152,88 @@ export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean 
   );
 }
 
-/** A group of coverage rows for the chosen cycle, each with its status and the sources to read. */
-function CoverageRows({ cid, cats, m }: { cid: string; cats: string[]; m: Model }) {
-  const rows = cats.flatMap((cat) => m.rowsFor(cid, cat).map((r) => ({ cat, r })));
+const QUESTIONS = ["Điều kiện tham gia là gì?", "Cần chuẩn bị giấy tờ nào?", "Được hỗ trợ khoản nào?"];
+
+/** B11: where each topic stands in the announcement of the chosen cycle. One line per place to read;
+ *  topics without a place are named once below, with the reason the data gives. */
+function ReadingGuide({ cid, m }: { cid: string; m: Model }) {
+  const { places, gaps } = m.readingGuide(cid);
   return (
-    <ul className="cov">
-      {rows.map(({ cat, r }, i) => {
-        const st = ST[r.cell.st] || ST.UNSPECIFIED;
-        return (
-          <li key={cat + i}>
-            <div className="cov-head"><strong>{cat === "benefits" ? "Quyền lợi và hỗ trợ" : CAT[cat]}{r.label ? " · " + r.label : ""}</strong><Tag cls="neutral">{st.t}</Tag></div>
-            {r.cell.st !== "SOURCED" && <small>{st.b}</small>}
-            <SrcLine refs={r.cell.refs} m={m} />
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul>
+        {places.map((x, i) => {
+          const d = m.byDoc[x.ref.src], again = places[i - 1]?.topic === x.topic;
+          return (
+            <li className="ln" key={i}>
+              <strong className={again ? "sr-only" : undefined}>{x.topic}</strong>
+              <span className="where stamp">{[placeText(x.ref.loc), x.ref.name, d && (d.tier === "partner" ? "Tài liệu đối tác" : d.tier === "reg" ? "Quy định HUST" : "Thông báo HUST"), x.partial && "nguồn chỉ nêu một phần"].filter(Boolean).join(" · ")}</span>
+              <Btn a="cite" arg={citeArg(x.ref)} cls="link open" aria-label={`Mở nguồn: ${x.topic}${x.ref.loc ? ", " + placeText(x.ref.loc) : ""}`}>Mở nguồn</Btn>
+            </li>
+          );
+        })}
+      </ul>
+      {gaps.map((g) => <p className="stamp" key={g.st}>{g.topics.join(", ")}: {(ST[g.st] ?? ST.UNSPECIFIED).b.replace(/^./, (c) => c.toLowerCase())}</p>)}
+    </>
   );
 }
 
-/** S-U07 (v1.1): one programme, read from the snapshot. Missing values stay missing. */
+/** S-U07: one programme, read from the snapshot. Missing values stay missing. It also holds what the
+ *  eligibility, checklist and comparison pages used to (model.ts MOVED_ROUTES). */
 export function Detail({ ctl, m }: ViewProps) {
-  const S = ctl.S, D = m.D, p = m.byProg[S.p as string];
-  const cy = p.cycles.map((c) => m.byCycle[c]);
-  const c = S.c;
+  const S = ctl.S, D = m.D, p = m.byProg[S.p as string], c = S.c;
   const saved = S.ex.saved.includes(p.id);
   const issuers = issuersOf(p, m);
   const docs = D.docs.filter((d) => d.pid === p.id && d.adm === "ADMITTED");
-  const needCycle = (
-    <div className="notice neutral"><strong>Chọn kỳ tuyển để xem nguồn</strong>Chương trình có {cy.length} kỳ tuyển trong nguồn. Thông tin của kỳ này không tự áp dụng cho kỳ khác.</div>
-  );
+  const facts: [string, string][] = [
+    ["Quốc gia", p.country],
+    ["Bậc học", levelOf(p) ?? "Chưa xác minh"],
+    ["Kỳ tuyển", c ? m.byCycle[c].label : p.cycles.map((x) => m.byCycle[x].label).join("; ")],
+    ["Ngày công bố", c ? dateText(m.byCycle[c].pub) : "Theo từng kỳ"],
+    ["Hạn nộp", c ? cycleDeadline(m.byCycle[c]).text : NO_DEADLINE],
+  ];
   return (
     <>
-      <div className="back-row"><Btn a="detail-back" cls="link"><span className="flip"><Ic n="arrow" /></span> Quay lại danh sách</Btn></div>
-      <header className="heading detail-head">
+      <Btn a="detail-back" cls="link">← Danh sách chương trình</Btn>
+      <header>
         <h1 tabIndex={-1}>{p.name}</h1>
-        <p>{issuers.length ? "Theo tài liệu của " + issuers.join("; ") + " · " : ""}{p.country}</p>
-        <p className="prog-kind">{D.typeLabel[p.type]}{levelOf(p) && " · " + levelOf(p)}</p>
-        <div className="cycle-summary">
-          <strong>Kỳ tuyển</strong>
-            <div className="actions cycle-pick" role="group" aria-label="Kỳ tuyển">
-              {cy.map((x) => <Btn key={x.id} a="pick-cycle" arg={x.id} cls="tab" aria-pressed={c === x.id}>{x.label}</Btn>)}
-            </div>
-          <span id="d-cycle">{c ? cycleDeadline(m.byCycle[c]).text : NO_DEADLINE}</span>
+        <p className="stamp">{[D.typeLabel[p.type], issuers.length > 0 && "Theo tài liệu của " + issuers.join("; ")].filter(Boolean).join(" · ")}</p>
+      </header>
+      <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {p.cycles.length > 1 && (
+        <div className="actions cycle-pick" role="group" aria-label="Chọn kỳ tuyển">
+          {p.cycles.map((x) => <Btn key={x} a="pick-cycle" arg={x} cls="chip" aria-pressed={c === x}>{m.byCycle[x].label}</Btn>)}
         </div>
-        {c && <p aria-live="polite">{m.byCycle[c].kind} · <span className="published">Công bố {dateText(m.byCycle[c].pub)}</span></p>}
-        <div className="actions detail-actions">
-          <Btn a="ask" arg={p.id} cls="btn primary" aria-label={CHAT_CTA + ": " + p.name}>{CHAT_CTA}</Btn>
-          {ctl.opts.signedIn
-            ? <button type="button" className="btn" data-a="ex-save" data-arg={p.id} aria-pressed={saved}><Ic n="mark" />{saved ? "Đã lưu" : "Lưu chương trình"}</button>
-            : <button type="button" className="btn" data-a="ex-save" data-arg={p.id} aria-expanded={S.saveInvite === p.id} aria-controls="save-invite"><Ic n="mark" />Lưu chương trình</button>}
+      )}
+      <section className="askbox" aria-labelledby="d-ask">
+        <h2 id="d-ask">{CHAT_CTA}</h2>
+        <div className="actions">{QUESTIONS.map((q) => <Btn key={q} a="ask" arg={p.id + "|" + q} cls="chip">{q}</Btn>)}</div>
+        <div className="actions">
+          <Btn a="ask" arg={p.id} cls="btn primary" aria-label={CHAT_CTA + ": " + p.name}>Mở Chat AI</Btn>
+          <button type="button" className="btn" data-a="ex-save" data-arg={p.id} aria-pressed={ctl.opts.signedIn ? saved : undefined} aria-expanded={ctl.opts.signedIn ? undefined : S.saveInvite === p.id}><Ic n="mark" />{saved ? "Đã lưu" : "Lưu"}</button>
         </div>
         <SaveInvite ctl={ctl} pid={p.id} />
-        <p className="stamp">{scopeReachesBackend(ctl.opts.backend ?? (ctl.opts.mode === "provider" ? "gemini" : "r3"))
-          ? (ctl.opts.backend === "rag"
-            ? "Mở Chat AI sẽ giới hạn tìm kiếm trong tài liệu HUST của chương trình và kỳ tuyển đã chọn."
-            : "Mở Chat AI sẽ gửi kèm mã chương trình và kỳ tuyển đã chọn để AI biết ngữ cảnh; câu trả lời của AI chưa được đối chiếu với nguồn HUST.")
-          : "Chương trình chỉ dùng để chỉ dẫn nguồn HUST. " + ALL_DATA_HINT}</p>
-      </header>
-      <div className="detail-grid">
-        <div className="stack">
-          <section className="card" aria-labelledby="d-elig">
-            <h2 id="d-elig">Điều kiện ứng tuyển</h2>
-            <p className="lead">Hãy kiểm tra tiêu chí trong thông báo. Chưa đủ căn cứ để xác nhận bạn đủ điều kiện.</p>
-            {c ? <CoverageRows cid={c} cats={["eligibility", "exceptions"]} m={m} /> : needCycle}
-            {c && <div className="actions"><Btn a="nav" arg="eligibility" cls="link">Xem điều kiện theo từng nguồn <Ic n="arrow" /></Btn></div>}
-          </section>
-          <section className="card" aria-labelledby="d-funding">
-            <h2 id="d-funding">Quyền lợi và chi phí</h2>
-            <p className="lead">{NO_FUNDING} về mức hỗ trợ. Hãy kiểm tra quyền lợi và khoản tự chi trả trong thông báo của kỳ đã chọn.</p>
-            {c ? <CoverageRows cid={c} cats={["benefits", "obligations"]} m={m} /> : needCycle}
-          </section>
-          <section className="card" aria-labelledby="d-docs">
-            <h2 id="d-docs">Hồ sơ và quy trình ứng tuyển</h2>
-            {c ? <CoverageRows cid={c} cats={["documents", "process", "deadlines"]} m={m} /> : needCycle}
-            {c && <div className="actions"><Btn a="nav" arg="checklist" cls="link">Mở danh sách đọc hồ sơ &amp; mốc <Ic n="arrow" /></Btn></div>}
-          </section>
-        </div>
-        <aside className="stack">
-          <section className="card" aria-labelledby="d-src">
-            <h2 id="d-src">Tài liệu tham khảo</h2>
-            <p className="stamp">{p.nHust} thông báo HUST · {p.nPartner} tài liệu đối tác, gồm mọi kỳ. Kiểm tra đúng kỳ trước khi đăng ký.</p>
-            <ul className="src-list">
-              {docs.map((d) => (
-                <li key={d.id}>
-                  <TierTag t={d.tier} />
-                  <span className="src-title">{d.title}</span>
-                  <small>{m.cycleOf(d)}</small>
-                  <Btn a="cite" arg={d.id + "||"} cls="link" aria-label={"Xem nguồn " + d.title}>Xem nguồn</Btn>
-                </li>
-              ))}
-            </ul>
-            {p.type === "exchange" && (
-              <div className="src-policy">
-                <Tag cls="tier-reg">Quy định HUST</Tag>
-                <span className="mono">{D.doc026.eligibility.loc || "Quy định chung"}</span>
-                <Btn a="cite" arg={citeArg(D.doc026.eligibility)} cls="link">Xem quy định chung</Btn>
-              </div>
-            )}
-          </section>
-        </aside>
-      </div>
-    </>
-  );
-}
-
-/** Legacy learner screens (S-U04/05/06) are reached from a detail page; this leads back to it. */
-function BackToDetail({ ctl }: Pick<ViewProps, "ctl">) {
-  return ctl.S.p
-    ? <div className="back-row"><Btn a="nav" arg="detail" cls="link"><span className="flip"><Ic n="arrow" /></span> Chi tiết chương trình</Btn></div>
-    : <div className="back-row"><Btn a="nav" arg="explore" cls="link"><span className="flip"><Ic n="arrow" /></span> Khám phá</Btn></div>;
-}
-
-export function Eligibility({ ctl, m }: ViewProps) {
-  const S = ctl.S, D = m.D;
-  const head = (
-    <>
-      <BackToDetail ctl={ctl} />
-      <header className="heading">
-        <div className="eyebrow"><Ic n="shield" />Học viên</div>
-        <h1 tabIndex={-1}>Điều kiện ứng tuyển theo từng nguồn</h1>
-        <p>Xem mỗi nhóm điều kiện nằm ở đâu trong nguồn của đúng chương trình và chu kỳ.</p>
-      </header>
-      <ScopeBar ctl={ctl} m={m} />
-    </>
-  );
-  if (!S.p || !S.c) return <>{head}<NeedScope what="điều kiện" ctl={ctl} m={m} /></>;
-  const p = m.byProg[S.p], c = S.c;
-  return (
-    <>
-      {head}
-      <div className="stack">
-        <div className="notice"><strong>Chưa có tiêu chí đã trích và duyệt</strong>Chưa xác định không có nghĩa là không đạt. Hệ thống không dự đoán khả năng trúng tuyển.</div>
-        {["eligibility", "exceptions", "benefits", "credit"].map((cat) =>
-          m.rowsFor(c, cat).map((r, i) => {
-            const st = ST[r.cell.st] || ST.UNSPECIFIED;
-            return (
-              <section className="card" key={cat + i}>
-                <div className="actions" style={{ justifyContent: "space-between" }}>
-                  <h2>{cat === "benefits" ? "Quyền lợi và hỗ trợ" : CAT[cat]}{r.label ? " · " + r.label : ""}</h2>
-                  <span className="tags"><Tag cls="neutral">Chưa xác định</Tag>{r.cell.st !== "SOURCED" && <Tag cls="neutral">{st.t}</Tag>}</span>
-                </div>
-                <p style={{ margin: "7px 0", color: "var(--muted)", fontSize: 13 }}>{st.b}</p>
-                <SrcLine refs={r.cell.refs} m={m} />
-              </section>
-            );
-          }),
-        )}
-        {p.type === "exchange" && (
-          <section className="card" style={{ borderColor: "#d9a4ad" }}>
-            <div className="tags"><Tag cls="tier-reg">Quy định HUST</Tag><span className="mono">{D.doc026.eligibility.loc || "Quy định chung"}</span></div>
-            <h2 style={{ marginTop: 8 }}>Quy định chung về học bổng trao đổi</h2>
-            <p style={{ margin: "7px 0", color: "var(--muted)", fontSize: 13 }}>{D.ui.eligibilityPolicyNote}</p>
-            <Btn a="cite" arg={citeArg(D.doc026.eligibility)}>Xem văn bản</Btn>
-          </section>
-        )}
-        <div className="actions">
-          <Btn a="nav" arg="chat">Hỏi trợ lý trong phạm vi này</Btn>
-          <Btn a="nav" arg="checklist" cls="btn primary">Xem Hồ sơ &amp; mốc</Btn>
-        </div>
-      </div>
-      <p className="foot">Các lựa chọn trên trang này chỉ dùng trong phiên hiện tại.</p>
-    </>
-  );
-}
-
-export function Checklist({ ctl, m }: ViewProps) {
-  const S = ctl.S;
-  const head = (
-    <>
-      <BackToDetail ctl={ctl} />
-      <header className="heading">
-        <div className="eyebrow"><Ic n="file" />Học viên</div>
-        <h1 tabIndex={-1}>Hồ sơ &amp; mốc theo đường nộp</h1>
-        <p>Danh sách mục cần đọc trong nguồn của đúng chương trình và chu kỳ.</p>
-      </header>
-      <ScopeBar ctl={ctl} m={m} />
-    </>
-  );
-  if (!S.p || !S.c) return <>{head}<NeedScope what="hồ sơ và mốc" ctl={ctl} m={m} /></>;
-  const c = S.c, items = m.checklistItems(c), done = S.checks[c] || {};
-  const n = items.filter((_, i) => done[i]).length;
-  const groups = uniq(items.map((it) => it.g));
-  const gaps = ["documents", "deadlines", "benefits", "credit"].flatMap((cat) =>
-    m.rowsFor(c, cat).filter((r) => r.cell.st !== "SOURCED" && r.cell.st !== "PARTIAL").map((r) => ({ cat, r })),
-  );
-  return (
-    <>
-      {head}
-      <div className="stack">
-        <div className="notice"><strong>Danh sách giấy tờ chưa được trích</strong>Mỗi mục dưới đây trỏ đến phần nguồn cần đọc. Đánh dấu chỉ có nghĩa bạn đã đọc, không có nghĩa hồ sơ đã nộp hoặc đủ điều kiện.</div>
-        <section className="card">
-          <div className="actions" style={{ justifyContent: "space-between" }}>
-            <h2>Tiến độ đọc nguồn</h2>
-            <span id="progress-count" aria-live="polite">{n}/{items.length} mục</span>
-          </div>
-          <progress value={n} max={items.length || 1} aria-label="Tiến độ đọc nguồn" style={{ margin: "8px 0 6px" }} />
-          <p className="stamp">Chỉ giữ trong phiên hiện tại; tải lại trang sẽ đặt lại.</p>
-        </section>
-        {groups.map((g) => (
-          <section className="card" key={g}>
-            <h2>{g}</h2>
-            {items.map((it, i) => {
-              if (it.g !== g) return null;
-              const d = m.byDoc[it.r.src];
-              return (
-                <div className="row" key={i}>
-                  <label className="check">
-                    <input type="checkbox" data-f="check" data-i={i} id={"chk-" + i} checked={!!done[i]} onChange={ctl.field} />
-                    <span>
-                      <strong>{it.t}</strong>
-                      <span className="src-line">
-                        {d && <TierTag t={d.tier} />}
-                        <span className="mono">{[d?.title, it.r.loc, it.r.name].filter(Boolean).join(" · ")}</span>
-                        {it.due && <Tag cls="neutral">Mốc chưa xác minh</Tag>}
-                      </span>
-                    </span>
-                  </label>
-                  <Btn a="cite" arg={citeArg(it.r)} aria-label={"Mở nguồn cho mục " + it.t}>Mở nguồn</Btn>
-                </div>
-              );
-            })}
-          </section>
-        ))}
-        {gaps.length > 0 && (
-          <section className="card">
-            <h2>Chưa có trong nguồn của phạm vi này</h2>
-            {gaps.map(({ cat, r }, i) => {
-              const st = ST[r.cell.st] || ST.UNSPECIFIED;
-              return (
-                <div className="row" key={i}>
-                  <div className="row-main"><strong>{cat === "benefits" ? "Quyền lợi và hỗ trợ" : CAT[cat]}{r.label ? " · " + r.label : ""}</strong><small>{st.b}</small></div>
-                  <Tag cls="neutral">{st.t}</Tag>
-                </div>
-              );
-            })}
-          </section>
-        )}
-        <div className="actions">
-          <Btn a="check-reset">Đặt lại tiến độ</Btn>
-          <Btn a="nav" arg="chat">Hỏi trợ lý trong phạm vi này</Btn>
-        </div>
-      </div>
-      <p className="foot">Các lựa chọn trên trang này chỉ dùng trong phiên hiện tại.</p>
+      </section>
+      <section className="sec" aria-labelledby="d-read">
+        <h2 id="d-read">Đọc ở đâu trong thông báo</h2>
+        <p className="stamp">ScholarLens chỉ ra chỗ cần đọc, không kết luận bạn đủ hay chưa đủ điều kiện.</p>
+        {c ? <ReadingGuide cid={c} m={m} /> : <p className="notice">Chọn kỳ tuyển ở trên để xem. Thông tin của kỳ này không tự áp dụng cho kỳ khác.</p>}
+      </section>
+      <section className="sec" aria-labelledby="d-src">
+        <h2 id="d-src">Tài liệu</h2>
+        <ul>
+          {docs.map((d) => (
+            <li key={d.id} className="ln docs">
+              <span>{d.title}<span className="stamp">{[TIER[d.tier], m.cycleOf(d), "Công bố: " + dateText(d.pub).toLowerCase()].join(" · ")}</span></span>
+              <Btn a="cite" arg={d.id + "||"} cls="link" aria-label={"Mở nguồn " + d.title}>Mở nguồn</Btn>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {p.type === "exchange" && <section className="sec" aria-labelledby="d-rule">
+        <h2 id="d-rule">Quy định chung của HUST về học bổng trao đổi</h2>
+        <p className="stamp">{plainRule(D.ui.eligibilityPolicyNote)}</p>
+        <Btn a="cite" arg={citeArg(D.doc026.eligibility)} cls="link">Mở quy định</Btn>
+      </section>}
     </>
   );
 }
