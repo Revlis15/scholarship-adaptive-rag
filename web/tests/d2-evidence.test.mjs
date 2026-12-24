@@ -56,12 +56,12 @@ test("the panel uses the readable forms; locators, document code and chunk sit i
 
 // UAT-2: the 8396c22 rule passed a test like this one and still failed in the browser (the
 // composer kept `margin:0` from `.student .composer`). The evidence is the browser measurement,
-// tests/d2-layout.browser.mjs (28 cases); this static guard only keeps the two boxes identical.
+// tests/v3_browser.py (composer; until beta.3 d2-layout.browser.mjs); this static guard only keeps the two boxes identical.
 // beta.4 B05: v2.css is gone; one nested rule now gives both boxes the same padding, gutters and measure.
 test("chat layout: the composer uses the conversation's box (padding, gutters, centred measure)", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.chat\.started :is\(\.conversation,\.composer\)\{padding-inline:24px;scrollbar-gutter:stable both-edges\}/);
-  assert.match(css, /\.chat\.started :is\(\.conversation,\.composer\)>\*\{width:100%;max-width:var\(--measure\);margin-inline:auto\}/);
+  assert.match(css, /\.chat\.started :is\(\.conversation,\.composer\)\{position:relative;padding-inline:24px;scrollbar-gutter:stable both-edges\}/);
+  assert.match(css, /\.chat\.started :is\(\.conversation,\.composer\)>:not\(\.sr-only\)\{width:100%;max-width:var\(--measure\);margin-inline:auto\}/);
   assert.match(css, /\.chat\.started \.composer\{overflow:hidden;/); // the gutter needs a scroll container
   // the narrow-screen padding is shared too, and no other rule gives one of the two its own
   assert.match(css, /\.chat\.started :is\(\.conversation,\.composer\)\{padding-inline:16px\}/);

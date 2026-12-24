@@ -166,6 +166,9 @@ def composer(x):
     tall = x.box("#chat-input")["height"]
     assert 120 <= tall <= 150, tall
     assert x.box(".conversation")["bottom"] <= x.box(".composer")["top"] + 1, "the composer covers the answer"
+    # The conversation and the composer share one axis and one width.
+    left = p.evaluate("['.turn','.composer-box'].map(q=>{const r=document.querySelector(q).getBoundingClientRect();return [r.left,r.width]})")
+    assert abs(left[0][0] - left[1][0]) <= 1 and abs(left[0][1] - left[1][1]) <= 1, left
     x.no_page_scroll()
     # Enter that ends an IME composition does not send.
     p.fill("#chat-input", "đang gõ")
