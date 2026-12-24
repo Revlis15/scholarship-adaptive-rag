@@ -13,11 +13,28 @@ Mọi giá trị dưới đây đều có trong `deploy/product/deploy_private.p
 
 | Thành phần | Giá trị |
 |---|---|
-| Index | `sl-product-hust-strict79-bgem3-v1`, 79 nguồn, 378 chunk |
-| Identity của index | `5f81f7edccf68cf6896dc6ec9257a1b7756738d4967b506ab9e5a04803863378` |
-| Manifest Khám phá | 20 chương trình, 22 kỳ, 53 nguồn |
+| Index | `sl-product-hust-rolling92-bgem3-v1`, 92 nguồn, 453 chunk, trong database `scholarlens_r2` |
+| Identity của index | `6279fd4829f9471eb7ce05ef0e38a4053c3f41b4473edf023213b31fb6173eea` |
+| Index lịch sử (chỉ xác minh câu trả lời cũ) | `sl-product-hust-strict79-bgem3-v1`, 79 nguồn, 378 chunk, trong database `scholarlens`; identity `5f81f7edccf68cf6896dc6ec9257a1b7756738d4967b506ab9e5a04803863378` |
+| Manifest Khám phá | 30 chương trình, 33 kỳ, 68 nguồn (snapshot 2.2.1) |
 | Gemini | Model chính `gemini-3.5-flash-lite`; dự phòng `gemini-3.1-flash-lite` (chỉ đổi thủ công giá trị `GEMINI_MODEL`); secret `gemini-api-key` version **2**; Free Tier (`GEMINI_FREE_TIER_VERIFIED=1`); không dùng Paid Tier |
 | Đầu ra model | Tối đa 400 token, timeout 20 s |
+
+### Hai database trên `sl-dev-pg`
+
+| Database | Nội dung | Kết nối |
+|---|---|---|
+| `scholarlens` | Tài khoản, hội thoại, chương trình đã lưu, hạn mức, replay; index lịch sử | Web: `web-database-url`. API: `api-replay-database-url` (replay), `api-database-url` (`sl_reader`, chỉ đọc schema `rag`) |
+| `scholarlens_r2` | Chỉ index sản phẩm (schema `rag`) | API: `r2-api-database-url` (`sl_reader`, chỉ đọc). Job dựng index: `r2-rag-database-url`, `r2-approver-database-url`, `r2-rag-migrate-database-url` |
+
+`sl_app` (web) và `sl_replay` không có quyền kết nối tới `scholarlens_r2`.
+
+### Index lịch sử và lần cập nhật corpus tiếp theo
+
+- Mỗi câu trả lời đã lưu gắn với `index@identity` sinh ra nó. API xác nhận câu trả lời đó bằng đúng index ấy, khai báo trong `SARAG_RAG_HISTORY_INDEXES`. Chat mới chỉ tìm trong index đang phục vụ.
+- Nguồn chỉ được xác nhận khi index lịch sử **và** chính sách trong database đang phục vụ đều cho phép. Không xác minh được thì câu trả lời bị ẩn như trước.
+- Khi thu hồi một nguồn: thu hồi trong database của index đang phục vụ. Nếu nguồn không còn trong index đó, thu hồi trong database của index lịch sử chứa nó.
+- Khi cập nhật corpus: thêm index đang phục vụ vào `$HistoryIndexes` của `deploy_private.ps1`, thêm secret của database chứa nó, rồi mới đổi `$Index`. Không cần sửa code. Không xóa index còn câu trả lời gắn vào.
 
 ## 2. Cloud Run
 
@@ -99,7 +116,7 @@ gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --r
 
 | Đích | Revision |
 |---|---|
-| Public Beta (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-beta-9b306dd` |
+| Trước đợt cập nhật corpus 24/12/2026 (= Public Beta 19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-beta-9b306dd` |
 | D2 trang pháp lý (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-legal-da9b9f5` |
 | D2 Final UAT (19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-fuat-8854561` |
 | D2 UAT 2 | API `scholarlens-api-d2u2-6ecdecd`, web `scholarlens-web-d2u2-6ecdecd` |
@@ -111,7 +128,9 @@ gcloud run services update-traffic scholarlens-api --project=scholarlens-dev --r
 gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --region=asia-southeast1 --to-revisions=scholarlens-web-d1f2-9caa8a1=100
 ```
 
-- Rollback chỉ chuyển traffic, không đổi dữ liệu: Cloud SQL và index dùng chung.
+- Rollback chỉ chuyển traffic, không đổi dữ liệu: dữ liệu người dùng nằm trong một database, mỗi revision API giữ index và secret của nó.
+- Sau khi rollback về revision trước 24/12/2026, câu trả lời sinh từ index mới tạm bị ẩn (revision cũ không biết index đó); bản ghi vẫn còn và hiện lại khi chuyển tới revision mới.
+- Backup Cloud SQL trước đợt 24/12/2026: `1798101999913`.
 - Khi chuyển về D1 sẽ mất các thay đổi D2: hạn nộp, hoàn trả token, deadline theo request.
 - Backup Cloud SQL R1: `1797605354667`.
 

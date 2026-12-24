@@ -797,6 +797,22 @@ class PgIndexSearch:
         ).fetchone()
         return int(row[0]), str(row[1]), int(row[2]), bool(row[3])
 
+    def denials(
+        self, allowlist_id: str, approval_epoch: int, document_ids: Sequence[str]
+    ) -> tuple[bool, set[str]]:
+        """What this database denies now about an approval and documents of another index, in one
+        statement: (the approval is revoked by ID or below the epoch floor, the given documents
+        known here and not ADMITTED)."""
+        rows = self._c.execute(
+            "SELECT 'a', r.kind FROM rag.approval_revocations r"
+            " WHERE (r.kind = 'ALLOWLIST' AND r.value = %s)"
+            "    OR (r.kind = 'EPOCH_FLOOR' AND r.value::int > %s)"
+            " UNION ALL SELECT 'd', d.document_id FROM rag.documents d"
+            " WHERE d.document_id = ANY(%s) AND d.admission IS DISTINCT FROM 'ADMITTED'",
+            (allowlist_id, approval_epoch, list(document_ids)),
+        ).fetchall()
+        return any(r[0] == "a" for r in rows), {r[1] for r in rows if r[0] == "d"}
+
     def titles(self) -> dict[str, str]:
         """Titles of the ADMITTED documents of this index only (C4)."""
         rows = self._c.execute(

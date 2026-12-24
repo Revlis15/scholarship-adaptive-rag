@@ -50,6 +50,7 @@ from sarag.app.history_contract import (
     PROVENANCE_BATCH,
     REQUEST_BODY_BYTES,
 )
+from sarag.app.history_indexes import HistoryIndexes, configured_history
 from sarag.app.pg_rag import PgRag
 from sarag.app.product_scope import ProductSources
 from sarag.app.replay import PgReplayStore, ReplayStore, ReplayUnavailable
@@ -173,6 +174,7 @@ def create_app(
     replay: ReplayStore | None = None,
     clock: Callable[[], float] = time.time,
     readiness: Readiness | None = None,
+    history: HistoryIndexes | None = None,
 ) -> FastAPI:
     api = api or ApiSettings.from_env()
     if generator is None and api.demo_enabled and api.rag_backend == "postgres":
@@ -206,8 +208,15 @@ def create_app(
                 publication_approved_index=os.environ.get("SARAG_RAG_PUBLICATION_APPROVED_INDEX"),
                 sources=product_sources,
             )
+            # F2 across a cutover: earlier indexes, only to confirm the answers stored under them.
+            history = configured_history(
+                os.environ,
+                pg,
+                api.rag_database_url.get_secret_value(),
+                os.environ.get("SARAG_RAG_PUBLICATION_APPROVED_INDEX"),
+            )
             if os.environ.get("SARAG_RAG_PRELOAD", "1") == "1":
-                readiness = _preload(pg)
+                readiness = _preload(pg, history=history)
         if rag is None and pg is None:
             principals = [t.strip().lower() for t in api.testers]
             rag = build_sandbox_rag(
@@ -379,15 +388,18 @@ def create_app(
                 req = ProvenanceRequest.model_validate(json.loads(body))
             except ValueError:
                 return _error(422, ErrorCode.INPUT_INVALID, trace_id, "invalid request")
+            earlier = history is not None and req.index in history
+            source = history if history is not None and earlier else provenance_store
             try:
                 admitted = await run_in_threadpool(
-                    provenance_store.admitted_documents, req.index, list(req.documents)
+                    source.admitted_documents, req.index, list(req.documents)
                 )
             except Exception as exc:  # identity, policy or database: fail closed, redacted
                 incidents.record(trace_id, exc)
                 return _error(503, ErrorCode.RETRIEVER_UNAVAILABLE, trace_id, "unavailable")
             # The BFF accepts the answer only for the index reference it stored (F2 binding).
-            return {"index_ref": provenance_store.index_ref, "admitted": admitted}
+            index_ref = req.index if earlier else provenance_store.index_ref
+            return {"index_ref": index_ref, "admitted": admitted}
 
     if store is None or generator is None:
         return app  # no generation endpoint
@@ -620,6 +632,7 @@ PRELOAD_RETRY_S = 2.0  # doubled after each failed attempt: 2 + 4 + 8 s
 def _preload(
     pg: PgRag,
     *,
+    history: HistoryIndexes | None = None,
     attempts: int = PRELOAD_ATTEMPTS,
     retry_s: float = PRELOAD_RETRY_S,
     sleep: Callable[[float], None] = time.sleep,
@@ -641,6 +654,9 @@ def _preload(
                 if attempt < attempts:
                     sleep(retry_s * 2 ** (attempt - 1))
                 continue
+            # Before "ready" (full CPU); a failure only leaves those stored answers withheld.
+            for ref in history.warm() if history is not None else []:
+                log.warning("history index not available: %s", ref.split("@")[0])
             readiness.seconds = round(time.perf_counter() - started, 1)
             readiness.state = "ready"
             log.info("rag preload ready in %.1f s (attempt %d)", readiness.seconds, attempt)

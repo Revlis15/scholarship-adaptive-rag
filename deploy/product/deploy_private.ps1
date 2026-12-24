@@ -15,21 +15,31 @@ $Project = "scholarlens-dev"; $Region = "asia-southeast1"
 $Sql = "scholarlens-dev:asia-southeast1:sl-dev-pg"
 $ApiUrl = "https://scholarlens-api-799956999127.asia-southeast1.run.app"
 $WebUrl = "https://scholarlens-web-799956999127.asia-southeast1.run.app"
-$Index = "sl-product-hust-strict79-bgem3-v1"
-$IndexIdentity = "5f81f7edccf68cf6896dc6ec9257a1b7756738d4967b506ab9e5a04803863378"
+# Index and its database: scholarlens_r2 holds only the product index (rag schema, read-only for the API). Accounts,
+# threads, saved programmes, quotas and the replay store stay in the main database. The previous index
+# (sl-product-hust-strict79-bgem3-v1) is in the main database: secret api-database-url.
+$Index = "sl-product-hust-rolling92-bgem3-v1"
+$IndexIdentity = "6279fd4829f9471eb7ce05ef0e38a4053c3f41b4473edf023213b31fb6173eea"
+# Every index served before (<index>@<identity>=<env name of its database URL>), so answers stored under it
+# can still be shown. Confirmation only, never retrieval (src/sarag/app/history_indexes.py). At the next
+# corpus update append the index above to this list (and its secret to $secrets below); remove none.
+$HistoryIndexes = @(
+  "sl-product-hust-strict79-bgem3-v1@5f81f7edccf68cf6896dc6ec9257a1b7756738d4967b506ab9e5a04803863378=SARAG_RAG_HISTORY_DATABASE_URL_MAIN"
+) -join ","
 $G = @("--project=$Project", "--region=$Region")
 
 if ($Service -eq "api") {
   $vars = @(
     "SARAG_ENV=gcp-product", "SARAG_DEMO_ENABLED=true", "SARAG_RAG_BACKEND=postgres",
     "SARAG_RAG_INDEX_ID=$Index", "SARAG_RAG_PUBLICATION_APPROVED_INDEX=$Index@$IndexIdentity",
+    "SARAG_RAG_HISTORY_INDEXES=$HistoryIndexes",
     "SARAG_RAG_PIPELINE=/opt/sl/pipeline.json", "SARAG_RAG_PRELOAD=1",
     # Gemini: primary model; the fallback gemini-3.1-flash-lite is a manual switch of this value.
     "SARAG_GENERATION_PROVIDER=gemini", "GEMINI_MODEL=gemini-3.5-flash-lite", "GEMINI_FREE_TIER_VERIFIED=1",
     "SARAG_GENERATION_MAX_OUTPUT_TOKENS=400", "SARAG_GENERATION_TIMEOUT_S=20",
     "SARAG_RATE_PER_MINUTE=30", "SARAG_TESTERS=chat@bff.internal", "SARAG_GIT_COMMIT=$Commit"
   )
-  $secrets = "SARAG_RAG_DATABASE_URL=api-database-url:1;SARAG_REPLAY_DATABASE_URL=api-replay-database-url:1;SARAG_API_ASSERTION_KEY=api-assertion-key:1;GEMINI_API_KEY=gemini-api-key:2"
+  $secrets = "SARAG_RAG_DATABASE_URL=r2-api-database-url:1;SARAG_RAG_HISTORY_DATABASE_URL_MAIN=api-database-url:1;SARAG_REPLAY_DATABASE_URL=api-replay-database-url:1;SARAG_API_ASSERTION_KEY=api-assertion-key:1;GEMINI_API_KEY=gemini-api-key:2"
   $flags = @(
     "--service-account=sl-api-run@$Project.iam.gserviceaccount.com",
     # API only. On the web service gcloud would remove the allUsers invoker binding of the public

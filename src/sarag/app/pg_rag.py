@@ -541,6 +541,14 @@ class PgRag:
                 return []
             return sorted(search.authorize([], list(documents))[1])
 
+    def denied_now(
+        self, allowlist_id: str, approval_epoch: int, documents: Sequence[str]
+    ) -> tuple[bool, set[str]]:
+        """What the policy in force denies about an answer of an earlier index
+        (``sarag.app.history_indexes``); the served index is re-checked first, like any request."""
+        with self._lock:
+            return self._current().denials(allowlist_id, approval_epoch, documents)
+
     def _fit_history(
         self,
         history: Sequence[Mapping[str, Any]],
