@@ -1,5 +1,7 @@
 # ScholarLens product: runbook runtime (D1 R2 → D2)
 
+> Hồ sơ bàn giao cuối cùng (24/12/2026): [product_final](product_final/PRODUCT_FINAL_RELEASE_REPORT.md). Về thứ tự chuyển traffic, rollback và quyền truy cập công khai của web, theo hồ sơ đó.
+
 Tài liệu tham chiếu cho cấu hình runtime đã được owner nghiệm thu:
 - D1 R2 ngày 19/12/2026 (`D1_PRIVATE_DEPLOYMENT_VERIFIED_WITH_LIMITATIONS`);
 - các thay đổi của D2 readiness.
