@@ -114,6 +114,8 @@ gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --r
 
 ## 7. Rollback
 
+Đang phục vụ từ 24/12/2026: API `scholarlens-api-r2-2145e46`, web `scholarlens-web-r2f-161537a`.
+
 | Đích | Revision |
 |---|---|
 | Trước đợt cập nhật corpus 24/12/2026 (= Public Beta 19/12) | API `scholarlens-api-fuat-8854561`, web `scholarlens-web-beta-9b306dd` |
@@ -124,14 +126,14 @@ gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --r
 | OPS-01 (synthetic) | API `scholarlens-api-ops01-e50dce2`, web `scholarlens-web-ops01iso-e50dce2`. Web chạy bằng `sl-synth-web-run`: phải cấp lại `run.invoker` trên API cho tài khoản này trước (đã gỡ ngày 19/12/2026). |
 
 ```powershell
-gcloud run services update-traffic scholarlens-api --project=scholarlens-dev --region=asia-southeast1 --to-revisions=scholarlens-api-d1f-33bf3cc=100
-gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --region=asia-southeast1 --to-revisions=scholarlens-web-d1f2-9caa8a1=100
+gcloud run services update-traffic scholarlens-api --project=scholarlens-dev --region=asia-southeast1 --to-revisions=scholarlens-api-fuat-8854561=100
+gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --region=asia-southeast1 --to-revisions=scholarlens-web-beta-9b306dd=100
 ```
 
 - Rollback chỉ chuyển traffic, không đổi dữ liệu: dữ liệu người dùng nằm trong một database, mỗi revision API giữ index và secret của nó.
 - Sau khi rollback về revision trước 24/12/2026, câu trả lời sinh từ index mới tạm bị ẩn (revision cũ không biết index đó); bản ghi vẫn còn và hiện lại khi chuyển tới revision mới.
 - Backup Cloud SQL trước đợt 24/12/2026: `1798101999913`.
-- Khi chuyển về D1 sẽ mất các thay đổi D2: hạn nộp, hoàn trả token, deadline theo request.
+- Lệnh trên đưa về bản trước đợt 24/12/2026; chuyển web trước, API sau. Khi chuyển về D1 sẽ mất các thay đổi D2: hạn nộp, hoàn trả token, deadline theo request.
 - Backup Cloud SQL R1: `1797605354667`.
 
 ## 8. IAP cho UAT và rollback về baseline
