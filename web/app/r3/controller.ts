@@ -263,9 +263,12 @@ export class Controller {
     this.threadRead?.abort();
     const { signal } = this.lifetime;
     const focusAtSend = document.activeElement;
+    // B03: a question the reader sends is always brought into view, wherever they had scrolled to.
+    // The automatic retry after a cold start is not theirs: it follows only a reader at the end.
+    const automatic = retryOf != null && c.turns.some((t) => t.id === retryOf && t.state === "ERROR" && t.err.code === "PROVIDER_WARMING" && t.retryOf == null);
+    const follow = !automatic || readerAtEnd();
     c.pending = true; c.pendingQ = ctx.q; this.render();
-    // A4: the conversation scrolls on its own; show the question being answered at its end.
-    if (!c.turns.length || readerAtEnd()) requestAnimationFrame(() => { const el = document.querySelector(".conversation"); if (el) el.scrollTop = el.scrollHeight; });
+    if (follow) requestAnimationFrame(() => document.querySelector(".pending-turn")?.scrollIntoView({ block: "start" }));
     const out = this.opts.mode === "provider" ? await this.askProvider(ctx) : await askBackend(ctx.q);
     if (signal.aborted) return;
     const a = document.activeElement as HTMLElement | null;

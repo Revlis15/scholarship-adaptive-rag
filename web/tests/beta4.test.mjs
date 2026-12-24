@@ -46,3 +46,11 @@ test("B02: the privacy text says what the server does with the chosen programme"
   const prompt = read("../src/sarag/domain/answer/prompt.py");
   assert.doesNotMatch(prompt, /programme_id|cycle_id/); // and never written into the LLM prompt
 });
+
+/* B03: the scroll itself is measured in the browser (tests/v3.browser.mjs) */
+test("B03: sending never depends on the reader's scroll position; only the automatic retry does", () => {
+  const ctl = read("app/r3/controller.ts");
+  assert.match(ctl, /const follow = !automatic \|\| readerAtEnd\(\);/);
+  assert.match(ctl, /if \(follow\) requestAnimationFrame\(\(\) => document\.querySelector\("\.pending-turn"\)\?\.scrollIntoView/);
+  assert.doesNotMatch(ctl, /if \(!c\.turns\.length \|\| readerAtEnd\(\)\)/);
+});
