@@ -1,5 +1,0 @@
-﻿config,gas,gas_answerable,gas_abstain_items,faithfulness,citation_support_precision,conflict_acknowledged_rate,vietnamese_usability,false_abstention,missed_abstention,correct_abstention,unsupported_claims,contradicted_claims,answer_claims
-C00,0.4232,0.4056,0.5714,0.8212,0.8266,0.6667,1.8939,8,3,4,19,7,129
-G024,0.4194,0.4014,0.5714,0.8005,0.806,0.6667,1.9091,9,3,4,21,7,125
-G024R,0.4907,0.498,0.4286,0.8447,0.8315,0.3333,1.9545,3,4,3,16,3,121
-ADAPTIVE,0.4874,0.4774,0.5714,0.8615,0.8697,0.6667,1.9545,8,3,4,15,3,119
