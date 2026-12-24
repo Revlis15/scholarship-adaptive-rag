@@ -59,4 +59,8 @@ test("privacy facts match the running configuration", () => {
   assert.ok(page.includes(`tối đa ${LIMITS.threadsPerUser} cuộc trò chuyện`), "thread cap");
   assert.ok(rate.includes("new Date(now - 2 * DAY)") && page.includes("khoảng 2 ngày"), "counter retention");
   assert.ok(page.includes("Free Tier") && page.includes("ai.google.dev/gemini-api/terms"), "Gemini free-tier notice");
+  // The deployed provider (deploy_private.ps1) is the one the page names, with its fallback.
+  const deploy = readFileSync(path.join(WEB_DIR, "../deploy/product/deploy_private.ps1"), "utf8");
+  assert.ok(deploy.includes("SARAG_RAG_GENERATION_LABEL=openai") && deploy.includes("SARAG_GENERATION_FALLBACK_PROVIDER=gemini"), "deployed providers");
+  assert.ok(page.includes("Chat AI dùng OpenAI API") && page.includes("developers.openai.com/api/docs/guides/your-data"), "OpenAI notice");
 });

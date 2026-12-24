@@ -22,7 +22,12 @@ class LLMTimeoutError(Exception):
 
 
 class LLMProviderError(Exception):
-    """The provider refused, failed or returned an unusable transport response."""
+    """The provider refused, failed or returned an unusable transport response. ``maybe_billed``:
+    the call may have been processed (and billed) although no usage was reported."""
+
+    def __init__(self, message: str = "", *, maybe_billed: bool = True) -> None:
+        super().__init__(message)
+        self.maybe_billed = maybe_billed
 
 
 class LLMQuotaError(LLMProviderError):

@@ -164,6 +164,16 @@ class LLMResponse(BaseModel):
     finish_reason: str | None = None
     input_tokens: NonNegativeInt | None = None
     output_tokens: NonNegativeInt | None = None
+    # Provider that produced this text when it can differ from the configured one (fallback).
+    provider: str | None = None
+    # Parts of the counts above, for cost accounting.
+    cached_input_tokens: NonNegativeInt | None = None
+    cache_write_tokens: NonNegativeInt | None = None
+    reasoning_tokens: NonNegativeInt | None = None
+    # Why the free provider answered instead of the paid one; None when it did not.
+    fallback_reason: str | None = None
+    # An earlier attempt of this request may have used tokens that are not counted here.
+    usage_incomplete: bool = False
 
 
 class CitationAnchor(BaseModel):

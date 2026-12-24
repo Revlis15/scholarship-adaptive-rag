@@ -28,7 +28,7 @@ export default function TermsPage() {
 
       <h2>3. Câu trả lời của AI</h2>
       <ul>
-        <li>Câu trả lời của Chat AI do mô hình ngôn ngữ (Google Gemini) viết dựa trên các đoạn trích nguồn. Câu trả lời có thể thiếu, lỗi thời, hiểu sai nguồn hoặc sai.</li>
+        <li>Câu trả lời của Chat AI do mô hình ngôn ngữ (OpenAI, dự phòng là Google Gemini) viết dựa trên các đoạn trích nguồn. Câu trả lời có thể thiếu, lỗi thời, hiểu sai nguồn hoặc sai.</li>
         <li>Số nguồn trong câu trả lời chỉ cho biết đoạn trích có chứa dữ kiện tương ứng. Hãy mở nguồn để tự kiểm tra.</li>
         <li><strong>Trước khi nộp hồ sơ hay ra quyết định, bạn phải đối chiếu với thông báo chính thức</strong> của HUST hoặc đơn vị cấp học bổng. Bạn tự chịu trách nhiệm về quyết định của mình.</li>
       </ul>
@@ -45,7 +45,7 @@ export default function TermsPage() {
         <li>tìm cách vượt giới hạn lượt hỏi, ví dụ dùng công cụ tự động hoặc nhiều tài khoản;</li>
         <li>thu thập dữ liệu hàng loạt;</li>
         <li>tấn công, dò quét hoặc làm gián đoạn hệ thống;</li>
-        <li>dùng Chat AI để tạo nội dung vi phạm pháp luật hoặc chính sách sử dụng của Google Gemini;</li>
+        <li>dùng Chat AI để tạo nội dung vi phạm pháp luật hoặc chính sách sử dụng của OpenAI hoặc Google Gemini;</li>
         <li>nhập thông tin cá nhân nhạy cảm của bạn hoặc của người khác.</li>
       </ul>
       <p>Người vận hành có thể giới hạn hoặc tạm dừng truy cập để bảo vệ hệ thống.</p>

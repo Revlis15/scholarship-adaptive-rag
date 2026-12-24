@@ -108,7 +108,8 @@ export function ragLlm(model: string | null): RagLlm {
 const RAG_LLM_SENT: Record<RagLlm, string> = {
   "test-double": "Câu trả lời do mô hình thử nghiệm (test double) chạy trên máy chủ tạo; máy chủ ScholarLens chỉ được phép tạo câu trả lời ở chế độ này, nên không có dữ liệu nào được gửi tới nhà cung cấp AI bên ngoài.",
   gemini: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới Google Gemini API (gói miễn phí). Với gói miễn phí, Google có thể dùng nội dung được gửi tới để cải thiện sản phẩm của Google. Thông tin tài khoản và email của bạn không được gửi.",
-  openai: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới OpenAI API.",
+  // The API answers this mode with OpenAI and, only when OpenAI is not available, with Gemini.
+  openai: "Để tạo câu trả lời, máy chủ ScholarLens gửi câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới OpenAI API. Theo mặc định, OpenAI không dùng dữ liệu gửi qua API để huấn luyện mô hình. Khi OpenAI không dùng được, cùng nội dung đó được gửi tới Google Gemini API (gói miễn phí); Google có thể dùng nội dung này để cải thiện sản phẩm của Google. Thông tin tài khoản và email của bạn không được gửi.",
   unknown: "Chưa xác minh được mô hình tạo câu trả lời: máy chủ ScholarLens có thể gửi câu hỏi, lịch sử hội thoại và các đoạn trích tìm được tới một nhà cung cấp mô hình ngôn ngữ bên ngoài.",
 };
 /** F-03: the history actually sent (rag-provider.mjs, chat-client.mjs HISTORY, policy.mjs). */
@@ -129,7 +130,7 @@ export function privacyText(backend: ChatBackend, model: string | null): string 
 export function composerSentTo(backend: ChatBackend, model: string | null): string {
   if (backend === "rag") {
     const llm = ragLlm(model);
-    const ext = llm === "gemini" ? "; câu hỏi và đoạn trích được gửi tiếp tới Google Gemini (gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm)" : llm === "openai" ? "; câu hỏi và đoạn trích được gửi tiếp tới OpenAI" : llm === "unknown" ? "; có thể được gửi tiếp tới nhà cung cấp mô hình ngôn ngữ" : "";
+    const ext = llm === "gemini" ? "; câu hỏi và đoạn trích được gửi tiếp tới Google Gemini (gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm)" : llm === "openai" ? "; câu hỏi, lịch sử và đoạn trích được gửi tiếp tới OpenAI, hoặc Google Gemini (gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm) khi OpenAI không dùng được" : llm === "unknown" ? "; có thể được gửi tiếp tới nhà cung cấp mô hình ngôn ngữ" : "";
     return "Câu hỏi được gửi tới máy chủ ScholarLens để tìm trong các nguồn đã lập chỉ mục" + ext + ". Đừng nhập thông tin cá nhân nhạy cảm.";
   }
   if (backend === "synthetic") return "Câu trả lời đến từ synthetic-double (TEST DOUBLE), không gửi tới mô hình AI bên ngoài.";
@@ -198,7 +199,7 @@ export const ERRORS = table<string>({
   PROVIDER_NOT_CONFIGURED: "Chat AI chưa được cấu hình trên máy chủ.",
   PROVIDER_AUTH: "Máy chủ chưa kết nối được tới dịch vụ AI (cấu hình khóa API).",
   PROVIDER_RATE_LIMITED: "Dịch vụ AI đang quá tải hoặc hết hạn mức. Vui lòng thử lại sau ít phút.",
-  PROVIDER_QUOTA_EXHAUSTED: "Chat AI đã dùng hết hạn mức miễn phí của Google Gemini. Bạn vẫn dùng được Khám phá và mở nguồn chính thức; Chat AI hoạt động lại khi hạn mức được làm mới (thường sau nửa đêm giờ Thái Bình Dương).",
+  PROVIDER_QUOTA_EXHAUSTED: "Chat AI đã dùng hết hạn mức của dịch vụ mô hình AI. Bạn vẫn dùng được Khám phá và mở nguồn chính thức; vui lòng thử lại vào ngày mai.",
   PROVIDER_TIMEOUT: "Dịch vụ AI phản hồi quá lâu.",
   PROVIDER_WARMING: "Hệ thống vừa khởi động sau thời gian không hoạt động nên chưa kịp tạo câu trả lời; AI chưa được gọi và câu hỏi không bị tính vào hạn mức AI.",
   PROVIDER_ERROR: "Dịch vụ AI gặp lỗi.",

@@ -505,6 +505,7 @@ class PgRag:
         g = generator.generate(query, turns, pack, budget_tokens, **extra)
         diagnostics["generation_ms"] = round((self._clock() - t2) * 1000, 1)
         diagnostics["prompt_sha256"] = g.prompt_sha256
+        diagnostics["generation"] = {**generator.spec, **g.served_by}
         # Response decision point (F2): every dispatched item and every history dependency must
         # still be allowed, cited or not, or nothing of the answer leaves the API. The provider
         # already received it (not recallable); the usage is still reported for settlement.

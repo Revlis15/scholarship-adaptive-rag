@@ -53,7 +53,7 @@ function providerFailure(status, code) {
   // D2 UAT: after a cold start (~45 s) the model is not called at all; a retry now finds the API warm.
   if (code === "DEADLINE_TOO_SHORT") return new ProviderError("PROVIDER_WARMING", 1);
   if (code === "UPSTREAM_TIMEOUT" || status === 504) return new ProviderError("PROVIDER_TIMEOUT");
-  // The model provider refused for its quota (Gemini Free Tier): said plainly, no retry hint.
+  // No provider could take the call (OpenAI cap or credit, then the Gemini Free Tier quota): said plainly, no retry hint.
   if (code === "UPSTREAM_QUOTA_EXHAUSTED") return new ProviderError("PROVIDER_QUOTA_EXHAUSTED");
   if (code === "BUDGET_TOO_SMALL") return new ProviderError("PROVIDER_INPUT_LIMIT");
   if (status === 401 || status === 403) return new ProviderError("PROVIDER_AUTH");

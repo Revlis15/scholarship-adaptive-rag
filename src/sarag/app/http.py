@@ -428,7 +428,8 @@ def create_app(
             )
         # F-02: the BFF authorises one generation mode (the one its privacy text describes). A
         # different or missing mode is refused here, before retrieval and before any model call.
-        if dispatch.generation != gen.mode:
+        chosen = gen.for_mode(dispatch.generation)
+        if chosen is None:
             log.warning(
                 "trace=%s generation mode mismatch: authorised=%s configured=%s",
                 trace_id,
@@ -479,7 +480,7 @@ def create_app(
                 lambda: pgrag.answer(
                     req.query,
                     history,
-                    gen,
+                    chosen,
                     dispatch.tokens,
                     trace_id,
                     scope,
@@ -496,15 +497,18 @@ def create_app(
         # and model time can be told apart in the logs (cold-start measurements).
         diag = result.get("diagnostics") or {}
         log.info(
-            "trace=%s timings retrieval_ms=%s context_ms=%s generation_ms=%s action=%s reason=%s",
+            "trace=%s timings retrieval_ms=%s context_ms=%s generation_ms=%s action=%s reason=%s"
+            " model=%s fallback=%s",
             trace_id,
             diag.get("retrieval_ms"),
             diag.get("context_ms"),
             diag.get("generation_ms"),
             result.get("action"),
             result.get("reason_code"),
+            (diag.get("generation") or {}).get("model_id"),
+            (diag.get("generation") or {}).get("fallback_reason"),
         )
-        labels = list(LABELS) if gen.llm.spec.backend == "TEST_DOUBLE" else list(LIVE_LABELS)
+        labels = list(LABELS) if chosen.llm.spec.backend == "TEST_DOUBLE" else list(LIVE_LABELS)
         if getattr(pgrag, "synthetic", True) is False:  # a published (owner-approved) index
             labels.remove("SYNTHETIC_ONLY")
         return {"labels": labels, **result}

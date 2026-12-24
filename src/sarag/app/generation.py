@@ -5,9 +5,11 @@ retrieved ``ContextPack`` (``sarag.pipeline.context``) -> prompt ``baseline-grou
 (the extractive test double, or an OpenAI-compatible provider from ``sarag.adapters.llm``) ->
 labels checked against this request's evidence only.
 
-Exactly one provider call per request: the BFF holds one budget reservation for it (V12-SEC-02),
-so there is no repair attempt here; an invalid output is an error and is charged in full by the
-BFF. The output allowance is capped so prompt + output fit the reserved tokens.
+One provider call per request: the BFF holds one budget reservation for it (V12-SEC-02), so there
+is no repair attempt here; an invalid output is an error and is charged in full by the BFF. Only
+the paid provider has a fallback, one call to the free provider when it is not available
+(``sarag.app.llm_budget``). The output allowance is capped so prompt + output fit the reserved
+tokens.
 """
 
 from __future__ import annotations
@@ -56,8 +58,10 @@ class Generated:
     reason: str | None  # ABSTAIN reason when nothing is cited
     input_tokens: int | None
     output_tokens: int | None
-    usage_source: str  # "provider" | "estimate"
+    usage_source: str  # "provider" | "estimate" | "unknown"
     prompt_sha256: str
+    # What really answered: provider, model_id and, after a fallback, its reason.
+    served_by: dict[str, str]
 
 
 def render(question: str, history: Sequence[Mapping[str, str]], pack: ContextPack) -> str:
@@ -100,6 +104,13 @@ class GroundedGenerator:
         self.mode = mode or ("test-double" if test_double else llm.spec.provider)
         if (self.mode == "test-double") != test_double:
             raise ValueError("generation mode does not match the model backend")
+        # Other modes a BFF may authorise on this API (F-02). A web release whose privacy text
+        # names Gemini only signs "gemini": its questions go to Gemini and never to OpenAI.
+        self.alternates: dict[str, GroundedGenerator] = {}
+
+    def for_mode(self, mode: str | None) -> GroundedGenerator | None:
+        """The generator the authorised mode allows; None: refuse before retrieval."""
+        return self if mode == self.mode else self.alternates.get(mode or "")
 
     @property
     def spec(self) -> dict[str, str]:
@@ -144,7 +155,15 @@ class GroundedGenerator:
             raise GenerationError("UPSTREAM_QUOTA_EXHAUSTED") from None
         except LLMProviderError:
             raise GenerationError("MODEL_PROVIDER_ERROR") from None
-        if response.input_tokens is not None and response.output_tokens is not None:
+        served = {
+            "provider": response.provider or self.llm.spec.provider,
+            "model_id": response.model_id,
+        }
+        if response.fallback_reason:
+            served["fallback_reason"] = response.fallback_reason
+        if response.usage_incomplete:
+            used_in, used_out, source = None, None, "unknown"  # the BFF charges in full
+        elif response.input_tokens is not None and response.output_tokens is not None:
             used_in, used_out, source = response.input_tokens, response.output_tokens, "provider"
         elif self.llm.spec.backend == "TEST_DOUBLE":
             used_in, used_out, source = prompt_in, estimate_tokens(response.text), "estimate"
@@ -157,7 +176,7 @@ class GroundedGenerator:
         by_label = {e.label: e for e in pack.evidence}
 
         def done(answer: str | None, cited: list[Evidence], reason: str | None) -> Generated:
-            return Generated(answer, cited, reason, used_in, used_out, source, sha)
+            return Generated(answer, cited, reason, used_in, used_out, source, sha, served)
 
         if parsed.insufficient:
             return done(None, [], "MODEL_REPORTED_INSUFFICIENT")
@@ -174,12 +193,15 @@ class GroundedGenerator:
 
 def configured_generator(env: Mapping[str, str] | None = None) -> GroundedGenerator | None:
     """``SARAG_GENERATION_PROVIDER``: ``test-double`` (no network), ``gemini`` or ``openai``
-    (``sarag.adapters.llm``, each behind its own opt-in); unset means no generation endpoint."""
+    (``sarag.adapters.llm``, each behind its own opt-in); unset means no generation endpoint.
+    ``openai`` is paid: it needs both USD caps and the shared ledger, and may name ``gemini`` in
+    ``SARAG_GENERATION_FALLBACK_PROVIDER``."""
     env = os.environ if env is None else env
     name = env.get("SARAG_GENERATION_PROVIDER", "")
     if not name:
         return None
     llm: LLMPort
+    fallback: LLMPort | None = None
     if name == "test-double":
         llm = ExtractiveTestLLM()
     else:
@@ -189,11 +211,37 @@ def configured_generator(env: Mapping[str, str] | None = None) -> GroundedGenera
         if provider is None:
             raise AssertionError()
         llm = provider
+        if name == "openai":
+            llm, fallback = _paid(env, provider)
     out = int(env.get("SARAG_GENERATION_MAX_OUTPUT_TOKENS", "400"))
     timeout = float(env.get("SARAG_GENERATION_TIMEOUT_S", "20"))
     if not 64 <= out <= 4000 or not 1 <= timeout <= 25:
         raise ValueError("generation limits out of range")
-    return GroundedGenerator(llm, max_output_tokens=out, timeout_s=timeout, mode=name)
+    generator = GroundedGenerator(llm, max_output_tokens=out, timeout_s=timeout, mode=name)
+    if fallback is not None:
+        generator.alternates["gemini"] = GroundedGenerator(
+            fallback, max_output_tokens=out, timeout_s=timeout, mode="gemini"
+        )
+    return generator
+
+
+def _paid(env: Mapping[str, str], primary: LLMPort) -> tuple[LLMPort, LLMPort | None]:
+    from sarag.adapters.llm import OPENAI_PRICES, configured_generation_provider
+    from sarag.app.llm_budget import FallbackLLM, PgSpendLedger, SpendCaps
+
+    url = env.get("SARAG_REPLAY_DATABASE_URL")
+    try:
+        caps = SpendCaps.usd(float(env["OPENAI_DAILY_USD_CAP"]), float(env["OPENAI_TOTAL_USD_CAP"]))
+    except (KeyError, ValueError):
+        raise ValueError("a paid provider needs OPENAI_DAILY_USD_CAP and _TOTAL_USD_CAP") from None
+    if not url:
+        raise ValueError("a paid provider needs the shared spend ledger")
+    other = env.get("SARAG_GENERATION_FALLBACK_PROVIDER", "")
+    if other not in ("", "gemini"):
+        raise ValueError("only the free provider can be a fallback")
+    fallback = configured_generation_provider(env, name="gemini") if other else None
+    price = OPENAI_PRICES[primary.spec.model_id]
+    return FallbackLLM(primary, fallback, PgSpendLedger(url, caps), price), fallback
 
 
 def public_usage(g: Generated) -> dict[str, Any]:

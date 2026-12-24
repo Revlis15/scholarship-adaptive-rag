@@ -37,8 +37,11 @@ export default function PrivacyPage() {
         hóa và hết hạn sau 8 giờ.
       </p>
 
-      <h2>4. Dữ liệu gửi tới Google Gemini</h2>
-      <p>Chat AI dùng Google Gemini API ở gói miễn phí (Free Tier) để viết câu trả lời. Với mỗi câu hỏi, máy chủ ScholarLens gửi tới Gemini:</p>
+      <h2>4. Dữ liệu gửi tới OpenAI và Google Gemini</h2>
+      <p>
+        Chat AI dùng OpenAI API để viết câu trả lời. Khi OpenAI không dùng được hoặc ngân sách đã hết, hệ thống chuyển sang
+        Google Gemini API ở gói miễn phí (Free Tier). Với mỗi câu hỏi, máy chủ ScholarLens gửi tới nhà cung cấp mô hình:
+      </p>
       <ul>
         <li>câu hỏi của bạn;</li>
         <li>một số lượt trao đổi gần nhất trong cùng cuộc trò chuyện;</li>
@@ -46,7 +49,13 @@ export default function PrivacyPage() {
       </ul>
       <p>Tên, email và tài khoản của bạn không được gửi kèm.</p>
       <p>
-        Theo điều khoản của Gemini API cho dịch vụ miễn phí, Google có thể dùng nội dung gửi tới API và câu trả lời để cung
+        <strong>OpenAI:</strong> theo mặc định, OpenAI không dùng dữ liệu gửi qua API để huấn luyện mô hình, và có thể giữ nhật
+        ký chống lạm dụng, gồm câu hỏi và câu trả lời, tối đa 30 ngày hoặc lâu hơn khi pháp luật yêu cầu hay để ngăn tác hại. ScholarLens yêu cầu OpenAI không lưu câu trả lời để truy
+        xuất lại. Xem{" "}
+        <a href="https://developers.openai.com/api/docs/guides/your-data" rel="noopener noreferrer" target="_blank">cách OpenAI xử lý dữ liệu API</a>.
+      </p>
+      <p>
+        <strong>Google Gemini:</strong> theo điều khoản của Gemini API cho dịch vụ miễn phí, Google có thể dùng nội dung gửi tới API và câu trả lời để cung
         cấp, cải thiện và phát triển sản phẩm. Người đánh giá của Google có thể đọc nội dung này sau khi nó được tách khỏi tài
         khoản và khóa API. Vì vậy, <strong>đừng nhập thông tin cá nhân nhạy cảm hoặc bí mật vào Chat AI</strong>, chẳng hạn
         số giấy tờ tùy thân, điểm số kèm danh tính hay thông tin sức khỏe. Xem{" "}
@@ -59,7 +68,7 @@ export default function PrivacyPage() {
         <li>Giới hạn lượt hỏi và ngân sách sử dụng mô hình để dịch vụ không bị lạm dụng.</li>
         <li>Vận hành và khắc phục sự cố.</li>
       </ul>
-      <p>ScholarLens không bán dữ liệu, không dùng dữ liệu cho quảng cáo và không chia sẻ cho bên khác ngoài các dịch vụ hạ tầng nêu ở mục 6 và Google Gemini ở mục 4.</p>
+      <p>ScholarLens không bán dữ liệu, không dùng dữ liệu cho quảng cáo và không chia sẻ cho bên khác ngoài các dịch vụ hạ tầng nêu ở mục 6 và các nhà cung cấp mô hình ở mục 4.</p>
 
       <h2>6. Nơi lưu trữ và thời hạn lưu giữ</h2>
       <p>Dữ liệu được lưu trên Google Cloud, khu vực Singapore (<code>asia-southeast1</code>).</p>
@@ -100,7 +109,7 @@ export default function PrivacyPage() {
       </ul>
       <p>
         Dữ liệu đã xóa có thể còn trong các bản sao lưu nêu ở mục 6 đến khi bản sao lưu đó hết hạn hoặc bị xóa. Nội dung đã
-        gửi tới Google Gemini nằm ngoài khả năng xóa của ScholarLens.
+        gửi tới OpenAI hoặc Google Gemini nằm ngoài khả năng xóa của ScholarLens.
       </p>
 
       <h2>8. Bảo mật và giới hạn</h2>

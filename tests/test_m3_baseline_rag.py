@@ -231,10 +231,10 @@ def test_configured_generation_provider_is_explicit_and_uses_the_existing_port()
         seen[0].full_url
         == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     )
-    # GCP product release (§5): only the Gemini adapter is enabled; OpenAI stays off even opted in.
-    with pytest.raises(ValueError, match="disabled"):
-        configured_generation_provider({**env, "SARAG_GENERATION_PROVIDER": "openai"})
-    # The OpenAI request shape is kept for the adapter contract (direct adapter, not the registry).
+    # Owner decision of 24/12/2026: OpenAI is enabled, through the Responses adapter only (tests:
+    # test_openai_provider.py). The chat-completions shape is kept for the adapter contract.
+    paid = configured_generation_provider({**env, "SARAG_GENERATION_PROVIDER": "openai"})
+    assert paid is not None and type(paid).__name__ == "OpenAIResponsesLLM"
     direct = OpenAICompatibleLLM(
         base_url="https://api.openai.com/v1", model_id="gpt-6-luna", model_version="gpt-6-luna",
         api_key="fake", provider="openai", transport=transport,
@@ -268,7 +268,8 @@ def test_provider_quota_is_reported_never_retried() -> None:
         llm.generate(_request())
     assert calls == [1]
     assert PROVIDERS["gemini"].retries == 0 and PROVIDERS["gemini"].fallback is None
-    assert PROVIDERS["gemini"].spending_limit_usd == 0.0 and not PROVIDERS["openai"].enabled
+    assert PROVIDERS["gemini"].spending_limit_usd == 0.0
+    assert PROVIDERS["openai"].retries == 0 and PROVIDERS["openai"].fallback == "gemini"
 
 
 @pytest.mark.contract("PC19", "ER18", "M3")

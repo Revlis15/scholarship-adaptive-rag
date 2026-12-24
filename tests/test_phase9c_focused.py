@@ -957,6 +957,7 @@ def test_bootstrap_and_upgrade_keep_the_authority_separate(
         "0006_seal_binding_verification.sql",
         "0007_exact_object_key.sql",
         "0008_seal_run_binding.sql",
+        "0009_llm_spend.sql",
     ]
     check = (
         "SELECT has_table_privilege(%(rag)s, 'rag.seal_approvals',"
@@ -1934,6 +1935,7 @@ def test_approvals_recorded_before_0006_no_longer_seal(
         "0006_seal_binding_verification.sql",
         "0007_exact_object_key.sql",
         "0008_seal_run_binding.sql",
+        "0009_llm_spend.sql",
     ]
     assert _seal_error(db, "ix", sets) == "SL403 DENY_APPROVAL_MISSING"
     with pytest.raises(AdmissionDenied) as denied:

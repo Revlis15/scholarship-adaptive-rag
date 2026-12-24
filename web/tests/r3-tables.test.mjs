@@ -337,6 +337,9 @@ test("privacy text follows the configured RAG generation provider and never over
   // A real LLM behind the API: question, history and evidence reach the provider, and the text says so.
   assert.match(privacyText("rag", "adaptive-rag/gemini"), /câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới Google Gemini API/);
   assert.match(privacyText("rag", "adaptive-rag/openai"), /OpenAI API/);
+  // The openai mode may fall back to the Gemini free tier: both are disclosed wherever it is.
+  assert.match(privacyText("rag", "adaptive-rag/openai"), /Google Gemini API \(gói miễn phí\)/);
+  assert.match(composerSentTo("rag", "adaptive-rag/openai"), /OpenAI, hoặc Google Gemini/);
   assert.match(privacyText("rag", "adaptive-rag/api"), /Chưa xác minh được mô hình/);
   assert.match(privacyText("rag", "adaptive-rag/api"), /có thể gửi/);
   assert.doesNotMatch(privacyText("rag", "adaptive-rag/api"), /không có dữ liệu nào được gửi/);

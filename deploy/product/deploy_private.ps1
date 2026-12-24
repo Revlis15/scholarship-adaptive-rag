@@ -34,12 +34,16 @@ if ($Service -eq "api") {
     "SARAG_RAG_INDEX_ID=$Index", "SARAG_RAG_PUBLICATION_APPROVED_INDEX=$Index@$IndexIdentity",
     "SARAG_RAG_HISTORY_INDEXES=$HistoryIndexes",
     "SARAG_RAG_PIPELINE=/opt/sl/pipeline.json", "SARAG_RAG_PRELOAD=1",
-    # Gemini: primary model; the fallback gemini-3.1-flash-lite is a manual switch of this value.
-    "SARAG_GENERATION_PROVIDER=gemini", "GEMINI_MODEL=gemini-3.5-flash-lite", "GEMINI_FREE_TIER_VERIFIED=1",
-    "SARAG_GENERATION_MAX_OUTPUT_TOKENS=400", "SARAG_GENERATION_TIMEOUT_S=20",
+    # OpenAI (paid, Standard tier) answers; hard USD caps in replay.llm_spend, reserved before each
+    # call. A web revision that signs "gemini" gets Gemini only, never OpenAI.
+    "SARAG_GENERATION_PROVIDER=openai", "OPENAI_ENABLED=true", "OPENAI_MODEL=gpt-6-luna",
+    "OPENAI_REASONING_EFFORT=none", "OPENAI_DAILY_USD_CAP=0.05", "OPENAI_TOTAL_USD_CAP=1.50",
+    # Gemini Free Tier: only when OpenAI is not available or a cap is reached.
+    "SARAG_GENERATION_FALLBACK_PROVIDER=gemini", "GEMINI_MODEL=gemini-3.5-flash-lite", "GEMINI_FREE_TIER_VERIFIED=1",
+    "SARAG_GENERATION_MAX_OUTPUT_TOKENS=1024", "SARAG_GENERATION_TIMEOUT_S=25",
     "SARAG_RATE_PER_MINUTE=30", "SARAG_TESTERS=chat@bff.internal", "SARAG_GIT_COMMIT=$Commit"
   )
-  $secrets = "SARAG_RAG_DATABASE_URL=r2-api-database-url:1;SARAG_RAG_HISTORY_DATABASE_URL_MAIN=api-database-url:1;SARAG_REPLAY_DATABASE_URL=api-replay-database-url:1;SARAG_API_ASSERTION_KEY=api-assertion-key:1;GEMINI_API_KEY=gemini-api-key:2"
+  $secrets = "SARAG_RAG_DATABASE_URL=r2-api-database-url:1;SARAG_RAG_HISTORY_DATABASE_URL_MAIN=api-database-url:1;SARAG_REPLAY_DATABASE_URL=api-replay-database-url:1;SARAG_API_ASSERTION_KEY=api-assertion-key:1;GEMINI_API_KEY=gemini-api-key:2;OPENAI_API_KEY=openai-api-key:2"
   $flags = @(
     "--service-account=sl-api-run@$Project.iam.gserviceaccount.com",
     # API only. On the web service gcloud would remove the allUsers invoker binding of the public
@@ -60,8 +64,8 @@ if ($Service -eq "api") {
     "CHAT_USER_PER_MINUTE=4", "CHAT_USER_PER_DAY=20", "CHAT_GUEST_PER_MINUTE=4", "CHAT_GUEST_PER_DAY=30",
     "CHAT_GUEST_GLOBAL_PER_DAY=50", "CHAT_GLOBAL_INFLIGHT=2", "CHAT_DAILY_TOKEN_BUDGET=150000",
     # The product pipeline sends up to 8 x 1200-character chunks: ~5300 tokens of evidence.
-    "CHAT_RAG_CONTEXT_TOKENS=5600",
-    "SARAG_RAG_PRINCIPAL=chat@bff.internal", "SARAG_RAG_GENERATION_LABEL=gemini", "SARAG_GIT_COMMIT=$Commit"
+    "CHAT_RAG_CONTEXT_TOKENS=5600", "CHAT_MAX_OUTPUT_TOKENS=1024",
+    "SARAG_RAG_PRINCIPAL=chat@bff.internal", "SARAG_RAG_GENERATION_LABEL=openai", "SARAG_GIT_COMMIT=$Commit"
   )
   $secrets = "SARAG_DATABASE_URL=web-database-url:1;NEXTAUTH_SECRET=nextauth-secret:1;SARAG_API_ASSERTION_KEY=api-assertion-key:1;GOOGLE_CLIENT_SECRET=google-client-secret:3"
   $flags = @(

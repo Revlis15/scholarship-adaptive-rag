@@ -293,6 +293,8 @@ def bootstrap_runtime_roles(
                 statements += [
                     ("GRANT USAGE ON SCHEMA replay TO {}", (replay_role,)),
                     ("GRANT SELECT, INSERT, DELETE ON replay.assertions TO {}", (replay_role,)),
+                    # The USD ledger of the paid provider: no DELETE, spending cannot be erased.
+                    ("GRANT SELECT, INSERT, UPDATE ON replay.llm_spend TO {}", (replay_role,)),
                 ]
             if approver_role:
                 # The seal approval authority: read the revocations, append approvals. Nothing
