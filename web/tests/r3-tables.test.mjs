@@ -333,7 +333,9 @@ test("privacy text follows the configured RAG generation provider and never over
   assert.match(td, /không có dữ liệu nào được gửi tới nhà cung cấp AI bên ngoài/);
   assert.match(td, /tối đa sáu tin nhắn gần nhất, mỗi tin nhắn tối đa 1\.500 ký tự/); // F-03
   assert.doesNotMatch(td, /sáu lượt/);
-  assert.match(td, /không được chuyển tới bước tìm kiếm hay mô hình/);
+  // beta.4 B02: the old sentence denied that the programme reaches retrieval, which PFR-01 made false.
+  assert.match(td, /mã chương trình và kỳ tuyển cũng được gửi tới máy chủ ScholarLens để chỉ tìm trong tài liệu/);
+  assert.doesNotMatch(td, /không được chuyển tới bước tìm kiếm/);
   // A real LLM behind the API: question, history and evidence reach the provider, and the text says so.
   assert.match(privacyText("rag", "adaptive-rag/gemini"), /câu hỏi, lịch sử hội thoại nói trên và các đoạn trích tìm được tới Google Gemini API/);
   assert.match(privacyText("rag", "adaptive-rag/openai"), /OpenAI API/);

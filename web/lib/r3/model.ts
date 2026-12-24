@@ -118,12 +118,13 @@ const RAG_LLM_SENT: Record<RagLlm, string> = {
 export const HISTORY_TEXT = "Tối đa sáu tin nhắn gần nhất, mỗi tin nhắn tối đa 1.500 ký tự.";
 const SENSITIVE = "Đừng nhập thông tin cá nhân nhạy cảm (GPA, số giấy tờ, địa chỉ…).";
 /** Where a question goes, per backend: the Help privacy section (full) and the composer help (short).
- *  Must follow the real data path: /api/chat → rag-provider.mjs sends {query, history ≤ 6} to the
- *  API, which puts question, history and evidence into one LLMPort call; the programme is not sent. */
+ *  Must follow the real data path: /api/chat → rag-provider.mjs sends {query, history ≤ 6, scope} to
+ *  the API. The scope (programme and cycle IDs) limits retrieval (product_scope.py); the LLM call gets
+ *  the question, the history and the evidence, never the scope IDs (domain/answer/prompt.py). */
 export function privacyText(backend: ChatBackend, model: string | null): string {
   if (backend === "rag") {
     return "Câu hỏi của bạn và lịch sử hội thoại (" + HISTORY_TEXT.toLowerCase().replace(/\.$/, "") + ") được gửi tới máy chủ ScholarLens (dịch vụ riêng, không công khai) để tìm trong các nguồn đã lập chỉ mục. " +
-      RAG_LLM_SENT[ragLlm(model)] + " Chương trình đang chọn không được chuyển tới bước tìm kiếm hay mô hình. " + SENSITIVE;
+      RAG_LLM_SENT[ragLlm(model)] + " Nếu bạn chọn chương trình, mã chương trình và kỳ tuyển cũng được gửi tới máy chủ ScholarLens để chỉ tìm trong tài liệu của chương trình đó. Mô hình AI không nhận mã này. " + SENSITIVE;
   }
   if (backend === "synthetic") return "Câu trả lời do synthetic-double (TEST DOUBLE) tạo ngay trên máy chủ ScholarLens; câu hỏi không được gửi tới mô hình AI bên ngoài. " + SENSITIVE;
   if (backend === "gemini") return "Câu hỏi của bạn, lịch sử hội thoại (" + HISTORY_TEXT.toLowerCase().replace(/\.$/, "") + ") và thông tin công khai của chương trình, kỳ tuyển đang chọn được máy chủ ScholarLens gửi tới Google Gemini API để tạo câu trả lời. " + SENSITIVE;
@@ -139,8 +140,8 @@ export function composerSentTo(backend: ChatBackend, model: string | null): stri
   if (backend === "gemini") return "Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm.";
   return "AI chạy trên dữ liệu tổng hợp.";
 }
-/** Whether the backend uses the programme scope. Only the Gemini and synthetic providers receive the
- *  programme context (policy.mjs systemFor); the RAG path and /api/ask search every indexed source. */
+/** Whether the backend uses the programme scope: the RAG API limits retrieval to it, the Gemini and
+ *  synthetic providers receive the programme context (policy.mjs systemFor); /api/ask ignores it. */
 export const scopeReachesBackend = (backend: ChatBackend) => backend === "gemini" || backend === "synthetic" || backend === "rag";
 /** F-01: what the programme picker is called and says. Where the backend does not use it (R3,
  *  /api/ask) it is only a reference for the HUST pointers, and the UI says so; the RAG API limits

@@ -6,7 +6,7 @@
 // (7 automated). Change the text when the system changes, not the other way round.
 import Link from "next/link";
 
-export const LEGAL_UPDATED = "19/12/2026";
+export const LEGAL_UPDATED = "24/12/2026";
 
 /** No contact channel has been confirmed by the owner yet; the pages say so instead of inventing one. */
 export const LEGAL_CONTACT: string | null = null;

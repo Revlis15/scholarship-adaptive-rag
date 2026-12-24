@@ -47,6 +47,10 @@ export default function PrivacyPage() {
         <li>một số lượt trao đổi gần nhất trong cùng cuộc trò chuyện;</li>
         <li>các đoạn trích từ nguồn đã lập chỉ mục.</li>
       </ul>
+      <p>
+        Nếu bạn chọn một chương trình, mã chương trình và kỳ tuyển được dùng trên máy chủ ScholarLens để chỉ tìm trong tài liệu
+        của chương trình đó. Nhà cung cấp mô hình không nhận mã này.
+      </p>
       <p>Tên, email và tài khoản của bạn không được gửi kèm.</p>
       <p>
         <strong>OpenAI:</strong> theo mặc định, OpenAI không dùng dữ liệu gửi qua API để huấn luyện mô hình, và có thể giữ nhật

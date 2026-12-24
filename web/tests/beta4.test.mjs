@@ -36,3 +36,13 @@ test("B01: a source ID is never the title, for every index source, approved or n
     assert.equal(citationTitle({ source_label: id }, { [id]: { title: "Tên đã duyệt" } }), "Tên đã duyệt", id);
   }
 });
+
+/* B02: the statement follows the code on both sides of the API */
+test("B02: the privacy text says what the server does with the chosen programme", () => {
+  const model = read("lib/r3/model.ts"), page = read("app/privacy/page.tsx");
+  assert.doesNotMatch(model, /Chương trình đang chọn không được chuyển tới bước tìm kiếm/);
+  for (const text of [model, page]) assert.match(text, /không nhận mã này, chỉ nhận các đoạn trích tìm được/);
+  assert.match(read("lib/chat/rag-provider.mjs"), /programme_id/); // the scope is sent to the API
+  const prompt = read("../src/sarag/domain/answer/prompt.py");
+  assert.doesNotMatch(prompt, /programme_id|cycle_id/); // and never written into the LLM prompt
+});
