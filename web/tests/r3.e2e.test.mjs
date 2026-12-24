@@ -173,6 +173,23 @@ test("no access-carrying link is in any deployed build file, server chunks and s
   }
 });
 
+// beta.4: the acceptance server (tests/local-server.mjs) has account switches and stored answers.
+// None of it, and no fictional dataset, may be part of what is deployed.
+test("the build holds no acceptance server, stored or sample answer, test account or synthetic dataset", () => {
+  const root = path.join(WEB_DIR, ".next");
+  const synthetic = JSON.parse(fs.readFileSync(path.join(WEB_DIR, "content/dev_synthetic/data.json"), "utf8")).programmes.map((p) => p.name);
+  const markers = ["/__local", "sl_local", "x-survey", "[[quota]]", "[[slow]]", "câu trả lời mẫu, dùng để kiểm tra", "Sinh viên mẫu", "sinhvien@example", "quantri@example",
+    "tests/local-server", "createSyntheticDouble", ...synthetic];
+  assert.ok(synthetic.length > 0);
+  const files = fs.readdirSync(root, { recursive: true }).map(String)
+    .filter((rel) => rel !== "cache" && !rel.startsWith(`cache${path.sep}`))
+    .map((rel) => path.join(root, rel)).filter((f) => fs.statSync(f).isFile() && !f.endsWith(".woff2"));
+  for (const file of files) {
+    const text = fs.readFileSync(file, "utf8");
+    for (const m of markers) assert.ok(!text.includes(m), `${m} in ${path.relative(WEB_DIR, file)}`);
+  }
+});
+
 // The RSC payload escapes quotes, so it is read back as plain JSON text before matching.
 const urlInPayload = (html, id) => {
   const m = new RegExp(`"id":"${id}".*?"url":(null|"[^"]*")`).exec(html.replaceAll('\\"', '"'));

@@ -266,14 +266,266 @@ def errors_keep_the_question(x):
     x.no_page_scroll()
 
 
+def focus(p):
+    return p.evaluate("(e=>e.id||e.dataset.a||e.className||e.tagName)(document.activeElement)")
+
+
+@test
+def retry_keeps_the_question_and_programme(x):
+    p = x.open(hash="#/chat?p=HUST-007")
+    sent = []
+    p.on("request", lambda r: sent.append(r.post_data_json) if r.url.endswith("/api/chat") else None)
+    x.ask("[[quota]] Hồ sơ cần nộp?", 0)
+    stamp = p.locator(".turn .turn-scope").first.inner_text()
+    # The programme changes and a draft is started; the retry uses neither.
+    p.evaluate("location.hash='#/chat?p=HUST-048'")
+    p.wait_for_timeout(150)
+    p.fill("#chat-input", "Bản nháp")
+    p.click('[data-a="retry"]')
+    p.locator(".err").nth(1).wait_for(state="attached")
+    assert [(b["message"], b["programmeId"]) for b in sent] == [("[[quota]] Hồ sơ cần nộp?", "HUST-007")] * 2, sent
+    assert p.input_value("#chat-input") == "Bản nháp" and "p=HUST-048" in p.url
+    assert p.locator(".turn .turn-scope").first.inner_text() == stamp, "an earlier question keeps its programme"
+    assert p.locator('[data-a="retry"]').count() == 1 and "Đã thử lại" in p.locator(".err").first.inner_text(), "one retry per failure"
+    # A change while the answer is on its way does not move the answer either.
+    p.fill("#chat-input", "[[slow]] Hạn nộp?")
+    p.press("#chat-input", "Enter")
+    p.wait_for_selector(".pending-turn")
+    p.evaluate("location.hash='#/chat?p=HUST-007'")
+    p.locator(".turn .answer").first.wait_for(state="attached")
+    assert sent[2]["programmeId"] == "HUST-048" and "NCKU NRSL" in p.locator(".turn .turn-scope").nth(2).inner_text()
+
+
+@test
+def refusals_and_failures_read_as_what_they_are(x):
+    p = x.open()
+    reply = {}
+    p.route("**/api/chat", lambda r: r.fulfill(status=reply["status"], json=reply["body"]))
+    error = lambda code, status=503: {"status": status, "body": {"error": {"code": code, "message": "SECRET-DETAIL", "trace_id": None}}}
+    cases = [("RATE_LIMITED", 429), ("BUDGET_EXHAUSTED", 429), ("PROVIDER_RATE_LIMITED", 429), ("PROVIDER_NOT_CONFIGURED", 503), ("PROVIDER_TIMEOUT", 504), ("BUSY", 429), ("UNKNOWN_CODE", 500)]
+    seen = set()
+    for i, (code, status) in enumerate(cases):
+        reply.update(error(code, status))
+        x.ask(f"Câu {code}?", i)
+        t = p.locator(".turn .a").nth(i).inner_text()
+        assert "Không thể trả lời lúc này" in t and "không phải thiếu bằng chứng" in t and "SECRET-DETAIL" not in t and code not in t, t
+        seen.add(t)
+    assert len(seen) >= 4, "the reader is told different things for different causes"
+    # Not an answer: an unlabelled or empty body is a system error, never shown as text.
+    reply.update({"status": 200, "body": {"action": "ANSWER", "answer": "KHÔNG ĐƯỢC HIỂN THỊ", "citations": []}})
+    x.ask("Câu hỏng?", len(cases))
+    assert "Không thể trả lời lúc này" in p.locator(".turn .a").last.inner_text() and "KHÔNG ĐƯỢC HIỂN THỊ" not in p.inner_text("body")
+    # An expired session offers sign-in and does not promise to keep the page.
+    reply.update(error("UNAUTHENTICATED", 401))
+    x.ask("Hết phiên?", len(cases) + 1)
+    last = p.locator(".turn").last
+    assert last.locator('[data-a="signin"]').count() == 1 and "vẫn được giữ" not in last.inner_text()
+
+
+def like_the_sample(p, change):
+    """Lets the real answer through with `change` applied to it."""
+    def handle(route):
+        got = route.fetch()
+        body = got.json()
+        if got.ok:
+            change(body["rag"])
+        route.fulfill(response=got, json=body)
+    p.route("**/api/chat", handle)
+
+
+@test
+def abstention_is_not_an_error(x):
+    p = x.open()
+    like_the_sample(p, lambda b: b.update(action="ABSTAIN", answer=None, reason_code="NO_EVIDENCE", citations=[]))
+    x.ask("Harvard?", 0)
+    t = p.inner_text(".turn .a")
+    assert "Chưa đủ bằng chứng" in t and "Không thể trả lời" not in t and "NO_EVIDENCE" not in t, t
+    assert p.locator('[data-a="retry"], .sources').count() == 0
+
+
+@test
+def two_sources_of_one_announcement(x):
+    p = x.open()
+    names = {"E1": "HUC-001", "E4": "HUC-001", "E2": "H26-A-7EDE69D82B84"}
+
+    def rename(b):
+        for c in b["citations"]:
+            if c["label"] in names:
+                c["source_label"] = c["anchor"]["source_variant_id"] = names[c["label"]]
+    like_the_sample(p, rename)
+    x.ask("Trao đổi hè Tokyo?", 0)
+    rows = [re.sub(r"\s+", " ", t).strip() for t in p.locator(".src-item").all_inner_texts()]
+    name = "Học bổng trao đổi hè 2027 tại Viện Khoa học Tokyo (Nhật Bản)"
+    assert len(rows) == 3 and rows[1].startswith("2, 4 " + name) and rows[2].startswith("3 " + name), rows
+    assert "Cùng thông báo với nguồn 2" in rows[2] and "Cùng thông báo" not in rows[1], rows
+    p.locator(".src-item").nth(2).click()
+    p.wait_for_selector("#dr-title")
+    assert p.inner_text("#dr-title") == "Nguồn 3 trên 4" and "mẫu thứ hai" in p.inner_text(".drawer.evidence"), "each number keeps its own passage"
+
+
+@test
+def unknown_links_open_the_chat_page(x):
+    p = x.open()
+    for h in ("#/constructor", "#/__proto__", "#/nope", "#/chat?p=constructor", "#/detail?p=toString", "#/sources", "#/approval", "#/builds", "#/source?s=HUST-007", "#/chat?p=%E0%A4%A"):
+        x.go(h)
+        want = "Khám phá chương trình" if h.startswith("#/detail") else "Bạn muốn tìm cơ hội nào?"
+        assert p.inner_text("main h1") == want, h
+        assert "Không gian quản trị" not in p.inner_text("body") and p.locator(".admin-ui").count() == 0, h
+
+
+@test
+def focus_follows_the_reader(x):
+    p = x.open()
+    if not x.wide:
+        p.click(".menu-btn")
+        assert focus(p) == "nav-close"
+        p.keyboard.press("Escape")
+        assert focus(p) == "nav-open", focus(p)
+        p.click(".menu-btn")
+    p.locator('.side:visible [data-a="help"]').click()
+    assert focus(p) == "hp-close", focus(p)
+    for _ in range(12):
+        p.keyboard.press("Shift+Tab")
+        assert p.evaluate("!!document.activeElement.closest('[role=dialog]')"), "Tab stays in the open dialog"
+    p.keyboard.press("Escape")
+    p.wait_for_timeout(100)
+    assert p.locator("#hp-title").count() == 0 and focus(p) == "help", focus(p)
+    p.locator('[data-a="nav"][data-arg="explore"]:visible').last.click()
+    p.wait_for_selector("#ex-q")
+    assert p.evaluate("document.activeElement.innerText") == "Khám phá chương trình"
+    # The programme page and back: the same row, at the same place.
+    row = p.locator(".open-programme").nth(20)
+    row.scroll_into_view_if_needed()
+    name, y = row.inner_text(), p.evaluate("scrollY")
+    row.click()
+    p.wait_for_selector(".facts")
+    assert p.evaluate("document.activeElement.innerText") == name and p.evaluate("scrollY") == 0
+    p.click('[data-a="detail-back"]')
+    p.wait_for_selector("#ex-q")
+    assert p.evaluate("document.activeElement.innerText") == name and abs(p.evaluate("scrollY") - y) <= 2
+
+
+@test
+def explore_filters_and_empty_result(x):
+    p = x.open(hash="#/explore")
+    p.fill("#ex-q", "zzzz")
+    assert "Không tìm thấy" in p.inner_text(".empty h2") and p.locator(".prog").count() == 0
+    p.click('.empty [data-a="ex-clear"]')
+    assert p.locator(".prog").count() == 30 and focus(p) == "ex-q" and p.input_value("#ex-q") == ""
+    for chip in p.locator(".tabs .chip").all():
+        chip.click()
+        assert p.locator(".prog").count() == int(chip.inner_text().split()[-1]), chip.inner_text()
+    p.click('[data-a="ex-clear"]')
+    if not x.wide:
+        p.click('[data-a="ex-filters"]')
+    p.select_option("#ex-country", "Nhật Bản")
+    stamps = p.locator(".prog div>.stamp").all_inner_texts()
+    assert stamps and all("Nhật Bản" in s for s in stamps)
+
+
+@test
+def cycle_goes_to_chat_and_is_dropped_with_its_programme(x):
+    p = x.open(hash="#/detail?p=HUST-009")
+    assert "Chọn kỳ tuyển ở trên" in p.inner_text("main"), "no cycle is guessed among several"
+    p.locator('main [data-a="ask"].primary').click()
+    p.wait_for_selector("#chat-input")
+    assert "c=" not in p.url
+    x.go("#/detail?p=HUST-009")
+    p.locator('[data-a="pick-cycle"]').nth(1).click()
+    cycle = re.search(r"c=([\w-]+)", p.url)[1]
+    p.locator('main [data-a="ask"].primary').click()
+    p.wait_for_selector("#chat-input")
+    assert f"c={cycle}" in p.url and p.locator(".prompts button").count() == 3
+    p.click("#scope-toggle")
+    p.select_option("#scope-p", "HUST-003")
+    p.wait_for_timeout(100)
+    assert "p=HUST-003" in p.url and "c=" not in p.url, p.url
+
+
+@test
+def reading_guide_columns_line_up(x):
+    p = x.open(hash="#/detail?p=HUST-048")  # two topics have a second place, whose topic name is hidden
+    lefts = p.evaluate("['.ln .where','.ln .open'].map(q=>[...new Set([...document.querySelectorAll('.ln:not(.docs) '+q.slice(4))].map(e=>Math.round(q.endsWith('open')?e.getBoundingClientRect().right:e.getBoundingClientRect().left)))])")
+    assert [len(v) for v in lefts] == [1, 1], lefts
+    assert not any(t[:1].islower() for t in p.locator(".ln .where").all_inner_texts())
+    x.go()
+    p.click("#scope-toggle")
+    cut = p.evaluate("[...document.querySelectorAll('.scope-panel select')].filter(e=>e.scrollWidth>e.clientWidth+1||e.clientWidth<200).length")
+    assert cut == 0, "a picker is too narrow for its text"
+
+
+@test
+def account_history_continues_and_destructive_steps_ask_first(x):
+    ctx = x.browser.new_context(viewport={"width": x.w, "height": x.h}, locale="vi-VN", has_touch=not x.wide,
+                                extra_http_headers={"x-client": str(x.client), "x-survey": f"account{x.client + 20}"})
+    x.contexts.append(ctx)
+    p = x.open(ctx=ctx)
+    sent = []
+    p.on("request", lambda r: sent.append(r.post_data_json) if r.url.endswith("/api/chat") else None)
+    x.ask("Câu đầu của tài khoản?", 0)
+    assert "history" not in sent[0] and sent[0]["threadId"] is None, sent
+    x.go()
+    x.menu()
+    p.locator('[data-a="hist-thread"]:visible').first.click()
+    p.wait_for_selector(".turn .a")
+    x.ask("Câu tiếp theo?", 1)
+    assert re.fullmatch(r"[0-9a-f-]{36}", sent[1]["threadId"] or ""), sent
+    x.menu()
+    p.locator('[data-a="acct-toggle"]:visible').click()
+    assert p.locator('[data-a="signout"]:visible').count() == 1
+    p.locator('[data-a="acct-delete"]:visible').click()
+    assert focus(p) == "acct-delete-no" and "Không thể hoàn tác" in p.locator(".acct-menu:visible").inner_text()
+    p.keyboard.press("Enter")
+    assert focus(p) == "acct-delete" and p.locator('[data-a="acct-delete-yes"]').count() == 0
+    p.locator('[data-a="hist-clear"]:visible').click()
+    assert "Không thể hoàn tác" in p.locator('.side:visible .confirm').inner_text()
+    p.locator('[data-a="hist-clear-no"]:visible').click()
+    assert p.locator('[data-a="hist-thread"]:visible').count() == 1, "cancel keeps the history"
+    p.locator('[data-a="hist-clear"]:visible').click()
+    with p.expect_response(lambda r: r.url.endswith("/api/threads") and r.request.method == "DELETE") as gone:
+        p.locator('[data-a="hist-clear-yes"]:visible').click()
+    assert gone.value.ok
+    p.wait_for_timeout(200)
+    x.go()
+    x.menu()
+    p.locator(".hist:visible", has_text="Chưa có cuộc trò chuyện nào").wait_for()
+
+
+@test
+def every_page_fits_and_the_read_only_admin_opens(x):
+    p = x.open()
+
+    def fits(at):
+        assert p.evaluate("document.documentElement.scrollWidth-innerWidth") <= 0, "sideways overflow at " + at
+    for h in ("", "#/explore", "#/saved", "#/detail?p=HUST-009", "#/detail?p=HUST-044"):
+        x.go(h)
+        fits(h or "chat")
+    for path in ("/privacy", "/terms"):
+        p.goto(BASE + path)
+        fits(path)
+    ctx = x.browser.new_context(viewport={"width": x.w, "height": x.h}, locale="vi-VN", extra_http_headers={"x-client": str(x.client), "x-survey": "admin"})
+    x.contexts.append(ctx)
+    p = x.open(ctx=ctx)
+    for h, title in (("sources", "nguồn"), ("source?s=DOC-005", "nguồn"), ("approval?s=DOC-005", "Phê duyệt theo phạm vi"), ("builds", "Bản dựng chỉ mục")):
+        x.go("#/" + h)
+        assert title.lower() in p.inner_text("main h1").lower(), h
+        fits(h)
+    x.go("#/approval?s=DOC-005")
+    p.fill("#ap-reason", "Lý do minh họa đủ dài")
+    p.click('[data-form="approval"] button[type=submit]')
+    assert focus(p) == "ap-commit"
+    p.click('[data-a="ap-cancel"]')
+    assert "Chưa ghi nhận quyết định" in p.inner_text("aside [role=status]")
+
+
 def run(spec):
-    name, w, h, client = spec
+    (name, w, h, client), part = spec
     out = []
     with sync_playwright() as pw:
         browser = getattr(pw, name).launch()
         version = browser.version
-        for fn in TESTS:
-            x = Page(browser, w, h, client)
+        for fn in TESTS[part::2]:
+            x = Page(browser, w, h, client + 10 * part)  # its own guest and accounts
             try:
                 fn(x)
                 assert not x.errors, x.errors
@@ -282,7 +534,10 @@ def run(spec):
                 line = traceback.extract_tb(e.__traceback__)[1].lineno if len(traceback.extract_tb(e.__traceback__)) > 1 else 0
                 out.append((fn.__name__, f"line {line}: {str(e)[:400]}"))
             for c in x.contexts:
-                c.close()
+                try:
+                    c.close()
+                except Exception as e:  # an error raised inside a route handler surfaces here
+                    out.append((fn.__name__, f"close: {str(e)[:200]}"))
         browser.close()
     return f"{name} {version} {w}x{h}", out
 
@@ -290,8 +545,8 @@ def run(spec):
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     failed = total = 0
-    with ThreadPoolExecutor(3) as pool:
-        for label, out in pool.map(run, RUNS):
+    with ThreadPoolExecutor(5) as pool:
+        for label, out in pool.map(run, [(spec, part) for spec in RUNS for part in (0, 1)]):
             bad = [(n, e) for n, e in out if e]
             total, failed = total + len(out), failed + len(bad)
             print(f"{label}: {len(out) - len(bad)}/{len(out)}")
