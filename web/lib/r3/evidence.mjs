@@ -87,3 +87,45 @@ export function supportLine(c) {
     ? "Nguồn này ghi nguyên văn: " + s.facts.map(dateWords).join(", ") + "."
     : "Nguồn này không ghi nguyên văn ngày hoặc số nào của câu trả lời.";
 }
+
+const LABEL = /\[(E\d+)\]/g;
+/**
+ * B07: what the reader sees instead of the API's labels. Numbers run 1, 2, 3 in the order the answer
+ * cites them (sources it never cites come last), and passages of one document form one entry. The
+ * API label stays the key everywhere (URL, panel, stored history), so the mapping cannot drift.
+ * @param {string | null} answer
+ * @param {{ label: string, anchor: { source_variant_id: string } }[]} citations
+ */
+export function numberCitations(answer, citations) {
+  const known = new Map(citations.map((c) => [c.label, c]));
+  const order = [...new Set([...(answer ?? "").matchAll(LABEL)].map((m) => m[1]).filter((l) => known.has(l)).concat([...known.keys()]))];
+  const numbers = new Map(order.map((label, i) => [label, i + 1]));
+  const documents = new Map();
+  for (const label of order) {
+    const id = known.get(label).anchor.source_variant_id;
+    if (!documents.has(id)) documents.set(id, []);
+    documents.get(id).push(label);
+  }
+  return { order, numbers, documents: [...documents].map(([id, labels]) => ({ id, labels, first: known.get(labels[0]) })) };
+}
+
+/** The answer as copied: the same numbers as on the page, and with `titles` its list of sources. */
+export function copyText(answer, citations, titles = null) {
+  const { numbers, documents } = numberCitations(answer, citations);
+  const text = (answer ?? "").replace(LABEL, (all, label) => (numbers.has(label) ? `[${numbers.get(label)}]` : all));
+  if (!titles || !documents.length) return text;
+  return text + "\n\nNguồn:\n" + documents.map(({ labels, first }) =>
+    `[${labels.map((l) => numbers.get(l)).join(", ")}] ${citationTitle(first, titles)}` + (first.source?.url ? " – " + first.source.url : "")).join("\n");
+}
+
+/** B08: the excerpt cut at the answer's facts (as the API reports them), for highlighting. */
+export function markFacts(excerpt, facts) {
+  const forms = (facts ?? []).flatMap((f) => {
+    const m = /^(?:(\d{4})|-)-(\d{2})-(\d{2})$/.exec(f);
+    if (!m) return [f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")];
+    const [d, mo] = [`0?${Number(m[3])}`, `0?${Number(m[2])}`];
+    return [m[1] ? `${d}[/.-]${mo}[/.-]${m[1]}|${m[1]}-${m[2]}-${m[3]}` : `${d}[/.-]${mo}`];
+  });
+  if (!forms.length) return [{ text: excerpt, hit: false }];
+  return excerpt.split(new RegExp(`((?<![\\d.,/])(?:${forms.join("|")})(?![\\d/]|[.,]\\d))`)).map((text, i) => ({ text, hit: i % 2 === 1 })).filter((p) => p.text);
+}

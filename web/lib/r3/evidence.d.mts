@@ -5,3 +5,7 @@ export function technicalLocators(refs: unknown[]): string[];
 export function supportedFacts(citations: unknown): string[] | null;
 export function citationNotes(answer: unknown, citations: unknown): string[];
 export function supportLine(c: unknown): string | null;
+type Cited = { label: string; source_label: string; source?: { host?: string | null; url?: string | null; published?: string | null } | null; anchor: { source_variant_id: string } };
+export function numberCitations<C extends Cited>(answer: string | null, citations: readonly C[]): { order: string[]; numbers: Map<string, number>; documents: { id: string; labels: string[]; first: C }[] };
+export function copyText(answer: string | null, citations: readonly Cited[], titles?: Record<string, { title?: string } | undefined> | null): string;
+export function markFacts(excerpt: string, facts: readonly string[] | null | undefined): { text: string; hit: boolean }[];
