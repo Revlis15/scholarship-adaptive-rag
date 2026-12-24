@@ -1,9 +1,7 @@
-// Browser side of the /api/ask BFF. Sends only the question and classifies every outcome so an
-// operational failure can never be shown as ABSTAIN and an unlabelled or malformed answer is
-// never rendered. The shapes follow src/sarag/app/http.py (_public) and
+// The shape an API answer must have before the page renders it (an unlabelled or malformed answer is
+// never shown), and how a citation's locator reads. The shapes follow src/sarag/app/http.py (_public) and
 // src/sarag/domain/answer/models.py (CitationView, CitationAnchor, TypedLocator).
 const ACTIONS = new Set(["ANSWER", "ABSTAIN", "CLARIFY"]);
-const REQUIRED_LABELS = ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK"];
 
 /** Splits answer text around inline citations; odd indexes are the `[E1]` parts. */
 export const INLINE_CITATION = /(\[E\d+\])/g;
@@ -149,13 +147,9 @@ function inlineResolves(answer, citations) {
   return (answer.match(INLINE_CITATION) ?? []).every((part) => known.has(part.slice(1, -1)));
 }
 
-/** The answer shape of the API (/api/v1/ask, and /api/v1/answer inside a chat response). */
-export function validApiAnswer(d, required = REQUIRED_LABELS) {
-  return isRecord(d) && validAnswer(d, required);
-}
-
-function validAnswer(d, required = REQUIRED_LABELS) {
-  if (!ACTIONS.has(d.action) || !validLabels(d.labels, required)) return false;
+/** The answer of /api/v1/answer inside a chat response; `required`: the labels it must carry. */
+export function validApiAnswer(d, required) {
+  if (!isRecord(d) || !ACTIONS.has(d.action) || !validLabels(d.labels, required)) return false;
   if (!(d.answer === null || typeof d.answer === "string")) return false;
   if (!(d.reason_code === null || text(d.reason_code))) return false;
   if (!text(d.trace_id) || !text(d.build_id) || !isRecord(d.diagnostics)) return false;
@@ -163,65 +157,6 @@ function validAnswer(d, required = REQUIRED_LABELS) {
   if (!distinct(d.citations.map((c) => c.label)) || !distinct(d.citations.map((c) => c.anchor.citation_id))) return false;
   if (d.action !== "ANSWER") return true;
   return typeof d.answer === "string" && d.answer.trim().length > 0 && d.citations.length > 0 && inlineResolves(d.answer, d.citations);
-}
-
-/**
- * @param {number} status
- * @param {unknown} body parsed JSON, or undefined when the body was not JSON
- * @param {string | null} [retryAfter]
- */
-export function classifyResponse(status, body, retryAfter = null) {
-  const data = /** @type {any} */ (body);
-  if (data && typeof data === "object" && data.error && typeof data.error.code === "string") {
-    return {
-      kind: "error",
-      code: data.error.code,
-      message: typeof data.error.message === "string" ? data.error.message : "",
-      traceId: typeof data.error.trace_id === "string" ? data.error.trace_id : null,
-      status,
-      retryAfter,
-    };
-  }
-  if (status === 200 && isRecord(data) && validAnswer(data)) return { kind: "answer", answer: data };
-  return {
-    kind: "error",
-    code: "BAD_RESPONSE",
-    message: "unexpected response",
-    traceId: null,
-    status,
-    retryAfter: null,
-  };
-}
-
-/**
- * @param {string} query the question only: identity and scope are never sent
- * @param {typeof fetch} [fetchImpl]
- */
-export async function askBackend(query, fetchImpl = fetch) {
-  let response;
-  try {
-    response = await fetchImpl("/api/ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query }),
-    });
-  } catch {
-    return {
-      kind: "error",
-      code: "NETWORK",
-      message: "network error",
-      traceId: null,
-      status: 0,
-      retryAfter: null,
-    };
-  }
-  let body;
-  try {
-    body = await response.json();
-  } catch {
-    body = undefined;
-  }
-  return classifyResponse(response.status, body, response.headers.get("retry-after"));
 }
 
 const UNKNOWN_LOCATION = "không rõ";

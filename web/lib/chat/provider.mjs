@@ -230,8 +230,3 @@ export function getChatProvider(env = process.env) {
   if (env.CHAT_PROVIDER === "synthetic-double") return profileProvider(env);
   return null;
 }
-
-/** Which chat the UI runs: the v1.2 provider chat, or the R3 synthetic backend through /api/ask. */
-export function chatMode(env = process.env) {
-  return !env.CHAT_PROVIDER || env.CHAT_PROVIDER === "r3" ? "r3" : "provider";
-}

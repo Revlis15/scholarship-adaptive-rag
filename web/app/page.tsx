@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { currentViewer, isAdminPreview } from "@/lib/auth";
-import { chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
+import { getChatProvider } from "@/lib/chat/provider.mjs";
 import { CONTENT_PROFILE } from "@/lib/r3/content";
 import { PublicationUnavailable, loadSnapshot, pendingSnapshot } from "@/lib/r3/snapshot";
 import type { Snapshot } from "@/lib/r3/model";
@@ -30,8 +30,7 @@ export default async function Home({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
   const signinProblem = sp.signin === "unavailable" ? "unavailable" : sp.error === "AccessDenied" ? "denied" : typeof sp.error === "string" ? "failed" : null;
   const loginAvailable = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && db);
-  const mode = chatMode();
-  const provider = mode === "provider" ? getChatProvider() : null;
+  const provider = getChatProvider();
   // V12-SEC-01: without a valid (and, when deployed, owner-approved) publication manifest, no
   // HUST metadata is sent to a non-admin visitor at all.
   let snapshot: Snapshot;
@@ -51,7 +50,7 @@ export default async function Home({ searchParams }: { searchParams: Search }) {
       viewer={viewer ? { name: viewer.name, email: viewer.email, avatarUrl: viewer.avatarUrl } : null}
       isAdmin={isAdmin}
       loginAvailable={loginAvailable}
-      chat={{ mode, model: provider?.model ?? null }}
+      chat={{ model: provider?.model ?? null }}
       initialSaved={saved}
       syntheticData={(CONTENT_PROFILE as string) !== "hust"}
       signinProblem={signinProblem}

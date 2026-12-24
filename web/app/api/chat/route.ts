@@ -1,7 +1,7 @@
 // v1.2 Chat API: public (guests allowed), CSRF-checked, rate-limited and budgeted in Postgres, and
 // served by the configured ChatProvider: GeminiDirect, or (Phase 8, CHAT_PROVIDER=rag) the unified
 // RAG path through the private FastAPI (lib/chat/rag-provider.mjs), inside the same V12-SEC-02
-// chain. /api/ask and its {query} contract are unchanged (extractive, no model call).
+// chain.
 //
 // POST /api/chat  { message, threadId?, programmeId?, cycleId?, history? }
 //   200 { provider, model, labels, answer, truncated, threadId, saved }
@@ -13,7 +13,7 @@ import { CHAT_LIMITS, parseChatRequest, programmeContext, systemFor, trimHistory
 import { labelsFor } from "@/lib/chat/provenance.mjs";
 import { dependenciesOf, historyFor } from "@/lib/chat/answer-provenance.mjs";
 import { signGuestRef, verifyGuestRef } from "@/lib/chat/guest-ref.mjs";
-import { ProviderError, chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
+import { ProviderError, getChatProvider } from "@/lib/chat/provider.mjs";
 import { NOTICE_HEADER, disclosedEnv, publicAnswer } from "@/lib/chat/rag-provider.mjs";
 import { publicSnapshot } from "@/lib/r3/snapshot";
 import { fail, jsonBody, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.ok) return fail(422, parsed.code, parsed.message);
   const req = parsed.value;
 
-  const provider = chatMode() === "provider" ? getChatProvider(disclosedEnv(process.env, request.headers.get(NOTICE_HEADER))) : null;
+  const provider = getChatProvider(disclosedEnv(process.env, request.headers.get(NOTICE_HEADER)));
   if (!provider) return fail(503, "PROVIDER_NOT_CONFIGURED", "the chat provider is not configured");
   const quota = geminiQuota();
   // The Gemini quota applies to Gemini only (the synthetic test double makes no external call).

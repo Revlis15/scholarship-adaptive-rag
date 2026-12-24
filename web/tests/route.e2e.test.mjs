@@ -1,8 +1,9 @@
-// End-to-end test of the real /api/ask route on the built app (`next start`, production).
+// End-to-end test of the origin check of /api/chat on the built app (`next start`, production).
 // Requests reach the server at http://127.0.0.1 while NEXTAUTH_URL is a public https site,
 // i.e. the server-side request origin differs from the browser origin, as behind Netlify.
-// Requires `npm run build` first. No Google secrets, no backend: an accepted origin stops at
-// the session check (401), which shows the CSRF check passed and auth is still enforced.
+// Requires `npm run build` first. No Google secrets, no chat provider: an accepted origin
+// stops at the provider check (503 PROVIDER_NOT_CONFIGURED), which shows the CSRF check passed.
+// (beta.4 B13: these checks ran on /api/ask, which is removed; both routes share originGuard.)
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -22,7 +23,7 @@ async function startServer(port, extraEnv) {
     NEXTAUTH_SECRET: "test-only-nextauth-secret-0123456789abcdef",
     GOOGLE_CLIENT_ID: "test-client-id",
     GOOGLE_CLIENT_SECRET: "test-client-secret",
-    SARAG_ALLOWED_EMAILS: "tester@example.com",
+    CHAT_PROVIDER: undefined,
     SARAG_API_URL: "http://127.0.0.1:9", // never reached in these tests
     SARAG_API_ASSERTION_KEY: "test-only-assertion-key-0123456789abcdef",
     ...extraEnv,
@@ -46,8 +47,8 @@ async function startServer(port, extraEnv) {
   throw new Error("next start did not become ready");
 }
 
-function ask(base, headers = {}, body = JSON.stringify({ query: "Hồ sơ cần nộp gồm những gì?" })) {
-  return fetch(`${base}/api/ask`, {
+function ask(base, headers = {}, body = JSON.stringify({ message: "Hồ sơ cần nộp gồm những gì?" })) {
+  return fetch(`${base}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body,
@@ -71,8 +72,8 @@ after(() => {
 
 test("public origin passes CSRF although the server sees an internal origin", async () => {
   const r = await ask(configured.base, { Origin: SITE });
-  assert.equal(r.status, 401); // reached the session check: no false CSRF rejection
-  assert.equal(await code(r), "UNAUTHENTICATED");
+  assert.equal(r.status, 503); // reached the provider check: no false CSRF rejection
+  assert.equal(await code(r), "PROVIDER_NOT_CONFIGURED");
 });
 
 test("cross-origin, alias, http, missing and null origins stay rejected", async () => {
@@ -92,7 +93,7 @@ test("cross-origin, alias, http, missing and null origins stay rejected", async 
 });
 
 test("other BFF checks are unchanged after the origin check", async () => {
-  const notJson = await fetch(`${configured.base}/api/ask`, {
+  const notJson = await fetch(`${configured.base}/api/chat`, {
     method: "POST",
     headers: { Origin: SITE, "Content-Type": "text/plain" },
     body: "x",

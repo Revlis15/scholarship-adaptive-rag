@@ -104,7 +104,7 @@ test("a guest opens the root URL without any redirect and gets the Chat landing 
   const { status, html } = await page(app.base);
   assert.equal(status, 200);
   assert.match(html, /Bạn muốn tìm cơ hội nào/);
-  assert.match(html, /Khám phá học bổng và chương trình trao đổi quốc tế/);
+  assert.match(html, /Học bổng và chương trình trao đổi quốc tế dành cho sinh viên HUST/); // beta.4 V3 subtitle
   assert.match(html, /Đăng nhập bằng Google/);
   assert.ok(html.includes("HUST-007") && html.includes(pub.programmes[0].name.replace(/&/g, "&amp;")));
   assert.match(html, /GEMINI|Gemini/);
@@ -124,7 +124,6 @@ test("only Google is offered as a sign-in provider", async () => {
 
 /* Phase B: accounts */
 test("a new Google account needs no invitation: its session works for account features", async () => {
-  // users.a is not on SARAG_ALLOWED_EMAILS (that list now only gates the R3 backend /api/ask).
   const cookie = await sessionFor(users.a);
   const { html } = await page(app.base, cookie);
   assert.ok(html.includes(users.a.email));
@@ -322,11 +321,6 @@ test("the Gemini key and SDK never reach the browser bundle or the page", async 
     const { html } = await page(app.base, cookie);
     assert.ok(!html.includes(FAKE_KEY) && !html.includes("GEMINI_API_KEY") && !html.includes(users.a.id) && !html.includes("google-a"));
   }
-});
-test("the R3 backend contract is unchanged: /api/ask still needs an invited account", async () => {
-  const r = await call("/api/ask", { body: { query: "x" }, cookie: await sessionFor(users.a) });
-  assert.equal(r.status, 401);
-  assert.equal(r.json.error.code, "UNAUTHENTICATED");
 });
 test("deleting the account removes its data and its old session becomes a guest", async () => {
   const cookie = await sessionFor(users.gone);

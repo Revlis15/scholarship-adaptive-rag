@@ -21,13 +21,7 @@ Dùng đường dẫn tính từ gốc repo. Trong phần web, `app/` và `lib/`
 
 ## Một câu hỏi đi đâu?
 
-`Chat.tsx` → `Controller.ask` → `makeCtx` chụp câu hỏi cùng chương trình và kỳ. Có thể cần làm rõ phạm vi ngay trên giao diện. Khi gửi, `send` quản lý pending và chọn một trong hai nhánh.
-
-### Nhánh r3
-
-`lib/r3/ask-client.mjs:askBackend` gửi `{query}` tới `app/api/ask/route.ts`. BFF kiểm origin và người dùng, dùng `lib/assertion.mjs` để xác thực với `/api/v1/ask`. Python kiểm người gọi, giới hạn tần suất, loại và kích thước body rồi validate `AskRequest`. `run_in_threadpool` gọi `demo.service.ask` hoặc `PgRag.ask`. Nhánh PostgreSQL trích xuất từ context. Kết quả quay về client dưới dạng nội dung, hành động và citation hoặc lỗi đã lọc.
-
-### Nhánh provider
+`Chat.tsx` → `Controller.ask` → `makeCtx` chụp câu hỏi cùng chương trình và kỳ. Khi gửi, `send` quản lý pending và gọi `/api/chat`.
 
 1. `askProvider` → `sendChat` → `POST /api/chat` với `message`, `programmeId`, `cycleId` và `threadId` nếu có. Khách có thể gửi history giới hạn. Với tài khoản, server tự đọc thread thuộc owner.
 2. `app/api/chat/route.ts:POST` kiểm origin, đọc body, xác định viewer và subject. `admit` kiểm hạn mức, `acquireLease` giới hạn đồng thời. Server lập ngữ cảnh từ dữ liệu được phép, giới hạn history và kiểm ngân sách.

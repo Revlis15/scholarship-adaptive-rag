@@ -1,6 +1,6 @@
 import type { ApiAnswer, ApiFailure } from "../r3/ask-client.mjs";
 export type GenAnswer = { provider: string; model: string | null; labels: string[]; answer: string; truncated: boolean; threadId: string | null; saved: boolean; sources?: { label: string; source: string }[] };
-/** Phase 8: an answer of the unified RAG path, rendered like an /api/ask answer. */
+/** Phase 8: an answer of the unified RAG path. */
 export type RagChatAnswer = ApiAnswer & { threadId: string | null; saved: boolean };
 export type ChatOutcome = { kind: "answer"; answer: GenAnswer | RagChatAnswer } | ApiFailure;
 export function validRagChat(d: unknown): boolean;

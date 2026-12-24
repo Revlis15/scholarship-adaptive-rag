@@ -27,7 +27,7 @@ Từ `Controller.send`, mở tab Network để biết mình đang đi nhánh nà
 
 | Trong web/ | Bên gọi → nơi xử lý → kết quả |
 |---|---|
-| `lib/r3/ask-client.mjs` | `askBackend` gửi câu hỏi tới [api/ask](../web/app/api/ask/route.ts). Route xác thực, tạo assertion cho API Python và trả dữ liệu để client phân loại câu trả lời hoặc lỗi. |
+| `lib/r3/ask-client.mjs` | `validApiAnswer` kiểm cấu trúc câu trả lời và citation của API trước khi hiển thị; `locatorText` đọc vị trí trích dẫn. `chat-client.mjs` gọi các hàm này. |
 | `lib/chat/chat-client.mjs` | `sendChat` gửi message, phạm vi và thông tin hội thoại tới [api/chat](../web/app/api/chat/route.ts). `classifyChatResponse` phân biệt kết quả provider, RAG và lỗi. `account` dùng cho lịch sử và mục lưu. |
 | `lib/chat/policy.mjs` và `provider.mjs` | Route dùng `parseChatRequest` và `trimHistory` trước khi gọi provider. Xem `chatMode` và `getChatProvider` để biết nhánh đang chạy. `rag-provider.mjs` chuyển tiếp sang Python. OpenAI phía web có công cụ smoke riêng, không suy ra có selector HTTP chỉ từ tên class hoặc biến môi trường. |
 | `lib/auth.ts` và `lib/server/api.ts` | `authOptions` xử lý Google và JWT. `currentViewer` tìm lại người dùng. Các route dùng `originGuard` cho thao tác cần bảo vệ, `jsonBody` đọc body, `ok` và `fail` tạo phản hồi. ID từ client không chứng minh quyền sở hữu. |

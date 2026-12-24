@@ -19,6 +19,10 @@ A real embedding / LLM backend later plugs in through `EmbeddingPort` / `LLMPort
 precomputed offline per AD2-10, an OpenAI-compatible endpoint via `sarag.adapters.llm`) without
 changing the RAG core. It needs a separate owner decision on cost and data (AD2-09, AD2-16).
 
+> Beta.4: the web no longer has `/api/ask`, `SARAG_ALLOWED_EMAILS` or `SARAG_LOCAL_PREVIEW`. The steps
+> below describe the original Netlify/Render staging setup and are kept for reference; the current web
+> runs with `CHAT_PROVIDER` and `/api/chat` (docs/product_final/PRODUCT_DEPLOYMENT_RUNBOOK.md).
+
 ## Security model
 
 1. The browser talks only to the Netlify site. `/api/ask` (BFF) requires a next-auth session

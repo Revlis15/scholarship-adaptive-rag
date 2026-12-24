@@ -1,13 +1,11 @@
 // Session state and interaction rules of R3 (INTERACTION_SPEC_R3.md), ported from the prototype.
 // The URL hash keeps the shared context (p, c, s, e, l, lb), so any state can be linked and
-// reloaded. A guest's conversations live in this page only. v1.2: in provider mode `ask` goes to
-// /api/chat (Gemini); a signed-in account's history and saved programmes go through the account
+// reloaded. A guest's conversations live in this page only. Questions go to /api/chat; a signed-in account's history and saved programmes go through the account
 // APIs, which take the account from the server session, never from this code.
-import { askBackend, type AskOutcome } from "@/lib/r3/ask-client.mjs";
 import { account, guestHistory, sendChat, type ChatOutcome } from "@/lib/chat/chat-client.mjs";
 import { copyText, numberCitations } from "@/lib/r3/evidence.mjs";
 import { labelsFor } from "@/lib/chat/provenance.mjs";
-import { DEFAULT_ROUTE, MOVED_ROUTES, PROMPT_TEXT, ROUTES, type ChatBackend, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
+import { DEFAULT_ROUTE, MOVED_ROUTES, ROUTES, type Model, type Turn, type TurnCtx } from "@/lib/r3/model";
 
 export const API_SOURCE = "API";
 const NAV_OPENER = '[data-a="nav-open"]';
@@ -28,9 +26,8 @@ export type State = {
   nav: boolean; help: boolean; collapsed: boolean; access: string;
   ex: { tab: string; q: string; country: string; level: string; saved: string[]; open: boolean };
   /** `past` holds earlier conversations of this page only: nothing is stored, a reload clears it. */
-  /** `prompt`: the suggestion that filled the composer, while its text is unedited (F-02, F-06). */
   chat: {
-    turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; /** This page has sent a question, so its reader has seen the full data notice. */
+    turns: Turn[]; input: string; pending: boolean; /** This page has sent a question, so its reader has seen the full data notice. */
     sent: boolean; scopeOpen: boolean; pendingQ: string; past: { id: number; turns: Turn[] }[];
     /** F02: a reply that arrived while the reader was scrolled up; a button jumps to it. */
     newReply: number | null;
@@ -47,8 +44,7 @@ export type State = {
   ap: { role: string; decision: string; reason: string; confirm: boolean; record: string };
 };
 
-/** `backend`: which Chat backend answers (model.ts chatBackend), for texts that depend on it. */
-export type ControllerOptions = { mode: "provider" | "r3"; signedIn: boolean; saved: string[]; backend?: ChatBackend; /** The chat model whose data notice the page shows. */ model?: string | null };
+export type ControllerOptions = { signedIn: boolean; saved: string[]; /** The chat model whose data notice the page shows. */ model?: string | null };
 
 export class Controller {
   S: State;
@@ -80,11 +76,11 @@ export class Controller {
   /** Set by the React wrapper; bumps the render counter. */
   render: () => void = () => {};
 
-  constructor(private m: Model, readonly canAdmin: boolean, readonly opts: ControllerOptions = { mode: "r3", signedIn: false, saved: [] }) {
+  constructor(private m: Model, readonly canAdmin: boolean, readonly opts: ControllerOptions = { signedIn: false, saved: [] }) {
     this.S = {
       r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, collapsed: false, access: "available",
       ex: { tab: "all", q: "", country: "", level: "", saved: opts.signedIn ? opts.saved.filter((id) => m.byProg[id]) : [], open: false },
-      chat: { turns: [], input: "", pending: false, prompt: null, sent: false, scopeOpen: false, pendingQ: "", past: [], newReply: null, threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false, confirmDelete: null } },
+      chat: { turns: [], input: "", pending: false, sent: false, scopeOpen: false, pendingQ: "", past: [], newReply: null, threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false, confirmDelete: null } },
       acct: { open: false, confirmDelete: false, busy: false },
       saveInvite: null,
       note: "",
@@ -239,19 +235,19 @@ export class Controller {
     return !!el;
   }
 
-  /* Scope is frozen per turn. Only the legacy /api/ask path sends the question alone. */
+  /* Scope is frozen per turn. */
   private addTurn(turn: Omit<Turn, "id">) {
     const t = { ...turn, id: this.uid++ } as Turn;
     this.S.chat.turns.push(t);
     return t;
   }
-  private fromOutcome(ctx: TurnCtx, out: AskOutcome | ChatOutcome, retryOf: number | null) {
+  private fromOutcome(ctx: TurnCtx, out: ChatOutcome, retryOf: number | null) {
     if (out.kind === "error") return this.addTurn({ ctx, retryOf, state: "ERROR", err: out } as Omit<Turn, "id">);
     if ("provider" in out.answer) {
       if (this.opts.signedIn && out.answer.threadId) this.S.chat.threadId = out.answer.threadId;
       return this.addTurn({ ctx, retryOf, state: "GEMINI", gen: out.answer } as Omit<Turn, "id">);
     }
-    // Phase 8: a RAG chat answer is shown like an /api/ask answer and keeps the stored thread.
+    // Phase 8: a RAG chat answer keeps the stored thread.
     if ("threadId" in out.answer && this.opts.signedIn && out.answer.threadId) this.S.chat.threadId = out.answer.threadId;
     const state = out.answer.action === "CLARIFY" ? "BACKEND_CLARIFY" : out.answer.action;
     return this.addTurn({ ctx, retryOf, state, api: out.answer } as Omit<Turn, "id">);
@@ -269,7 +265,7 @@ export class Controller {
     const follow = !automatic || readerAtEnd();
     c.pending = true; c.sent = true; c.pendingQ = ctx.q; this.render();
     if (follow) requestAnimationFrame(() => document.querySelector(".pending-turn")?.scrollIntoView({ block: "start" }));
-    const out = this.opts.mode === "provider" ? await this.askProvider(ctx) : await askBackend(ctx.q);
+    const out = await this.askProvider(ctx);
     if (signal.aborted) return;
     const a = document.activeElement as HTMLElement | null;
     const atEnd = readerAtEnd();
@@ -303,45 +299,17 @@ export class Controller {
       ...(signedIn ? {} : { history: guestHistory(pairs) }),
     }, this.opts.model ?? null);
   }
-  ask(q: string, cat?: string) {
-    const S = this.S, c = S.chat;
+  /** Sends the composer's text. */
+  private ask() {
+    const S = this.S, c = S.chat, q = c.input;
     if (!q.trim() || c.pending) return;
-    c.input = ""; c.newReply = null;
-    if (this.opts.mode === "provider" || (S.p && S.c)) c.scopeOpen = false;
-    const ctx = this.m.makeCtx(q, S.p, S.c, cat);
-    // The provider chat answers general questions too; R3 needs a programme and a cycle first.
-    if (this.opts.mode === "provider") { void this.send(ctx, null); return; }
-    if (!ctx.pid || !ctx.cid) {
-      // Never guessed and never sent: R3 asks for the programme or cycle first, with the picker open.
-      c.scopeOpen = true;
-      this.addTurn({ ctx, retryOf: null, state: "CLARIFY", need: ctx.pid ? "cycle" : "programme" } as Omit<Turn, "id">);
-      this.render();
-      return;
-    }
-    void this.send(ctx, null);
+    c.input = ""; c.newReply = null; c.scopeOpen = false;
+    void this.send(this.m.makeCtx(q, S.p, S.c), null);
   }
   /* Retry sends the failed turn's stored question. It never reads the scope bar or the draft. */
   private retry(failed: Turn | undefined) {
     if (!failed || this.S.chat.pending || failed.retried) return;
     void this.send(failed.ctx, failed.id, "retry");
-  }
-  /** Puts a suggestion into the composer. Nothing is sent until the learner sends it. */
-  private prefill(kind: PromptKind) {
-    const S = this.S;
-    S.chat.input = PROMPT_TEXT[kind].q; S.chat.prompt = kind;
-    // R3 cannot send without a programme and a cycle (it asks CLARIFY), so the missing picker comes first.
-    const target = !S.p ? "#scope-p" : !S.c ? "#scope-c" : "#chat-input";
-    if (target !== "#chat-input") S.chat.scopeOpen = true;
-    if (S.r !== "chat") { this.routeRet = target; this.go(this.hashFor("chat")); return; }
-    this.ret = target;
-  }
-  /** Sends the composer. An unedited suggestion keeps its own topic; edited text is classified anew. */
-  private sendComposer() {
-    const c = this.S.chat, kind = c.prompt;
-    const cat = kind && c.input === PROMPT_TEXT[kind].q ? PROMPT_TEXT[kind].cat ?? undefined : undefined;
-    if (!c.input.trim() || c.pending) return;
-    c.prompt = null;
-    this.ask(c.input, cat);
   }
   private setNote(text: string) {
     this.S.note = text;
@@ -388,7 +356,7 @@ export class Controller {
     this.threadRead?.abort();
     // A signed-in account finds earlier conversations in its stored history instead.
     if (c.turns.length && !this.storedHistory) c.past.unshift({ id: this.uid++, turns: c.turns });
-    c.turns = []; c.prompt = null; c.threadId = null; c.newReply = null;
+    c.turns = []; c.threadId = null; c.newReply = null;
     this.ret = "#chat-input";
   }
   private openPast(id: string) {
@@ -411,7 +379,7 @@ export class Controller {
     this.ret = target;
   }
   /* v1.2 account features */
-  private get storedHistory() { return this.opts.mode === "provider" && this.opts.signedIn; }
+  private get storedHistory() { return this.opts.signedIn; }
   private async loadThreads() {
     const srv = this.S.chat.server;
     this.listRead?.abort();
@@ -466,7 +434,7 @@ export class Controller {
     this.threadLoading = undefined;
     if (!r.ok || !r.data.thread) { this.setNote("Không mở được cuộc trò chuyện này."); return; }
     const turns = this.restoreTurns(id, r.data.thread.messages);
-    c.turns = turns; c.threadId = id; c.prompt = null;
+    c.turns = turns; c.threadId = id;
     this.S.nav = false;
     const last = turns[turns.length - 1];
     if (last) { this.S.p = last.ctx.pid; this.S.c = last.ctx.cid; }
@@ -548,14 +516,6 @@ export class Controller {
     this.setNote("Không xóa được tài khoản, vui lòng thử lại.");
   }
 
-  private clarify(turnId: string, cycle: string) {
-    const S = this.S, turn = S.chat.turns.find((u) => String(u.id) === turnId);
-    if (!turn || S.chat.pending) return;
-    S.p = turn.ctx.pid; S.c = cycle;
-    this.setHash();
-    void this.send(this.m.makeCtx(turn.ctx.q, turn.ctx.pid, cycle, turn.ctx.cat), null, "clarify");
-  }
-
   /* Delegated events keep the R3 data-a contract, which the browser suite also relies on. */
   click = (ev: { target: EventTarget | null; preventDefault(): void }) => {
     const t = (ev.target as Element | null)?.closest?.("[data-a]") as (HTMLElement & { disabled?: boolean }) | null;
@@ -605,15 +565,9 @@ export class Controller {
       this.go(this.hashFor("detail"));
     }
     else if (a === "detail-back") { this.go(this.hashFor(this.detailFrom ? this.previousList : "explore")); }
-    else if (a === "find-level") { S.ex.open = true; this.routeRet = "#ex-level"; this.go(this.hashFor("explore")); }
     else if (a === "suggest") {
       S.chat.input = (S.chat.input.trim() ? S.chat.input.trimEnd() + "\n" + arg : arg).slice(0, 1000);
-      S.chat.prompt = null;
       this.ret = "#chat-input";
-    }
-    else if (a === "prefill") {
-      if (arg === "eligibility" || arg === "documents") this.prefill(arg);
-      else return;
     }
     else if (a === "scope-clear") { S.p = null; S.c = null; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; this.render(); this.setHash(); return; }
     else if (a === "scope-toggle") { S.chat.scopeOpen = !S.chat.scopeOpen; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; }
@@ -660,7 +614,6 @@ export class Controller {
       this.go(this.hashFor("chat"));
     }
     else if (a === "pick-cycle") { S.c = arg; this.go(this.hashFor(S.r)); }
-    else if (a === "clarify") { const x = arg.split("|"); this.clarify(x[0], x[1]); return; }
     else if (a === "retry") { this.retry(S.chat.turns.find((u) => String(u.id) === arg)); return; }
     else if (a === "open-source") { S.s = arg; this.go(this.hashFor("source")); }
     else if (a === "reg-page") { S.reg.page = Number(arg); }
@@ -678,7 +631,7 @@ export class Controller {
     const t = ev.target as HTMLInputElement, f = t.dataset?.f;
     if (!f) return;
     const S = this.S, v = t.value;
-    if (f === "chat-input") { S.chat.input = v; if (S.chat.prompt && v !== PROMPT_TEXT[S.chat.prompt].q) S.chat.prompt = null; }
+    if (f === "chat-input") { S.chat.input = v; }
     else if (f === "ap-reason") { S.ap.reason = v; S.ap.confirm = false; }
     else if (f === "scope-p") {
       S.p = v || null;
@@ -705,14 +658,14 @@ export class Controller {
   submit = (ev: { target: EventTarget | null; preventDefault(): void }) => {
     ev.preventDefault();
     const S = this.S, f = (ev.target as HTMLFormElement).dataset?.form;
-    if (f === "chat") this.sendComposer();
+    if (f === "chat") this.ask();
     if (f === "approval" && S.ap.reason.trim().length >= 10) { S.ap.confirm = true; this.ret = '[data-a="ap-commit"]'; this.render(); }
   };
 
   keydown = (ev: KeyboardEvent) => {
     const target = ev.target as HTMLElement;
     if (target.id === "chat-input" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) {
-      ev.preventDefault(); this.sendComposer(); return;
+      ev.preventDefault(); this.ask(); return;
     }
     if (ev.key === "Escape" && this.S.chat.scopeOpen && !this.topDialog() && target.closest(".composer")) {
       this.S.chat.scopeOpen = false;

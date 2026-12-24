@@ -34,11 +34,10 @@ const snapshot = {
 
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "r3-tables-"));
-  const client = pathToFileURL(path.join(WEB, "lib/r3/ask-client.mjs")).href;
   emit("lib/r3/model.ts", "model.mjs", []);
   const chatClient = pathToFileURL(path.join(WEB, "lib/chat/chat-client.mjs")).href; // v1.2 import of the controller
   const provenance = pathToFileURL(path.join(WEB, "lib/chat/provenance.mjs")).href; // C7
-  emit("app/r3/controller.ts", "controller.mjs", [["@/lib/r3/ask-client.mjs", client], ["@/lib/chat/chat-client.mjs", chatClient], ["@/lib/chat/provenance.mjs", provenance], ["@/lib/r3/evidence.mjs", pathToFileURL(path.join(WEB, "lib/r3/evidence.mjs")).href], ["@/lib/r3/model", "./model.mjs"]]);
+  emit("app/r3/controller.ts", "controller.mjs", [["@/lib/chat/chat-client.mjs", chatClient], ["@/lib/chat/provenance.mjs", provenance], ["@/lib/r3/evidence.mjs", pathToFileURL(path.join(WEB, "lib/r3/evidence.mjs")).href], ["@/lib/r3/model", "./model.mjs"]]);
   globalThis.window = { scrollTo() {} };
   globalThis.document = { activeElement: null };
   model = await import(pathToFileURL(path.join(tmp, "model.mjs")).href);
@@ -115,9 +114,7 @@ test("an old address opens the page that holds its content now, with its program
 // v1.1 corrective pass, review F-02: "học bổng" names the opportunity and must not win over an
 // explicit eligibility cue; a question about benefits still classifies as benefits.
 test("an eligibility question that names a scholarship is an eligibility question", () => {
-  const { classifyQ, PROMPT_TEXT } = model;
-  assert.equal(classifyQ(PROMPT_TEXT.eligibility.q), "eligibility");
-  assert.equal(PROMPT_TEXT.eligibility.cat, "eligibility");
+  const { classifyQ } = model;
   for (const q of ["Tôi có đáp ứng điều kiện học bổng này không?", "Điều kiện của học bổng là gì?", "Học bổng này dành cho đối tượng nào?", "Học bổng có yêu cầu ngoại ngữ không?"]) assert.equal(classifyQ(q), "eligibility", q);
   for (const q of ["Học bổng và quyền lợi được nêu ở đâu?", "Học bổng hỗ trợ những khoản nào?", "Quyền lợi của chương trình là gì?"]) assert.equal(classifyQ(q), "benefits", q);
   assert.equal(classifyQ("Hạn nộp học bổng là khi nào?"), "deadlines");
@@ -190,27 +187,10 @@ test("'hạn chế' and 'giới hạn' are not deadlines; due dates still are", 
   for (const q of ["hạn nộp", "Thời hạn đăng ký", "gia hạn", "hết hạn chưa", "mốc tuyển", "deadline"]) assert.equal(model.asksDeadline(q), true, q);
 });
 
-// Review F-06: the composer note follows the scope as it is now.
-test("the suggestion note asks for what is missing now, and keeps the no-inference warning", () => {
-  const { promptHint } = model;
-  assert.equal(promptHint(null, false, false), "");
-  const none = promptHint("eligibility", false, false), noCycle = promptHint("eligibility", true, false), full = promptHint("eligibility", true, true);
-  assert.match(none, /Chọn chương trình/);
-  assert.doesNotMatch(noCycle, /Chọn chương trình/);
-  assert.match(noCycle, /Chọn kỳ tuyển/);
-  assert.doesNotMatch(full, /Chọn chương trình|Chọn kỳ tuyển/);
-  for (const h of [none, noCycle, full]) assert.match(h, /không suy ra hồ sơ cá nhân/);
-  // UI/UX audit F04: the single-programme "compare" prompt is replaced by an available task.
-  assert.equal(model.PROMPT_TEXT.compare, undefined);
-  assert.match(promptHint("documents", true, true), /nguồn chính thức/);
-  assert.match(promptHint("documents", false, false), /Chọn chương trình/);
-});
-
 // Review F-01: shared wording does not call every programme a scholarship.
 test("learner route titles and prompts use 'chương trình'", () => {
   assert.equal(model.ROUTES.detail.t, "Chi tiết chương trình");
   assert.doesNotMatch(model.ROUTES.explore.t, /học bổng/i);
-  for (const k of ["eligibility", "documents"]) assert.doesNotMatch(model.PROMPT_TEXT[k].q, /học bổng/i, k);
 });
 
 // Review F-03: opening Chat keeps a cycle chosen for the same programme, never guesses among
@@ -321,12 +301,10 @@ test("source descriptions share one form, and a failed download has no format", 
 });
 
 test("chatBackend: one source for the chat backend shown in the strip, composer and help", () => {
-  assert.equal(model.chatBackend("r3", null), "r3");
-  assert.equal(model.chatBackend("r3", "adaptive-rag/test-double"), "r3");
-  assert.equal(model.chatBackend("provider", "adaptive-rag/test-double"), "rag");
-  assert.equal(model.chatBackend("provider", "synthetic-double-1"), "synthetic");
-  assert.equal(model.chatBackend("provider", "gemini-3.5-flash-lite"), "gemini");
-  assert.equal(model.chatBackend("provider", null), "gemini");
+  assert.equal(model.chatBackend("adaptive-rag/test-double"), "rag");
+  assert.equal(model.chatBackend("synthetic-double-1"), "synthetic");
+  assert.equal(model.chatBackend("gemini-3.5-flash-lite"), "gemini");
+  assert.equal(model.chatBackend(null), "gemini");
 });
 
 test("source-coverage labels shown to learners are words, not status codes", () => {
@@ -362,38 +340,15 @@ test("privacy text follows the configured RAG generation provider and never over
   assert.match(privacyText("gemini", "gemini-3.5-flash-lite"), /Google Gemini API/);
 });
 
-test("the scope is described as sent only where the backend uses it", () => {
-  // PFR-01: the RAG API now limits evidence to the chosen programme, so the UI says so.
-  assert.equal(model.scopeReachesBackend("rag"), true);
-  assert.equal(model.scopeReachesBackend("r3"), false);
-  assert.equal(model.scopeReachesBackend("gemini"), true);
-  assert.equal(model.scopeReachesBackend("synthetic"), true);
+// beta.4 B13: the r3 backend, which ignored the scope, is gone, and with it the "reference programme"
+// wording and promptHint. What is left holds for every backend.
+test("the scope wording says what each backend does with the chosen programme", () => {
   assert.match(model.scopeNote("rag"), /chỉ tìm bằng chứng trong tài liệu HUST của chương trình đang chọn/);
-  assert.doesNotMatch(model.scopeNote("rag"), /không được gửi tới bước tìm kiếm|AI vẫn tra cứu toàn bộ/);
-  assert.match(model.scopeNote("r3"), /AI vẫn tra cứu toàn bộ dữ liệu đã lập chỉ mục/);
+  for (const b of ["rag", "gemini", "synthetic"]) assert.doesNotMatch(model.scopeNote(b), /không được gửi tới bước tìm kiếm|AI vẫn tra cứu toàn bộ|tham chiếu/, b);
+  for (const b of ["gemini", "synthetic"]) assert.match(model.scopeNote(b), /được gửi kèm câu hỏi/, b);
+  assert.equal(model.SCOPE_WORDS.label, "Phạm vi");
+  assert.equal(model.SCOPE_WORDS.none, "Tất cả chương trình");
   assert.match(model.privacyText("gemini", null), /tối đa sáu tin nhắn gần nhất/);
-  for (const l of ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK", "LIVE_LLM"]) assert.ok(model.ANSWER_LABEL_TEXT[l], l);
-});
-
-test("F-01: r3 calls the picker a reference programme and says the AI searches all data; RAG uses it as the scope", () => {
-  for (const b of ["r3"]) {
-    const w = model.scopeWords(b);
-    assert.equal(w.label, "Chương trình tham chiếu", b);
-    assert.equal(w.turn, "Chương trình tham chiếu", b);
-    assert.equal(w.hint, "AI vẫn tra cứu toàn bộ dữ liệu đã lập chỉ mục.", b);
-    assert.doesNotMatch(model.scopeNote(b), /Phạm vi|đang hỏi/, b);
-    assert.match(model.promptHint("eligibility", false, false, w.label), /“Chương trình tham chiếu”/);
-  }
-  for (const b of ["gemini", "synthetic"]) {
-    const w = model.scopeWords(b);
-    assert.equal(w.label, "Phạm vi", b);
-    assert.equal(w.hint, null, b);
-    assert.match(model.scopeNote(b), /được gửi kèm câu hỏi/, b);
-  }
-  const rag = model.scopeWords("rag");
-  assert.equal(rag.label, "Phạm vi");
-  assert.equal(rag.hint, null);
-  assert.match(model.promptHint("eligibility", false, false), /“Chương trình đang hỏi”/);
 });
 
 test("Vietnamese UI dates retain partial precision and never shift a date-only field", () => {

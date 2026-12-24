@@ -83,14 +83,12 @@ export const ROUTES = table<{ t: string; s: string; admin: boolean }>({
 });
 /** Pages that were merged into another one: an old link opens the page that holds the content now. */
 export const MOVED_ROUTES = table<string>({ eligibility: "detail", checklist: "detail", conflict: "detail" });
-/** Which backend answers Chat AI, from the server's chat mode and provider model: the unified RAG
- *  path through FastAPI, the synthetic test double, Gemini directly, or the R3 backend (/api/ask). */
-export type ChatBackend = "rag" | "synthetic" | "gemini" | "r3";
-export function chatBackend(mode: "provider" | "r3", model: string | null): ChatBackend {
-  if (mode === "r3") return "r3";
+/** Which backend answers Chat AI, from the server's provider model: the RAG path through FastAPI, the
+ *  synthetic test double, or Gemini directly. */
+export type ChatBackend = "rag" | "synthetic" | "gemini";
+export function chatBackend(model: string | null): ChatBackend {
   if (model?.startsWith("adaptive-rag/")) return "rag";
-  if (model?.startsWith("synthetic-double")) return "synthetic";
-  return "gemini";
+  return model?.startsWith("synthetic-double") ? "synthetic" : "gemini";
 }
 /** The generation mode of the RAG path (SARAG_RAG_GENERATION_LABEL). It is not only a label: the BFF
  *  signs it into every dispatch and the API refuses, before retrieval and any model call, when its
@@ -122,8 +120,7 @@ export function privacyText(backend: ChatBackend, model: string | null): string 
       RAG_LLM_SENT[ragLlm(model)] + " Nếu bạn chọn chương trình, mã chương trình và kỳ tuyển cũng được gửi tới máy chủ ScholarLens để chỉ tìm trong tài liệu của chương trình đó. Mô hình AI không nhận mã này. " + SENSITIVE;
   }
   if (backend === "synthetic") return "Câu trả lời do synthetic-double (TEST DOUBLE) tạo ngay trên máy chủ ScholarLens; câu hỏi không được gửi tới mô hình AI bên ngoài. " + SENSITIVE;
-  if (backend === "gemini") return "Câu hỏi của bạn, lịch sử hội thoại (" + HISTORY_TEXT.toLowerCase().replace(/\.$/, "") + ") và thông tin công khai của chương trình, kỳ tuyển đang chọn được máy chủ ScholarLens gửi tới Google Gemini API để tạo câu trả lời. " + SENSITIVE;
-  return "Chỉ câu hỏi được gửi tới backend thử nghiệm, chạy trên dữ liệu tổng hợp. Không có gì được lưu lại.";
+  return "Câu hỏi của bạn, lịch sử hội thoại (" + HISTORY_TEXT.toLowerCase().replace(/\.$/, "") + ") và thông tin công khai của chương trình, kỳ tuyển đang chọn được máy chủ ScholarLens gửi tới Google Gemini API để tạo câu trả lời. " + SENSITIVE;
 }
 export function composerSentTo(backend: ChatBackend, model: string | null): string {
   if (backend === "rag") {
@@ -132,8 +129,7 @@ export function composerSentTo(backend: ChatBackend, model: string | null): stri
     return "Câu hỏi được gửi tới máy chủ ScholarLens để tìm trong các nguồn đã lập chỉ mục" + ext + ". Đừng nhập thông tin cá nhân nhạy cảm.";
   }
   if (backend === "synthetic") return "Câu trả lời đến từ synthetic-double (TEST DOUBLE), không gửi tới mô hình AI bên ngoài.";
-  if (backend === "gemini") return "Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm.";
-  return "AI chạy trên dữ liệu tổng hợp.";
+  return "Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm.";
 }
 /** B06 (D1a): from the second question of a page on, the composer repeats only this. The full text
  *  (composerSentTo) is always shown before the first question; the consent header does not change. */
@@ -142,35 +138,14 @@ export function shortNotice(backend: ChatBackend, model: string | null): string 
     ? "Câu hỏi được gửi tới OpenAI hoặc Google Gemini. Đừng nhập thông tin nhạy cảm."
     : composerSentTo(backend, model);
 }
-/** Whether the backend uses the programme scope: the RAG API limits retrieval to it, the Gemini and
- *  synthetic providers receive the programme context (policy.mjs systemFor); /api/ask ignores it. */
-export const scopeReachesBackend = (backend: ChatBackend) => backend === "gemini" || backend === "synthetic" || backend === "rag";
-/** F-01: what the programme picker is called and says. Where the backend does not use it (R3,
- *  /api/ask) it is only a reference for the HUST pointers, and the UI says so; the RAG API limits
- *  evidence to the chosen programme (PFR-01). */
-export const ALL_DATA_HINT = "AI vẫn tra cứu toàn bộ dữ liệu đã lập chỉ mục.";
-export function scopeWords(backend: ChatBackend): { label: string; none: string; turn: string; hint: string | null; clear: string } {
-  return scopeReachesBackend(backend)
-    ? { label: "Phạm vi", none: "Tất cả chương trình", turn: "Phạm vi lượt này", hint: null, clear: "Bỏ phạm vi, hỏi về tất cả chương trình" }
-    : { label: "Chương trình tham chiếu", none: "Chưa chọn", turn: "Chương trình tham chiếu", hint: ALL_DATA_HINT, clear: "Bỏ chương trình tham chiếu" };
-}
+/** The programme picker. Every backend uses the choice: the RAG API limits retrieval to it (PFR-01),
+ *  the Gemini and synthetic providers receive the programme context (policy.mjs systemFor). */
+export const SCOPE_WORDS = { label: "Phạm vi", none: "Tất cả chương trình", clear: "Bỏ phạm vi, hỏi về tất cả chương trình" } as const;
 export function scopeNote(backend: ChatBackend): string {
   // PFR-01: the RAG API limits evidence to the chosen programme (and cycle, where bound).
   if (backend === "rag") return "Chat AI chỉ tìm bằng chứng trong tài liệu HUST của chương trình đang chọn, và của đúng kỳ tuyển khi tài liệu ghi rõ kỳ. Bỏ phạm vi để hỏi về tất cả chương trình.";
-  if (scopeReachesBackend(backend)) return "Mã chương trình và kỳ tuyển được gửi kèm câu hỏi; máy chủ thêm thông tin công khai của chương trình để AI biết bạn hỏi về chương trình nào. Nơi đọc trong nguồn HUST do ScholarLens tra, không do AI tạo.";
-  return "Chương trình tham chiếu chỉ dùng ở giao diện để chỉ nơi đọc trong nguồn HUST. " + ALL_DATA_HINT + " Chương trình không được gửi tới backend.";
+  return "Mã chương trình và kỳ tuyển được gửi kèm câu hỏi; máy chủ thêm thông tin công khai của chương trình để AI biết bạn hỏi về chương trình nào. Nơi đọc trong nguồn HUST do ScholarLens tra, không do AI tạo.";
 }
-/** One plain-language line per technical answer label (A1); unknown labels are shown as they are. */
-export const ANSWER_LABEL_TEXT = table<string>({
-  STAGING: "Môi trường thử nghiệm, chưa phải bản phát hành chính thức.",
-  SYNTHETIC_ONLY: "Câu trả lời chỉ dựa trên dữ liệu tổng hợp (giả lập), không phải nguồn HUST.",
-  TEST_DOUBLE: "Câu trả lời do mô hình giả lập (test double) tạo, không phải mô hình ngôn ngữ thật.",
-  LIVE_LLM: "Câu trả lời do một mô hình ngôn ngữ thật tạo và có thể sai.",
-  NON_BENCHMARK: "Không phải kết quả đánh giá chất lượng (benchmark).",
-  GEMINI_EXPERIMENTAL: "Câu trả lời do Google Gemini tạo ở chế độ thử nghiệm.",
-  OPENAI_EXPERIMENTAL: "Câu trả lời do OpenAI tạo ở chế độ thử nghiệm.",
-  NOT_VERIFIED_AGAINST_HUST_SOURCES: "Chưa được đối chiếu với nguồn HUST, không có trích dẫn.",
-});
 /** The primary destination a learner route belongs to: Chat, or Explore for everything read from it. */
 export const primaryOf = (r: string) => (r === "chat" ? "chat" : "explore");
 export const REASONS = table<string>({
@@ -306,7 +281,6 @@ export function timeText(value: unknown, history = false): string {
 export const textOrUnverified = (v: string) => (v === "UNKNOWN" || v === "UNVERIFIED"
   ? UNVERIFIED_TEXT
   : v.replace("issue date UNKNOWN", "ngày ban hành chưa xác minh").replace("effective date UNKNOWN", "ngày hiệu lực chưa xác minh"));
-export const refText = (r: Ref) => r.src + (r.loc ? " · " + r.loc : "") + (r.name ? ", " + r.name : "");
 export const citeArg = (r: Ref, lb?: string) => r.src + "|" + (r.loc || "") + "|" + (lb || "");
 
 // First match wins. Eligibility comes before benefits: "học bổng" names the opportunity in many
@@ -366,21 +340,6 @@ export function classifyQ(q: string): string | null {
   return null;
 }
 
-/** Composer note for a suggested question, from the scope as it is now (v1.1 review F-06). */
-/** F04: "compare" was removed (one turn covers one programme); "documents" is a task the chat can do. */
-export type PromptKind = "eligibility" | "documents";
-export const PROMPT_TEXT: Readonly<Record<PromptKind, { q: string; cat: string | null }>> = Object.freeze({
-  eligibility: { q: "Tôi có đáp ứng điều kiện của chương trình này không?", cat: "eligibility" },
-  documents: { q: "Hồ sơ đăng ký của chương trình này gồm những gì?", cat: "documents" },
-});
-const NO_PROFILE = "ScholarLens không suy ra hồ sơ cá nhân của bạn và không kết luận đạt hay không đạt khi thiếu dữ liệu.";
-export function promptHint(kind: PromptKind | null, hasProgramme: boolean, hasCycle: boolean, field = "Chương trình đang hỏi"): string {
-  if (!kind) return "";
-  const step = !hasProgramme ? `Chọn chương trình ở ô “${field}”. ` : !hasCycle ? "Chọn kỳ tuyển của chương trình này. " : "";
-  if (kind === "documents") return step + "Câu trả lời dẫn tới nguồn chính thức; hãy kiểm tra danh mục hồ sơ trong nguồn trước khi nộp.";
-  return step + NO_PROFILE;
-}
-
 /** A turn's question, category, programme, cycle and HUST pointers are frozen when it is asked. */
 export type TurnCtx = Readonly<{
   q: string; pid: string | null; cid: string | null; cat: string | null;
@@ -392,7 +351,6 @@ export type Turn = {
   retryOf: number | null;
   retried?: boolean;
 } & (
-  | { state: "CLARIFY"; need: "programme" | "cycle" }
   | { state: "ANSWER" | "ABSTAIN" | "BACKEND_CLARIFY"; api: ApiAnswer }
   | { state: "ERROR"; err: ApiFailure }
   /** Legacy state name. Use gen.provider and gen.sources for provenance, including restored turns. */
@@ -425,11 +383,6 @@ export function createModel(snapshot: Snapshot) {
       });
     });
     return found;
-  }
-  function scopeLabel(pid: string | null, cid: string | null) {
-    const p = pid ? byProg[pid] : null;
-    if (!p) return "Tất cả chương trình";
-    return p.name + " · " + p.id + " · " + (cid ? byCycle[cid].label : "Chưa chọn kỳ tuyển");
   }
   function scopeRefs(cid: string, cat: string) {
     const rows = rowsFor(cid, cat);
@@ -475,7 +428,7 @@ export function createModel(snapshot: Snapshot) {
     }
     return { places, gaps };
   }
-  return { D, titles, byDoc, byProg, byCycle, rowsFor, refLookup, scopeLabel, makeCtx, cycleOf, publishedOn, newestFirst, supersededBy, readingGuide };
+  return { D, titles, byDoc, byProg, byCycle, rowsFor, refLookup, makeCtx, cycleOf, publishedOn, newestFirst, supersededBy, readingGuide };
 }
 
 /** PFR-01/02: one plain line on how evidence was limited for an API answer (null: not limited). */

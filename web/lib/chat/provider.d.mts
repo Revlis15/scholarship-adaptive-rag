@@ -18,4 +18,3 @@ export function createGeminiProvider(env?: Env, deps?: { fetchImpl?: typeof fetc
 export function createOpenAIProvider(env?: Env, options?: { fetchImpl?: typeof fetch }): ChatProvider | null;
 export function estimateOpenAICost(model: string, input: number | null, output: number | null): number | null;
 export function getChatProvider(env?: Env): ChatProvider | null;
-export function chatMode(env?: Env): "provider" | "r3";

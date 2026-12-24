@@ -40,7 +40,7 @@ export type ApiAnswer = {
 };
 /** PDA-05: a fact of the verified catalogue checked against the question's premise. */
 export type PremiseFinding = { kind: string; programme_id?: string; programme?: string; verified?: unknown; asked?: unknown };
-export function validApiAnswer(d: unknown, required?: string[]): d is ApiAnswer;
+export function validApiAnswer(d: unknown, required: string[]): d is ApiAnswer;
 export type ApiFailure = {
   kind: "error";
   code: string;
@@ -49,9 +49,6 @@ export type ApiFailure = {
   status: number;
   retryAfter: string | null;
 };
-export type AskOutcome = { kind: "answer"; answer: ApiAnswer } | ApiFailure;
 export const INLINE_CITATION: RegExp;
-export function classifyResponse(status: number, body: unknown, retryAfter?: string | null): AskOutcome;
-export function askBackend(query: string, fetchImpl?: typeof fetch): Promise<AskOutcome>;
 export function locatorText(loc: unknown): string;
 export function locatorsText(locators: unknown[]): string;

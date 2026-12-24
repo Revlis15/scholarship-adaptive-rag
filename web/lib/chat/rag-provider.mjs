@@ -4,8 +4,7 @@
 //   -> retrieval -> context -> one LLMPort call -> checked citations -> { answer, citations, usage }.
 // The assertion carries the dispatched reservation (rid, tok): the API generates only for such a
 // claim, fits prompt + output into `tok` and reports usage, which settles the reservation here.
-// Nothing is counted on the API side, so no quota is counted twice. /api/ask ({query}) is
-// unchanged and extractive only.
+// Nothing is counted on the API side, so no quota is counted twice.
 // C2: the assertion also signs the SHA-256 of the exact body bytes (claim `bdy`); the API checks it
 // and consumes the reservation once in its shared replay store before retrieval.
 // C5: the call goes through the egress policy: only the configured API origin, no redirect,

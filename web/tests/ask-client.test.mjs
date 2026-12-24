@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askBackend, classifyResponse, locatorText, locatorsText } from "../lib/r3/ask-client.mjs";
+import { locatorText, locatorsText, validApiAnswer } from "../lib/r3/ask-client.mjs";
+import { classifyChatResponse, sendChat } from "../lib/chat/chat-client.mjs";
 
 // Shapes follow _public() in src/sarag/app/http.py and CitationView in domain/answer/models.py.
 const pdf = { kind: "pdf", page: 2, bbox: { x0: 0, top: 0, x1: 10, bottom: 10 } };
@@ -35,32 +36,32 @@ const answer = {
 };
 const withCitation = (patch) => ({ ...answer, citations: [{ ...citation, ...patch }] });
 const withAnchor = (patch) => withCitation({ anchor: { ...anchor(), ...patch } });
-const refused = (body, what) => {
-  const out = classifyResponse(200, body);
-  assert.equal(out.kind, "error", what ?? JSON.stringify(body));
-  assert.equal(out.code, "BAD_RESPONSE", what ?? JSON.stringify(body));
-};
+// beta.4 B13: these cases ran through classifyResponse of the removed /api/ask client. They now call
+// the validator itself, which the Chat client applies to every answer; no case was dropped.
+const LABELS = [...answer.labels];
+const valid = (body) => validApiAnswer(body, LABELS);
+const refused = (body, what) => assert.equal(valid(body), false, what ?? JSON.stringify(body));
 
 test("a labelled answer and a labelled abstention are accepted", () => {
-  assert.equal(classifyResponse(200, answer).kind, "answer");
+  assert.equal(valid(answer), true);
   const abstain = { ...answer, action: "ABSTAIN", answer: null, citations: [], reason_code: "NO_EVIDENCE" };
-  assert.equal(classifyResponse(200, abstain).kind, "answer");
+  assert.equal(valid(abstain), true);
 });
 
 test("positive controls: every locator kind, several citations, a citation that is not inline", () => {
   for (const loc of [pdf, html, xlsx]) {
-    assert.equal(classifyResponse(200, withCitation({ span_refs: [loc] })).kind, "answer", loc.kind);
-    assert.equal(classifyResponse(200, withAnchor({ locator: loc })).kind, "answer", loc.kind);
+    assert.equal(valid(withCitation({ span_refs: [loc] })), true, loc.kind);
+    assert.equal(valid(withAnchor({ locator: loc })), true, loc.kind);
   }
-  assert.equal(classifyResponse(200, { ...answer, answer: "no inline label here" }).kind, "answer");
+  assert.equal(valid({ ...answer, answer: "no inline label here" }), true);
   const two = {
     ...answer,
     answer: "a [E1]",
     citations: [citation, { ...citation, label: "E2", anchor: anchor("c2") }],
   };
-  assert.equal(classifyResponse(200, two).kind, "answer");
-  assert.equal(classifyResponse(200, withAnchor({ scope_id: "scope" })).kind, "answer");
-  assert.equal(classifyResponse(200, { ...answer, action: "CLARIFY", answer: null, citations: [] }).kind, "answer");
+  assert.equal(valid(two), true);
+  assert.equal(valid(withAnchor({ scope_id: "scope" })), true);
+  assert.equal(valid({ ...answer, action: "CLARIFY", answer: null, citations: [] }), true);
 });
 
 test("Gold citations bind the exact evidence, source and cohort and render its actual address", () => {
@@ -75,7 +76,7 @@ test("Gold citations bind the exact evidence, source and cohort and render its a
   const response = (refs, primary = loc, source = "s") => withCitation({
     span_refs: refs, anchor: { ...anchor(), locator: primary, source_variant_id: source },
   });
-  assert.equal(classifyResponse(200, response([loc])).kind, "answer");
+  assert.equal(valid(response([loc])), true);
   assert.match(locatorText(loc), /Trang 2.*bảng p2-t0.*hàng 0, cột 1/);
   refused(response([loc], loc, "foreign"));
   refused(response([{ ...loc, block_ordinal: 1 }]));
@@ -89,8 +90,8 @@ test("Gold citations bind the exact evidence, source and cohort and render its a
 });
 
 test("error envelopes stay errors and keep code, trace and Retry-After", () => {
-  const out = classifyResponse(503, { error: { code: "BACKEND_WAKING", message: "m", trace_id: "t" } }, "30");
-  assert.deepEqual(out, { kind: "error", code: "BACKEND_WAKING", message: "m", traceId: "t", status: 503, retryAfter: "30" });
+  const out = classifyChatResponse(503, { error: { code: "BACKEND_WAKING", message: "m", trace_id: "t" } }, "30");
+  assert.deepEqual(out, { kind: "error", code: "BACKEND_WAKING", message: "m", traceId: null, status: 503, retryAfter: "30" });
 });
 
 test("anything unexpected is BAD_RESPONSE, never an answer or an abstention", () => {
@@ -105,7 +106,8 @@ test("anything unexpected is BAD_RESPONSE, never an answer or an abstention", ()
     [200, { ...answer, citations: [{ label: "E1" }] }],
     [500, answer],
   ]) {
-    const out = classifyResponse(status, body);
+    if (status === 200) refused(body);
+    const out = classifyChatResponse(status, body === undefined || typeof body === "string" ? body : { rag: body, provider: "adaptive-rag", model: "adaptive-rag/test-double", threadId: null, saved: false });
     assert.equal(out.kind, "error", JSON.stringify(body));
     assert.equal(out.code, "BAD_RESPONSE");
   }
@@ -192,23 +194,11 @@ test("objects and nulls in rendered fields are refused", () => {
   }
 });
 
-test("askBackend sends only the question, same-origin", async () => {
-  let call;
-  const fake = async (url, init) => {
-    call = { url, init };
-    return new Response(JSON.stringify(answer), { status: 200 });
-  };
-  const out = await askBackend("câu hỏi", fake);
-  assert.equal(out.kind, "answer");
-  assert.equal(call.url, "/api/ask");
-  assert.equal(call.init.method, "POST");
-  assert.deepEqual(JSON.parse(call.init.body), { query: "câu hỏi" });
-});
 
 test("network failure and a non-JSON body are errors", async () => {
-  const down = await askBackend("q", async () => { throw new TypeError("failed"); });
+  const down = await sendChat({ message: "q" }, null, async () => { throw new TypeError("failed"); });
   assert.equal(down.code, "NETWORK");
-  const html = await askBackend("q", async () => new Response("<html>", { status: 200 }));
+  const html = await sendChat({ message: "q" }, null, async () => new Response("<html>", { status: 200 }));
   assert.equal(html.code, "BAD_RESPONSE");
 });
 

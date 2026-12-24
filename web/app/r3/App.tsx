@@ -13,7 +13,7 @@ import { Ic } from "./ui";
 export type ViewerInfo = { name: string | null; email: string; avatarUrl: string | null };
 type Props = {
   snapshot: Snapshot; viewer: ViewerInfo | null; isAdmin: boolean; loginAvailable: boolean;
-  chat: { mode: "provider" | "r3"; model: string | null }; initialSaved: string[]; syntheticData: boolean;
+  chat: { model: string | null }; initialSaved: string[]; syntheticData: boolean;
   signinProblem: "unavailable" | "denied" | "failed" | null; showDiagnostics: boolean;
 };
 
@@ -31,15 +31,14 @@ function Screen({ ctl, m, showDiagnostics, model }: { ctl: Controller; m: Model;
 }
 
 /** A3: the details that used to fill the disclosure strip, now in Help (Giới thiệu). */
-function aboutLines(m: Model, mode: "provider" | "r3", model: string | null) {
-  const backend = chatBackend(mode, model);
+function aboutLines(m: Model, model: string | null) {
+  const backend = chatBackend(model);
   const data = m.D.publicationPending
     ? "Dữ liệu chương trình đang được cập nhật và chưa được công bố."
     : `Khám phá và Chi tiết: ${snapshotText(m.D.ui.learnerStripSnapshot)}. Ngày của bản dữ liệu không phải hạn nộp.`;
   const chat = backend === "rag" ? "Chat AI tìm trong các nguồn đã lập chỉ mục. Mở số trích dẫn cạnh câu trả lời để kiểm tra."
     : backend === "synthetic" ? "Chat AI dùng mô hình giả lập trên dữ liệu thử nghiệm hư cấu: câu trả lời không đến từ mô hình AI thật, không dùng để nộp hồ sơ."
-    : backend === "gemini" ? "Chat AI dùng Google Gemini ở chế độ thử nghiệm: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ."
-    : "Chat AI dùng mô hình giả lập với dữ liệu tổng hợp. Không phải nội dung HUST, không dùng để nộp hồ sơ.";
+    : "Chat AI dùng Google Gemini ở chế độ thử nghiệm: câu trả lời chưa được đối chiếu với nguồn HUST, không dùng để nộp hồ sơ.";
   return [data, chat];
 }
 
@@ -53,7 +52,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
   const holder = useRef<{ ctl: Controller; m: Model } | null>(null);
   if (!holder.current) {
     const m = createModel(snapshot);
-    holder.current = { m, ctl: new Controller(m, isAdmin, { mode: chat.mode, signedIn: viewer !== null, saved: initialSaved, backend: chatBackend(chat.mode, chat.model), model: chat.model }) };
+    holder.current = { m, ctl: new Controller(m, isAdmin, { signedIn: viewer !== null, saved: initialSaved, model: chat.model }) };
   }
   const { ctl, m } = holder.current;
   const [wide, setWide] = useState(false);
@@ -118,7 +117,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
         </>
       )}
       <Drawer ctl={ctl} m={m} showDiagnostics={showDiagnostics} />
-      {S.help && <Help backend={chatBackend(chat.mode, chat.model)} model={chat.model} about={aboutLines(m, chat.mode, chat.model)} synthetic={syntheticData} />}
+      {S.help && <Help backend={chatBackend(chat.model)} model={chat.model} about={aboutLines(m, chat.model)} synthetic={syntheticData} />}
       {/* v1.2: one status line for the whole app (copy, save, history), outside the inert shell. */}
       {S.note && <p className="toast" role="status">{S.note}</p>}
     </div>

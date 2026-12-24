@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useRef, type ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
-import { CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, dateText, scopeNote, scopeStamp, scopeWords, shortNotice, type ChatBackend, type Turn } from "@/lib/r3/model";
+import { CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, dateText, scopeNote, scopeStamp, SCOPE_WORDS, shortNotice, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { premiseLines, PREMISE_REST_UNCHECKED } from "@/lib/r3/premise.mjs";
 import { answerDeadline, deadlineLines } from "@/lib/r3/deadline.mjs";
 import { citationNotes, citationTitle, numberCitations, supportedFacts } from "@/lib/r3/evidence.mjs";
@@ -258,29 +258,11 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
   );
 }
 
-function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn; showDiagnostics: boolean; backend: ChatBackend }) {
+function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDiagnostics: boolean }) {
   const scope = t.ctx.pid ? [m.byProg[t.ctx.pid]?.name, t.ctx.cid && m.byCycle[t.ctx.cid]?.label].filter(Boolean).join(" · ") : "";
   let body: ReactNode;
   if (t.state === "GEMINI") {
     body = <GeminiBody t={t} ctl={ctl} m={m} />;
-  } else if (t.state === "CLARIFY" && t.need === "programme") {
-    body = (
-      <div className="a">
-        <strong>Cần thêm thông tin</strong>
-        <p>Bạn muốn hỏi chương trình nào? Chọn ở ô “{scopeWords(backend).label}”, hoặc tìm trong Khám phá. Không có quy tắc chung cho mọi chương trình.</p>
-        <div className="actions"><Btn a="nav" arg="explore">Mở Khám phá</Btn></div>
-      </div>
-    );
-  } else if (t.state === "CLARIFY") {
-    const p = m.byProg[t.ctx.pid as string];
-    body = (
-      <div className="a">
-        <strong>Cần thêm thông tin</strong>
-        <p>Chương trình này có {p.cycles.length} chu kỳ trong nguồn. Bạn muốn hỏi chu kỳ nào?</p>
-        <div className="actions">{p.cycles.map((id) => <Btn key={id} a="clarify" arg={t.id + "|" + id}>{m.byCycle[id].label}</Btn>)}</div>
-        <small className="stamp">Chỉ cần chọn chu kỳ. Chương trình đã chọn được giữ nguyên. Câu hỏi chưa được gửi.</small>
-      </div>
-    );
   } else if (t.state === "ERROR") {
     body = <ErrorBody t={t} err={t.err} />;
   } else if (t.state === "ANSWER") {
@@ -328,7 +310,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
     <div className="turn" tabIndex={-1} data-t={t.id}>
       <p className="q">{t.ctx.q}</p>
       {(scope || t.retryOf != null) && <p className="stamp turn-scope">
-        {scopeWords(backend).turn}: {t.ctx.pid ? scope : scopeWords(backend).none}
+        {SCOPE_WORDS.label}: {scope || SCOPE_WORDS.none}
         {t.retryOf != null && " · Thử lại lượt bị lỗi, giữ nguyên câu hỏi và phạm vi gốc"}
       </p>}
       {body}
@@ -371,25 +353,25 @@ function FollowUps({ ctl }: Pick<ViewProps, "ctl">) {
 
 /** The question scope: a button in the composer that opens two pickers. Default: every programme.
  *  The note says what the backend really does with it. */
-function ScopeButton({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backend: ChatBackend }) {
+function ScopeButton({ ctl, m }: ViewProps) {
   const S = ctl.S, p = S.p ? m.byProg[S.p] : null, open = S.chat.scopeOpen;
   const cycle = p && (S.c ? m.byCycle[S.c]?.label : "Chọn kỳ");
   return (
     <button type="button" className={"scope-btn" + (p ? " on" : "")} id="scope-toggle" data-a="scope-toggle" data-arg="" aria-expanded={open} aria-controls={open ? "scope-panel" : undefined}
-      title={p?.name} aria-label={p ? `${scopeWords(backend).label}: ${p.name}, ${cycle}. Đổi` : "Chọn chương trình để hỏi"}>
+      title={p?.name} aria-label={p ? `${SCOPE_WORDS.label}: ${p.name}, ${cycle}. Đổi` : "Chọn chương trình để hỏi"}>
       <Ic n="lib" /><span>{p ? p.name : "Chương trình"}</span>{p && <b>{cycle}</b>}
     </button>
   );
 }
 
-function ScopePanel({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backend: ChatBackend }) {
-  const S = ctl.S, p = S.p ? m.byProg[S.p] : null, w = scopeWords(backend);
+function ScopePanel({ ctl, m, backend }: ViewProps & { backend: ChatBackend }) {
+  const S = ctl.S, p = S.p ? m.byProg[S.p] : null;
   return (
-    <section id="scope-panel" className="scope-panel" aria-label={w.label}>
+    <section id="scope-panel" className="scope-panel" aria-label={SCOPE_WORDS.label}>
       <div className="scope-row">
-        <label className="field">{w.hint ? w.label : "Chương trình đang hỏi"}
+        <label className="field">Chương trình đang hỏi
           <select data-f="scope-p" id="scope-p" value={S.p ?? ""} onChange={ctl.field}>
-            <option value="">{w.none}</option>
+            <option value="">{SCOPE_WORDS.none}</option>
             {m.D.programmes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
@@ -403,7 +385,7 @@ function ScopePanel({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backen
       <p className="stamp">{scopeNote(backend)}</p>
       <div className="actions">
         <Btn a="scope-toggle">Xong</Btn>
-        {p && <Btn a="scope-clear" cls="link">{w.clear}</Btn>}
+        {p && <Btn a="scope-clear" cls="link">{SCOPE_WORDS.clear}</Btn>}
       </div>
     </section>
   );
@@ -422,7 +404,7 @@ const CONTEXTUAL = [
 
 export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagnostics: boolean; model: string | null }) {
   const c = ctl.S.chat, started = c.turns.length > 0 || c.pending;
-  const backend = chatBackend(ctl.opts.mode, model);
+  const backend = chatBackend(model);
   const programme = ctl.S.p ? m.byProg[ctl.S.p] : null;
   const input = useRef<HTMLTextAreaElement>(null);
   // One row until the text needs more, up to five; also after the pane changes width.
@@ -454,7 +436,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
       {started ? (
         <section className="conversation" aria-label="Hội thoại">
           <div aria-live="polite">
-            {c.turns.map((t) => <TurnView key={t.id} t={t} ctl={ctl} m={m} showDiagnostics={showDiagnostics} backend={backend} />)}
+            {c.turns.map((t) => <TurnView key={t.id} t={t} ctl={ctl} m={m} showDiagnostics={showDiagnostics} />)}
             {c.pending && (
               <div className="turn pending-turn">
                 <p className="q">{c.pendingQ}</p>
@@ -474,7 +456,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
         <label className="sr-only" htmlFor="chat-input">Câu hỏi cho ScholarLens</label>
         {c.scopeOpen && !unavailable && <ScopePanel ctl={ctl} m={m} backend={backend} />}
         <div className="composer-box">
-          {!unavailable && <ScopeButton ctl={ctl} m={m} backend={backend} />}
+          {!unavailable && <ScopeButton ctl={ctl} m={m} />}
           <textarea id="chat-input" data-f="chat-input" rows={1} ref={input} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp…" : "Đặt câu hỏi…"} aria-describedby="composer-help" disabled={unavailable} />
           <button type="submit" className="send" aria-label="Gửi câu hỏi" onMouseDown={(e) => e.preventDefault()} disabled={unavailable || !c.input.trim() || c.pending}><Ic n="up" /></button>
         </div>

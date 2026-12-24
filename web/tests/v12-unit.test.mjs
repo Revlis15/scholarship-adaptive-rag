@@ -9,7 +9,7 @@ import { maySignIn, GOOGLE_SCOPE } from "../lib/server/signin.mjs";
 import { projectSnapshot } from "../lib/r3/metadata.mjs";
 import { publicProjection } from "../lib/r3/publication.mjs";
 import { CHAT_LIMITS, GEMINI_LABELS, SYSTEM_INSTRUCTION, parseChatRequest, programmeContext, systemFor, trimHistory } from "../lib/chat/policy.mjs";
-import { ProviderError, chatMode, createGeminiProvider, getChatProvider, mapGeminiError, modelAllowed, readGeminiResponse } from "../lib/chat/provider.mjs";
+import { ProviderError, createGeminiProvider, getChatProvider, mapGeminiError, modelAllowed, readGeminiResponse } from "../lib/chat/provider.mjs";
 import { classifyChatResponse, guestHistory, validGenAnswer } from "../lib/chat/chat-client.mjs";
 import { limitsFromEnv, subjectKey } from "../lib/server/ratelimit.mjs";
 
@@ -145,8 +145,7 @@ test("programme context comes from the public projection only and states no deta
 /* Phase C: provider */
 test("the provider is chosen by CHAT_PROVIDER and needs a key and a stable model", () => {
   const env = { CHAT_PROVIDER: "gemini", GEMINI_API_KEY: "k", GEMINI_MODEL: "gemini-3.5-flash-lite" };
-  assert.equal(chatMode(env), "provider");
-  assert.equal(chatMode({}), "r3");
+  assert.equal(getChatProvider({ CHAT_PROVIDER: "r3" }), null); // beta.4 B13: the removed mode answers nothing
   assert.equal(getChatProvider({}), null);
   assert.equal(getChatProvider({ ...env, GEMINI_API_KEY: "" }), null);
   assert.equal(getChatProvider({ ...env, GEMINI_MODEL: "" }), null);

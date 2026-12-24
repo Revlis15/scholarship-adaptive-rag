@@ -1,10 +1,8 @@
 // Auth.js (next-auth v4) with Google OIDC.
 // v1.2 (docs/decisions/V1_2_PUBLIC_ACCESS_DECISION.md): Google Login is optional. Any Google account
 // with a verified email may sign in to save programmes and chat history; there is no invite list for
-// ordinary accounts. The admin shell stays opt-in per account (SARAG_ADMIN_PREVIEW_EMAILS) and the
-// R3 synthetic backend (/api/ask) keeps its own invite list (SARAG_ALLOWED_EMAILS).
+// ordinary accounts. The admin shell stays opt-in per account (SARAG_ADMIN_PREVIEW_EMAILS).
 import type { NextAuthOptions } from "next-auth";
-import { getServerSession } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import { getToken } from "next-auth/jwt";
 import { cookies } from "next/headers";
@@ -103,31 +101,6 @@ export async function currentViewer(): Promise<Viewer | null> {
   } catch {
     return null;
   }
-}
-
-/** A verified, signed-in email from the session (any account), or null. */
-export async function sessionEmail(): Promise<string | null> {
-  const session = await getServerSession(authOptions);
-  return session?.user?.email?.toLowerCase() ?? null;
-}
-
-const LOCAL_PREVIEW = "local-preview@localhost";
-
-/** The signed-in, invited tester's email, or null. Used by the R3 backend BFF (/api/ask) only,
- *  which keeps its invite list. Local preview (no Google login) works only in `next dev` on a
- *  non-Netlify machine. */
-export async function invitedEmail(): Promise<string | null> {
-  const email = await sessionEmail();
-  if (email && isInvited(email, process.env.SARAG_ALLOWED_EMAILS)) return email;
-  if (
-    process.env.NODE_ENV === "development" &&
-    process.env.SARAG_LOCAL_PREVIEW === "1" &&
-    !process.env.NETLIFY &&
-    !process.env.CONTEXT
-  ) {
-    return LOCAL_PREVIEW;
-  }
-  return null;
 }
 
 /** The R3 admin shell is read-only and demo-role, but it shows real source anomalies (HUX-06),

@@ -4,7 +4,6 @@
 //   PHASE7_BASE=<web URL> SARAG_DATABASE_URL=... NEXTAUTH_SECRET=... node scripts/phase7-functional.mjs
 //   (PHASE7_ORIGIN=<NEXTAUTH_URL> when it differs from PHASE7_BASE, e.g. a local http run)
 // Optional: PHASE7_IAM=1 (send a Cloud Run ID token for PHASE7_BASE from the metadata server),
-//           PHASE7_ASK=1 (Phase 7C: /api/ask through the BFF to the private API),
 //           PHASE7_BUDGET=1 (last: exhaust the shared daily token budget of this database),
 //           PHASE8_RAG=1 (the web runs CHAT_PROVIDER=rag: chat checks go through FastAPI).
 // Test accounts are synthetic (sub phase7-synthetic-*, e-mail *@example.invalid), created in the
@@ -164,33 +163,6 @@ async function main() {
   await sleep(1000);
   const error = await chat("[[error]] mô phỏng lỗi", { cookie: u5.cookie });
   record("provider_error", error.status === 502 && error.json?.error?.code === "PROVIDER_ERROR");
-  }
-
-  // 8. Phase 7C: /api/ask through the BFF to the private FastAPI (IAM + BFF assertion), Postgres index.
-  if (env.PHASE7_ASK === "1") {
-    const ask = (query, cookie) => http("/api/ask", { method: "POST", body: { query }, cookie });
-    const cases = [
-      ["ask_by_name", "Aurora Exchange Lab là chương trình gì?", { action: "ANSWER", docs: ["SYN-DOC-AURORA-CALL"] }],
-      ["ask_deadline", "Hạn nộp hồ sơ Meridian là ngày nào?", { action: "ANSWER", docs: ["SYN-DOC-MERIDIAN-GUIDE"], text: "20/01/2027" }],
-      ["ask_multi_source", "Hạn nộp hồ sơ Aurora và hạn nộp hồ sơ Lantern là khi nào?", { action: "ANSWER", docs: ["SYN-DOC-AURORA-CALL", "SYN-DOC-LANTERN-CALL"] }],
-      ["ask_pending_not_retrieved", "Trợ cấp đặc biệt Zephyr là bao nhiêu?", { action: "ABSTAIN" }],
-      ["ask_rejected_not_retrieved", "Chứng nhận Obsidian hạng 7 là gì?", { action: "ABSTAIN" }],
-      ["ask_no_evidence", "Học bổng chính phủ Atlantis toàn phần năm 2030?", { action: "ABSTAIN" }],
-    ];
-    for (const [name, query, want] of cases) {
-      const r = await ask(query, u1.cookie);
-      const cites = (r.json?.citations ?? []).map((c) => c.anchor?.source_variant_id);
-      const locOk = (r.json?.citations ?? []).every((c) => c.anchor?.locator?.kind === "html" && typeof c.anchor.locator.capture_ref === "string" && c.anchor.locator.capture_ref.length > 0);
-      const pass = r.status === 200 && r.json?.action === want.action &&
-        (want.docs ?? []).every((d) => cites.includes(d)) &&
-        cites.every((d) => !["SYN-DOC-MERIDIAN-DRAFT", "SYN-DOC-LANTERN-OLD"].includes(d)) &&
-        (!want.text || (r.json?.answer ?? "").includes(want.text)) && (want.action !== "ANSWER" || locOk) &&
-        ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK"].every((l) => r.json?.labels?.includes(l));
-      record(name, pass, { status: r.status, action: r.json?.action ?? r.json?.error?.code, reason: r.json?.reason_code ?? null, cited: cites, ms: r.ms, diagnostics: r.json?.diagnostics ?? null });
-    }
-    const notInvited = await ask("Aurora Exchange Lab?", u2.cookie);
-    const guestAsk = await ask("Aurora Exchange Lab?");
-    record("ask_invite_only", notInvited.status === 401 && guestAsk.status === 401);
   }
 
   // 9. Account deletion (DELETE /api/account) removes the account and its data.

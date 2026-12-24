@@ -24,7 +24,6 @@ Trình duyệt ──▶ Next.js (web/, Cloud Run scholarlens-web | Netlify)
                  ├─ BFF: NextAuth (Google), session, account, CSRF/origin, publication gate (SEC-01)
                  ├─ /api/chat   ── V12-SEC-02: admit → lease → reserve → dispatch → settle
                  │                 provider: gemini | rag | synthetic-double (build synthetic)
-                 └─ /api/ask    ── {query} → FastAPI /api/v1/ask (trích xuất, không gọi LLM)
                           │  Cloud Run IAM (X-Serverless-Authorization) + assertion HS256 của BFF
                           ▼
                FastAPI (src/sarag/app, Cloud Run scholarlens-api, private)
@@ -62,7 +61,7 @@ Trình duyệt ──▶ Next.js (web/, Cloud Run scholarlens-web | Netlify)
 **Bất biến**
 - Quota chỉ được tính ở BFF, nên không bị tính hai lần.
 - LLM chỉ được gọi bên trong một reservation đã DISPATCHED. `/api/v1/ask` không bao giờ gọi LLM.
-- Contract `/api/ask` giữ nguyên `{query}`.
+- Web không còn route `/api/ask` (bỏ ở beta.4). API vẫn có `/api/v1/ask`.
 
 ## 3. Cấu trúc repository
 
@@ -93,9 +92,9 @@ Hai stack retrieval cùng tồn tại; xem đánh giá trong báo cáo consolida
 
 | Nhóm | Biến |
 |---|---|
-| Site, auth | `NEXTAUTH_URL` (https, dùng cho kiểm origin), `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SARAG_ADMIN_PREVIEW_EMAILS`, `SARAG_ALLOWED_EMAILS` (chỉ giới hạn `/api/ask`) |
+| Site, auth | `NEXTAUTH_URL` (https, dùng cho kiểm origin), `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SARAG_ADMIN_PREVIEW_EMAILS` |
 | Database | `SARAG_DATABASE_URL` (ưu tiên; nếu không có thì dùng Netlify Database), `SARAG_DB_STATEMENT_TIMEOUT_MS` |
-| Chat | `CHAT_PROVIDER` (`gemini`, `rag`, `synthetic-double`; để trống hoặc `r3` là chế độ R3 `/api/ask`), `CHAT_MAX_OUTPUT_TOKENS`, `CHAT_PROVIDER_TIMEOUT_MS`, `CHAT_RAG_CONTEXT_TOKENS` |
+| Chat | `CHAT_PROVIDER` (`gemini`, `rag`, `synthetic-double`; để trống hoặc giá trị khác: Chat AI trả 503), `CHAT_MAX_OUTPUT_TOKENS`, `CHAT_PROVIDER_TIMEOUT_MS`, `CHAT_RAG_CONTEXT_TOKENS` |
 | Giới hạn SEC-02 | `CHAT_USER_PER_MINUTE`, `CHAT_USER_PER_DAY`, `CHAT_GUEST_PER_MINUTE`, `CHAT_GUEST_PER_DAY`, `CHAT_GUEST_GLOBAL_PER_DAY`, `CHAT_GLOBAL_INFLIGHT`, `CHAT_DAILY_TOKEN_BUDGET`, `CHAT_LEASE_SECONDS`, `CHAT_RESERVATION_SECONDS` |
 | Backend API | `SARAG_API_URL`, `SARAG_API_ASSERTION_KEY` (≥32 byte), `SARAG_API_IAM_AUDIENCE` (Cloud Run), `SARAG_RAG_PRINCIPAL` (principal của BFF cho `rag`), `SARAG_RAG_GENERATION_LABEL` (chỉ là nhãn hiển thị) |
 | Gemini (web) | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FREE_TIER_VERIFIED`, `GEMINI_ALLOW_PREVIEW`, quota Gemini (`lib/server/ratelimit.mjs` `geminiQuota`) |

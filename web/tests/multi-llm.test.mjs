@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import {
-  chatMode, createGeminiProvider, createOpenAIProvider, estimateOpenAICost, getChatProvider,
+  createGeminiProvider, createOpenAIProvider, estimateOpenAICost, getChatProvider,
 } from "../lib/chat/provider.mjs";
 import { parseChatRequest } from "../lib/chat/policy.mjs";
 
@@ -18,7 +18,6 @@ test("OpenAI is opt-in for the operator and the application cannot select it or 
   assert.equal(createOpenAIProvider({ ...env, OPENAI_MODEL: "unpriced-model" }), null);
   assert.equal(createOpenAIProvider({ ...env, OPENAI_API_KEY: " " }), null);
   assert.equal(getChatProvider({ ...env, CHAT_PROVIDER: "openai" }), null);
-  assert.equal(chatMode({ CHAT_PROVIDER: "openai" }), "provider");
   assert.equal(getChatProvider({ ...env, CHAT_PROVIDER: "gemini", LLM_AUTO_FALLBACK: "true" }), null);
   assert.equal(parseChatRequest({ message: "x", provider: "openai" }).ok, false);
   assert.equal(parseChatRequest({ message: "x", role: "admin" }).ok, false);

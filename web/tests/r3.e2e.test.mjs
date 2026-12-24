@@ -1,5 +1,5 @@
 // The R3 page on the real build (`next start`, production): access control of the HUST snapshot,
-// the admin split, and the same-origin /api/ask flow with a real next-auth session cookie against
+// the admin split, and the same-origin chat check with a real next-auth session cookie against
 // a stub backend. No Google secrets. Requires `npm run build` first.
 // v1.2 (docs/decisions/V1_2_PUBLIC_ACCESS_DECISION.md): the page is public. A guest and any
 // non-admin account get the public projection; an account is real only when the database knows
@@ -259,7 +259,7 @@ for (const [port, name, env, expectAdmin] of [
   [3222, "empty admin list: nobody is admin", { SARAG_ADMIN_PREVIEW_EMAILS: "" }, false],
   // v1.2: was "admin-listed but not invited: sign-in page only". The invite list no longer gates the
   // page; admin rights come from the admin list alone, for a signed-in account the database knows.
-  [3223, "admin-listed but not invited: still admin (the invite list only gates /api/ask)", { SARAG_ALLOWED_EMAILS: LEARNER }, true],
+  [3223, "admin-listed: admin; the retired invite list changes nothing", { SARAG_ALLOWED_EMAILS: LEARNER }, true],
   // v1.2: was "...: no session stays signed out" with the sign-in page; now the public guest page.
   [3224, "local preview flag in production: no session stays a guest, never admin", { SARAG_LOCAL_PREVIEW: "1", SARAG_ADMIN_PREVIEW_EMAILS: "local-preview@localhost" }, undefined],
 ]) {
@@ -287,33 +287,21 @@ for (const [port, name, env, expectAdmin] of [
   });
 }
 
-test("Chat path: session + Origin -> assertion for that identity, only the question forwarded", async () => {
+// beta.4 B13: /api/ask is removed. The signed dispatch and the forwarded body of the remaining path are
+// covered by tests/multi-llm.test.mjs, tests/phase8.test.mjs and tests/rag-history.e2e.test.mjs.
+test("the removed /api/ask answers 404 with or without a session, and nothing reaches the backend", async () => {
   const count = seen.length;
-  const r = await fetch(`${server.base}/api/ask`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Origin: SITE, cookie: await session(LEARNER) },
-    body: JSON.stringify({ query: "Hồ sơ?", p: "HUST-007", c: "HUST-007", principal_id: "evil@example.com" }),
-  });
-  assert.equal(r.status, 200);
-  assert.equal(seen.length, count + 1);
-  const call = seen.at(-1);
-  assert.equal(call.url, "/api/v1/ask");
-  assert.deepEqual(JSON.parse(call.body), { query: "Hồ sơ?" });
-  const claims = JSON.parse(Buffer.from(call.auth.split(".")[1], "base64url"));
-  assert.equal(claims.sub, LEARNER);
+  for (const cookie of [undefined, await session(LEARNER)]) {
+    const r = await fetch(`${server.base}/api/ask`, { method: "POST", headers: { "Content-Type": "application/json", Origin: SITE, ...(cookie ? { cookie } : {}) }, body: JSON.stringify({ query: "Hồ sơ?" }) });
+    assert.equal(r.status, 404);
+  }
+  assert.equal(seen.length, count);
 });
 
-test("Chat path: a valid session does not bypass CSRF, and no session is refused", async () => {
-  const cookie = await session(LEARNER);
+test("Chat path: a valid session does not bypass CSRF", async () => {
   const count = seen.length;
-  const send = (headers) => fetch(`${server.base}/api/ask`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({ query: "x" }),
-  });
-  assert.equal((await send({ Origin: "https://evil.example", cookie })).status, 403);
-  assert.equal((await send({ Origin: SITE })).status, 401);
-  assert.equal((await send({ Origin: SITE, cookie: await session("former@example.com") })).status, 401);
+  const r = await fetch(`${server.base}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example", cookie: await session(LEARNER) }, body: JSON.stringify({ message: "x" }) });
+  assert.equal(r.status, 403);
   assert.equal(seen.length, count); // the backend was never called
 });
 

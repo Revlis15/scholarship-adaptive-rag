@@ -170,7 +170,6 @@ export function Drawer({ ctl, m, showDiagnostics }: ViewProps & { showDiagnostic
 export function Help({ backend, model, about, synthetic }: { backend: ChatBackend; model: string | null; about: string[]; synthetic: boolean }) {
   // G-06: the glossary follows the data this build shows; each answer's own labels say the rest.
   const src = synthetic ? "dữ liệu tổng hợp" : "các nguồn đã lập chỉ mục";
-  const mode = backend === "r3" ? "r3" : "provider";
   return (
     <>
       <div className="overlay" data-a="help-close" data-arg="" />
@@ -205,25 +204,15 @@ export function Help({ backend, model, about, synthetic }: { backend: ChatBacken
           <dt>Dữ liệu mô phỏng</dt><dd>Ví dụ mẫu hoặc dữ liệu tổng hợp, không phải dữ liệu HUST.</dd>
           <dt>Mô hình giả lập</dt><dd>Mô hình thử nghiệm của hệ thống, không phải mô hình ngôn ngữ thật.</dd>
         </dl>
-        {mode === "provider" ? (
-          <>
-            <h3 id="hp-privacy">Quyền riêng tư</h3>
-            <ul className="privacy-list">
-              <li>{privacyText(backend, model)}</li>
-              <li>Không đăng nhập: hội thoại chỉ nằm trong trang đang mở và mất khi tải lại trang. ScholarLens chỉ lưu bộ đếm lượt hỏi để chống lạm dụng, không lưu nội dung câu hỏi hay địa chỉ IP gốc.</li>
-              <li>Đăng nhập bằng Google (không bắt buộc): ScholarLens lưu tên, email, ảnh đại diện, chương trình đã lưu và lịch sử Chat AI vào tài khoản. Không yêu cầu quyền Gmail, danh bạ hay Google Drive.</li>
-              <li>Bạn có thể xóa từng cuộc trò chuyện, toàn bộ lịch sử, hoặc xóa tài khoản cùng mọi dữ liệu trong menu tài khoản.</li>
-            </ul>
-            <p className="stamp">Khám phá và Chi tiết đọc snapshot metadata công khai đã được lọc; nguồn chưa được phép công khai không hiển thị liên kết.</p>
-            <LegalLinks />
-          </>
-        ) : (
-          <>
-            <h3 id="hp-privacy">Quyền riêng tư</h3>
-            <p className="stamp">{privacyText(backend, model)} Danh mục dùng bản dữ liệu đã lưu.</p>
-            <LegalLinks />
-          </>
-        )}
+        <h3 id="hp-privacy">Quyền riêng tư</h3>
+        <ul className="privacy-list">
+          <li>{privacyText(backend, model)}</li>
+          <li>Không đăng nhập: hội thoại chỉ nằm trong trang đang mở và mất khi tải lại trang. ScholarLens chỉ lưu bộ đếm lượt hỏi để chống lạm dụng, không lưu nội dung câu hỏi hay địa chỉ IP gốc.</li>
+          <li>Đăng nhập bằng Google (không bắt buộc): ScholarLens lưu tên, email, ảnh đại diện, chương trình đã lưu và lịch sử Chat AI vào tài khoản. Không yêu cầu quyền Gmail, danh bạ hay Google Drive.</li>
+          <li>Bạn có thể xóa từng cuộc trò chuyện, toàn bộ lịch sử, hoặc xóa tài khoản cùng mọi dữ liệu trong menu tài khoản.</li>
+        </ul>
+        <p className="stamp">Khám phá và Chi tiết đọc snapshot metadata công khai đã được lọc; nguồn chưa được phép công khai không hiển thị liên kết.</p>
+        <LegalLinks />
       </div>
     </>
   );

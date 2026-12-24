@@ -65,9 +65,9 @@ test("GCP: no IAM header unless SARAG_API_IAM_AUDIENCE is set; with it, X-Server
   assert.deepEqual(Object.keys(headers), ["X-Serverless-Authorization"]);
   assert.match(headers["X-Serverless-Authorization"], /^Bearer h\./);
   // the BFF keeps its own assertion in Authorization; the IAM token never replaces it
-  const route = fs.readFileSync(path.join(WEB, "app/api/ask/route.ts"), "utf8");
-  assert.match(route, /\.\.\.iam,\s*"Content-Type": "application\/json",\s*Authorization: `Bearer \$\{signAssertion\(email, key\)\}`/);
-  assert.match(route, /body: JSON\.stringify\(\{ query \}\)/); // /api/ask still forwards only {query}
+  // (beta.4 B13: read from the RAG provider, the only backend caller since /api/ask was removed)
+  const provider = fs.readFileSync(path.join(WEB, "lib/chat/rag-provider.mjs"), "utf8");
+  assert.match(provider, /\.\.\.\(await iamHeaders\(\)\),\s*"Content-Type": "application\/json",\s*Authorization: `Bearer \$\{signAssertion\(principal, key, /);
 });
 
 test("GCP: Cloud SQL unix-socket URLs parse into a socket host for pg (no code change needed)", () => {
