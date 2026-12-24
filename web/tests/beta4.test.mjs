@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { catalogueModel } from "./emit-model.mjs";
 import { visibleTitles } from "../lib/r3/source-titles.mjs";
 import { citationTitle, copyText, markFacts, numberCitations } from "../lib/r3/evidence.mjs";
 
@@ -138,4 +139,22 @@ test("B06: the full data notice stands until this page has sent a question", () 
   assert.equal(ctl.match(/\.sent = true/g).length, 1);
   assert.match(ctl.slice(ctl.indexOf("private async send(")), /^[\s\S]{0,1600}c\.sent = true/);
   assert.match(ctl, /sent: false/); // every page load starts with the full text
+});
+
+/* B10 (D1c) */
+test("B10: newest publication date first; a programme without one comes last and gets no date", async () => {
+  const m = await catalogueModel();
+  const list = m.newestFirst(m.D.programmes), dates = list.map(m.publishedOn);
+  assert.equal(new Set(list.map((p) => p.id)).size, m.D.programmes.length);
+  const known = dates.filter(Boolean);
+  assert.ok(known.length > 20);
+  assert.deepEqual(known, [...known].sort().reverse());
+  assert.deepEqual(dates.slice(known.length), dates.slice(known.length).map(() => null)); // undated ones only at the end
+  for (const p of list) {
+    const own = p.cycles.map((c) => m.byCycle[c].pub);
+    assert.ok(m.publishedOn(p) === null ? own.every((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d)) : own.includes(m.publishedOn(p)), p.id);
+  }
+  const row = read("app/r3/Learner.tsx").match(/function Row\([\s\S]*?\n\}\n/)[0];
+  assert.match(row, /"Công bố " \+ dateText\(pub\) : "Chưa rõ ngày công bố"/);
+  assert.doesNotMatch(row, /deadline|Hạn nộp/i); // the row never puts a publication date where a deadline is expected
 });

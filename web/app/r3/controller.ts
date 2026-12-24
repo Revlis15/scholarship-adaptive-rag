@@ -26,7 +26,7 @@ export type State = {
   r: string; p: string | null; c: string | null; s: string;
   d: { src: string; loc: string | null; lb: string } | null;
   nav: boolean; help: boolean; collapsed: boolean; access: string;
-  ex: { tab: string; q: string; country: string; level: string; cycle: string; tier: string; saved: string[]; open: boolean };
+  ex: { tab: string; q: string; country: string; level: string; saved: string[]; open: boolean };
   /** `past` holds earlier conversations of this page only: nothing is stored, a reload clears it. */
   /** `prompt`: the suggestion that filled the composer, while its text is unedited (F-02, F-06). */
   chat: {
@@ -84,7 +84,7 @@ export class Controller {
   constructor(private m: Model, readonly canAdmin: boolean, readonly opts: ControllerOptions = { mode: "r3", signedIn: false, saved: [] }) {
     this.S = {
       r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, collapsed: false, access: "available",
-      ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: opts.signedIn ? opts.saved.filter((id) => m.byProg[id]) : [], open: false },
+      ex: { tab: "all", q: "", country: "", level: "", saved: opts.signedIn ? opts.saved.filter((id) => m.byProg[id]) : [], open: false },
       chat: { turns: [], input: "", pending: false, prompt: null, sent: false, scopeOpen: false, pendingQ: "", past: [], newReply: null, threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false, confirmDelete: null } },
       acct: { open: false, confirmDelete: false, busy: false },
       saveInvite: null,
@@ -596,8 +596,8 @@ export class Controller {
       return;
     }
     else if (a === "ex-tab") { S.ex.tab = arg; }
-    else if (a === "ex-clear") { S.ex = { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: S.ex.saved, open: S.ex.open }; this.ret = "#ex-q"; }
-    else if (a === "ex-filters") { S.ex.open = !S.ex.open; this.ret = S.ex.open ? "#ex-level" : '[data-a="ex-filters"]'; }
+    else if (a === "ex-clear") { S.ex = { tab: "all", q: "", country: "", level: "", saved: S.ex.saved, open: S.ex.open }; this.ret = "#ex-q"; }
+    else if (a === "ex-filters") { S.ex.open = !S.ex.open; this.ret = S.ex.open ? "#ex-country" : '[data-a="ex-filters"]'; }
     else if (a === "detail") {
       const p = this.m.byProg[arg];
       if (!p) return;

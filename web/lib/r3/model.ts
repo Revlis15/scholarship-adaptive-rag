@@ -450,6 +450,10 @@ export function createModel(snapshot: Snapshot) {
     return Object.freeze({ q, pid, cid, cat, cite: pid && cid && cat ? scopeRefs(cid, cat) : null });
   }
   const cycleOf = (d: Doc) => (byCycle[d.id] ? byCycle[d.id].label : textOrUnverified(d.cycle));
+  /** B10: the latest verified publication date among a programme's cycles, or null. Never a deadline. */
+  const publishedOn = (p: Programme) => p.cycles.map((c) => byCycle[c].pub).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().at(-1) ?? null;
+  /** Newest first; programmes without a verified date come last, in catalogue order. */
+  const newestFirst = (list: readonly Programme[]) => [...list].sort((a, b) => (publishedOn(b) ?? "").localeCompare(publishedOn(a) ?? ""));
   const supersededBy = (id: string) => D.supersedes.find((r) => r.b === id)?.a ?? null;
   function checklistItems(cid: string) {
     const out: { g: string; t: string; r: Ref; due?: boolean | null }[] = [];
@@ -469,7 +473,7 @@ export function createModel(snapshot: Snapshot) {
     });
     return out;
   }
-  return { D, titles, byDoc, byProg, byCycle, rowsFor, refLookup, scopeLabel, makeCtx, cycleOf, supersededBy, checklistItems };
+  return { D, titles, byDoc, byProg, byCycle, rowsFor, refLookup, scopeLabel, makeCtx, cycleOf, publishedOn, newestFirst, supersededBy, checklistItems };
 }
 
 /** PFR-01/02: one plain line on how evidence was limited for an API answer (null: not limited). */

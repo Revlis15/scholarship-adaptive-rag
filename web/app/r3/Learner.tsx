@@ -97,9 +97,12 @@ export const CHAT_CTA = "Hỏi AI về chương trình này";
 export const NO_FUNDING = "Chưa có dữ liệu xác minh";
 export const NO_DEADLINE = "Chưa có hạn nộp đã xác minh"; // = cycleDeadline() of a cycle without verified metadata
 
+/** The stored notes name documents by ID ("DOC-026, Quyết định …"); a reader gets the document's name. */
+const plainRule = (s: string) => s.replace(/\b[A-Z]{3,4}-\d{3} \(([^)]+)\)/g, "$1").replace(/\b[A-Z]{3,4}-\d{3}, /g, "").replace(/\b\d{4}-\d{2}-\d{2}\b/g, dateText);
+
 function SaveInvite({ctl,pid}: Pick<ViewProps,"ctl"> & {pid:string}) {
   return ctl.S.saveInvite === pid ? (
-          <div className="notice neutral save-invite" id="save-invite" tabIndex={-1} role="group" aria-label="Lưu chương trình cần đăng nhập">
+          <div className="notice save-invite" id="save-invite" tabIndex={-1} role="group" aria-label="Lưu chương trình cần đăng nhập">
             <strong>Đăng nhập để lưu chương trình</strong>
             <span>Tài khoản Google giúp bạn lưu chương trình và lịch sử Chat AI. Không bắt buộc: bạn vẫn khám phá và hỏi AI bình thường.</span>
             <div className="actions">
@@ -115,129 +118,107 @@ function levelOf(p: Programme) {
   return level && !/^(UNKNOWN|UNVERIFIED|Chưa xác minh)$/i.test(level) ? level : null;
 }
 
-function Card({ p, m, ctl }: ViewProps & { p: Programme }) {
-  const cy = p.cycles.map((c) => m.byCycle[c]);
-  const issuers = issuersOf(p, m);
-  const saved = ctl.S.ex.saved.includes(p.id);
+/** One programme: name, who and where, publication date, save. Everything else is on its own page. */
+function Row({ p, m, ctl }: ViewProps & { p: Programme }) {
+  const saved = ctl.S.ex.saved.includes(p.id), pub = m.publishedOn(p);
+  const issuers = issuersOf(p, m).filter((v) => !fold(p.name).includes(fold(v)));
   return (
-    <article className="prog">
-      <div className="prog-info">
-        <h3><Btn a="detail" arg={p.id} cls="open-programme">{p.name}</Btn></h3>
-        <p className="prog-issuer">{issuers.filter(v => !fold(p.name).includes(fold(v))).join(" · ")}</p>
-        <p className="prog-kind">{[p.country, m.D.typeLabel[p.type], levelOf(p)].filter(Boolean).join(" · ")}</p>
+    <li className="prog">
+      <div>
+        <h2><Btn a="detail" arg={p.id} cls="open-programme">{p.name}</Btn></h2>
+        <p className="stamp">{[...issuers, p.country, m.D.typeLabel[p.type], levelOf(p)].filter(Boolean).join(" · ")}</p>
       </div>
-      <p className="years"><Ic n="cal"/>{cy.map(c => c.label).join(" · ")}</p>
+      <p className="stamp when">{pub ? "Công bố " + dateText(pub) : "Chưa rõ ngày công bố"}</p>
       <Btn a="ex-save" arg={p.id} cls="icon-btn bookmark" title={saved ? "Bỏ lưu" : "Lưu chương trình"}
         aria-label={(saved ? "Bỏ lưu " : "Lưu ") + p.name} aria-pressed={saved}
         aria-expanded={ctl.opts.signedIn ? undefined : ctl.S.saveInvite === p.id}><Ic n="mark"/></Btn>
       <SaveInvite ctl={ctl} pid={p.id}/>
-    </article>
+    </li>
   );
 }
 
-/** F06: what the catalogue covers, where the learner decides; it never claims coverage it has not verified. */
+/** F06: what the catalogue covers; it never claims coverage it has not verified. */
 function DataNote({ m }: { m: Model }) {
   const r = dataRange(m);
   return (
-    <p className="data-note" role="note">
+    <p className="stamp">
       {snapshotText(m.D.ui.learnerStripSnapshot) || "Dữ liệu từ nguồn HUST đã kiểm tra."}
       {r.from && r.to ? ` · Ngày công bố của các kỳ có ngày xác định: ${r.from} – ${r.to}` : ""}
       {r.unknown > 0 ? ` · ${r.unknown} kỳ chưa xác minh ngày công bố` : ""}
-      {" · Mục tiêu nghiên cứu: 01/01/2026–16/11/2026. Danh mục có thể chưa đầy đủ. Ngày cập nhật ứng dụng chưa được cung cấp."}
+      {" · Danh mục có thể chưa đầy đủ."}
     </p>
   );
 }
 
+const LEVELS = ["Đại học", "Thạc sĩ", "Tiến sĩ", "Chưa xác minh"];
+
 export function Explore({ ctl, m, savedOnly }: ViewProps & { savedOnly: boolean }) {
-  const x = ctl.S.ex, D = m.D;
-  const list = D.programmes.filter((p) => {
-    const cy = p.cycles.map((c) => m.byCycle[c]);
-    if (savedOnly) return x.saved.includes(p.id);
-    if (x.tab !== "all" && p.type !== x.tab) return false;
-    if (x.country && p.country !== x.country) return false;
-    if (x.cycle && !cy.some((c) => c.label === x.cycle)) return false;
-    if (x.level) { const lv = p.level.toLowerCase(); if (x.level === "Đại học" ? !/đại học|cử nhân/.test(lv) : !lv.includes(x.level.toLowerCase())) return false; }
-    if (x.tier === "hust" && !p.nHust) return false;
-    if (x.tier === "partner" && !p.nPartner) return false;
-    // F03: the school names shown on the card are searchable; F14: accents and case do not matter.
-    if (x.q) { const hay = fold([p.name, p.id, p.country, ...issuersOf(p, m), ...cy.map((c) => c.label + " " + c.id)].join(" ")); if (!hay.includes(fold(x.q.trim()))) return false; }
-    return true;
-  });
-  const countries = uniq(D.programmes.map((p) => p.country));
-  const tabs: [string, string, number][] = [["all", "Tất cả", D.counts.programmes], ["exchange", D.typeLabel.exchange, D.counts.tabs.exchange], ["degree", D.typeLabel.degree, D.counts.tabs.degree], ["research", D.typeLabel.research, D.counts.tabs.research]];
-  // Cycle and source-tier filters stay in state for old links, but are no longer offered (v1.1).
-  const filtered = x.q || x.country || x.level || x.cycle || x.tier || x.tab !== "all";
-  const nActive = [x.country, x.level, x.cycle, x.tier].filter(Boolean).length;
-  const signedIn = ctl.opts.signedIn;
-  const nothingSaved = savedOnly && !list.length;
+  const x = ctl.S.ex, D = m.D, signedIn = ctl.opts.signedIn;
+  const title = <h1 tabIndex={-1}>{savedOnly ? "Chương trình đã lưu" : "Khám phá chương trình"}</h1>;
   if (D.publicationPending) {
     return (
       <>
-        <header className="heading explore-head">
-          <div>
-            <h1 tabIndex={-1}>{savedOnly ? "Chương trình đã lưu" : "Khám phá học bổng và chương trình trao đổi quốc tế"}</h1>
-          </div>
-        </header>
-        <section className="card empty" role="status">
+        {title}
+        <section className="empty" role="status">
           <h2>Dữ liệu chương trình đang được cập nhật</h2>
           <p>Danh mục chương trình sẽ hiển thị khi dữ liệu được công bố. Bạn vẫn có thể đăng nhập để chuẩn bị tài khoản.</p>
-          {!signedIn && (
-            <div className="actions" style={{ justifyContent: "center", marginTop: 12 }}>
-              <Btn a="signin" cls="btn primary">Đăng nhập bằng Google</Btn>
-            </div>
-          )}
+          {!signedIn && <Btn a="signin" cls="btn primary">Đăng nhập bằng Google</Btn>}
         </section>
       </>
     );
   }
+  const list = m.newestFirst(D.programmes).filter((p) => {
+    if (savedOnly) return x.saved.includes(p.id);
+    if (x.tab !== "all" && p.type !== x.tab) return false;
+    if (x.country && p.country !== x.country) return false;
+    if (x.level) { const lv = p.level.toLowerCase(); if (x.level === "Đại học" ? !/đại học|cử nhân/.test(lv) : !lv.includes(x.level.toLowerCase())) return false; }
+    // F03: the school names shown in the row are searchable; F14: accents and case do not matter.
+    if (x.q) { const hay = fold([p.name, p.id, p.country, ...issuersOf(p, m), ...p.cycles.map((c) => m.byCycle[c].label + " " + c)].join(" ")); if (!hay.includes(fold(x.q))) return false; }
+    return true;
+  });
+  const countries = uniq(D.programmes.map((p) => p.country));
+  const tabs: [string, string, number][] = [["all", "Tất cả", D.counts.programmes], ["exchange", D.typeLabel.exchange, D.counts.tabs.exchange], ["degree", D.typeLabel.degree, D.counts.tabs.degree], ["research", D.typeLabel.research, D.counts.tabs.research]];
+  const nActive = [x.country, x.level].filter(Boolean).length;
+  const nothingSaved = savedOnly && !list.length;
   return (
     <>
-      <header className="heading explore-head">
-        <div>
-          <h1 tabIndex={-1}>{savedOnly ? "Chương trình đã lưu" : "Khám phá chương trình"}</h1>
-        </div>
-      </header>
-      {!savedOnly && <section className="ex-controls" aria-label="Tìm và lọc">
-        <div className="ex-search">
+      {title}
+      {!savedOnly && <section aria-label="Tìm và lọc">
+        <div className="find">
           <label className="field"><span className="sr-only">Tìm chương trình</span><input type="search" id="ex-q" data-f="ex-q" value={x.q} onChange={ctl.field} placeholder="Tìm tên, trường, quốc gia…" /></label>
           <button type="button" className="btn filters-toggle" data-a="ex-filters" data-arg="" aria-expanded={x.open} aria-controls="ex-filters">
-            Bộ lọc{nActive > 0 && <span className="count"> ({nActive})</span>}
+            <Ic n="filter" />Bộ lọc{nActive > 0 && ` (${nActive})`}
           </button>
+          <div className={"filters" + (x.open ? " open" : "")} id="ex-filters">
+            {countries.length > 1 && <FilterSelect ctl={ctl} id="ex-country" label="Quốc gia" opts={countries} val={x.country} />}
+            <FilterSelect ctl={ctl} id="ex-level" label="Bậc học" opts={LEVELS} val={x.level} />
+          </div>
         </div>
         <div className="tabs" role="group" aria-label="Loại chương trình">
-          {tabs.map((t) => <button key={t[0]} type="button" className="tab" data-a="ex-tab" data-arg={t[0]} aria-pressed={x.tab === t[0]}>{t[1]} <span>{t[2]}</span></button>)}
-        </div>
-        <div className={"filters" + (x.open ? " open" : "")} id="ex-filters">
-          <FilterSelect ctl={ctl} id="ex-level" label="Bậc học" opts={["Đại học", "Thạc sĩ", "Tiến sĩ", "Chưa xác minh"]} val={x.level} />
-          {countries.length > 1 && <FilterSelect ctl={ctl} id="ex-country" label="Quốc gia" opts={countries} val={x.country} />}
+          {tabs.map((t) => <button key={t[0]} type="button" className="chip" data-a="ex-tab" data-arg={t[0]} aria-pressed={x.tab === t[0]}>{t[1]} {t[2]}</button>)}
         </div>
       </section>}
-      {/* Cycle only carries publication dates, never application deadlines. */}
-      {!savedOnly && list.length > 0 && <p className="deadline-note">{CATALOGUE_DEADLINE_NOTE}</p>}
-      <div className="results" aria-live="polite">
-        <strong>{list.length} chương trình</strong>
-        {!savedOnly && <details><summary>Phạm vi dữ liệu</summary><DataNote m={m}/></details>}
-        <span className="actions">
-          {!savedOnly && x.saved.length > 0 && <Btn a="nav" arg="saved" cls="link">Đã lưu ({x.saved.length})</Btn>}
-          {!savedOnly && filtered && <Btn a="ex-clear" cls="link">Xóa bộ lọc</Btn>}
-        </span>
-      </div>
+      {list.length > 0 && <div className="results">
+        <strong role="status">{list.length} chương trình, mới công bố trước</strong>
+        {!savedOnly && (x.q || nActive > 0 || x.tab !== "all") && <Btn a="ex-clear" cls="link">Xóa bộ lọc</Btn>}
+      </div>}
+      {/* A cycle only carries publication dates, never application deadlines. */}
+      {list.length > 0 && <p className="stamp">{CATALOGUE_DEADLINE_NOTE}</p>}
       {list.length === 0 && (
-        <section className="card empty">
+        <section className="empty" role="status">
           <h2>{nothingSaved ? "Chưa lưu chương trình nào" : "Không tìm thấy chương trình phù hợp với bộ lọc hiện tại."}</h2>
-          <p>{nothingSaved ? (signedIn ? "Lưu một chương trình ở trang Chi tiết để xem lại ở đây." : "Lưu chương trình cần tài khoản. Bạn vẫn khám phá và hỏi Chat AI được mà không cần đăng nhập.") : "Thử đổi điều kiện lọc, hoặc xóa lọc để xem lại toàn bộ chương trình."}</p>
-          <div className="actions" style={{ justifyContent: "center", marginTop: 12 }}>
+          <p>{nothingSaved ? (signedIn ? "Bấm biểu tượng lưu cạnh một chương trình để xem lại ở đây." : "Lưu chương trình cần tài khoản. Bạn vẫn khám phá và hỏi Chat AI được mà không cần đăng nhập.") : "Thử đổi điều kiện lọc, hoặc xóa lọc để xem lại toàn bộ chương trình."}</p>
+          <div className="actions">
             {nothingSaved && !signedIn && <Btn a="signin" cls="btn primary">Đăng nhập bằng Google</Btn>}
             <Btn a={nothingSaved ? "nav" : "ex-clear"} arg={nothingSaved ? "explore" : ""}>{nothingSaved ? "Mở danh mục" : "Xóa bộ lọc"}</Btn>
           </div>
         </section>
       )}
-      {list.length > 0 && <div className="prog-grid">{list.map((p) => <Card key={p.id} p={p} ctl={ctl} m={m} />)}</div>}
-      {!savedOnly && <details className="policy"><summary>Quy định chung của HUST</summary>
-        <p>{D.ui.policyNote}</p>
-        <Btn a="cite" arg={citeArg(D.doc026.scope)} cls="link" aria-label={"Xem nguồn quy định chung"}>Xem nguồn</Btn>
+      {list.length > 0 && <ul>{list.map((p) => <Row key={p.id} p={p} ctl={ctl} m={m} />)}</ul>}
+      {!savedOnly && <details className="ex-foot"><summary>Phạm vi dữ liệu và quy định chung của HUST</summary>
+        <DataNote m={m}/>
+        <p className="stamp">{plainRule(D.ui.policyNote)} <Btn a="cite" arg={citeArg(D.doc026.scope)} cls="link">Xem quy định</Btn></p>
       </details>}
-      {!savedOnly && <p className="foot">Hạn nộp và mức hỗ trợ chưa được xác minh. Hãy kiểm tra thông báo của từng kỳ.</p>}
     </>
   );
 }
