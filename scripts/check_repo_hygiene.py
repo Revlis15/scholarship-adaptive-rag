@@ -13,6 +13,9 @@ of the whole snapshot is recomputed from those bytes and must equal the digest p
 decision in docs/decisions/R3_METADATA_EXCEPTION.md. The manifest cannot declare its own approval.
 The gate checks the record, not who wrote it: it does not authenticate the owner. Zero problems
 here does not approve anything: the decision file is the approval.
+
+One more file is allowed there: web/content/source-titles.json, the display names of the sources. It
+holds IDs and names only, every name marked approved; anything else in it fails the check.
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ R3_COMPONENTS = ("data.json", "overlay.json", "schema.json", "url-policy.json")
 R3_MANIFEST = "SNAPSHOT_MANIFEST.json"
 R3_FILES = {*R3_COMPONENTS, R3_MANIFEST}
 SYNTHETIC_CONTENT = "web/content/dev_synthetic/"
+SOURCE_TITLES = "web/content/source-titles.json"
+SOURCE_ID = re.compile(r"[A-Z][A-Z0-9]*(-[A-Z0-9]+)+")
 R3_MANIFEST_KEYS = {
     "snapshotVersion",
     "schemaVersion",
@@ -297,6 +302,36 @@ def _decision_defects(
     return defects
 
 
+def _check_source_titles(blob: bytes | None) -> list[str]:
+    """Display names only: no link, no contact, no other field, and no name still waiting."""
+    try:
+        file = _strict_json(blob or b"")
+    except ValueError:
+        return [f"{SOURCE_TITLES}: invalid JSON"]
+    if (
+        not isinstance(file, dict)
+        or set(file) != {"note", "titles"}
+        or not isinstance(file["note"], str)
+        or not isinstance(file["titles"], dict)
+    ):
+        return [f"{SOURCE_TITLES}: fields differ"]
+    problems = []
+    for source, entry in file["titles"].items():
+        if not SOURCE_ID.fullmatch(source):
+            problems.append(f"{SOURCE_TITLES}: a key is not a source ID")
+        elif not isinstance(entry, dict) or set(entry) != {"title", "approved"}:
+            problems.append(f"{SOURCE_TITLES}: {source}: fields differ")
+        elif entry["approved"] is not True:
+            problems.append(f"{SOURCE_TITLES}: {source}: name not approved")
+        elif (
+            not isinstance(entry["title"], str)
+            or not 1 <= len(entry["title"].strip()) <= 160
+            or re.search(r"https?:|www\.|@|[\x00-\x1f]", entry["title"], re.IGNORECASE)
+        ):
+            problems.append(f"{SOURCE_TITLES}: {source}: not a plain name")
+    return problems
+
+
 def check_r3_metadata(files: list[str], read: Callable[[str], bytes | None]) -> list[str]:
     """Rules for real metadata. `read` returns the bytes a commit would store for a path."""
     # Phase 7: the generated SYNTHETIC dev profile (web/scripts/make-dev-synthetic.mjs) may hold
@@ -306,10 +341,12 @@ def check_r3_metadata(files: list[str], read: Callable[[str], bytes | None]) -> 
         for rel in files
         if rel.startswith("web/content/")
         and not (rel.startswith(SYNTHETIC_CONTENT) and rel[len(SYNTHETIC_CONTENT) :] in R3_FILES)
+        and rel != SOURCE_TITLES
     ]
+    problems = _check_source_titles(read(SOURCE_TITLES)) if SOURCE_TITLES in files else []
     if not content:
-        return []
-    problems = [
+        return problems
+    problems += [
         f"{rel}: file not allowed under web/content"
         for rel in content
         if _unsafe_content_path(rel)

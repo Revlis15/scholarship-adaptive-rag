@@ -190,6 +190,40 @@ def test_synthetic_profile_files_are_allowed_and_nothing_else() -> None:
     assert all(any(p.startswith(e) for p in problems) for e in extra)
 
 
+def _titles(entry: Any, source: str = "HUC-001") -> list[str]:
+    blob = _dump({"note": "n", "titles": {source: entry}})
+    path = "web/content/source-titles.json"
+    return hygiene.check_r3_metadata([path], {path: blob}.get)
+
+
+def test_source_titles_hold_approved_plain_names_only() -> None:
+    good = {"title": "Tên nguồn 2027", "approved": True}
+    assert _titles(good) == []
+    bad: list[Any] = [
+        {**good, "approved": False},
+        {**good, "approved": "true"},
+        {**good, "url": "https://example.edu"},
+        {**good, "title": "xem https://example.edu/a?token=1"},
+        {**good, "title": "ai@example.edu"},
+        {**good, "title": " "},
+        {**good, "title": "x" * 161},
+        "Tên nguồn",
+    ]
+    assert all(_titles(entry) for entry in bad)
+    assert _titles(good, "not an id")
+    path = "web/content/source-titles.json"
+    assert hygiene.check_r3_metadata([path], {path: b"{}"}.get)
+    assert hygiene.check_r3_metadata([path], {path: b"{"}.get)
+
+
+def test_source_titles_do_not_open_the_folder() -> None:
+    repo = _repo()
+    repo["web/content/source-titles.json"] = _dump({"note": "n", "titles": {}})
+    assert _check(repo) == []
+    repo["web/content/source-titles-2.json"] = _dump({"note": "n", "titles": {}})
+    assert any("not allowed under web/content" in p for p in _check(repo))
+
+
 # --- IR-07: a decision applies to the whole snapshot, not to data.json ---------------------
 
 
