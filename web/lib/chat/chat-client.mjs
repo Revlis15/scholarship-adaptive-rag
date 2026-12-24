@@ -62,12 +62,12 @@ export function guestHistory(pairs) {
   return out;
 }
 
-async function call(url, method, body, fetchImpl, signal) {
+async function call(url, method, body, fetchImpl, signal, extra = {}) {
   let response;
   try {
     response = await fetchImpl(url, {
       method, signal,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      headers: body === undefined ? {} : { "Content-Type": "application/json", ...extra },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
     });
@@ -79,9 +79,10 @@ async function call(url, method, body, fetchImpl, signal) {
   return { status: response.status, body: parsed, retryAfter: response.headers.get("retry-after") };
 }
 
-/** POST /api/chat. `payload` is { message, threadId, programmeId, cycleId, history }. */
-export async function sendChat(payload, fetchImpl = fetch) {
-  const r = await call("/api/chat", "POST", payload, fetchImpl);
+/** POST /api/chat. `payload` is { message, threadId, programmeId, cycleId, history }. `notice`: the
+ *  chat model whose data notice this page shows (rag-provider.mjs NOTICE_HEADER). */
+export async function sendChat(payload, notice = null, fetchImpl = fetch) {
+  const r = await call("/api/chat", "POST", payload, fetchImpl, undefined, notice ? { "X-ScholarLens-Notice": notice } : {});
   if (r.status === 0) return failure("NETWORK", 0, "network error");
   return classifyChatResponse(r.status, r.body, r.retryAfter);
 }

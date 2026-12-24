@@ -47,7 +47,7 @@ export type State = {
 };
 
 /** `backend`: which Chat backend answers (model.ts chatBackend), for texts that depend on it. */
-export type ControllerOptions = { mode: "provider" | "r3"; signedIn: boolean; saved: string[]; backend?: ChatBackend };
+export type ControllerOptions = { mode: "provider" | "r3"; signedIn: boolean; saved: string[]; backend?: ChatBackend; /** The chat model whose data notice the page shows. */ model?: string | null };
 
 export class Controller {
   S: State;
@@ -296,7 +296,7 @@ export class Controller {
       programmeId: ctx.pid,
       cycleId: ctx.pid ? ctx.cid : null,
       ...(signedIn ? {} : { history: guestHistory(pairs) }),
-    });
+    }, this.opts.model ?? null);
   }
   ask(q: string, cat?: string) {
     const S = this.S, c = S.chat;

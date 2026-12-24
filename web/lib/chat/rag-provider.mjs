@@ -32,6 +32,18 @@ export const GENERATION_MODES = Object.freeze(["test-double", "gemini", "openai"
 /** The answer label each mode must carry; the other one means the API ran something else. */
 const MODE_LABEL = Object.freeze({ "test-double": "TEST_DOUBLE", gemini: "LIVE_LLM", openai: "LIVE_LLM" });
 
+/** The page states which AI services receive a question, and names what it stated in this header (its
+ *  `chat.model`). A page loaded before OpenAI was disclosed (an open tab across a release) names
+ *  nothing: its questions are authorised for Gemini only, the service its text names, and the API
+ *  then never sends them to OpenAI. The header can only be set by the person asking, for their own
+ *  question; the authorisation itself is signed by this server (claim `gen`). A header, not a body
+ *  field, so a page of this release also works with an earlier web release (rollback). */
+export const NOTICE_HEADER = "x-scholarlens-notice";
+export function disclosedEnv(env, notice) {
+  const paid = env.CHAT_PROVIDER === "rag" && (env.SARAG_RAG_GENERATION_LABEL ?? "").trim() === "openai";
+  return paid && notice !== "adaptive-rag/openai" ? { ...env, SARAG_RAG_GENERATION_LABEL: "gemini" } : env;
+}
+
 /** D2-06: API refusals that are decided before the model call, by the API itself (our own,
  *  authenticated service): no model call happened, so the reservation is settled at 0. Every
  *  other failure keeps the conservative charge (ratelimit.mjs chargeFor). */

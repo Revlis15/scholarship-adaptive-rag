@@ -57,7 +57,7 @@ export default function R3App({ snapshot, viewer, isAdmin, loginAvailable, chat,
   const holder = useRef<{ ctl: Controller; m: Model } | null>(null);
   if (!holder.current) {
     const m = createModel(snapshot);
-    holder.current = { m, ctl: new Controller(m, isAdmin, { mode: chat.mode, signedIn: viewer !== null, saved: initialSaved, backend: chatBackend(chat.mode, chat.model) }) };
+    holder.current = { m, ctl: new Controller(m, isAdmin, { mode: chat.mode, signedIn: viewer !== null, saved: initialSaved, backend: chatBackend(chat.mode, chat.model), model: chat.model }) };
   }
   const { ctl, m } = holder.current;
   const [wide, setWide] = useState(false);

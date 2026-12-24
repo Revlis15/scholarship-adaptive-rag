@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { encode } from "next-auth/jwt";
 import { startDb } from "./v12-db.mjs";
 import { appendMessage, upsertGoogleUser } from "../lib/server/store.mjs";
+import { readFileSync } from "node:fs";
 import { WITHHELD_TEXT } from "../lib/chat/answer-provenance.mjs";
 
 const require = createRequire(import.meta.url);
@@ -24,7 +25,7 @@ const COOKIE = "__Secure-next-auth.session-token";
 const IX = `ix@${"a".repeat(64)}`;
 const DOCS = ["SYN-A", "SYN-B", "SYN-C", "SYN-D", "SYN-E", "SYN-F", "SYN-G"]; // 7 dependencies
 
-let db, api, app;
+let db, api, app, live;
 const users = {};
 let ip = 0;
 
@@ -39,6 +40,8 @@ function startApi() {
       const send = (status, obj) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
       if (req.url === "/api/v1/answer") {
         state.answers.push(body);
+        state.gen = JSON.parse(Buffer.from(String(req.headers.authorization).split(".")[1], "base64url").toString()).gen;
+        if (state.gen !== "test-double") return send(429, { error: { code: "UPSTREAM_QUOTA_EXHAUSTED" } }); // the claim is what is tested
         if (body.query.includes("[[no-evidence]]")) { // ABSTAIN before any model call
           return send(200, {
             labels: ["STAGING", "SYNTHETIC_ONLY", "TEST_DOUBLE", "NON_BENCHMARK"], action: "ABSTAIN",
@@ -80,11 +83,11 @@ async function startApp(port, env) {
 }
 
 const sessionFor = async (u) => `${COOKIE}=${await encode({ token: { email: u.email, name: u.name, sub: u.gsub, uid: u.id, gsub: u.gsub }, secret: SECRET })}`;
-function call(pathname, { method = "POST", body, cookie } = {}) {
-  const headers = { origin: SITE, "x-nf-client-connection-ip": `198.51.100.${++ip}` };
+function call(pathname, { method = "POST", body, cookie, extra = {}, base = app.base } = {}) {
+  const headers = { origin: SITE, "x-nf-client-connection-ip": `198.51.100.${++ip}`, ...extra };
   if (cookie) headers.cookie = cookie;
   if (body !== undefined) headers["content-type"] = "application/json";
-  return fetch(app.base + pathname, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  return fetch(base + pathname, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
     .then(async (r) => ({ status: r.status, text: await r.text() }))
     .then((r) => ({ ...r, json: (() => { try { return JSON.parse(r.text); } catch { return null; } })() }));
 }
@@ -106,14 +109,34 @@ before(async () => {
   };
   for (const k of ["SARAG_LOCAL_PREVIEW", "NETLIFY", "CONTEXT", "NETLIFY_DB_URL", "K_SERVICE"]) delete env[k];
   app = await startApp(3231, env);
+  live = await startApp(3239, { ...env, SARAG_RAG_GENERATION_LABEL: "openai" });
 });
 after(async () => {
   app?.child.kill();
+  live?.child.kill();
   await api?.close();
   await db?.stop();
 });
 
 let threadId;
+
+test("only a page that disclosed OpenAI is authorised for it; a stale or forged notice is not", async () => {
+  const ask = async (extra) => { await call("/api/chat", { base: live.base, body: { message: "Hạn nộp?" }, extra }); return api.state.gen; };
+  assert.equal(await ask({ "x-scholarlens-notice": "adaptive-rag/openai" }), "openai");
+  assert.equal(await ask({}), "gemini"); // a tab opened before the release sends no notice
+  for (const v of ["adaptive-rag/gemini", "openai", "adaptive-rag/openai2", "x"]) assert.equal(await ask({ "x-scholarlens-notice": v }), "gemini", v);
+  // the body cannot choose a provider or a mode
+  for (const k of ["provider", "model", "gen", "notice"]) assert.equal((await call("/api/chat", { base: live.base, body: { message: "x", [k]: "openai" } })).status, 422);
+  // the notice cannot lift a deployment that is not authorised for OpenAI
+  await call("/api/chat", { body: { message: "Hạn nộp?" }, extra: { "x-scholarlens-notice": "adaptive-rag/openai" } });
+  assert.equal(api.state.gen, "test-double");
+});
+
+test("the page sends the model whose notice it shows", () => {
+  const read = (f) => readFileSync(path.join(WEB_DIR, f), "utf8");
+  assert.match(read("app/r3/App.tsx"), /model: chat\.model \}\)/);
+  assert.match(read("app/r3/controller.ts"), /\}, this\.opts\.model \?\? null\);/);
+});
 
 test("an answer is saved with its bound provenance, which never reaches the browser", async () => {
   const cookie = await sessionFor(users.a);

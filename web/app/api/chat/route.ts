@@ -14,7 +14,7 @@ import { labelsFor } from "@/lib/chat/provenance.mjs";
 import { dependenciesOf, historyFor } from "@/lib/chat/answer-provenance.mjs";
 import { signGuestRef, verifyGuestRef } from "@/lib/chat/guest-ref.mjs";
 import { ProviderError, chatMode, getChatProvider } from "@/lib/chat/provider.mjs";
-import { publicAnswer } from "@/lib/chat/rag-provider.mjs";
+import { NOTICE_HEADER, disclosedEnv, publicAnswer } from "@/lib/chat/rag-provider.mjs";
 import { publicSnapshot } from "@/lib/r3/snapshot";
 import { fail, jsonBody, ok, originGuard, storeUnavailable, unauthenticated } from "@/lib/server/api";
 import { getDb } from "@/lib/server/db";
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.ok) return fail(422, parsed.code, parsed.message);
   const req = parsed.value;
 
-  const provider = chatMode() === "provider" ? getChatProvider() : null;
+  const provider = chatMode() === "provider" ? getChatProvider(disclosedEnv(process.env, request.headers.get(NOTICE_HEADER))) : null;
   if (!provider) return fail(503, "PROVIDER_NOT_CONFIGURED", "the chat provider is not configured");
   const quota = geminiQuota();
   // The Gemini quota applies to Gemini only (the synthetic test double makes no external call).
