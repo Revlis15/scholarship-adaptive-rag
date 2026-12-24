@@ -285,7 +285,7 @@ function TurnView({ t, ctl, m, showDiagnostics }: ViewProps & { t: Turn; showDia
     const premise = code === "PREMISE_CONFLICT" ? premiseLines(t.api.scope) : [];
     body = (
       <div className="a">
-        <div className="a-tags"><Tag>{premise.length ? "Cần làm rõ" : t.state === "ABSTAIN" ? "Chưa đủ bằng chứng" : "Cần thêm thông tin"}</Tag><TrialBadge labels={t.api.labels} /></div>
+        <div className="a-tags"><Tag>{premise.length ? "Cần làm rõ" : "Chưa đủ bằng chứng"}</Tag><TrialBadge labels={t.api.labels} /></div>
         {premise.length ? (
           <>
             <h3>Cần làm rõ câu hỏi</h3>

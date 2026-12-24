@@ -185,10 +185,10 @@ export function Help({ backend, model, about, synthetic }: { backend: ChatBacken
         </section>
         <h3>Trạng thái câu trả lời trong Chat AI</h3>
         <dl className="meta">
-          {backend !== "gemini" && <><dt>Chế độ thử nghiệm</dt><dd>Câu trả lời từ dữ liệu tổng hợp hoặc mô hình giả lập.</dd></>}
+          {synthetic && <><dt>Chế độ thử nghiệm</dt><dd>Câu trả lời từ dữ liệu tổng hợp hoặc mô hình giả lập.</dd></>}
           {backend === "gemini" && <><dt>GEMINI · Thử nghiệm</dt><dd>Câu trả lời do Google Gemini tạo. Chưa được đối chiếu với nguồn HUST và không có trích dẫn; hãy kiểm tra lại trong nguồn chính thức.</dd></>}
-          <dt>Có câu trả lời</dt><dd>Có dẫn chứng từ {src} của hệ thống.{synthetic ? "" : " Nhãn trên từng câu trả lời cho biết dữ liệu là thật hay tổng hợp."}</dd>
-          <dt>Cần thêm thông tin</dt><dd>Thiếu chương trình hoặc chu kỳ, hoặc hệ thống cần câu hỏi rõ hơn.</dd>
+          <dt>Có câu trả lời</dt><dd>Có dẫn chứng từ {src} của hệ thống.</dd>
+          <dt>Cần làm rõ</dt><dd>Câu hỏi nêu một thông tin khác với dữ liệu đã xác minh. Hãy xem lại câu hỏi.</dd>
           <dt>Chưa đủ bằng chứng</dt><dd>{synthetic ? "Dữ liệu tổng hợp" : "Các nguồn đã lập chỉ mục"} chưa đủ để trả lời. Không nói gì về quy định HUST.</dd>
           <dt>Lỗi dịch vụ</dt><dd>Lỗi hệ thống, không liên quan đến bằng chứng. Có thể thử lại.</dd>
           <dt>Số trích dẫn</dt><dd>Trích dẫn do hệ thống trả về, trên {src}.</dd>
@@ -201,8 +201,8 @@ export function Help({ backend, model, about, synthetic }: { backend: ChatBacken
           <dt>Chưa thấy trong nguồn</dt><dd>Chưa tìm thấy trong nguồn của phạm vi. Không có nghĩa là không có quy định.</dd>
           <dt>Thiếu tài liệu</dt><dd>Thiếu tài liệu cho nhóm thông tin này.</dd>
           <dt>Chưa xác minh</dt><dd>Chưa có đủ căn cứ để hiển thị như số liệu đã xác minh.</dd>
-          <dt>Dữ liệu mô phỏng</dt><dd>Ví dụ mẫu hoặc dữ liệu tổng hợp, không phải dữ liệu HUST.</dd>
-          <dt>Mô hình giả lập</dt><dd>Mô hình thử nghiệm của hệ thống, không phải mô hình ngôn ngữ thật.</dd>
+          {synthetic && <><dt>Dữ liệu mô phỏng</dt><dd>Ví dụ mẫu hoặc dữ liệu tổng hợp, không phải dữ liệu HUST.</dd>
+          <dt>Mô hình giả lập</dt><dd>Mô hình thử nghiệm của hệ thống, không phải mô hình ngôn ngữ thật.</dd></>}
         </dl>
         <h3 id="hp-privacy">Quyền riêng tư</h3>
         <ul className="privacy-list">
