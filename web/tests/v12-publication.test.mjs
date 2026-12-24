@@ -23,13 +23,14 @@ const text = JSON.stringify(pub);
 const unpublished = data.docs.filter((d) => d.adm !== "ADMITTED");
 
 // D1 (18/12/2026): the file is the B1 candidate the owner approved (DUYỆT B1: 20 programmes, 22 cycles,
-// 53 sources); it was the implementer's proposal until then (propose-publication.mjs --check no longer applies).
-test("the manifest is the owner-approved B1 publication, bound to this snapshot", () => {
+// 53 sources). 24/12/2026: the owner approved the corpus refresh, HUST-R3-META-2.2.1 (30 programmes,
+// 33 cycles, 68 sources); the pins below follow that decision.
+test("the manifest is the owner-approved publication of 24/12/2026, bound to this snapshot", () => {
   assert.equal(manifest.status, "OWNER_APPROVED");
-  assert.match(manifest.approvedBy, /DUYỆT B1/);
-  assert.equal(manifest.approvedOn, "2026-12-18");
-  assert.match(manifest.decisionSource, /DUYỆT B1/);
-  assert.deepEqual([manifest.programmes.length, manifest.cycles.length, manifest.docs.length], [20, 22, 53]);
+  assert.match(manifest.approvedBy, /project owner .*HUST-R3-META-2\.2\.1/);
+  assert.equal(manifest.approvedOn, "2026-12-24");
+  assert.match(manifest.decisionSource, /Duyệt công bố snapshot HUST-R3-META-2\.2\.1/);
+  assert.deepEqual([manifest.programmes.length, manifest.cycles.length, manifest.docs.length], [30, 33, 68]);
   assert.equal(manifest.snapshotVersion, snap.snapshotVersion);
   assert.equal(manifest.snapshotSha256, snap.snapshotSha256);
   assert.deepEqual(validatePublication(manifest, snap, data), []);

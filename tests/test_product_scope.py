@@ -156,6 +156,29 @@ def test_comparison_keeps_both_programmes_eligible() -> None:
     assert eligible(both) == {"OSA-26", "OSA-27", "NCKU-1"}
 
 
+def test_a_shared_word_does_not_turn_another_university_into_a_comparison() -> None:
+    """Deploy gate 24/12/2026 (B02): "GPA" is a word of the chosen programme's document and of
+    others, not its name. Asking another university's GPA under it stays a scope conflict."""
+    text = {**DOC_TERMS, "TRE-1": terms(TEXT["TRE-1"] + " GPA")}
+
+    def ask(q: str):
+        return resolve(
+            q,
+            programme_id="P-OSAKA",
+            cycle_id=None,
+            inherited=None,
+            doc_terms=text,
+            sources=SOURCES,
+        )
+
+    assert ask("NCKU yêu cầu GPA bao nhiêu?").reason == "SCOPE_CONFLICT"
+    assert ask("GPA tối thiểu là bao nhiêu?").reason is None
+    both = ask("So sánh GPA với NCKU")
+    assert both.reason is None and "NCKU-1" in eligible(both)
+    named = ask("Osaka và NCKU yêu cầu GPA bao nhiêu?")
+    assert named.reason is None and "NCKU-1" in eligible(named)
+
+
 def test_unscoped_comparison_retrieves_each_side() -> None:
     d = decide("So sánh Trento và Porto")
     assert d.groups is not None and len(d.groups) == 2

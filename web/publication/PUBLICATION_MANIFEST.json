@@ -1,12 +1,12 @@
 {
   "format": "scholarlens-public-publication/1",
-  "publicationId": "HUST-R3-PUBLIC-PROPOSAL-3-product-corpus-refresh-20261224",
-  "status": "PENDING_OWNER_PUBLICATION_APPROVAL",
+  "publicationId": "HUST-R3-PUBLIC-3-product-corpus-refresh-20261224",
+  "status": "OWNER_APPROVED",
   "snapshotVersion": "HUST-R3-META-2.2.1",
   "snapshotSha256": "e36082fabeec232b8bac3169705eb3ab659c9bed353a8a9e5698d218f344d1d4",
-  "approvedBy": null,
-  "approvedOn": null,
-  "decisionSource": null,
+  "approvedBy": "project owner (chat decision, publication of HUST-R3-META-2.2.1)",
+  "approvedOn": "2026-12-24",
+  "decisionSource": "Owner decision in the conversation of 24/12/2026: \"Đã ký. Duyệt công bố snapshot HUST-R3-META-2.2.1 (30 chương trình, 33 kỳ, 68 nguồn Khám phá; 92 nguồn Chat, 453 chunks)\"; allowlist epoch 11 signed by the owner the same day (payload sha256 452245100eafff0ffd310c6ef3105e1ebf191d774f26f58280e766fa0e2143de)",
   "proposal": {
     "by": "implementer (Claude Code), product corpus refresh",
     "on": "2026-12-24",

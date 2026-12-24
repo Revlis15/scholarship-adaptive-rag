@@ -588,7 +588,10 @@ def resolve(
     if outside:
         # Only under a chosen programme can a known name fall outside ``within``.
         identifying = [e for e in outside if _one_other_programme(e, sources, programme_id)]
-        if identifying and (groups or compare):
+        # Two sides only if the question compares or also names the chosen programme: a word like
+        # "GPA" that some of its documents contain does not make "GPA at another university" one.
+        own = any(e not in outside and _names_programme(e, sources, programme_id) for e in known)
+        if identifying and (compare or own):
             if not groups and scope is not None:
                 groups.append(scope)  # "compare with X" under a chosen programme: its side too
             groups.extend(e.docs for e in identifying)  # comparison: both sides eligible
@@ -757,6 +760,20 @@ def check_premise(
         if postgrad_only or undergrad_only:
             notes.append({**base, "kind": "AUDIENCE", "verified": info.level})
     return tuple(conflicts), tuple(notes)
+
+
+def _names_programme(e: Entity, sources: ProductSources | None, pid: str | None) -> bool:
+    """A name of this programme: it identifies only this one, or is in its catalogue name."""
+    if sources is None or pid is None:
+        return False
+    if {p for d in e.docs for p in sources.subject_programmes_of(d)} == {pid}:
+        return True
+    if pid not in sources.programmes:
+        return False
+    if _catalogue_programmes(e, sources) == {pid}:
+        return True
+    name = fold(sources.programmes[pid].name)
+    return re.search(rf"(?<!\w){re.escape(e.text)}(?!\w)", name) is not None
 
 
 def _one_other_programme(e: Entity, sources: ProductSources | None, chosen: str | None) -> bool:

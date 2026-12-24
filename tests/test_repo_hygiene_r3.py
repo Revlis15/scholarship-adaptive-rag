@@ -657,18 +657,18 @@ def test_real_candidate_breaks_no_rule_except_the_missing_decision() -> None:
 
 @needs_hust
 def test_the_committed_decision_approves_exactly_the_real_candidate() -> None:
-    """F-01, owner decision of 2026-11-05: this snapshot, this scope, and nothing wider."""
+    """F-01, owner decision of 2026-12-24: this snapshot, this scope, and nothing wider."""
     text = (REPO / DECISION).read_text("utf-8")
     fields, _, defects = hygiene._parse_decision(text)
     assert defects == []
     assert fields["Status"] == "OWNER_APPROVED"
     assert fields["Scope"] == "hust-r3-ui-metadata-only/1"
-    assert fields["Snapshot-Version"] == "HUST-R3-META-2.1.4"
+    assert fields["Snapshot-Version"] == "HUST-R3-META-2.2.1"
     assert (
         fields["Snapshot-SHA256"]
-        == "ec2f2f99e539e01e17d207a84f8e8d0301f7cc723f10d3fe088f56d66ec962fe"
+        == "e36082fabeec232b8bac3169705eb3ab659c9bed353a8a9e5698d218f344d1d4"
     )
-    assert fields["Approved-On"] == "2026-11-05"
+    assert fields["Approved-On"] == "2026-12-24"
     repo = _real_candidate()
     repo[DECISION] = text.encode()
     assert _check(repo) == []
