@@ -48,7 +48,7 @@ test("B02: the privacy text says what the server does with the chosen programme"
   assert.doesNotMatch(prompt, /programme_id|cycle_id/); // and never written into the LLM prompt
 });
 
-/* B03: the scroll itself is measured in the browser (tests/v3.browser.mjs) */
+/* B03: the scroll itself is measured in the browser (tests/v3_browser.py) */
 test("B03: sending never depends on the reader's scroll position; only the automatic retry does", () => {
   const ctl = read("app/r3/controller.ts");
   assert.match(ctl, /const follow = !automatic \|\| readerAtEnd\(\);/);
