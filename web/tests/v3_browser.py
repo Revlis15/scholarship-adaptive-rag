@@ -6,11 +6,13 @@ screens and layouts that V3 removed. No model is called.
     npm run build && node tests/local-server.mjs &
     python tests/v3_browser.py [base url]       needs Python Playwright with chromium, firefox, webkit
 """
+import json
 import re
 import sys
 import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4401"
@@ -542,6 +544,21 @@ def a_restricted_or_broken_source_offers_no_link(x):
         assert body.locator("a.btn").count() == 0, state
     p.select_option("#dr-access", "available")
     assert "Không thể mở trích dẫn" not in body.inner_text()
+
+
+@test
+def what_this_site_is_and_everything_published_is_listed(x):
+    p = x.open(hash="#/explore")
+    published = json.loads((Path(__file__).parent.parent / "publication/PUBLICATION_MANIFEST.json").read_text("utf-8"))["programmes"]
+    assert p.locator(".prog").count() == len(published), "a published programme is missing from the list"
+    p.locator(".bookmark").first.click()
+    p.locator("#save-invite").wait_for()
+    p.click('[data-a="invite-close"]')
+    assert p.locator("#save-invite").count() == 0 and p.locator(".prog").count() == len(published), "sign-in stays optional"
+    x.menu()
+    p.locator('[data-a="help"]').locator("visible=true").first.click()
+    text = p.inner_text("[role=dialog]:visible")
+    assert "Đồ án nghiên cứu độc lập" in text and "Không phải kênh thông tin chính thức" in text
 
 
 def run(spec):
