@@ -11,14 +11,15 @@ flowchart TB
   U["Trình duyệt"] --> W["Web Next.js, Cloud Run công khai<br/>giao diện, đăng nhập, hạn mức, cổng công bố"]
   G["Google Login"] <--> W
   W -->|"Cloud Run IAM và assertion ký HS256"| A["API FastAPI, Cloud Run riêng tư<br/>phạm vi, truy hồi, context, kiểm trích dẫn"]
-  A --> M["Gemini 3.5 Flash-Lite, Free Tier"]
+  A -->|"mặc định, có trần USD"| M["OpenAI gpt-6-luna"]
+  A -.->|"chỉ khi OpenAI không dùng được"| F["Gemini 3.5 Flash-Lite, Free Tier"]
   subgraph SQL["Cloud SQL sl-dev-pg, PostgreSQL 17 và pgvector"]
-    D1["Database scholarlens<br/>tài khoản, hội thoại, hạn mức<br/>index lịch sử 79/378"]
+    D1["Database scholarlens<br/>tài khoản, hội thoại, hạn mức, sổ chi tiêu<br/>index lịch sử 79/378"]
     D2["Database scholarlens_r2<br/>index đang phục vụ 92/453"]
   end
   W --> D1
   A -->|"tìm kiếm"| D2
-  A -->|"chỉ xác minh câu trả lời cũ, chống phát lại"| D1
+  A -->|"chỉ xác minh câu trả lời cũ, chống phát lại, sổ chi tiêu"| D1
   O["Owner ký allowlist Ed25519"] --> J["Job duyệt và job dựng index"]
   B["Cloud Storage: nguồn đã che dữ liệu cá nhân"] --> J
   J -->|"dựng một lần rồi niêm phong"| D2
@@ -28,7 +29,7 @@ flowchart TB
 
 | Phần | Giữ | Không giữ |
 |---|---|---|
-| Web (Next.js) | Phiên, hội thoại, chương trình đã lưu, hạn mức, dữ liệu Khám phá đã duyệt | Không đọc index, không gọi Gemini |
+| Web (Next.js) | Phiên, hội thoại, chương trình đã lưu, hạn mức, dữ liệu Khám phá đã duyệt | Không đọc index, không gọi model, không đọc khóa OpenAI |
 | API (FastAPI) | Phạm vi câu hỏi, truy hồi, context, gọi model, kiểm trích dẫn | Không quyết định hạn mức, không đọc hội thoại |
 | Job dựng index | Kiểm chữ ký, parse, chunk, embed, niêm phong | Không chạy trong request |
 
@@ -38,7 +39,7 @@ flowchart TB
 2. Web gọi API bằng danh tính Cloud Run và một assertion dùng một lần.
 3. API đối chiếu câu hỏi với chương trình, quốc gia và tên riêng trong kho. Tiền đề sai hoặc tên không có trong kho bị từ chối **trước khi gọi model**, không tốn token.
 4. BGE-M3 mã hóa câu hỏi. pgvector trả 10 chunk gần nhất trong phạm vi cho phép (truy hồi dense, không BM25, không rerank).
-5. Tối đa 8 chunk, trong giới hạn 3.000 token, được đưa vào một lần gọi Gemini.
+5. Tối đa 8 chunk, trong giới hạn 3.000 token, được đưa vào một lần gọi OpenAI `gpt-6-luna`, sau khi giữ chỗ chi phí. OpenAI không dùng được thì gọi Gemini một lần ([quy tắc](PRODUCT_LLM_PROVIDER_AND_COST_RUNBOOK.md)).
 6. API chỉ nhận nhãn trích dẫn thuộc bằng chứng của chính câu hỏi. Web quyết toán token và lưu câu trả lời cùng `index@identity`.
 
 ## 4. Index niêm phong và index lịch sử
@@ -58,7 +59,8 @@ flowchart TB
 | Dữ liệu cá nhân trong nguồn | Che trước khi lập chỉ mục |
 | Web bị chiếm quyền | Vai trò database của web không kết nối được tới `scholarlens_r2` |
 | API bị chiếm quyền | Vai trò đọc index chỉ có quyền đọc schema `rag` |
-| Vượt chi phí | Hạn mức theo khách, tài khoản và ngày; ngân sách 150.000 token/ngày |
+| Vượt chi phí | Hạn mức theo khách, tài khoản và ngày; ngân sách 150.000 token/ngày; OpenAI tối đa 0,05 USD/ngày và 1,50 USD tổng cộng |
+| Gửi dữ liệu trước khi thông báo | Chỉ trang đã công bố OpenAI mới được ký chế độ `openai`; trang cũ chỉ dùng Gemini |
 
 Cấu hình Cloud Run và các con số hạn mức: [runbook runtime](../SCHOLARLENS_PRODUCT_RUNTIME_RUNBOOK.md) mục 2–4.
 
@@ -71,11 +73,11 @@ Cấu hình Cloud Run và các con số hạn mức: [runbook runtime](../SCHOLA
 | Embedding, chunk | BGE-M3, 1.200 ký tự | BGE-M3, 1.200 ký tự |
 | Rerank | Không | Không, luôn, hoặc có chọn lọc |
 | Context | Tối đa 8 đoạn | 5 đoạn |
-| Model sinh | `gemini-3.5-flash-lite` | Qwen3-8B trên CPU |
+| Model sinh | `gpt-6-luna`, dự phòng `gemini-3.5-flash-lite` (trước `v1.0.0-beta.3`: chỉ Gemini) | Qwen3-8B trên CPU |
 | Kiểm phạm vi và tiền đề | Có | Không thuộc thí nghiệm |
 | Đánh giá | Kiểm thử chức năng, tiền đề sai, UAT | GAS, hai judge LLM |
 
 **Khi viết luận văn:**
 - Không dùng điểm GAS của nghiên cứu làm điểm chất lượng của sản phẩm.
-- Sản phẩm **không dùng Adaptive RAG và không dùng Qwen3-8B**. Nhãn kỹ thuật `adaptive-rag/gemini` trong phản hồi của web chỉ là tên cũ của đường gọi API.
+- Sản phẩm **không dùng Adaptive RAG và không dùng Qwen3-8B**. Không viết rằng cấu hình sản phẩm dùng `gpt-6-luna` đã được đánh giá trong Stage A–G. Nhãn kỹ thuật `adaptive-rag/openai` trong phản hồi của web chỉ là tên cũ của đường gọi API.
 - Index gọi là "lịch sử" là dữ liệu sản phẩm trước đó, không phải Research Corpus.

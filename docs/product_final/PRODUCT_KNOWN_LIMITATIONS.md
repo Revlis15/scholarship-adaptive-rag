@@ -1,6 +1,6 @@
 # Giới hạn đã biết
 
-Áp dụng cho bản `v1.0.0-beta.2`, ngày 24/12/2026.
+Áp dụng cho bản `v1.0.0-beta.3`, ngày 24/12/2026.
 
 ## Dữ liệu
 
@@ -16,7 +16,9 @@
 - Chất lượng câu trả lời của sản phẩm chưa được chấm trên một bộ câu hỏi có đáp án. Bằng chứng hiện có là kiểm thử chức năng, tiền đề sai, smoke và UAT.
 - 18/47 câu tiền đề sai chưa được kiểm về ngữ nghĩa.
 - Tên trường tiếng Việt như "Trung Chính" hay "Thành Công" chưa được nhận diện là một trường khác.
-- 2/15 lượt gọi Gemini trong đợt triển khai lỗi `PROVIDER_ERROR`; thử lại thì đạt. Người dùng cần tự gửi lại câu hỏi.
+- Bản dùng `gpt-6-luna` mới được kiểm trên 10 lượt gọi thật. Dự phòng Gemini của bản này chỉ được kiểm bằng mô phỏng.
+- Model không biết ngày hiện tại. Hỏi "bây giờ còn đăng ký được không?" thì câu trả lời có thể nói chưa xác định được, dù nêu đúng hạn.
+- 2/15 lượt gọi Gemini ở bản `v1.0.0-beta.2` lỗi `PROVIDER_ERROR`; thử lại thì đạt. Người dùng cần tự gửi lại câu hỏi.
 
 ## Lịch sử hội thoại
 
@@ -28,7 +30,9 @@
 - API tự tắt khi rảnh. Câu hỏi đầu tiên có thể chờ khoảng 40 giây (đo ngày 19/12/2026).
 - Khách dùng chung 30 câu mỗi ngày, tài khoản có 20 câu mỗi ngày. Buổi demo cần tính trước hạn mức này.
 - Một instance API, một instance Cloud SQL cấu hình nhỏ nhất, không có dự phòng. Không bật khôi phục theo thời điểm.
-- Gemini dùng Free Tier. Hạn mức và điều khoản do Google quyết định.
+- OpenAI là dịch vụ trả phí, dùng số dư nạp trước. Chạm trần 0,05 USD/ngày hoặc 1,50 USD tổng cộng, hoặc hết số dư, thì hệ thống chuyển sang Gemini Free Tier.
+- Giao diện công bố cả hai nhà cung cấp nhưng không ghi rõ câu trả lời nào do Gemini dự phòng tạo ra; nhật ký API có ghi.
+- Hạn mức và điều khoản của Gemini Free Tier do Google quyết định.
 - Chi phí trong hồ sơ là ước tính theo giá niêm yết, chưa đối chiếu hóa đơn.
 
 ## Còn lại trong hệ thống

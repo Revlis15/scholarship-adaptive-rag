@@ -2,6 +2,8 @@
 
 24/12/2026 · **`PRODUCT_RELEASE_CLOSED_AND_FROZEN`** · tag `v1.0.0-beta.2` (chỉ ở máy, chưa push)
 
+> **Bổ sung cùng ngày:** bản đang chạy là `v1.0.0-beta.3`, dùng OpenAI làm mặc định; xem [PRODUCT_RELEASE_BETA3_OPENAI.md](PRODUCT_RELEASE_BETA3_OPENAI.md). Phần dưới là hồ sơ của `v1.0.0-beta.2` và được giữ nguyên. Revision, smoke, chi phí và đích rollback ở mục 1, 3, 5 và 6 thuộc về bản đó.
+
 Sản phẩm đang phục vụ kho dữ liệu mới, và giai đoạn triển khai kỹ thuật đã đóng. Tài liệu này là hồ sơ gốc về bản phát hành; các tài liệu còn lại nằm cùng thư mục.
 
 ## 1. Bản đang chạy

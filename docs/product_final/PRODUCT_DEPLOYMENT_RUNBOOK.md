@@ -24,7 +24,7 @@ pwsh deploy/product/deploy_private.ps1 -Service api -Image "$AR/api@sha256:<dige
 pwsh deploy/product/deploy_private.ps1 -Service web -Image "$AR/web@sha256:<digest>" -Commit $C -Suffix "r-$C" -Tag t-next
 ```
 
-`deploy_private.ps1` là nơi duy nhất chứa cấu hình runtime: index, identity, index lịch sử, secret, hạn mức. Script không chuyển traffic.
+`deploy_private.ps1` là nơi duy nhất chứa cấu hình runtime: index, identity, index lịch sử, secret, hạn mức, nhà cung cấp model và trần chi tiêu. Script không chuyển traffic.
 
 **Lưu ý:** không thêm `--no-allow-unauthenticated` cho web. Cờ đó gỡ quyền truy cập công khai của cả service ngay lập tức.
 
@@ -35,7 +35,8 @@ pwsh deploy/product/deploy_private.ps1 -Service web -Image "$AR/web@sha256:<dige
 - Khám phá đủ 30 chương trình, 33 kỳ, 68 nguồn.
 - Web cũ chạy được với API mới, vì hai service không đổi cùng lúc.
 - Câu trả lời đã lưu vẫn hiển thị đủ.
-- Smoke với Gemini, trong số lượt owner duyệt.
+- Smoke với model thật, trong số lượt và chi phí owner duyệt. Muốn chắc chắn không gọi Gemini, dùng bản sao script không có `SARAG_GENERATION_FALLBACK_PROVIDER`.
+- Khách dùng chung 30 câu mỗi ngày: smoke qua web làm giảm lượt của khách thật.
 
 URL của tag web cũng công khai. Gỡ tag khi kiểm xong.
 
