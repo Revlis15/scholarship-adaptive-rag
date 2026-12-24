@@ -1,26 +1,10 @@
 import { ALL_DATA_HINT, CAT, ST, citeArg, dateText, snapshotText, scopeReachesBackend, type Model, type Programme, type Ref } from "@/lib/r3/model";
-import type { Controller } from "./controller";
-import { Btn, Ic, Tag, TierTag } from "./ui";
+import { Btn, FilterSelect, Ic, Tag, TierTag, type ViewProps } from "./ui";
 import { CATALOGUE_DEADLINE_NOTE, cycleDeadline } from "@/lib/r3/deadline.mjs";
 
-export type ViewProps = { ctl: Controller; m: Model };
 
 function uniq<T>(xs: T[]) {
   return xs.filter((v, i, a) => a.indexOf(v) === i);
-}
-export function FilterSelect({ id, label, opts, val, ctl }: { id: string; label: string; opts: (string | { v: string; t: string })[]; val: string; ctl: Controller }) {
-  return (
-    <label className="field">
-      <span className="sr-only">{label}</span>
-      <select id={id} data-f={id} value={val} onChange={ctl.field}>
-        <option value="">{label}: Tất cả</option>
-        {opts.map((o) => {
-          const v = typeof o === "string" ? o : o.v, t = typeof o === "string" ? o : o.t;
-          return <option key={v} value={v}>{t}</option>;
-        })}
-      </select>
-    </label>
-  );
 }
 
 function SrcLine({ refs, m }: { refs: Ref[]; m: Model }) {

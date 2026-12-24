@@ -1,6 +1,7 @@
-import { dateText, docKindText, docType, formatText, textOrUnverified, type Doc } from "@/lib/r3/model";
-import { FilterSelect, type ViewProps } from "./Learner";
-import { Btn, Ic, LinkState, Tag, TierTag } from "./ui";
+import { ROUTES, dateText, docKindText, docType, formatText, textOrUnverified, type Doc } from "@/lib/r3/model";
+import type { ReactNode } from "react";
+import { Btn, FilterSelect, Ic, LinkState, Tag, TierTag, type ViewProps } from "./ui";
+import type { ViewerInfo } from "./App";
 
 const QA_NOTE = "Kết quả Gate C chưa có run_id, hash và phương pháp bất biến nên không hiển thị như số liệu đã xác minh.";
 const MUTED = { fontSize: 13, color: "var(--muted)" } as const;
@@ -292,6 +293,75 @@ export function Builds({ m }: Pick<ViewProps, "m">) {
         <div className="actions"><Btn a="nav" arg="sources">Xem Danh mục nguồn</Btn><Btn a="nav" arg="approval">Xem Phê duyệt phạm vi</Btn></div>
       </div>
       <p className="foot">Mọi thay đổi mất khi tải lại trang.</p>
+    </>
+  );
+}
+
+/** Navigation of the read-only admin shell, in the sidebar and in the narrow-screen sheet. */
+export function AdminNav({ ctl, m, where, viewer }: ViewProps & { where: "sidebar" | "sheet"; viewer: ViewerInfo | null }) {
+  const it = (r: string, ico: string, label: string, right?: number) => (
+    <button key={r} type="button" className="nav-item" data-a="nav" data-arg={r} aria-current={ctl.S.r === r ? "page" : undefined}>
+      <Ic n={ico} /><span>{label}</span>{right != null && <span className="nav-count">{right}</span>}
+    </button>
+  );
+  return (
+    <>
+      <button type="button" className="brand" data-a="nav" data-arg="sources" aria-label="ScholarLens HUST, về trang đầu">
+        <span className="brand-mark"><Ic n="cap" /></span><span className="brand-name">Scholar<span>Lens</span> · HUST</span>
+      </button>
+      <button type="button" className="switch" data-a="nav" data-arg="explore" title="Chuyển sang không gian học viên">
+        <span className="sr-only">Chuyển sang không gian học viên. Đang ở: </span>
+        <span className="avatar" style={{ width: 26, height: 26 }}><Ic n="shield" /></span>
+        <span><strong>Không gian quản trị</strong><small>Quản trị minh họa</small></span>
+        <Ic n="updown" />
+      </button>
+      <p className="nav-label">Quản lý tri thức</p>
+      <nav aria-label="Điều hướng chính">
+        {it("sources", "lib", "Danh mục nguồn", m.D.counts.docs)}
+        {it("source", "check", "Chi tiết nguồn & QA")}
+        {it("approval", "check", "Phê duyệt phạm vi")}
+        {it("builds", "layers", "Bản dựng chỉ mục")}
+      </nav>
+      <div className="side-bottom">
+        <button type="button" className="nav-item" data-a="help" data-arg={where}><Ic n="shield" /><span>Cách xác minh nguồn</span></button>
+        <button type="button" className="nav-item" data-a="nav" data-arg="explore"><Ic n="compass" /><span>Về không gian học viên</span><Ic n="out" /></button>
+        {viewer && (
+          <div className="profile">
+            <span className="avatar">QT</span>
+            <span className="profile-id">{viewer.email}<small>Quản trị minh họa · <Btn a="signout" cls="link">Đăng xuất</Btn></small></span>
+            {where === "sidebar" && <button type="button" className="icon-btn" data-a="collapse" data-arg="" aria-label="Thu gọn sidebar"><Ic n="panel" /></button>}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Top bar and snapshot line of the admin shell. */
+export function AdminHead({ ctl, m, synthetic, children }: ViewProps & { synthetic: boolean; children: ReactNode }) {
+  return (
+    <>
+      <header className="topbar">
+        <button type="button" className="icon-btn menu-btn" data-a="nav-open" data-arg="" aria-label="Mở điều hướng" aria-expanded={ctl.S.nav}><Ic n="menu" /></button>
+        <button type="button" className="icon-btn expand-btn" data-a="collapse" data-arg="" aria-label="Mở sidebar"><Ic n="panel" /></button>
+        <div className="crumbs">
+          <span className="crumb-root">Quản trị</span>
+          <span className="crumb-sep"><Ic n="chev" /></span>
+          <strong>{ROUTES[ctl.S.r].t}</strong>
+        </div>
+        <div className="top-right">
+          <span className="pill">{synthetic ? "STAGING" : "BETA"}</span>
+          <span lang="vi"><span aria-hidden="true">VI</span><span className="sr-only">Ngôn ngữ: tiếng Việt</span></span>
+          <button type="button" className="icon-btn" data-a="help" data-arg="top" aria-label="Trợ giúp"><Ic n="help" /></button>
+        </div>
+      </header>
+      <div className="strip" role="note">
+        <Ic n="flask" />
+        <span><strong>ScholarLens</strong> — Đồ án nghiên cứu độc lập. Không phải kênh thông tin chính thức của HUST.
+          {` ${m.D.admin?.adminStripSnapshot}; không có quyền quản trị thực.`}
+          {" "}<button type="button" className="strip-more" data-a="help" data-arg="about">Giới thiệu</button></span>
+      </div>
+      {children}
     </>
   );
 }

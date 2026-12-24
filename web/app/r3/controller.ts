@@ -25,7 +25,7 @@ type FocusTarget = HTMLElement | string | null;
 export type State = {
   r: string; p: string | null; c: string | null; s: string;
   d: { src: string; loc: string | null; lb: string } | null;
-  nav: boolean; help: boolean; hist: boolean; collapsed: boolean; access: string;
+  nav: boolean; help: boolean; collapsed: boolean; access: string;
   ex: { tab: string; q: string; country: string; level: string; cycle: string; tier: string; saved: string[]; open: boolean };
   /** `past` holds earlier conversations of this page only: nothing is stored, a reload clears it. */
   /** `prompt`: the suggestion that filled the composer, while its text is unedited (F-02, F-06). */
@@ -35,7 +35,7 @@ export type State = {
     newReply: number | null;
     /** v1.2, signed in: the stored thread of the current conversation, and the stored thread list. */
     threadId: string | null;
-    server: { loading: boolean; threads: { id: string; title: string; updatedAt: string }[] | null; failed: boolean; confirmClear: boolean };
+    server: { loading: boolean; threads: { id: string; title: string; updatedAt: string }[] | null; failed: boolean; confirmClear: boolean; confirmDelete: string | null };
   };
   /** v1.2 account menu; `saveInvite` is the programme whose "Lưu" a guest pressed. */
   acct: { open: boolean; confirmDelete: boolean; busy: boolean };
@@ -58,7 +58,6 @@ export class Controller {
   private ret: FocusTarget = null;
   private dRet: FocusTarget = null;
   private helpRet: FocusTarget = null;
-  private histRet: FocusTarget = null;
   /** Explore keeps its list position while a learner reads a detail page. */
   private exY = 0;
   private restoreY: number | null = null;
@@ -72,7 +71,6 @@ export class Controller {
   private lifetime = new AbortController();
   private listRead?: AbortController;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
-  private stFocused = false;
   private focusTurn: number | null = null;
   /** F02: the new reply whose start is brought to the top of the view after the render. */
   private anchorTurn: number | null = null;
@@ -84,9 +82,9 @@ export class Controller {
 
   constructor(private m: Model, readonly canAdmin: boolean, readonly opts: ControllerOptions = { mode: "r3", signedIn: false, saved: [] }) {
     this.S = {
-      r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, hist: false, collapsed: false, access: "available",
+      r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, collapsed: false, access: "available",
       ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: opts.signedIn ? opts.saved.filter((id) => m.byProg[id]) : [], open: false },
-      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, scopeOpen: false, pendingQ: "", past: [], newReply: null, threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false } },
+      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, scopeOpen: false, pendingQ: "", past: [], newReply: null, threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false, confirmDelete: null } },
       acct: { open: false, confirmDelete: false, busy: false },
       saveInvite: null,
       note: "",
@@ -132,7 +130,7 @@ export class Controller {
       if (i <= 0) return;
       try { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch { /* malformed link: ignored */ }
     });
-    const prevR = S.r, wasD = !!S.d, wasNav = S.nav, wasHelp = S.help, wasHist = S.hist;
+    const prevR = S.r, wasD = !!S.d, wasNav = S.nav, wasHelp = S.help;
     S.r = r;
     if (!ROUTES[r].admin) {
       S.p = this.m.byProg[q.p] ? q.p : null;
@@ -144,7 +142,7 @@ export class Controller {
     if (wasD && !q.e && prevR === r) this.rememberReading();
     S.d = q.e && this.knownSource(q.e, q.l || null) ? { src: q.e, loc: q.l || null, lb: q.lb || "" } : null;
     this.threadRead?.abort();
-    S.nav = false; S.help = false; S.hist = false; S.chat.menu = null;
+    S.nav = false; S.help = false; S.chat.menu = null;
     if (prevR !== r) { S.acct.open = false; S.acct.confirmDelete = false; S.saveInvite = null; }
     if (prevR !== r) {
       if (prevR === "explore" || prevR === "saved") this.exY = window.scrollY;
@@ -166,7 +164,6 @@ export class Controller {
       if (wasD && !S.d) this.ret = this.dRet || "main h1";
       else if (wasNav) this.ret = NAV_OPENER;
       else if (wasHelp) this.ret = this.helpRet;
-      else if (wasHist) this.ret = this.histRet;
     }
     this.render();
   }
@@ -183,6 +180,7 @@ export class Controller {
     if (this.lifetime.signal.aborted) this.lifetime = new AbortController();
     this.apply(location.hash || "#/" + DEFAULT_ROUTE);
     this.started = true;
+    if (this.storedHistory) void this.loadThreads();
   }
 
   /* Focus, in order: a newly opened dialog; a route's heading; an explicit return target; an in-page result. */
@@ -204,9 +202,9 @@ export class Controller {
     if (anchor?.node.isConnected && box) box.scrollTop += anchor.node.getBoundingClientRect().top - anchor.y;
     const S = this.S, R = ROUTES[S.r];
     document.title = R.t + " · ScholarLens HUST";
-    document.body.classList.toggle("modal-open", !!((S.d && !this.splitSource) || S.help || S.nav || S.hist));
-    const opening = S.help && !this.hFocused ? "hp-close" : S.d && !this.dFocused ? "dr-close" : S.hist && !this.stFocused ? "hist-close" : S.nav && !this.nFocused ? "nav-close" : null;
-    this.hFocused = S.help; this.dFocused = !!S.d; this.nFocused = S.nav; this.stFocused = S.hist;
+    document.body.classList.toggle("modal-open", !!((S.d && !this.splitSource) || S.help || S.nav));
+    const opening = S.help && !this.hFocused ? "hp-close" : S.d && !this.dFocused ? "dr-close" : S.nav && !this.nFocused ? "nav-close" : null;
+    this.hFocused = S.help; this.dFocused = !!S.d; this.nFocused = S.nav;
     if (opening) {
       this.ret = null; this.focusMain = false;
       document.getElementById(opening)?.focus();
@@ -290,6 +288,7 @@ export class Controller {
     // not focus a clicked button, so "has not moved" is compared with the focus at send time.
     if (atEnd && opener && (a === document.body || a === focusAtSend || a?.dataset?.a === opener)) this.focusTurn = t.id;
     this.render();
+    if (this.storedHistory && out.kind === "answer") void this.loadThreads(); // the list names the new conversation
   }
   /** v1.2: the question, the scope IDs (the server builds the context from public metadata) and, for
    *  a guest only, this page's earlier answers. A signed-in account's history is read on the server. */
@@ -385,13 +384,18 @@ export class Controller {
     const [chosen] = c.past.splice(i, 1);
     if (c.turns.length) c.past.unshift({ id: this.uid++, turns: c.turns });
     c.turns = chosen.turns; c.menu = null; c.newReply = null;
-    this.S.hist = false;
+    this.S.nav = false;
     const last = chosen.turns[chosen.turns.length - 1];
     if (last) {
       this.S.p = last.ctx.pid; this.S.c = last.ctx.cid;
-      if (typeof window !== "undefined" && this.S.r === "chat") window.history.replaceState(null, "", this.hashFor("chat"));
     }
-    this.ret = last ? `.turn[data-t="${last.id}"]` : "#chat-input";
+    this.showChat(last ? `.turn[data-t="${last.id}"]` : "#chat-input");
+  }
+  /** Opens the Chat page for the conversation now in state, with the focus on `target`. */
+  private showChat(target: string) {
+    if (this.S.r !== "chat") { this.routeRet = target; this.go(this.hashFor("chat")); return; }
+    if (typeof window !== "undefined") window.history?.replaceState(null, "", this.hashFor("chat"));
+    this.ret = target;
   }
   /* v1.2 account features */
   private get storedHistory() { return this.opts.mode === "provider" && this.opts.signedIn; }
@@ -450,15 +454,10 @@ export class Controller {
     if (!r.ok || !r.data.thread) { this.setNote("Không mở được cuộc trò chuyện này."); return; }
     const turns = this.restoreTurns(id, r.data.thread.messages);
     c.turns = turns; c.threadId = id; c.menu = null; c.prompt = null;
-    this.S.hist = false;
+    this.S.nav = false;
     const last = turns[turns.length - 1];
-    if (last) {
-      this.S.p = last.ctx.pid; this.S.c = last.ctx.cid;
-      if (typeof window !== "undefined" && this.S.r === "chat") window.history.replaceState(null, "", this.hashFor("chat"));
-    }
-    const target = last ? `.turn[data-t="${last.id}"]` : "#chat-input";
-    if (this.S.r !== "chat") { this.routeRet = target; this.go(this.hashFor("chat")); return; }
-    this.ret = target;
+    if (last) { this.S.p = last.ctx.pid; this.S.c = last.ctx.cid; }
+    this.showChat(last ? `.turn[data-t="${last.id}"]` : "#chat-input");
     this.render();
   }
   private async deleteThread(id: string) {
@@ -469,7 +468,8 @@ export class Controller {
     if (!r.ok) { this.setNote("Không xóa được cuộc trò chuyện."); return; }
     if (this.threadLoading === id) this.threadRead?.abort();
     if (this.S.chat.threadId === id) { this.S.chat.turns = []; this.S.chat.threadId = null; }
-    this.ret = "#hist-close";
+    this.S.chat.server.confirmDelete = null;
+    this.ret = ".hist h2";
     this.setNote("Đã xóa cuộc trò chuyện.");
     await this.loadThreads();
   }
@@ -485,7 +485,7 @@ export class Controller {
     this.listRead?.abort();
     c.server.loading = false;
     c.turns = []; c.threadId = null; c.past = []; c.server.threads = [];
-    this.ret = "#hist-close";
+    this.ret = ".hist h2";
     this.setNote("Đã xóa toàn bộ lịch sử trò chuyện.");
   }
   /** Saving needs an account; a guest gets a light invitation instead, and keeps exploring. */
@@ -551,7 +551,7 @@ export class Controller {
     if (a === "skip") { ev.preventDefault(); document.getElementById("main-content")?.focus(); return; }
     if (t.disabled) return;
     // The desktop source pane is non-modal. Do not leave a previous turn open across threads.
-    if (this.splitSource && (a === "new-chat" || a === "hist-open")) {
+    if (this.splitSource && (a === "new-chat" || a === "hist-thread" || a === "hist-past")) {
       this.rememberReading();
       S.d = null;
       window.history.replaceState(null, "", this.closeDrawerHash());
@@ -597,28 +597,34 @@ export class Controller {
       S.chat.prompt = null;
       this.ret = "#chat-input";
     }
-    else if (a === "guest-clear" && !this.storedHistory && !S.chat.pending) {
-      if (!window.confirm("Xóa hội thoại hiện tại và lịch sử tạm của phiên này?")) return;
-      S.chat.turns = []; S.chat.past = []; S.chat.newReply = null;
-      S.hist = false; this.ret = "#chat-input";
-    }
     else if (a === "prefill") {
       if (arg === "eligibility" || arg === "documents") this.prefill(arg);
       else return;
     }
     else if (a === "scope-clear") { S.p = null; S.c = null; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; this.render(); this.setHash(); return; }
     else if (a === "scope-toggle") { S.chat.scopeOpen = !S.chat.scopeOpen; this.ret = S.chat.scopeOpen ? "#scope-p" : "#scope-toggle"; }
-    else if (a === "new-chat") { S.nav = false; this.newChat(); }
-    else if (a === "new-reply") { const id = S.chat.newReply; S.chat.newReply = null; if (id != null) { this.anchorTurn = id; this.focusTurn = id; } }
-    else if (a === "hist-open") {
-      this.histRet = S.nav ? NAV_OPENER : t; S.hist = true; S.acct.open = false; S.nav = false;
-      if (this.storedHistory) { S.chat.server.confirmClear = false; void this.loadThreads(); }
+    else if (a === "new-chat") {
+      S.nav = false; this.newChat();
+      S.p = null; S.c = null; S.chat.scopeOpen = false; // a new conversation starts over every programme
+      this.showChat("#chat-input");
     }
-    else if (a === "hist-thread") { void this.openThread(arg); return; }
-    else if (a === "hist-delete") { void this.deleteThread(arg); return; }
+    else if (a === "new-reply") { const id = S.chat.newReply; S.chat.newReply = null; if (id != null) { this.anchorTurn = id; this.focusTurn = id; } }
+    else if (a === "hist-reload") { void this.loadThreads(); return; }
+    else if (a === "hist-thread") {
+      // The conversation on the page keeps its excerpts; reading it again would lose them.
+      if (arg === S.chat.threadId && S.chat.turns.length) { S.nav = false; this.go(this.hashFor("chat")); return; }
+      void this.openThread(arg); return;
+    }
+    else if (a === "hist-delete") { S.chat.server.confirmDelete = arg; this.ret = '[data-a="hist-delete-yes"]'; }
+    else if (a === "hist-delete-no") { S.chat.server.confirmDelete = null; this.ret = `[data-a="hist-delete"][data-arg="${arg}"]`; }
+    else if (a === "hist-delete-yes") { void this.deleteThread(arg); return; }
     else if (a === "hist-clear") { S.chat.server.confirmClear = true; this.ret = '[data-a="hist-clear-yes"]'; }
     else if (a === "hist-clear-no") { S.chat.server.confirmClear = false; this.ret = '[data-a="hist-clear"]'; }
-    else if (a === "hist-clear-yes") { void this.clearHistory(); return; }
+    else if (a === "hist-clear-yes") {
+      if (this.storedHistory) { void this.clearHistory(); return; }
+      S.chat.server.confirmClear = false;
+      S.chat.turns = []; S.chat.past = []; S.chat.newReply = null; this.ret = ".hist h2";
+    }
     else if (a === "signin") { void this.signIn(); return; }
     else if (a === "signout") { void this.signOut(); return; }
     else if (a === "acct-toggle") { S.acct.open = !S.acct.open; S.acct.confirmDelete = false; if (S.acct.open) this.ret = ".acct-menu button"; }
@@ -626,9 +632,7 @@ export class Controller {
     else if (a === "acct-delete-no") { S.acct.confirmDelete = false; this.ret = '[data-a="acct-delete"]'; }
     else if (a === "acct-delete-yes") { void this.deleteAccount(); return; }
     else if (a === "invite-close") { const pid = S.saveInvite; S.saveInvite = null; this.ret = pid ? `[data-a="ex-save"][data-arg="${pid}"]` : null; }
-    else if (a === "hist-close") { this.threadRead?.abort(); S.hist = false; this.ret = this.histRet; }
     else if (a === "hist-past") { this.openPast(arg); }
-    else if (a === "hist-turn") { S.hist = false; this.ret = `.turn[data-t="${arg}"]`; }
     else if (a === "copy") { this.copy(arg, false); return; }
     else if (a === "copy-src") { S.chat.menu = null; this.ret = `[data-a="more"][data-arg="${arg}"]`; this.copy(arg, true); return; }
     else if (a === "more") { const n = Number(arg); S.chat.menu = S.chat.menu === n ? null : n; if (S.chat.menu != null) this.ret = `#more-${n} button`; }
@@ -727,7 +731,7 @@ export class Controller {
     if (!dlg) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
-      (dlg.querySelector('[data-a="drawer-close"],[data-a="help-close"],[data-a="hist-close"],[data-a="nav-close"]') as HTMLElement | null)?.click();
+      (dlg.querySelector('[data-a="drawer-close"],[data-a="help-close"],[data-a="nav-close"]') as HTMLElement | null)?.click();
       return;
     }
     if (ev.key === "Tab") {

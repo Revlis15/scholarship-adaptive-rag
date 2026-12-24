@@ -106,8 +106,8 @@ export default function PrivacyPage() {
 
       <h2>7. Quyền của bạn: xem, xóa và rút quyền</h2>
       <ul>
-        <li><strong>Xóa một cuộc trò chuyện:</strong> mở Lịch sử, bấm nút xóa cạnh cuộc trò chuyện.</li>
-        <li><strong>Xóa toàn bộ lịch sử Chat AI:</strong> trong Lịch sử, chọn “Xóa toàn bộ lịch sử…”.</li>
+        <li><strong>Xóa một cuộc trò chuyện:</strong> trong danh sách Gần đây ở thanh bên (trên điện thoại: nút menu), bấm nút xóa cạnh cuộc trò chuyện.</li>
+        <li><strong>Xóa toàn bộ lịch sử Chat AI:</strong> dưới danh sách Gần đây, chọn “Xóa toàn bộ lịch sử…”.</li>
         <li><strong>Xóa tài khoản:</strong> trong menu tài khoản, chọn “Xóa tài khoản và dữ liệu…”. Thao tác này xóa ngay thông tin tài khoản, chương trình đã lưu và toàn bộ lịch sử, không thể hoàn tác.</li>
         <li><strong>Rút quyền truy cập Google:</strong> tại <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer" target="_blank">myaccount.google.com/permissions</a>. Rút quyền không tự xóa dữ liệu đã lưu, vì vậy hãy xóa tài khoản trước.</li>
       </ul>

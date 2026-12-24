@@ -61,3 +61,26 @@ test("B04: no invented comparison data is left in the learner app", () => {
     assert.doesNotMatch(read(f), /SYN-[AB]|Nguồn mẫu|Tuyên bố mẫu|VÍ DỤ MẪU|Đơn vị mẫu/, f);
   }
 });
+
+/* B05 */
+test("B05: one learner stylesheet on tokens; the admin look is nested and cannot reach it", () => {
+  const css = read("app/globals.css"), admin = read("app/admin.css");
+  assert.doesNotMatch(read("app/layout.tsx"), /v2\.css/);
+  const learner = css.slice(css.indexOf(".student{"), css.indexOf("@keyframes dot"));
+  for (const size of learner.matchAll(/font-size:([^;}]+)/g)) assert.match(size[1], /^(var\(--t[1-5]\)|inherit)$/);
+  assert.deepEqual([...new Set([...learner.matchAll(/max-width:(\d+)px\)\{/g)].map((x) => x[1]))].sort(), ["1199", "899"]);
+  // every admin rule sits inside the one .admin-ui block
+  assert.match(admin.replace(/\/\*[\s\S]*?\*\//g, "").trim(), /^\.admin-ui \{[\s\S]*\n\}$/);
+});
+
+/* B09 */
+test("B09: history is in the sidebar, at most two steps from any page, and delete asks first", () => {
+  const shell = read("app/r3/Shell.tsx"), ctl = read("app/r3/controller.ts");
+  for (const a of ["hist-thread", "hist-delete", "hist-delete-yes", "hist-delete-no", "hist-clear", "hist-clear-yes"]) {
+    assert.ok(shell.includes(`a="${a}"`), a);
+    assert.ok(ctl.includes(`a === "${a}"`), a);
+  }
+  assert.doesNotMatch(ctl, /window\.confirm|hist-open/);
+  assert.match(read("app/r3/App.tsx"), /<TopBar ctl=\{ctl\} \/>/);
+  assert.equal(read("app/r3/App.tsx").includes("bottom-nav"), false);
+});

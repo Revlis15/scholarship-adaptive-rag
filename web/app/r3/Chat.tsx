@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useState, useRef, type ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
-import { timeText, CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, scopeNote, scopeReachesBackend, scopeStamp, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
+import { CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, scopeNote, scopeReachesBackend, scopeStamp, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { premiseLines, PREMISE_REST_UNCHECKED } from "@/lib/r3/premise.mjs";
 import { answerDeadline, deadlineLines } from "@/lib/r3/deadline.mjs";
 import { citationNotes, citationTitle, locationSummary, supportedFacts } from "@/lib/r3/evidence.mjs";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
-import type { ViewProps } from "./Learner";
-import { Btn, Ic, Tag, TierTag } from "./ui";
+import { Btn, Ic, Tag, TierTag, type ViewProps } from "./ui";
 
 /** One line of backend text with its inline [E…] markers as buttons. A marker repeated right after
  *  itself (only spaces between) is shown once; unknown labels stay plain text. */
@@ -444,13 +443,7 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
   return (
     <div className={"chat" + (started ? " started" : " landing")}>
       {started ? (
-        <header className="chat-bar">
-          <h1 tabIndex={-1}>Chat AI</h1>
-          <div className="actions">
-            <Btn a="hist-open" cls="btn ghost" aria-haspopup="dialog"><Ic n="clock" />Lịch sử</Btn>
-            <Btn a="new-chat" cls="btn" disabled={c.pending}>+ Chat mới</Btn>
-          </div>
-        </header>
+        <h1 className="sr-only" tabIndex={-1}>Chat AI</h1>
       ) : (
         <header className="hero">
           <h1 tabIndex={-1}>Bạn muốn tìm cơ hội nào?</h1>
@@ -498,87 +491,9 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
           </div>
           <div className="landing-info">
             <Btn a="help" arg="about" cls="link">Phạm vi dữ liệu và giới hạn</Btn>
-            <Btn a="hist-open" cls="link hero-hist" aria-haspopup="dialog"><Ic n="clock"/>Lịch sử</Btn>
           </div>
         </div>
       )}
     </div>
-  );
-}
-
-/** A signed-in account's stored conversations, with delete and clear-all. */
-function StoredHistory({ ctl }: Pick<ViewProps, "ctl">) {
-  const c = ctl.S.chat, srv = c.server, list = srv.threads ?? [];
-  return (
-    <>
-      {srv.loading && <p className="stamp" role="status">Đang tải lịch sử…</p>}
-      {srv.failed && <p className="notice neutral" role="status">Không tải được lịch sử. Vui lòng thử lại sau.</p>}
-      {!srv.loading && !srv.failed && list.length === 0 && <p className="empty small-empty">Chưa có cuộc trò chuyện nào được lưu.</p>}
-      {list.length > 0 && (
-        <section>
-          <h3>Đã lưu trong tài khoản</h3>
-          <ul className="hist-list">
-            {list.map((x) => (
-              <li key={x.id} className={"hist-row" + (x.id === c.threadId ? " current" : "")}>
-                <Btn a="hist-thread" arg={x.id} cls="hist-item" disabled={c.pending} aria-current={x.id === c.threadId ? "true" : undefined}>
-                  <span>{x.title}</span><small>{timeText(x.updatedAt, true)}</small>
-                </Btn>
-                <Btn a="hist-delete" arg={x.id} cls="icon-btn" aria-label={"Xóa cuộc trò chuyện: " + x.title}><Ic n="x" /></Btn>
-              </li>
-            ))}
-          </ul>
-          {srv.confirmClear ? (
-            <div className="acct-confirm" role="group" aria-label="Xác nhận xóa toàn bộ lịch sử">
-              <p>Xóa toàn bộ lịch sử Chat AI trong tài khoản? Không thể hoàn tác.</p>
-              <div className="actions"><Btn a="hist-clear-yes" cls="btn danger">Xóa toàn bộ</Btn><Btn a="hist-clear-no" cls="btn">Hủy</Btn></div>
-            </div>
-          ) : <Btn a="hist-clear" cls="btn">Xóa toàn bộ lịch sử…</Btn>}
-        </section>
-      )}
-    </>
-  );
-}
-
-/** Questions of this page's conversations (guest), or the account's stored ones (signed in). */
-export function History({ ctl, m }: ViewProps) {
-  const c = ctl.S.chat;
-  const stored = ctl.opts.mode === "provider" && ctl.opts.signedIn;
-  return (
-    <>
-      <div className="overlay" data-a="hist-close" data-arg="" />
-      <div className="drawer" role="dialog" aria-modal="true" aria-labelledby="hist-title" tabIndex={-1}>
-        <div className="drawer-head">
-          <div>
-            <div className="eyebrow"><Ic n="clock" />Trong Chat AI</div>
-            <h2 id="hist-title">Lịch sử trò chuyện</h2>
-            <p className="stamp">{stored ? "Lưu trong tài khoản của bạn. Bạn có thể xóa bất kỳ lúc nào." : "Chỉ trong trang này. Không lưu lên máy chủ hay trình duyệt; tải lại trang sẽ xóa."}</p>
-          </div>
-          <button type="button" className="icon-btn" data-a="hist-close" data-arg="" aria-label="Đóng lịch sử" id="hist-close"><Ic n="x" /></button>
-        </div>
-        {!stored && (c.past.length > 0 || c.turns.length > 0) && <Btn a="guest-clear" disabled={c.pending}>Xóa lịch sử phiên này</Btn>}
-        {stored && <StoredHistory ctl={ctl} />}
-        {!stored && c.turns.length === 0 && c.past.length === 0 && <p className="empty small-empty">Chưa có câu hỏi trong phiên này.</p>}
-        {!stored && c.turns.length > 0 && (
-          <section>
-            <h3>Cuộc trò chuyện hiện tại</h3>
-            <ul className="hist-list">
-              {c.turns.map((t) => (
-                <li key={t.id}><Btn a="hist-turn" arg={t.id} cls="hist-item"><span>{t.ctx.q}</span><small>{t.ctx.pid ? [m.byProg[t.ctx.pid]?.name, t.ctx.cid && m.byCycle[t.ctx.cid]?.label].filter(Boolean).join(" · ") : "Tất cả chương trình"}</small></Btn></li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {!stored && c.past.length > 0 && (
-          <section>
-            <h3>Trước đó</h3>
-            <ul className="hist-list">
-              {c.past.map((x) => (
-                <li key={x.id}><Btn a="hist-past" arg={x.id} cls="hist-item" disabled={c.pending}><span>{x.turns[0].ctx.q}</span><small>{x.turns.length} lượt</small></Btn></li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
-    </>
   );
 }

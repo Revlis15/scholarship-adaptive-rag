@@ -1,9 +1,7 @@
 import { citationTitle, locationSummary, readableExcerpt, supportLine, technicalLocators } from "@/lib/r3/evidence.mjs";
-import { TIER, dateText, docKindText, primaryOf, privacyText, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
+import { TIER, dateText, docKindText, privacyText, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
-import type { ViewProps } from "./Learner";
-import { Btn, Ic, LinkState, Tag, TierTag } from "./ui";
-import type { ViewerInfo } from "./App";
+import { Btn, Ic, LinkState, Tag, TierTag, type ViewProps } from "./ui";
 
 /** Plain words for the content-verification codes; any other code reads as "not recorded as verified". */
 const CONTENT_TEXT: Record<string, string> = Object.freeze(Object.assign(Object.create(null), {
@@ -153,7 +151,7 @@ export function Drawer({ ctl, m }: ViewProps) {
     <>
       {!ctl.splitSource && <div className="overlay" data-a="drawer-close" data-arg="" inert={S.help} />}
       <div key={JSON.stringify(S.d)} className="drawer evidence" role={ctl.splitSource ? "complementary" : "dialog"}
-        inert={S.help || S.hist || S.nav} aria-modal={ctl.splitSource ? undefined : true} aria-labelledby="dr-title" tabIndex={-1}>
+        inert={S.help || S.nav} aria-modal={ctl.splitSource ? undefined : true} aria-labelledby="dr-title" tabIndex={-1}>
         <DrawerHead lb={S.d.lb} />
         {S.d.src === API_SOURCE ? <ApiCitationBody ctl={ctl} m={m} /> : <SourceBody ctl={ctl} m={m} />}
       </div>
@@ -232,125 +230,5 @@ function LegalLinks() {
       <a href="/privacy" target="_blank" rel="noopener">Chính sách quyền riêng tư</a>
       <a href="/terms" target="_blank" rel="noopener">Điều khoản sử dụng</a>
     </p>
-  );
-}
-
-/** Google avatar when the account has one (CSP allows lh3.googleusercontent.com only), else initials. */
-export function Avatar({ viewer }: { viewer: ViewerInfo }) {
-  const label = (viewer.name ?? viewer.email).trim();
-  const initials = label.split(/\s+/).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "TK";
-  // eslint-disable-next-line @next/next/no-img-element
-  return viewer.avatarUrl ? <img className="avatar" src={viewer.avatarUrl} alt="" referrerPolicy="no-referrer" width={28} height={28} /> : <span className="avatar" aria-hidden="true" data-initials={initials} />;
-}
-
-/** Account block of the sidebar and of the mobile sheet. Saved programmes and chat history are
- *  reached from here, never from the primary navigation. Signing in is optional. */
-function AccountBlock({ ctl, where, viewer, loginAvailable }: Pick<ViewProps, "ctl"> & { where: "sidebar" | "sheet"; viewer: ViewerInfo | null; loginAvailable: boolean }) {
-  const S = ctl.S, A = S.acct;
-  const collapse = where === "sidebar" && <button type="button" className="icon-btn" data-a="collapse" data-arg="" aria-label="Thu gọn sidebar"><Ic n="panel" /></button>;
-  if (!viewer) {
-    return (
-      <div className="profile guest">
-        <div className="profile-id">
-          {loginAvailable
-            ? <button type="button" className="btn primary signin-btn" data-a="signin" data-arg="">Đăng nhập bằng Google</button>
-            : <span className="stamp">Đăng nhập tạm thời không khả dụng.</span>}
-          <small>Không bắt buộc. Đăng nhập để lưu chương trình và lịch sử Chat AI.</small>
-          {loginAvailable && <small>Khi đăng nhập, bạn đồng ý với <a href="/terms" target="_blank" rel="noopener">Điều khoản</a> và <a href="/privacy" target="_blank" rel="noopener">Chính sách quyền riêng tư</a>.</small>}
-        </div>
-        {collapse}
-      </div>
-    );
-  }
-  const menuId = "acct-menu-" + where;
-  return (
-    <div className="profile-wrap">
-      {A.open && (
-        <div className="acct-menu" id={menuId}>
-          <p className="account-identity">{viewer.email}</p>
-          <Btn a="nav" arg="saved" cls="more-item">Chương trình đã lưu ({S.ex.saved.length})</Btn>
-          {ctl.opts.mode === "provider" && <Btn a="hist-open" cls="more-item" aria-haspopup="dialog">Lịch sử Chat AI</Btn>}
-          <Btn a="signout" cls="more-item">Đăng xuất</Btn>
-          {A.confirmDelete ? (
-            <div className="acct-confirm" role="group" aria-label="Xác nhận xóa tài khoản">
-              <p>Xóa vĩnh viễn tài khoản cùng chương trình đã lưu và lịch sử trò chuyện? Không thể hoàn tác.</p>
-              <div className="actions">
-                <Btn a="acct-delete-yes" cls="btn danger" disabled={A.busy}>{A.busy ? "Đang xóa…" : "Xóa vĩnh viễn"}</Btn>
-                <Btn a="acct-delete-no" cls="btn" disabled={A.busy}>Hủy</Btn>
-              </div>
-            </div>
-          ) : <Btn a="acct-delete" cls="more-item danger-text">Xóa tài khoản và dữ liệu…</Btn>}
-        </div>
-      )}
-      <div className="profile">
-        <Avatar viewer={viewer} />
-        <span className="profile-id">{viewer.name ?? viewer.email}{viewer.name && viewer.name !== viewer.email && <small>{viewer.email}</small>}</span>
-        <Btn a="acct-toggle" cls="icon-btn" aria-label="Menu tài khoản" aria-expanded={A.open} aria-controls={menuId}><Ic n="updown" /></Btn>
-        {collapse}
-      </div>
-    </div>
-  );
-}
-
-export function NavList({ ctl, m, where, viewer, loginAvailable }: ViewProps & { where: "sidebar" | "sheet"; viewer: ViewerInfo | null; loginAvailable: boolean }) {
-  const S = ctl.S, admin = m.D.admin !== null && ["sources", "source", "approval", "builds"].includes(S.r);
-  const it = (r: string, ico: string, label: string, right?: string | number, current?: boolean) => (
-    <button key={r} type="button" className="nav-item" data-a="nav" data-arg={r} aria-current={(current ?? S.r === r) ? "page" : undefined}>
-      <Ic n={ico} /><span>{label}</span>{right != null && <span className="nav-count">{right}</span>}
-    </button>
-  );
-  const canSwitch = ctl.canAdmin;
-  return (
-    <>
-      <button type="button" className="brand" data-a="nav" data-arg={admin ? "sources" : "chat"} aria-label="ScholarLens HUST, về trang đầu">
-        <span className="brand-mark"><Ic n="cap" /></span><span className="brand-name">Scholar<span>Lens</span>{admin && " · HUST"}</span>
-      </button>
-      {admin && (
-        <button type="button" className="switch" data-a="nav" data-arg="explore" title="Chuyển sang không gian học viên">
-          <span className="sr-only">Chuyển sang không gian học viên. Đang ở: </span>
-          <span className="avatar" style={{ width: 26, height: 26 }}><Ic n="shield" /></span>
-          <span><strong>Không gian quản trị</strong><small>Quản trị minh họa</small></span>
-          <Ic n="updown" />
-        </button>
-      )}
-      {admin && <p className="nav-label">Quản lý tri thức</p>}
-      {(admin || where === "sidebar") && <nav aria-label="Điều hướng chính">
-        {admin ? (
-          <>
-            {it("sources", "lib", "Danh mục nguồn", m.D.counts.docs)}
-            {it("source", "check", "Chi tiết nguồn & QA")}
-            {it("approval", "check", "Phê duyệt phạm vi")}
-            {it("builds", "layers", "Bản dựng chỉ mục")}
-          </>
-        ) : (
-          <>
-            {it("explore", "compass", "Khám phá", undefined, primaryOf(S.r) === "explore")}
-            {it("chat", "chat", "Chat AI", undefined, primaryOf(S.r) === "chat")}
-          </>
-        )}
-      </nav>}
-      {!admin && <div className="support-nav">
-        {S.r === "chat" && <>
-          <Btn a="new-chat" cls="nav-item" disabled={S.chat.pending}><Ic n="file"/>Chat mới</Btn>
-          <Btn a="hist-open" cls="nav-item"><Ic n="clock"/>Lịch sử</Btn>
-        </>}
-        {it("saved", "mark", "Đã lưu", S.ex.saved.length)}
-      </div>}
-      <div className="side-bottom">
-        <button type="button" className="nav-item" data-a="help" data-arg={where}><Ic n="shield" /><span>{admin ? "Cách xác minh nguồn" : "Giới thiệu và trợ giúp"}</span></button>
-        {canSwitch && (
-          <button type="button" className="nav-item" data-a="nav" data-arg={admin ? "explore" : "sources"}>
-            <Ic n={admin ? "compass" : "shield"} /><span>{admin ? "Về không gian học viên" : "Không gian quản trị"}</span><Ic n="out" />
-          </button>
-        )}
-        {admin && viewer ? (
-          <div className="profile">
-            <span className="avatar">QT</span>
-            <span className="profile-id">{viewer.email}<small>Quản trị minh họa · <Btn a="signout" cls="link">Đăng xuất</Btn></small></span>
-            {where === "sidebar" && <button type="button" className="icon-btn" data-a="collapse" data-arg="" aria-label="Thu gọn sidebar"><Ic n="panel" /></button>}
-          </div>
-        ) : <AccountBlock ctl={ctl} where={where} viewer={viewer} loginAvailable={loginAvailable} />}
-      </div>
-    </>
   );
 }

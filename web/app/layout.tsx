@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import "./v2.css";
+import "./admin.css";
 
 export const metadata: Metadata = {
   title: "ScholarLens – Trợ lý AI học bổng và trao đổi quốc tế",
