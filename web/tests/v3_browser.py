@@ -213,6 +213,7 @@ def removed_routes_and_no_sample_data(x):
         assert "NCKU NRSL" in p.inner_text("main h1"), r
         assert p.url.split("#")[1].startswith("/detail"), p.url
         assert not re.search(r"SYNTHETIC|dữ liệu mẫu|SYN-", p.inner_text("body"), re.I), r
+        assert "Chọn kỳ tuyển ở trên" not in p.inner_text("main") and "20/11/2026" in p.inner_text(".facts"), "the only cycle is chosen"
 
 
 @test

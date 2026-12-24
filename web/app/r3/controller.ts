@@ -129,7 +129,8 @@ export class Controller {
     S.r = r;
     if (!ROUTES[r].admin) {
       S.p = this.m.byProg[q.p] ? q.p : null;
-      S.c = this.m.byCycle[q.c] && this.m.byCycle[q.c].pid === S.p ? q.c : null;
+      const only = S.p && !q.c && this.m.byProg[S.p].cycles.length === 1 ? this.m.byProg[S.p].cycles[0] : null; // as when picked in the page
+      S.c = this.m.byCycle[q.c] && this.m.byCycle[q.c].pid === S.p ? q.c : only;
     } else if (q.s && this.m.byDoc[q.s]) { S.s = q.s; }
     if (r === "detail" && !S.p) r = S.r = "explore"; // a detail link without a known programme
     // An old link opens the page that now holds its content, under that page's own address.
