@@ -1,0 +1,38 @@
+// v1.0.0-beta.4 (V3 refinement, backlog B01–B13). Each test names the backlog item it guards.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { visibleTitles } from "../lib/r3/source-titles.mjs";
+import { citationTitle } from "../lib/r3/evidence.mjs";
+
+const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+const file = JSON.parse(read("content/source-titles.json"));
+const catalogue = JSON.parse(read("content/hust_r3/data.json"));
+const INTERNAL = /\b(?:H26-[A-Z0-9-]+|HUC-\d+|HLK-\d+|V2[12]G?-\d+|RC1-[A-Z0-9-]+|HUST-\d{3}|DOC-\d{3}|SYN-[A-Z]+)\b/;
+
+/* B01 */
+test("B01: a proposed name is shown only after approval, and preview never works on a deployed server", () => {
+  const f = { titles: { A: { title: " Tên A ", approved: true }, B: { title: "Tên B", approved: false }, C: { title: "", approved: true } } };
+  assert.deepEqual(visibleTitles(f, {}), { A: "Tên A" });
+  assert.deepEqual(visibleTitles(f, { SARAG_PREVIEW_SOURCE_TITLES: "1" }), { A: "Tên A", B: "Tên B" });
+  for (const k of ["K_SERVICE", "NETLIFY", "SITE_ID", "CONTEXT"]) assert.deepEqual(visibleTitles(f, { SARAG_PREVIEW_SOURCE_TITLES: "1", [k]: "x" }), { A: "Tên A" }, k);
+});
+
+test("B01: no name in the file is an internal code, and an approval is a plain true", () => {
+  assert.equal(Object.keys(file.titles).length, 66);
+  for (const [id, t] of Object.entries(file.titles)) {
+    assert.equal(typeof t.approved, "boolean", id);
+    assert.ok(t.title.length >= 10 && !INTERNAL.test(t.title), id);
+    assert.deepEqual(Object.keys(t).sort(), ["approved", "title"], id);
+  }
+});
+
+test("B01: a source ID is never the title, for every index source, approved or not", () => {
+  const ids = [...Object.keys(file.titles), ...catalogue.docs.map((d) => d.id)];
+  for (const id of ids) {
+    const named = citationTitle({ source_label: id, source: { host: "hust.edu.vn" }, anchor: { source_variant_id: id } }, {});
+    assert.equal(named, "Tài liệu trên hust.edu.vn", id);
+    assert.equal(citationTitle({ source_label: id }, {}), "Tài liệu nguồn chưa có tên hiển thị", id);
+    assert.equal(citationTitle({ source_label: id }, { [id]: { title: "Tên đã duyệt" } }), "Tên đã duyệt", id);
+  }
+});

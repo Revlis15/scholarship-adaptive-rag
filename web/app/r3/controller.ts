@@ -5,6 +5,7 @@
 // APIs, which take the account from the server session, never from this code.
 import { askBackend, type AskOutcome } from "@/lib/r3/ask-client.mjs";
 import { account, guestHistory, sendChat, type ChatOutcome } from "@/lib/chat/chat-client.mjs";
+import { citationTitle } from "@/lib/r3/evidence.mjs";
 import { labelsFor } from "@/lib/chat/provenance.mjs";
 import { DEFAULT_ROUTE, PROMPT_TEXT, ROUTES, SYN, type ChatBackend, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
 
@@ -353,7 +354,7 @@ export class Controller {
     let text = a.answer ?? "";
     if (withSources && a.citations.length) {
       const head = a.labels.includes("SYNTHETIC_ONLY") ? "Nguồn (dữ liệu tổng hợp của backend STAGING, không phải nguồn HUST):" : "Nguồn:";
-      text += "\n\n" + head + "\n" + a.citations.map((c) => c.label + ": " + (this.m.byDoc[c.anchor.source_variant_id]?.title ?? c.source_label)).join("\n");
+      text += "\n\n" + head + "\n" + a.citations.map((c) => c.label + ": " + citationTitle(c, this.m.titles)).join("\n");
     }
     this.writeClip(text);
   }

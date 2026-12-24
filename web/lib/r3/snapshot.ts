@@ -7,9 +7,10 @@
 // only from what publication/PUBLICATION_MANIFEST.json lists. The manifest must match this snapshot;
 // on a deployed server it must also be OWNER_APPROVED, otherwise nothing is published at all.
 // Only a server-authorised admin gets the admin projection.
-import { data, overlay, publication, schema, snapshotManifest } from "./content";
+import { data, overlay, publication, schema, snapshotManifest, sourceTitles } from "./content";
 import { projectSnapshot } from "./metadata.mjs";
 import { publicProjection, publicationDecision } from "./publication.mjs";
+import { visibleTitles } from "./source-titles.mjs";
 import type { Snapshot } from "./model";
 
 export class PublicationUnavailable extends Error {
@@ -28,7 +29,8 @@ function checkedPublication() {
 
 export function loadSnapshot(isAdmin: boolean): Snapshot {
   if (isAdmin) return projectSnapshot({ data, overlay, schema, audience: "admin" }) as Snapshot;
-  return publicProjection(projectSnapshot({ data, overlay, schema, audience: "learner" }) as Snapshot, checkedPublication());
+  const shown = publicProjection(projectSnapshot({ data, overlay, schema, audience: "learner" }) as Snapshot, checkedPublication()) as Snapshot;
+  return { ...shown, sourceTitles: visibleTitles(sourceTitles) };
 }
 
 /** The app shell while the publication may not be served: built from constants only, so no field of

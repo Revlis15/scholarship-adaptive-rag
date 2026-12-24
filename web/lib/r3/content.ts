@@ -6,6 +6,7 @@ import overlay from "@/content/hust_r3/overlay.json";
 import schema from "@/content/hust_r3/schema.json";
 import snapshotManifest from "@/content/hust_r3/SNAPSHOT_MANIFEST.json";
 import publication from "@/publication/PUBLICATION_MANIFEST.json";
+import sourceTitles from "@/content/source-titles.json";
 
 export const CONTENT_PROFILE = "hust";
-export { data, overlay, schema, snapshotManifest, publication };
+export { data, overlay, schema, snapshotManifest, publication, sourceTitles };

@@ -38,7 +38,7 @@ function ApiCitationBody({ ctl, m }: Pick<ViewProps, "ctl" | "m">) {
   return (
     <>
       <p className="stamp turn-ref">Nguồn [{c.label.slice(1)}] của câu trả lời cho: “{turn.ctx.q.length > 90 ? turn.ctx.q.slice(0, 90) + "…" : turn.ctx.q}”</p>
-      <p className="drawer-title">{citationTitle(c, m.byDoc)}</p>
+      <p className="drawer-title">{citationTitle(c, m.titles)}</p>
       {format && ["pdf", "html", "xlsx"].includes(format) && <p className="stamp">Định dạng tài liệu · {format.toUpperCase()}</p>}
       {synthetic && <p className="notice neutral"><strong>Nguồn mô phỏng</strong>Không phải tài liệu tuyển sinh của HUST.</p>}
       <div className="excerpt"><strong>Đoạn trích</strong><p>{excerpt || "Phần đầu của đoạn được dùng chỉ gồm dữ liệu kỹ thuật của trang. Hãy mở nguồn để đọc nguyên văn."}</p></div>

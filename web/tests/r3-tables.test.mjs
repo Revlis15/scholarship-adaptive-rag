@@ -38,7 +38,7 @@ before(async () => {
   emit("lib/r3/model.ts", "model.mjs", []);
   const chatClient = pathToFileURL(path.join(WEB, "lib/chat/chat-client.mjs")).href; // v1.2 import of the controller
   const provenance = pathToFileURL(path.join(WEB, "lib/chat/provenance.mjs")).href; // C7
-  emit("app/r3/controller.ts", "controller.mjs", [["@/lib/r3/ask-client.mjs", client], ["@/lib/chat/chat-client.mjs", chatClient], ["@/lib/chat/provenance.mjs", provenance], ["@/lib/r3/model", "./model.mjs"]]);
+  emit("app/r3/controller.ts", "controller.mjs", [["@/lib/r3/ask-client.mjs", client], ["@/lib/chat/chat-client.mjs", chatClient], ["@/lib/chat/provenance.mjs", provenance], ["@/lib/r3/evidence.mjs", pathToFileURL(path.join(WEB, "lib/r3/evidence.mjs")).href], ["@/lib/r3/model", "./model.mjs"]]);
   globalThis.window = { scrollTo() {} };
   globalThis.document = { activeElement: null };
   model = await import(pathToFileURL(path.join(tmp, "model.mjs")).href);

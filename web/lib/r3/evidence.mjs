@@ -4,21 +4,23 @@
 // are removed or put in plain words.
 import { locatorText } from "./ask-client.mjs";
 
-const CODE = /^[A-Z]{2,5}-\d{2,4}[A-Z]?$/;
+// A source ID ("HUC-001", "H26-A-7FC272793098", "RC1-SUP-20261114-001"): never a title.
+const CODE = /^(?=.*\d)[A-Z0-9]+(?:-[A-Z0-9]+)+$/;
 // 12+ digits standing alone: a page-data ID or a millisecond timestamp, never prose.
 const MACHINE_NUMBER = /(^|[\s(])\d{12,}(?=$|[\s),.;])/g;
 
 /**
- * The document title to show: the catalogue title, else the API label unless it is only a code.
- * @param {{ source_label: string, anchor?: { source_variant_id?: string } }} c
- * @param {Record<string, { title?: string }>} byDoc
+ * The document title to show: the known name, else the API label unless it is only a code, else the
+ * verified host of the document. A code is never shown as a title.
+ * @param {{ source_label: string, source?: { host?: string | null } | null, anchor?: { source_variant_id?: string } }} c
+ * @param {Record<string, { title?: string }>} titles
  */
-export function citationTitle(c, byDoc = {}) {
-  const id = c?.anchor?.source_variant_id;
-  const fromCatalogue = id && byDoc[id]?.title;
-  if (fromCatalogue) return fromCatalogue;
+export function citationTitle(c, titles = {}) {
   const label = typeof c?.source_label === "string" ? c.source_label.trim() : "";
-  return label && !CODE.test(label) ? label : "Tài liệu nguồn (chưa có tiêu đề hiển thị)";
+  const known = titles[c?.anchor?.source_variant_id ?? ""]?.title ?? titles[label]?.title;
+  if (known) return known;
+  if (label && !CODE.test(label)) return label;
+  return c?.source?.host ? "Tài liệu trên " + c.source.host : "Tài liệu nguồn chưa có tên hiển thị";
 }
 
 /** The excerpt without machine values; redaction markers in words. "" when nothing readable is left. */

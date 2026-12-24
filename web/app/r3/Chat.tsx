@@ -204,7 +204,7 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
         {sources.length > 0 && (
           <div className="sources">
             <h3 className="sources-title">Nguồn đã trích khi trả lời</h3>
-            <ul>{sources.map((s) => <li className="ref-line" key={s.label}><span>{s.label.replace(/^E(?=\d+$)/, "")} · {m.byDoc[s.source]?.title ?? s.source}</span></li>)}</ul>
+            <ul>{sources.map((s) => <li className="ref-line" key={s.label}><span>{s.label.replace(/^E(?=\d+$)/, "")} · {citationTitle({ source_label: s.source }, m.titles)}</span></li>)}</ul>
           </div>
         )}
         <div className="provenance"><p className="stamp">Lịch sử chỉ lưu tên nguồn, không lưu vị trí trích dẫn chi tiết.</p></div>
@@ -281,7 +281,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
             {t.api.citations.map((c) => (
               <li className="ref-line" key={c.anchor.citation_id}>
                 <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn " + c.label.slice(1)}>{c.label.slice(1)}</Btn>
-                <span>{citationTitle(c, m.byDoc)} · {locationSummary(c.span_refs)}</span>
+                <span>{citationTitle(c, m.titles)} · {locationSummary(c.span_refs)}</span>
               </li>
             ))}
           </ul>

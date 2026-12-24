@@ -14,8 +14,9 @@ test("title: the catalogue title, else the API label unless it is only a documen
   const byDoc = { "HUST-003": { title: "Trao đổi sinh viên tại Đại học Porto" } };
   assert.equal(citationTitle({ source_label: "HUST-003", anchor: { source_variant_id: "HUST-003" } }, byDoc), "Trao đổi sinh viên tại Đại học Porto");
   assert.equal(citationTitle({ source_label: "Quy chế học bổng", anchor: { source_variant_id: "X-1" } }, byDoc), "Quy chế học bổng");
-  assert.equal(citationTitle({ source_label: "DOC-021", anchor: { source_variant_id: "DOC-021" } }, {}), "Tài liệu nguồn (chưa có tiêu đề hiển thị)");
-  assert.equal(citationTitle({ source_label: "HLK-019", anchor: { source_variant_id: "HLK-019" } }), "Tài liệu nguồn (chưa có tiêu đề hiển thị)");
+  // beta.4 B01: the neutral name changed, and longer codes (H26-…) count as codes too.
+  assert.equal(citationTitle({ source_label: "DOC-021", anchor: { source_variant_id: "DOC-021" } }, {}), "Tài liệu nguồn chưa có tên hiển thị");
+  assert.equal(citationTitle({ source_label: "HLK-019", anchor: { source_variant_id: "HLK-019" } }), "Tài liệu nguồn chưa có tên hiển thị");
 });
 
 test("excerpt: page-data IDs and millisecond timestamps go, redaction markers read as words, prose stays verbatim", () => {
@@ -44,13 +45,13 @@ test("location: plain words by default; XPath and __NEXT_DATA__ paths only in th
 
 test("the panel uses the readable forms; locators, document code and chunk sit in a collapsed details", () => {
   const dialogs = readFileSync(new URL("../app/r3/Dialogs.tsx", import.meta.url), "utf8");
-  assert.ok(dialogs.includes("citationTitle(c, m.byDoc)") && dialogs.includes("readableExcerpt(c.excerpt)") && dialogs.includes("locationSummary(c.span_refs)"));
+  assert.ok(dialogs.includes("citationTitle(c, m.titles)") && dialogs.includes("readableExcerpt(c.excerpt)") && dialogs.includes("locationSummary(c.span_refs)"));
   assert.match(dialogs, /<details className="tech-details">\s*<summary>Chi tiết kỹ thuật<\/summary>[\s\S]*technicalLocators\(c\.span_refs\)/);
   assert.ok(!dialogs.includes("locatorsText("), "raw locators are no longer the default location line");
   // only a verified link is a link (unchanged: src.url comes from the API's verified source chain)
   assert.ok(dialogs.includes("{src?.url") && dialogs.includes("Chưa có liên kết gốc đã xác minh"));
   const chat = readFileSync(new URL("../app/r3/Chat.tsx", import.meta.url), "utf8");
-  assert.ok(chat.includes("citationTitle(c, m.byDoc)") && !chat.includes("{c.source_label} ·"));
+  assert.ok(chat.includes("citationTitle(c, m.titles)") && !chat.includes("{c.source_label} ·"));
 });
 
 // UAT-2: the 8396c22 rule passed a test like this one and still failed in the browser (the

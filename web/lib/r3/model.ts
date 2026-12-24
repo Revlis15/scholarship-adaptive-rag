@@ -45,6 +45,8 @@ export type Snapshot = {
     checklistOverrides: Record<string, ChecklistOverride[]>;
   };
   admin: AdminOverlay | null;
+  /** B01: approved display names by source ID (lib/r3/source-titles.mjs); learner pages only. */
+  sourceTitles?: Record<string, string>;
   /** Set only on the empty shell served while the publication is not approved: no programme data at all. */
   publicationPending?: boolean;
 };
@@ -397,7 +399,12 @@ export type Turn = {
 
 export type Model = ReturnType<typeof createModel>;
 
-export function createModel(D: Snapshot) {
+export function createModel(snapshot: Snapshot) {
+  const names = snapshot.sourceTitles ?? {};
+  // An approved display name also replaces a catalogue title (a page title with website noise).
+  const D: Snapshot = { ...snapshot, docs: snapshot.docs.map((d) => (Object.hasOwn(names, d.id) ? { ...d, title: names[d.id] } : d)) };
+  /** Every source with a readable name: catalogue records and index-only sources. */
+  const titles = table<{ title: string }>(Object.fromEntries([...Object.entries(names).map(([id, title]) => [id, { title }]), ...D.docs.map((d) => [d.id, { title: d.title }])]));
   const byDoc = table(Object.fromEntries(D.docs.map((d) => [d.id, d])));
   const byProg = table(Object.fromEntries(D.programmes.map((p) => [p.id, p])));
   const byCycle = table(Object.fromEntries(D.cycles.map((c) => [c.id, c])));
@@ -458,7 +465,7 @@ export function createModel(D: Snapshot) {
     });
     return out;
   }
-  return { D, byDoc, byProg, byCycle, rowsFor, refLookup, scopeLabel, makeCtx, cycleOf, supersededBy, checklistItems };
+  return { D, titles, byDoc, byProg, byCycle, rowsFor, refLookup, scopeLabel, makeCtx, cycleOf, supersededBy, checklistItems };
 }
 
 /** PFR-01/02: one plain line on how evidence was limited for an API answer (null: not limited). */
