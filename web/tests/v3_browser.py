@@ -557,8 +557,13 @@ def what_this_site_is_and_everything_published_is_listed(x):
     assert p.locator("#save-invite").count() == 0 and p.locator(".prog").count() == len(published), "sign-in stays optional"
     x.menu()
     p.locator('[data-a="help"]').locator("visible=true").first.click()
-    text = p.inner_text("[role=dialog]:visible")
+    text = p.inner_text(".drawer")
     assert "Đồ án nghiên cứu độc lập" in text and "Không phải kênh thông tin chính thức" in text
+    if not x.wide:  # Help lies over the menu: the menu is out of reach until Help is closed
+        assert p.evaluate("!!document.querySelector('.sheet').closest('[inert]')"), "the menu under Help can still be reached"
+    p.keyboard.press("Escape")
+    p.wait_for_timeout(150)
+    assert p.locator(".drawer").count() == 0 and p.locator(".sheet").count() == (0 if x.wide else 1)
 
 
 def run(spec):
