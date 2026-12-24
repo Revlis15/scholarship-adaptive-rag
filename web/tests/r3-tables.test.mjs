@@ -60,7 +60,7 @@ const open = (hash, canAdmin = false) => {
 test("every lookup table knows its own keys and no inherited name", () => {
   for (const [name, table, own] of [
     ["ROUTES", model.ROUTES, "explore"],
-    ["SYN", model.SYN, "SYN-A"],
+    ["MOVED_ROUTES", model.MOVED_ROUTES, "conflict"], // beta.4 B04: was the invented SYN table
     ["ERRORS", model.ERRORS, "BAD_RESPONSE"],
     ["REASONS", model.REASONS, "NO_EVIDENCE"],
     ["ST", model.ST, "SOURCED"],
@@ -100,6 +100,16 @@ test("a detail page needs a known programme; otherwise it is the Explore list", 
   assert.equal(s.r, "detail");
   assert.equal(s.p, "HUST-007");
   assert.equal(model.ROUTES.detail.admin, false);
+});
+
+// beta.4 B04/B11: a page merged into the programme page still answers its old address.
+test("an old address opens the page that holds its content now, with its programme, cycle and source", () => {
+  for (const old of Object.keys(model.MOVED_ROUTES)) {
+    const s = open(`#/${old}?p=HUST-007&c=HUST-007&e=DOC-005`);
+    assert.deepEqual([s.r, s.p, s.c, s.d.src], ["detail", "HUST-007", "HUST-007", "DOC-005"], old);
+    assert.equal(open(`#/${old}`).r, "explore", old); // no programme: the list, as for detail
+    assert.equal(model.ROUTES[old], undefined, old);
+  }
 });
 
 // v1.1 corrective pass, review F-02: "học bổng" names the opportunity and must not win over an
@@ -242,7 +252,7 @@ test("only Chat and Explore are primary destinations", () => {
   const learner = Object.keys(model.ROUTES).filter((r) => !model.ROUTES[r].admin);
   assert.deepEqual([...new Set(learner.map(model.primaryOf))].sort(), ["chat", "explore"]);
   assert.equal(model.primaryOf("chat"), "chat");
-  for (const r of ["explore", "saved", "detail", "eligibility", "checklist", "conflict"]) assert.equal(model.primaryOf(r), "explore", r);
+  for (const r of ["explore", "saved", "detail", "eligibility", "checklist"]) assert.equal(model.primaryOf(r), "explore", r);
 });
 
 test("an inherited programme or cycle name is not a scope; a real ID is", () => {
@@ -259,7 +269,8 @@ test("an inherited programme or cycle name is not a scope; a real ID is", () => 
 test("an inherited source name opens no drawer; a real source does", () => {
   for (const key of INHERITED) assert.equal(open(`#/explore?e=${key}`).d, null, key);
   assert.equal(open("#/explore?e=DOC-005").d.src, "DOC-005");
-  assert.equal(open("#/explore?e=SYN-A").d.src, "SYN-A");
+  // beta.4 B04: the invented sources SYN-A and SYN-B are gone; an old link to one opens nothing.
+  assert.equal(open("#/explore?e=SYN-A").d, null);
 });
 
 test("an inherited admin source name keeps the default source", () => {

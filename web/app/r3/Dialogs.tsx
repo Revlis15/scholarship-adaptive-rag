@@ -1,5 +1,5 @@
 import { citationTitle, locationSummary, readableExcerpt, supportLine, technicalLocators } from "@/lib/r3/evidence.mjs";
-import { SYN, TIER, dateText, docKindText, primaryOf, privacyText, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
+import { TIER, dateText, docKindText, primaryOf, privacyText, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import type { ViewProps } from "./Learner";
 import { Btn, Ic, LinkState, Tag, TierTag } from "./ui";
@@ -67,17 +67,17 @@ function ApiCitationBody({ ctl, m }: Pick<ViewProps, "ctl" | "m">) {
 
 function SourceBody({ ctl, m }: ViewProps) {
   const S = ctl.S, x = S.d;
-  const d: Doc | undefined = x ? SYN[x.src] || m.byDoc[x.src] : undefined;
+  const d: Doc | undefined = x ? m.byDoc[x.src] : undefined;
   if (!x || !d) return null;
   const ref = x.loc ? m.refLookup(x.src, x.loc) : null;
-  const related = d.synthetic ? [] : m.D.docs.filter((o) => o.pid === d.pid && o.id !== d.id && o.adm === "ADMITTED").slice(0, 4);
-  const sup = d.synthetic ? null : m.supersededBy(d.id);
-  const locTxt = x.loc ? x.loc + (ref?.name ? ", " + ref.name : "") + (d.fmt === "HTML" ? " · nguồn HTML không có số trang" : "") : d.synthetic ? "Mục mẫu" : "Chưa chọn vị trí cụ thể";
-  const locState = d.synthetic || !x.loc ? "Không áp dụng" : ref?.ok ? "Đã đối chiếu thủ công với tệp lưu trữ" : "Theo mục tham khảo, chưa đối chiếu thủ công";
+  const related = m.D.docs.filter((o) => o.pid === d.pid && o.id !== d.id && o.adm === "ADMITTED").slice(0, 4);
+  const sup = m.supersededBy(d.id);
+  const locTxt = x.loc ? x.loc + (ref?.name ? ", " + ref.name : "") + (d.fmt === "HTML" ? " · nguồn HTML không có số trang" : "") : "Chưa chọn vị trí cụ thể";
+  const locState = !x.loc ? "Không áp dụng" : ref?.ok ? "Đã đối chiếu thủ công với tệp lưu trữ" : "Theo mục tham khảo, chưa đối chiếu thủ công";
   return (
     <>
       <div className="tags"><TierTag t={d.tier} />{ctl.canAdmin && <Tag cls="neutral">{d.id}</Tag>}</div>
-      {!d.synthetic && ctl.canAdmin && (
+      {ctl.canAdmin && (
         <p className="tiers">
           <span className="sr-only">Phân loại nguồn: </span>
           {["hust", "reg", "partner"].map((t, i) => (
@@ -92,7 +92,7 @@ function SourceBody({ ctl, m }: ViewProps) {
         <dt>Loại văn bản</dt><dd>{docKindText(d)}</dd>
         <dt>Ngày công bố</dt><dd>{dateText(d.pub)}</dd>
         {d.eff && <><dt>Ngày hiệu lực</dt><dd>{dateText(d.eff)}</dd></>}
-        <dt>Kỳ tuyển</dt><dd>{d.synthetic ? d.cycle : m.cycleOf(d)}</dd>
+        <dt>Kỳ tuyển</dt><dd>{m.cycleOf(d)}</dd>
       </dl>
       {S.access === "restricted" ? (
         <div className="notice neutral"><strong>Nguồn bị hạn chế truy cập</strong>Bạn chưa có quyền xem nội dung nguồn này. Yêu cầu quyền từ đơn vị quản lý trước khi đối chiếu.</div>
@@ -100,34 +100,31 @@ function SourceBody({ ctl, m }: ViewProps) {
         <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Liên kết hoặc vị trí trích dẫn không còn khả dụng. Không dùng nội dung này để xác nhận một điều kiện.</div>
       ) : (
         <>
-          <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>{d.synthetic ? "Ví dụ mẫu, không có nội dung thật." : "Chưa có đoạn trích đã duyệt. Hãy đối chiếu văn bản gốc."}</p></div>
+          <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>Chưa có đoạn trích đã duyệt. Hãy đối chiếu văn bản gốc.</p></div>
           <dl className="meta">
             <dt>Vị trí trong tài liệu</dt><dd>{locTxt}</dd>
             {x.loc && <><dt>Đối chiếu vị trí</dt><dd>{locState}</dd></>}
           </dl>
           {d.url ? (
             <div className="actions"><a className="btn" href={d.url} target="_blank" rel="noopener noreferrer">Mở nguồn gốc <Ic n="out" /><span className="sr-only"> (mở tab mới)</span></a><LinkState audit={d.linkAudit} /></div>
-          ) : !d.synthetic && <p className="stamp">Liên kết gốc không hiển thị trong bản này.</p>}
+          ) : <p className="stamp">Liên kết gốc không hiển thị trong bản này.</p>}
         </>
       )}
-      {!d.synthetic && d.ver === null && <p className="stamp">Trạng thái đối chiếu nội dung không thuộc dữ liệu công khai của bản này.</p>}
-      {!d.synthetic && (
-        <details className="trust-list">
-          <summary>Phạm vi và độ tin cậy</summary>
-          <ul>
-            <li><strong>Loại nguồn</strong>{d.tier === "partner" ? "Tài liệu của đơn vị đối tác, không phải văn bản của HUST." : "Văn bản do HUST ban hành hoặc đăng tải."}</li>
-            {d.ver !== null && <li><strong>Nội dung</strong>{CONTENT_TEXT[d.ver] ?? "Chưa được ghi nhận là đã xác minh nội dung."}</li>}
-            <li><strong>Kỳ tuyển</strong>Chỉ áp dụng cho {m.cycleOf(d)}. Chưa xác minh còn áp dụng cho kỳ tuyển hiện tại.</li>
-            <li><strong>Mâu thuẫn</strong>Chưa có mâu thuẫn đã được xác nhận để hiển thị cho người học.</li>
-          </ul>
-        </details>
-      )}
+      {d.ver === null && <p className="stamp">Trạng thái đối chiếu nội dung không thuộc dữ liệu công khai của bản này.</p>}
+      <details className="trust-list">
+        <summary>Phạm vi và độ tin cậy</summary>
+        <ul>
+          <li><strong>Loại nguồn</strong>{d.tier === "partner" ? "Tài liệu của đơn vị đối tác, không phải văn bản của HUST." : "Văn bản do HUST ban hành hoặc đăng tải."}</li>
+          {d.ver !== null && <li><strong>Nội dung</strong>{CONTENT_TEXT[d.ver] ?? "Chưa được ghi nhận là đã xác minh nội dung."}</li>}
+          <li><strong>Kỳ tuyển</strong>Chỉ áp dụng cho {m.cycleOf(d)}. Chưa xác minh còn áp dụng cho kỳ tuyển hiện tại.</li>
+          <li><strong>Mâu thuẫn</strong>Chưa có mâu thuẫn đã được xác nhận để hiển thị cho người học.</li>
+        </ul>
+      </details>
       {ctl.canAdmin && <>
         {d.sha && <p className="mono">SHA-256 {d.sha}…</p>}
         {d.ver && <span>Xác minh nội dung: {d.ver} · Admission: {d.adm}</span>}
       </>}
-      {d.synthetic && <Tag cls="synthetic">Nguồn mô phỏng</Tag>}
-      {(ctl.canAdmin || d.synthetic) && <label className="field sim">Kiểm thử quyền truy cập (mô phỏng, chỉ đổi cách hiển thị)
+      {ctl.canAdmin && <label className="field sim">Kiểm thử quyền truy cập (mô phỏng, chỉ đổi cách hiển thị)
         <select id="dr-access" data-f="dr-access" value={S.access} onChange={ctl.field}>
           <option value="available">Nguồn có thể xem</option>
           <option value="restricted">Nguồn bị hạn chế</option>

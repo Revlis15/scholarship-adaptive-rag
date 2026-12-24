@@ -16,7 +16,7 @@ export function Tag({ children, cls }: { children: ReactNode; cls?: string }) {
   return <span className={"tag " + (cls || "")}>{children}</span>;
 }
 export function TierTag({ t }: { t: string }) {
-  return <Tag cls={t === "synthetic" ? "synthetic" : "tier-" + t}>{TIER[t]}</Tag>;
+  return <Tag cls={"tier-" + t}>{TIER[t]}</Tag>;
 }
 const LINK_AUDIT_REASON: Record<string, string> = Object.freeze(Object.assign(Object.create(null), {
   ARCHIVE_MATCH_TITLE_BELOW_THRESHOLD: "Nội dung bản lưu khớp, nhưng việc đối chiếu liên kết chưa đạt ngưỡng audit.",

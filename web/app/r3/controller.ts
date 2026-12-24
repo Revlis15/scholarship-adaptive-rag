@@ -7,7 +7,7 @@ import { askBackend, type AskOutcome } from "@/lib/r3/ask-client.mjs";
 import { account, guestHistory, sendChat, type ChatOutcome } from "@/lib/chat/chat-client.mjs";
 import { citationTitle } from "@/lib/r3/evidence.mjs";
 import { labelsFor } from "@/lib/chat/provenance.mjs";
-import { DEFAULT_ROUTE, PROMPT_TEXT, ROUTES, SYN, type ChatBackend, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
+import { DEFAULT_ROUTE, MOVED_ROUTES, PROMPT_TEXT, ROUTES, type ChatBackend, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
 
 export const API_SOURCE = "API";
 const NAV_OPENER = '[data-a="nav-open"]';
@@ -119,11 +119,12 @@ export class Controller {
   }
   private knownSource(src: string, loc: string | null) {
     if (src === API_SOURCE) return this.S.chat.turns.some((t) => String(t.id) === loc);
-    return Boolean(SYN[src] || this.m.byDoc[src]);
+    return Boolean(this.m.byDoc[src]);
   }
   apply(hash: string) {
     const S = this.S, m = /^#\/([a-z]+)(?:\?(.*))?$/.exec(hash || "") || [];
-    let r = ROUTES[m[1]] ? m[1] : DEFAULT_ROUTE;
+    const asked = MOVED_ROUTES[m[1]] ?? m[1];
+    let r = ROUTES[asked] ? asked : DEFAULT_ROUTE;
     if (ROUTES[r].admin && !this.canAdmin) r = DEFAULT_ROUTE; // the admin shell is server-authorised
     const q = Object.create(null) as Record<string, string>;
     (m[2] || "").split("&").forEach((kv) => {
@@ -138,6 +139,8 @@ export class Controller {
       S.c = this.m.byCycle[q.c] && this.m.byCycle[q.c].pid === S.p ? q.c : null;
     } else if (q.s && this.m.byDoc[q.s]) { S.s = q.s; }
     if (r === "detail" && !S.p) r = S.r = "explore"; // a detail link without a known programme
+    // An old link opens the page that now holds its content, under that page's own address.
+    if (asked !== m[1] && m[1] && typeof window.history !== "undefined") window.history.replaceState(null, "", this.hashFor(r) + (q.e ? (this.hashFor(r).includes("?") ? "&" : "?") + (m[2] || "").split("&").filter((kv) => /^(e|l|lb)=/.test(kv)).join("&") : ""));
     if (wasD && !q.e && prevR === r) this.rememberReading();
     S.d = q.e && this.knownSource(q.e, q.l || null) ? { src: q.e, loc: q.l || null, lb: q.lb || "" } : null;
     this.threadRead?.abort();

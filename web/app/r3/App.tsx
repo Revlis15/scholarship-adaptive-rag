@@ -6,7 +6,7 @@ import { Controller } from "./controller";
 import { Approval, Builds, SourceDetail, Sources } from "./Admin";
 import { Chat, History } from "./Chat";
 import { Avatar, Drawer, Help, NavList } from "./Dialogs";
-import { Checklist, Conflict, Detail, Eligibility, Explore } from "./Learner";
+import { Checklist, Detail, Eligibility, Explore } from "./Learner";
 import { Ic } from "./ui";
 
 export type ViewerInfo = { name: string | null; email: string; avatarUrl: string | null };
@@ -24,7 +24,6 @@ function Screen({ ctl, m, showDiagnostics, model }: { ctl: Controller; m: Model;
     case "chat": return <Chat ctl={ctl} m={m} showDiagnostics={showDiagnostics} model={model} />;
     case "eligibility": return <Eligibility ctl={ctl} m={m} />;
     case "checklist": return <Checklist ctl={ctl} m={m} />;
-    case "conflict": return <Conflict ctl={ctl} m={m} />;
     case "sources": return <Sources ctl={ctl} m={m} />;
     case "source": return <SourceDetail ctl={ctl} m={m} />;
     case "approval": return <Approval ctl={ctl} m={m} />;

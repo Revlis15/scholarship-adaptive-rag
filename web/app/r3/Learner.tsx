@@ -357,11 +357,6 @@ export function Detail({ ctl, m }: ViewProps) {
               </div>
             )}
           </section>
-          <section className="card">
-            <h2>Khi hai nguồn ghi khác nhau</h2>
-            <p className="stamp">Chưa có mâu thuẫn đã được xác nhận để hiển thị cho người học. ScholarLens không tự chọn nguồn đúng.</p>
-            <Btn a="nav" arg="conflict" cls="link">Cách đối chiếu nguồn <Ic n="arrow" /></Btn>
-          </section>
         </aside>
       </div>
     </>
@@ -506,58 +501,6 @@ export function Checklist({ ctl, m }: ViewProps) {
         </div>
       </div>
       <p className="foot">Các lựa chọn trên trang này chỉ dùng trong phiên hiện tại.</p>
-    </>
-  );
-}
-
-function SyntheticSide({ k }: { k: "A" | "B" }) {
-  return (
-    <section className="card">
-      <div className="eyebrow">Nguồn mẫu {k}</div>
-      <div className="tags"><Tag cls="synthetic">SYNTHETIC</Tag></div>
-      <h2 style={{ margin: "8px 0" }}>Tuyên bố mẫu: Mốc {k === "A" ? "X" : "Y"}</h2>
-      <dl className="meta"><dt>Đơn vị ban hành</dt><dd>Đơn vị mẫu</dd><dt>Chu kỳ</dt><dd>Chu kỳ mẫu</dd><dt>Vị trí</dt><dd>Mục mẫu</dd></dl>
-      <div className="actions" style={{ marginTop: 12 }}><Btn a="cite" arg={`SYN-${k}||`}>Xem bằng chứng mẫu {k}</Btn></div>
-    </section>
-  );
-}
-const LIST_STYLE = { fontSize: 13, display: "flex", flexDirection: "column", gap: 5 } as const;
-
-export function Conflict({ ctl, m }: ViewProps) {
-  const S = ctl.S;
-  return (
-    <>
-      <BackToDetail ctl={ctl} />
-      <header className="heading">
-        <div className="eyebrow"><Ic n="compare" />Học viên</div>
-        <h1 tabIndex={-1}>Đối chiếu nguồn cùng phạm vi</h1>
-        <p>Chỉ so sánh các nguồn cùng chương trình, chu kỳ và bước nộp.</p>
-      </header>
-      <ScopeBar ctl={ctl} m={m} />
-      <div className="stack">
-        <div className="notice neutral"><strong>Phạm vi đang chọn: {S.p ? m.scopeLabel(S.p, S.c) : "chưa chọn"}</strong>Chưa có mâu thuẫn đã được xác nhận để hiển thị cho người học. Điểm bất thường về nguồn được theo dõi ở Không gian quản trị.</div>
-        <section className="synthetic-frame stack" aria-label="Ví dụ mẫu">
-          <div className="tags"><Tag cls="synthetic">VÍ DỤ MẪU · SYNTHETIC</Tag><span style={{ fontSize: 12.5 }}>Không phải dữ liệu HUST. Dùng để minh họa cách hiển thị khi có mâu thuẫn cùng phạm vi.</span></div>
-          <div className="grid-2"><SyntheticSide k="A" /><SyntheticSide k="B" /></div>
-          <section className="card">
-            <h2>Kết luận: chưa giải quyết</h2>
-            <ul style={{ margin: "8px 0", ...LIST_STYLE }}>
-              <li>Hai nguồn mẫu cùng đơn vị, cùng chu kỳ, cùng bước nhưng nêu khác nhau.</li>
-              <li>Hệ thống không tự chọn nguồn đúng và không gộp thành một kết luận.</li>
-              <li>Bước tiếp theo: liên hệ đơn vị ban hành để xác nhận.</li>
-            </ul>
-          </section>
-        </section>
-        <section className="card">
-          <h2>Trường hợp không tính là mâu thuẫn</h2>
-          <ul style={{ marginTop: 8, ...LIST_STYLE }}>
-            <li>Chu kỳ hoặc call khác nhau.</li>
-            <li>Các bước khác nhau: nộp tại HUST, nộp online, nộp cho trường đối tác có thể có mốc riêng.</li>
-            <li>{m.D.ui.conflictResolvedNote}</li>
-          </ul>
-        </section>
-      </div>
-      <p className="foot">Phiên trải nghiệm · Không lưu dữ liệu.</p>
     </>
   );
 }

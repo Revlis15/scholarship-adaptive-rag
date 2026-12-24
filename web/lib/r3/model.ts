@@ -13,7 +13,7 @@ export type Cycle = { id: string; pid: string; label: string; kind: string; pub:
 export type Doc = {
   id: string; pid: string; title: string; issuer: string; type: string; cycle: string; pub: string;
   eff: string; fmt: string; pages: number | null; ver: string | null; adm: string; sha: string | null;
-  url: string | null; tier: string; synthetic?: boolean;
+  url: string | null; tier: string;
   linkAudit?: { status: string; date: string; reasonCode: string | null } | null;
 };
 export type ChecklistOverride = { g: string; t: string; src: string; loc: string; due?: boolean };
@@ -56,11 +56,7 @@ function table<T>(entries: Record<string, T>): Record<string, T> {
   return Object.freeze(Object.assign(Object.create(null) as Record<string, T>, entries));
 }
 
-export const SYN = table<Doc>({
-  "SYN-A": { id: "SYN-A", pid: "", synthetic: true, title: "Nguồn mẫu A", issuer: "Đơn vị mẫu", type: "SYNTHETIC", cycle: "Chu kỳ mẫu", pub: "Không áp dụng", eff: "Không áp dụng", tier: "synthetic", fmt: "SYNTHETIC", pages: null, ver: "", adm: "", sha: "", url: null },
-  "SYN-B": { id: "SYN-B", pid: "", synthetic: true, title: "Nguồn mẫu B", issuer: "Đơn vị mẫu", type: "SYNTHETIC", cycle: "Chu kỳ mẫu", pub: "Không áp dụng", eff: "Không áp dụng", tier: "synthetic", fmt: "SYNTHETIC", pages: null, ver: "", adm: "", sha: "", url: null },
-});
-export const TIER = table<string>({ hust: "Thông báo HUST", reg: "Quy định HUST", partner: "Tài liệu đối tác", synthetic: "SYNTHETIC" });
+export const TIER = table<string>({ hust: "Thông báo HUST", reg: "Quy định HUST", partner: "Tài liệu đối tác" });
 export const ST = table<{ t: string; b: string }>({
   SOURCED: { t: "Có trong nguồn", b: "Nguồn có nêu nhóm thông tin này." },
   PARTIAL: { t: "Một phần", b: "Nguồn chỉ bao phủ một phần." },
@@ -82,12 +78,13 @@ export const ROUTES = table<{ t: string; s: string; admin: boolean }>({
   chat: { t: "Chat AI", s: "S-U02", admin: false },
   eligibility: { t: "Điều kiện ứng tuyển", s: "S-U05", admin: false },
   checklist: { t: "Hồ sơ & mốc", s: "S-U06", admin: false },
-  conflict: { t: "Đối chiếu nguồn", s: "S-U04", admin: false },
   sources: { t: "Danh mục nguồn", s: "S-A02", admin: true },
   source: { t: "Chi tiết nguồn & QA", s: "S-A03", admin: true },
   approval: { t: "Phê duyệt phạm vi", s: "S-A04", admin: true },
   builds: { t: "Bản dựng chỉ mục", s: "S-A05", admin: true },
 });
+/** Pages that were merged into another one: an old link opens the page that holds the content now. */
+export const MOVED_ROUTES = table<string>({ conflict: "detail" });
 /** Which backend answers Chat AI, from the server's chat mode and provider model: the unified RAG
  *  path through FastAPI, the synthetic test double, Gemini directly, or the R3 backend (/api/ask). */
 export type ChatBackend = "rag" | "synthetic" | "gemini" | "r3";
@@ -243,7 +240,6 @@ const DOCTYPE = table<string>({
   "Presentation / programme guide": "Bài trình bày, hướng dẫn chương trình",
   "Student Handbook": "Sổ tay sinh viên",
   EXPECTED_PDF: "Tài liệu PDF dự kiến, chưa tải được",
-  SYNTHETIC: "Ví dụ mẫu",
 });
 const OTHER_DOCTYPE = "Loại tài liệu khác";
 export const docType = (t: string) => DOCTYPE[t] ?? OTHER_DOCTYPE;
