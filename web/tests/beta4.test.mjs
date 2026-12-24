@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { visibleTitles } from "../lib/r3/source-titles.mjs";
-import { citationTitle } from "../lib/r3/evidence.mjs";
+import { citationTitle, copyText, markFacts, numberCitations } from "../lib/r3/evidence.mjs";
 
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const file = JSON.parse(read("content/source-titles.json"));
@@ -83,4 +83,59 @@ test("B09: history is in the sidebar, at most two steps from any page, and delet
   assert.doesNotMatch(ctl, /window\.confirm|hist-open/);
   assert.match(read("app/r3/App.tsx"), /<TopBar ctl=\{ctl\} \/>/);
   assert.equal(read("app/r3/App.tsx").includes("bottom-nav"), false);
+});
+
+/* B07: numbers are a view of the API labels; the label stays the key */
+const cite = (label, id, source = null) => ({ label, source_label: id, source, anchor: { source_variant_id: id } });
+const CITED = [cite("E2", "HUST-007"), cite("E4", "HUC-001", { host: "hust.edu.vn", url: "https://hust.edu.vn/a" }), cite("E9", "HUST-007"), cite("E11", "HUST-040")];
+test("B07: numbers follow the order of the text, run without gaps, and group by document", () => {
+  const n = numberCitations("Một [E9]. Hai [E4][E9]. Ba [E2]. Lạ [E77].", CITED);
+  assert.deepEqual(n.order, ["E9", "E4", "E2", "E11"]); // E11 is listed though the text never cites it
+  assert.deepEqual([...n.numbers], [["E9", 1], ["E4", 2], ["E2", 3], ["E11", 4]]);
+  assert.deepEqual(n.documents.map((d) => [d.id, d.labels]), [["HUST-007", ["E9", "E2"]], ["HUC-001", ["E4"]], ["HUST-040", ["E11"]]]);
+  // the mapping is a bijection: every number leads back to exactly one API label
+  assert.equal(new Set(n.numbers.values()).size, CITED.length);
+  for (const [label, k] of n.numbers) assert.equal(n.order[k - 1], label);
+  assert.deepEqual(numberCitations(null, []), { order: [], numbers: new Map(), documents: [] });
+  assert.deepEqual(numberCitations("Không gắn nguồn.", CITED).order, CITED.map((c) => c.label));
+});
+test("B07: the copied text carries the numbers of the page and one line per document", () => {
+  const text = copyText("Một [E9]. Hai [E4]. Ba [E2]. Lạ [E77].", CITED, { "HUST-007": { title: "Tên A" } });
+  assert.equal(text, "Một [1]. Hai [2]. Ba [3]. Lạ [E77].\n\nNguồn:\n[1, 3] Tên A\n[2] Tài liệu trên hust.edu.vn – https://hust.edu.vn/a\n[4] Tài liệu nguồn chưa có tên hiển thị");
+  assert.equal(copyText("Một [E9].", CITED), "Một [1].");
+});
+test("B07: a stored conversation numbers its citations and never shows a source ID", () => {
+  const chat = read("app/r3/Chat.tsx");
+  const stored = chat.slice(chat.indexOf('t.gen.provider === "adaptive-rag"'), chat.indexOf("// C7: the provenance"));
+  assert.match(stored, /numberCitations\(t\.gen\.answer, cited\)/);
+  assert.match(stored, /m\.byDoc\[id\] \? id \+ "\|\|" : null/); // opened only when the catalogue has the record
+  assert.doesNotMatch(chat, /\{s\.source\}|source_label\}/);
+});
+
+/* B08 */
+test("B08: facts are marked where the excerpt states them, and the excerpt text never changes", () => {
+  const t = "Hạn nộp: 20/2/2026 (hoặc 20/02/2026). Học bổng 850 EUR, mã 18501, 1.850 USD. Ngày 10/4.";
+  const parts = markFacts(t, ["2026-02-20", "850", "--04-10"]);
+  assert.equal(parts.map((p) => p.text).join(""), t);
+  assert.deepEqual(parts.filter((p) => p.hit).map((p) => p.text), ["20/2/2026", "20/02/2026", "850", "10/4"]);
+  for (const none of [[], null, undefined]) assert.deepEqual(markFacts(t, none), [{ text: t, hit: false }]);
+  assert.equal(markFacts("a (b", ["(b"]).map((p) => p.text).join(""), "a (b"); // a fact is not a pattern
+});
+test("B08: source codes and locators are in the panel only in diagnostics mode", () => {
+  const dialogs = read("app/r3/Dialogs.tsx");
+  const panel = dialogs.slice(dialogs.indexOf("function ApiCitation("), dialogs.indexOf("function SourceBody("));
+  const [shown, technical] = panel.split("{showDiagnostics && <details");
+  assert.doesNotMatch(shown, /anchor\.(source_variant_id|chunk_id)\}|technicalLocators/);
+  assert.match(technical, /source_variant_id\}[\s\S]*chunk_id\}/);
+});
+
+/* B06 (D1a): the exact short notice, and when each text shows */
+test("B06: the full data notice stands until this page has sent a question", () => {
+  const chat = read("app/r3/Chat.tsx"), model = read("lib/r3/model.ts"), ctl = read("app/r3/controller.ts");
+  assert.ok(model.includes('"Câu hỏi được gửi tới OpenAI hoặc Google Gemini. Đừng nhập thông tin nhạy cảm."'));
+  assert.match(chat, /\{c\.sent \? shortNotice\(backend, model\) : composerSentTo\(backend, model\)\} <Btn a="help" arg="privacy"[^>]*>Chi tiết<\/Btn>/);
+  // only a send sets it: opening a stored conversation or starting a new one does not
+  assert.equal(ctl.match(/\.sent = true/g).length, 1);
+  assert.match(ctl.slice(ctl.indexOf("private async send(")), /^[\s\S]{0,1600}c\.sent = true/);
+  assert.match(ctl, /sent: false/); // every page load starts with the full text
 });

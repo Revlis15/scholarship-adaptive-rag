@@ -5,7 +5,7 @@
 // APIs, which take the account from the server session, never from this code.
 import { askBackend, type AskOutcome } from "@/lib/r3/ask-client.mjs";
 import { account, guestHistory, sendChat, type ChatOutcome } from "@/lib/chat/chat-client.mjs";
-import { citationTitle } from "@/lib/r3/evidence.mjs";
+import { copyText, numberCitations } from "@/lib/r3/evidence.mjs";
 import { labelsFor } from "@/lib/chat/provenance.mjs";
 import { DEFAULT_ROUTE, MOVED_ROUTES, PROMPT_TEXT, ROUTES, type ChatBackend, type Model, type PromptKind, type Turn, type TurnCtx } from "@/lib/r3/model";
 
@@ -30,7 +30,8 @@ export type State = {
   /** `past` holds earlier conversations of this page only: nothing is stored, a reload clears it. */
   /** `prompt`: the suggestion that filled the composer, while its text is unedited (F-02, F-06). */
   chat: {
-    turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; menu: number | null; scopeOpen: boolean; pendingQ: string; past: { id: number; turns: Turn[] }[];
+    turns: Turn[]; input: string; pending: boolean; prompt: PromptKind | null; /** This page has sent a question, so its reader has seen the full data notice. */
+    sent: boolean; scopeOpen: boolean; pendingQ: string; past: { id: number; turns: Turn[] }[];
     /** F02: a reply that arrived while the reader was scrolled up; a button jumps to it. */
     newReply: number | null;
     /** v1.2, signed in: the stored thread of the current conversation, and the stored thread list. */
@@ -84,7 +85,7 @@ export class Controller {
     this.S = {
       r: DEFAULT_ROUTE, p: null, c: null, s: m.D.ui.defaultSource, d: null, nav: false, help: false, collapsed: false, access: "available",
       ex: { tab: "all", q: "", country: "", level: "", cycle: "", tier: "", saved: opts.signedIn ? opts.saved.filter((id) => m.byProg[id]) : [], open: false },
-      chat: { turns: [], input: "", pending: false, prompt: null, menu: null, scopeOpen: false, pendingQ: "", past: [], newReply: null, threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false, confirmDelete: null } },
+      chat: { turns: [], input: "", pending: false, prompt: null, sent: false, scopeOpen: false, pendingQ: "", past: [], newReply: null, threadId: null, server: { loading: false, threads: null, failed: false, confirmClear: false, confirmDelete: null } },
       acct: { open: false, confirmDelete: false, busy: false },
       saveInvite: null,
       note: "",
@@ -142,7 +143,7 @@ export class Controller {
     if (wasD && !q.e && prevR === r) this.rememberReading();
     S.d = q.e && this.knownSource(q.e, q.l || null) ? { src: q.e, loc: q.l || null, lb: q.lb || "" } : null;
     this.threadRead?.abort();
-    S.nav = false; S.help = false; S.chat.menu = null;
+    S.nav = false; S.help = false;
     if (prevR !== r) { S.acct.open = false; S.acct.confirmDelete = false; S.saveInvite = null; }
     if (prevR !== r) {
       if (prevR === "explore" || prevR === "saved") this.exY = window.scrollY;
@@ -191,7 +192,7 @@ export class Controller {
     const box = document.querySelector(".conversation");
     if (!box) return;
     const top = box.getBoundingClientRect().top;
-    const node = Array.from(box.querySelectorAll<HTMLElement>(".q,.answer p,.answer li,.answer tr,.ref-line"))
+    const node = Array.from(box.querySelectorAll<HTMLElement>(".q,.answer p,.answer li,.answer tr,.src-item"))
       .find(e => e.getBoundingClientRect().bottom > top);
     if (node) this.readingAnchor = { node, y: node.getBoundingClientRect().top };
   }
@@ -268,7 +269,7 @@ export class Controller {
     // The automatic retry after a cold start is not theirs: it follows only a reader at the end.
     const automatic = retryOf != null && c.turns.some((t) => t.id === retryOf && t.state === "ERROR" && t.err.code === "PROVIDER_WARMING" && t.retryOf == null);
     const follow = !automatic || readerAtEnd();
-    c.pending = true; c.pendingQ = ctx.q; this.render();
+    c.pending = true; c.sent = true; c.pendingQ = ctx.q; this.render();
     if (follow) requestAnimationFrame(() => document.querySelector(".pending-turn")?.scrollIntoView({ block: "start" }));
     const out = this.opts.mode === "provider" ? await this.askProvider(ctx) : await askBackend(ctx.q);
     if (signal.aborted) return;
@@ -353,15 +354,29 @@ export class Controller {
   /** Copies what the turn shows: the answer and, with `withSources`, its backend citations. */
   private copy(turnId: string, withSources: boolean) {
     const t = this.S.chat.turns.find((u) => String(u.id) === turnId);
-    if (t && "gen" in t) { this.writeClip(t.gen.answer); return; }
+    if (t && "gen" in t) {
+      const cited = (t.gen.sources ?? []).map((s) => ({ label: s.label, source_label: s.source, anchor: { source_variant_id: s.source } }));
+      this.writeClip(copyText(t.gen.answer, cited, withSources ? this.m.titles : null));
+      return;
+    }
     if (!t || !("api" in t)) return;
     const a = t.api;
-    let text = a.answer ?? "";
-    if (withSources && a.citations.length) {
-      const head = a.labels.includes("SYNTHETIC_ONLY") ? "Nguồn (dữ liệu tổng hợp của backend STAGING, không phải nguồn HUST):" : "Nguồn:";
-      text += "\n\n" + head + "\n" + a.citations.map((c) => c.label + ": " + citationTitle(c, this.m.titles)).join("\n");
-    }
-    this.writeClip(text);
+    const synthetic = a.labels.includes("SYNTHETIC_ONLY") ? "\n\nDữ liệu tổng hợp để thử nghiệm, không phải nguồn HUST." : "";
+    this.writeClip(copyText(a.answer ?? null, a.citations, withSources ? this.m.titles : null) + synthetic);
+  }
+  /** B08: the next or previous source of the same answer, in the order of the numbers. The link that
+   *  opened the panel stays the place the focus returns to. */
+  private stepSource(by: number) {
+    const d = this.S.d, t = this.S.chat.turns.find((x) => String(x.id) === d?.loc);
+    if (d?.src !== API_SOURCE || !t || !("api" in t)) return;
+    const { order } = numberCitations(t.api.answer ?? null, t.api.citations);
+    const lb = order[order.indexOf(d.lb) + by];
+    if (!lb) return;
+    d.lb = lb;
+    window.history.replaceState(null, "", "#/" + this.S.r + this.qs({ ...this.scopeKeys(this.S.r), e: d.src, l: d.loc, lb }));
+    this.ret = [`[data-a="cite-step"][data-arg="${by}"]:not(:disabled)`, "#dr-close"].find((x) => document.querySelector(x)) ?? null;
+    this.render();
+    document.querySelector(".drawer.evidence")?.scrollTo(0, 0);
   }
   private writeClip(text: string) {
     const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
@@ -375,7 +390,7 @@ export class Controller {
     this.threadRead?.abort();
     // A signed-in account finds earlier conversations in its stored history instead.
     if (c.turns.length && !this.storedHistory) c.past.unshift({ id: this.uid++, turns: c.turns });
-    c.turns = []; c.prompt = null; c.menu = null; c.threadId = null; c.newReply = null;
+    c.turns = []; c.prompt = null; c.threadId = null; c.newReply = null;
     this.ret = "#chat-input";
   }
   private openPast(id: string) {
@@ -383,7 +398,7 @@ export class Controller {
     if (i < 0 || c.pending) return;
     const [chosen] = c.past.splice(i, 1);
     if (c.turns.length) c.past.unshift({ id: this.uid++, turns: c.turns });
-    c.turns = chosen.turns; c.menu = null; c.newReply = null;
+    c.turns = chosen.turns; c.newReply = null;
     this.S.nav = false;
     const last = chosen.turns[chosen.turns.length - 1];
     if (last) {
@@ -453,7 +468,7 @@ export class Controller {
     this.threadLoading = undefined;
     if (!r.ok || !r.data.thread) { this.setNote("Không mở được cuộc trò chuyện này."); return; }
     const turns = this.restoreTurns(id, r.data.thread.messages);
-    c.turns = turns; c.threadId = id; c.menu = null; c.prompt = null;
+    c.turns = turns; c.threadId = id; c.prompt = null;
     this.S.nav = false;
     const last = turns[turns.length - 1];
     if (last) { this.S.p = last.ctx.pid; this.S.c = last.ctx.cid; }
@@ -572,6 +587,7 @@ export class Controller {
       this.apply(h);
       return;
     }
+    else if (a === "cite-step") { this.stepSource(Number(arg)); return; }
     else if (a === "drawer-close") {
       this.ret = this.dRet || "main h1";
       const hh = this.closeDrawerHash();
@@ -634,8 +650,7 @@ export class Controller {
     else if (a === "invite-close") { const pid = S.saveInvite; S.saveInvite = null; this.ret = pid ? `[data-a="ex-save"][data-arg="${pid}"]` : null; }
     else if (a === "hist-past") { this.openPast(arg); }
     else if (a === "copy") { this.copy(arg, false); return; }
-    else if (a === "copy-src") { S.chat.menu = null; this.ret = `[data-a="more"][data-arg="${arg}"]`; this.copy(arg, true); return; }
-    else if (a === "more") { const n = Number(arg); S.chat.menu = S.chat.menu === n ? null : n; if (S.chat.menu != null) this.ret = `#more-${n} button`; }
+    else if (a === "copy-src") { this.copy(arg, true); return; }
     else if (a === "ex-save") { if (this.m.byProg[arg]) void this.toggleSaved(arg); return; }
     else if (a === "ask") {
       // Keep a cycle the learner already chose for this programme (F-03); never guess one among several.
@@ -716,16 +731,12 @@ export class Controller {
       document.getElementById("dr-close")?.click();
       return;
     }
+    if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && target.closest(".drawer.evidence")) { this.stepSource(ev.key === "ArrowLeft" ? -1 : 1); return; }
     const dlg = this.topDialog();
     if (!dlg && ev.key === "Escape" && (this.S.acct.open || this.S.saveInvite)) {
       if (this.S.acct.open) { this.S.acct.open = false; this.S.acct.confirmDelete = false; this.ret = '[data-a="acct-toggle"]'; }
       else { const pid = this.S.saveInvite; this.S.saveInvite = null; this.ret = `[data-a="ex-save"][data-arg="${pid}"]`; }
       this.render();
-      return;
-    }
-    if (!dlg && ev.key === "Escape" && this.S.chat.menu != null) {
-      const n = this.S.chat.menu;
-      this.S.chat.menu = null; this.ret = `[data-a="more"][data-arg="${n}"]`; this.render();
       return;
     }
     if (!dlg) return;

@@ -1,4 +1,4 @@
-import { citationTitle, locationSummary, readableExcerpt, supportLine, technicalLocators } from "@/lib/r3/evidence.mjs";
+import { citationTitle, locationSummary, markFacts, numberCitations, readableExcerpt, supportLine, technicalLocators } from "@/lib/r3/evidence.mjs";
 import { TIER, dateText, docKindText, privacyText, textOrUnverified, type ChatBackend, type Doc } from "@/lib/r3/model";
 import { API_SOURCE } from "./controller";
 import { Btn, Ic, LinkState, Tag, TierTag, type ViewProps } from "./ui";
@@ -9,56 +9,61 @@ const CONTENT_TEXT: Record<string, string> = Object.freeze(Object.assign(Object.
   DOWNLOAD_FAILED: "Chưa tải được tệp nguồn, nên nội dung chưa được đối chiếu.",
 }));
 
-function DrawerHead({ lb }: { lb: string }) {
+function DrawerHead({ title, step }: { title: string; step?: { at: number; of: number } }) {
   return (
     <div className="drawer-head">
+      <h2 id="dr-title">{title}</h2>
       <div>
-        <h2 id="dr-title">Nguồn tham khảo{lb && /^E\d+$/.test(lb) && <> <Tag>{lb.slice(1)}</Tag></>}</h2>
+        {step && step.of > 1 && <>
+          <Btn a="cite-step" arg={-1} cls="icon-btn" aria-label="Nguồn trước" disabled={step.at === 1}><Ic n="prev" /></Btn>
+          <Btn a="cite-step" arg={1} cls="icon-btn" aria-label="Nguồn sau" disabled={step.at === step.of}><Ic n="chev" /></Btn>
+        </>}
+        <button type="button" className="icon-btn" data-a="drawer-close" data-arg="" aria-label="Đóng nguồn tham khảo" id="dr-close"><Ic n="x" /></button>
       </div>
-      <button type="button" className="icon-btn" data-a="drawer-close" data-arg="" aria-label="Đóng nguồn tham khảo" id="dr-close"><Ic n="x" /></button>
     </div>
   );
 }
 
-/** A citation returned by the backend: synthetic, with the provenance the API supplied. */
-function ApiCitationBody({ ctl, m }: Pick<ViewProps, "ctl" | "m">) {
+/** B08: one cited passage: the document's name, host and date, the passage with the answer's facts
+ *  marked, and the official page. Codes and locators appear in diagnostics mode only. */
+function ApiCitation({ ctl, m, showDiagnostics }: ViewProps & { showDiagnostics: boolean }) {
   const x = ctl.S.d;
   const turn = ctl.S.chat.turns.find((t) => String(t.id) === x?.loc);
   const c = turn && "api" in turn ? turn.api.citations.find((y) => y.label === x?.lb) : undefined;
   if (!turn || !("api" in turn) || !c) {
-    return <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Trích dẫn này không có trong câu trả lời của phiên hiện tại.</div>;
+    return <><DrawerHead title="Nguồn tham khảo" /><div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Trích dẫn này không có trong câu trả lời của phiên hiện tại.</div></>;
   }
+  const { order, numbers } = numberCitations(turn.api.answer ?? null, turn.api.citations);
   // PFR-03: the official link and publication date only where the API verified the source chain.
   const src = c.source ?? null;
-  const synthetic = turn.api.labels.includes("SYNTHETIC_ONLY");
-  const format = c.span_refs[0]?.kind;
   const excerpt = readableExcerpt(c.excerpt);
   return (
     <>
-      <p className="stamp turn-ref">Nguồn [{c.label.slice(1)}] của câu trả lời cho: “{turn.ctx.q.length > 90 ? turn.ctx.q.slice(0, 90) + "…" : turn.ctx.q}”</p>
-      <p className="drawer-title">{citationTitle(c, m.titles)}</p>
-      {format && ["pdf", "html", "xlsx"].includes(format) && <p className="stamp">Định dạng tài liệu · {format.toUpperCase()}</p>}
-      {synthetic && <p className="notice neutral"><strong>Nguồn mô phỏng</strong>Không phải tài liệu tuyển sinh của HUST.</p>}
-      <div className="excerpt"><strong>Đoạn trích</strong><p>{excerpt || "Phần đầu của đoạn được dùng chỉ gồm dữ liệu kỹ thuật của trang. Hãy mở nguồn để đọc nguyên văn."}</p></div>
+      <DrawerHead title={`Nguồn ${numbers.get(c.label)} trên ${order.length}`} step={{ at: numbers.get(c.label)!, of: order.length }} />
+      {turn.api.labels.includes("SYNTHETIC_ONLY") && <p className="notice neutral"><strong>Nguồn mô phỏng</strong>Không phải tài liệu tuyển sinh của HUST.</p>}
+      <div>
+        <h3 className="drawer-title">{citationTitle(c, m.titles)}</h3>
+        <p className="stamp">{[src?.host, src?.published ? "Công bố " + dateText(src.published) : "Chưa rõ ngày công bố", locationSummary(c.span_refs)].filter(Boolean).join(" · ")}</p>
+      </div>
+      <blockquote>{excerpt
+        ? markFacts(excerpt, c.support?.facts).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : p.text))
+        : "Phần đầu của đoạn được dùng chỉ gồm dữ liệu kỹ thuật của trang. Hãy mở nguồn để đọc nguyên văn."}</blockquote>
       {supportLine(c) && <p className="stamp">{supportLine(c)}</p>}
-      <dl className="meta">
-        <dt>Vị trí trong tài liệu</dt><dd>{locationSummary(c.span_refs)}</dd>
-        {src?.published && <><dt>Ngày công bố</dt><dd>{src.published.split("-").reverse().join("/")}</dd></>}
-      </dl>
       {src?.url
         ? <>
-            <div className="actions"><a className="btn" href={src.url} target="_blank" rel="noopener noreferrer">{src.url_kind === "LANDING_PAGE" ? "Mở trang thông báo" : "Mở nguồn chính thức"} <Ic n="out" /><span className="sr-only"> (mở tab mới)</span></a></div>
-            <p className="stamp">{src.host}{src.url_kind === "LANDING_PAGE" ? " · trang thông báo có tài liệu đính kèm, không phải liên kết trực tiếp tới tệp" : ""}{src.version_note ? " · nội dung trang có thể đã được cập nhật sau thời điểm ScholarLens thu thập" : ""}</p>
+            <div className="actions"><a className="btn primary" href={src.url} target="_blank" rel="noopener noreferrer">{src.url_kind === "LANDING_PAGE" ? "Mở trang thông báo" : "Mở thông báo gốc"} <Ic n="out" /><span className="sr-only"> (mở tab mới)</span></a></div>
+            <p className="stamp">Đoạn trích giữ nguyên văn từ tài liệu. Hãy đọc thông báo gốc trước khi nộp hồ sơ.{src.url_kind === "LANDING_PAGE" ? " Liên kết mở trang thông báo có tài liệu đính kèm, không mở thẳng tệp." : ""}{src.version_note ? " Nội dung trang có thể đã được cập nhật sau khi ScholarLens thu thập." : ""}</p>
           </>
         : <p className="stamp">Chưa có liên kết gốc đã xác minh cho tài liệu này.</p>}
-      <details className="tech-details">
+      {showDiagnostics && <details className="tech-details">
         <summary>Chi tiết kỹ thuật</summary>
         <dl className="meta">
           <dt>Mã tài liệu</dt><dd className="mono">{c.anchor.source_variant_id}</dd>
+          <dt>Nhãn API</dt><dd className="mono">{c.label}</dd>
           <dt>Vị trí chính xác</dt><dd className="mono">{c.span_refs.length ? technicalLocators(c.span_refs).map((l, i) => <span key={i}>{i > 0 && <br />}{l}</span>) : "Chưa xác định vị trí"}</dd>
           <dt>Đoạn</dt><dd className="mono">{c.anchor.chunk_id}</dd>
         </dl>
-      </details>
+      </details>}
     </>
   );
 }
@@ -98,7 +103,7 @@ function SourceBody({ ctl, m }: ViewProps) {
         <div className="notice neutral"><strong>Không thể mở trích dẫn</strong>Liên kết hoặc vị trí trích dẫn không còn khả dụng. Không dùng nội dung này để xác nhận một điều kiện.</div>
       ) : (
         <>
-          <div className="excerpt"><strong>Đoạn trích</strong><p style={{ marginTop: 4 }}>Chưa có đoạn trích đã duyệt. Hãy đối chiếu văn bản gốc.</p></div>
+          <p className="excerpt">Trang này không lưu đoạn trích. Hãy đọc trong thông báo gốc.</p>
           <dl className="meta">
             <dt>Vị trí trong tài liệu</dt><dd>{locTxt}</dd>
             {x.loc && <><dt>Đối chiếu vị trí</dt><dd>{locState}</dd></>}
@@ -131,10 +136,10 @@ function SourceBody({ ctl, m }: ViewProps) {
       </label>}
       {related.length > 0 && (
         <div>
-          <h3 style={{ marginBottom: 4 }}>Nguồn khác cùng chương trình</h3>
+          <h3>Nguồn khác cùng chương trình</h3>
           {related.map((o) => (
             <div className="row" key={o.id}>
-              <div className="row-main"><span className="tags"><TierTag t={o.tier} /></span><small style={{ marginTop: 3 }}>{o.title} · {m.cycleOf(o)}</small></div>
+              <div className="row-main"><span className="tags"><TierTag t={o.tier} /></span><small>{o.title} · {m.cycleOf(o)}</small></div>
               <Btn a="cite" arg={o.id + "||"} aria-label={"Mở " + o.title}>Mở</Btn>
             </div>
           ))}
@@ -144,7 +149,7 @@ function SourceBody({ ctl, m }: ViewProps) {
   );
 }
 
-export function Drawer({ ctl, m }: ViewProps) {
+export function Drawer({ ctl, m, showDiagnostics }: ViewProps & { showDiagnostics: boolean }) {
   const S = ctl.S;
   if (!S.d) return null;
   return (
@@ -152,8 +157,9 @@ export function Drawer({ ctl, m }: ViewProps) {
       {!ctl.splitSource && <div className="overlay" data-a="drawer-close" data-arg="" inert={S.help} />}
       <div key={JSON.stringify(S.d)} className="drawer evidence" role={ctl.splitSource ? "complementary" : "dialog"}
         inert={S.help || S.nav} aria-modal={ctl.splitSource ? undefined : true} aria-labelledby="dr-title" tabIndex={-1}>
-        <DrawerHead lb={S.d.lb} />
-        {S.d.src === API_SOURCE ? <ApiCitationBody ctl={ctl} m={m} /> : <SourceBody ctl={ctl} m={m} />}
+        {S.d.src === API_SOURCE
+          ? <ApiCitation ctl={ctl} m={m} showDiagnostics={showDiagnostics} />
+          : <><DrawerHead title="Nguồn tham khảo" /><SourceBody ctl={ctl} m={m} /></>}
       </div>
     </>
   );

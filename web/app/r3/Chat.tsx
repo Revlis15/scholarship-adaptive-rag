@@ -1,24 +1,35 @@
 import { useEffect, useLayoutEffect, useState, useRef, type ReactNode } from "react";
 import { INLINE_CITATION, type ApiAnswer, type ApiFailure } from "@/lib/r3/ask-client.mjs";
-import { CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, ragLlm, scopeNote, scopeReachesBackend, scopeStamp, scopeWords, type ChatBackend, type Turn } from "@/lib/r3/model";
+import { CAT, ERRORS, REASONS, chatBackend, citeArg, composerSentTo, dateText, scopeNote, scopeStamp, scopeWords, shortNotice, type ChatBackend, type Turn } from "@/lib/r3/model";
 import { premiseLines, PREMISE_REST_UNCHECKED } from "@/lib/r3/premise.mjs";
 import { answerDeadline, deadlineLines } from "@/lib/r3/deadline.mjs";
-import { citationNotes, citationTitle, locationSummary, supportedFacts } from "@/lib/r3/evidence.mjs";
+import { citationNotes, citationTitle, numberCitations, supportedFacts } from "@/lib/r3/evidence.mjs";
 import { provenanceOf } from "@/lib/chat/provenance.mjs";
 import { API_SOURCE } from "./controller";
 import { Btn, Ic, Tag, TierTag, type ViewProps } from "./ui";
 
-/** One line of backend text with its inline [E…] markers as buttons. A marker repeated right after
+/** A citation as it appears in the text: its number, and the panel link when there is one to open. */
+type Mark = { n: number; arg: string | null; name: string };
+type Marks = ReadonlyMap<string, Mark>;
+
+/** `open`: the panel argument now shown, so its number reads as pressed. */
+function CiteMark({ mark, open }: { mark: Mark; open: string | null }) {
+  return mark.arg
+    ? <Btn a="cite" arg={mark.arg} cls="cite" aria-pressed={open === mark.arg} aria-label={`Nguồn ${mark.n}: ${mark.name}`}>{mark.n}</Btn>
+    : <span className="cite" title={mark.name}><span className="sr-only">Nguồn </span>{mark.n}</span>;
+}
+
+/** One line of backend text with its inline [E…] markers as numbers. A marker repeated right after
  *  itself (only spaces between) is shown once; unknown labels stay plain text. */
-function Inline({ text, t, labels }: { text: string; t: Turn; labels: Set<string> }) {
+function Inline({ text, marks, open }: { text: string; marks: Marks; open: string | null }) {
   const out: ReactNode[] = [];
   let last: string | null = null;
   text.split(INLINE_CITATION).forEach((part, i) => {
-    const m = /^\[(E\d+)\]$/.exec(part);
-    if (m && labels.has(m[1])) {
-      if (last === m[1]) return;
-      last = m[1];
-      out.push(<Btn key={i} a="cite" arg={`${API_SOURCE}|${t.id}|${m[1]}`} cls="cite" aria-label={"Mở trích dẫn " + m[1].slice(1)}>{m[1].slice(1)}</Btn>);
+    const label = /^\[(E\d+)\]$/.exec(part)?.[1], mark = label && marks.get(label);
+    if (label && mark) {
+      if (last === label) return;
+      last = label;
+      out.push(<CiteMark key={i} mark={mark} open={open} />);
       return;
     }
     if (part.trim()) last = null;
@@ -51,7 +62,8 @@ function AnswerTable({ children }: { children: ReactNode }) {
 }
 
 /** Only validated citation labels become buttons. Model output remains React text. */
-function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<string> }) {
+const NO_MARKS: Marks = new Map();
+function AnswerText({ text, marks = NO_MARKS, open = null }: { text: string; marks?: Marks; open?: string | null }) {
   const blocks: { start?: number; kind: "p" | "ul" | "ol" | "heading" | "table"; lines: string[] }[] = [];
   // Do not infer a table header when the delimiter is missing.
   const lines = text.split(/\r?\n/);
@@ -77,24 +89,24 @@ function AnswerText({ t, text, labels }: { t: Turn; text: string; labels: Set<st
   return (
     <div className="answer">
       {blocks.filter((b) => b.lines.length).map((b, i) => {
-        if (b.kind === "heading") return <h3 key={i}><Inline text={b.lines[0]} t={t} labels={labels}/></h3>;
-        if (b.kind === "p") return <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}<Inline text={l} t={t} labels={labels} /></span>)}</p>;
+        if (b.kind === "heading") return <h3 key={i}><Inline text={b.lines[0]} marks={marks} open={open}/></h3>;
+        if (b.kind === "p") return <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}<Inline text={l} marks={marks} open={open} /></span>)}</p>;
         if (b.kind === "table") {
           const rows = b.lines.map(cells);
           const columns = rows[0].length;
           if (rows.length < 2 || rows.some(row => row.length !== columns)) {
-            return <p key={i}>{b.lines.map((line, j) => <span key={j}><Inline text={line} t={t} labels={labels}/><br/></span>)}</p>;
+            return <p key={i}>{b.lines.map((line, j) => <span key={j}><Inline text={line} marks={marks} open={open}/><br/></span>)}</p>;
           }
           return (
             <AnswerTable key={i}>
               <table>
-                <thead><tr>{rows[0].map((c, j) => <th key={j} scope="col"><Inline text={c} t={t} labels={labels} /></th>)}</tr></thead>
-                <tbody>{rows.slice(1).map((r, k) => <tr key={k}>{r.map((c, j) => <td key={j}><Inline text={c} t={t} labels={labels} /></td>)}</tr>)}</tbody>
+                <thead><tr>{rows[0].map((c, j) => <th key={j} scope="col"><Inline text={c} marks={marks} open={open} /></th>)}</tr></thead>
+                <tbody>{rows.slice(1).map((r, k) => <tr key={k}>{r.map((c, j) => <td key={j}><Inline text={c} marks={marks} open={open} /></td>)}</tr>)}</tbody>
               </table>
             </AnswerTable>
           );
         }
-        const items = b.lines.map((l, j) => <li key={j}><Inline text={l} t={t} labels={labels} /></li>);
+        const items = b.lines.map((l, j) => <li key={j}><Inline text={l} marks={marks} open={open} /></li>);
         return b.kind === "ul" ? <ul key={i}>{items}</ul> : <ol key={i} start={b.start}>{items}</ol>;
       })}
     </div>
@@ -132,7 +144,7 @@ function HustPointers({ t, m }: { t: Turn; m: ViewProps["m"] }) {
           const lb = "N" + (i + 1), d = m.byDoc[r.src];
           return (
             <li className="ref-line" key={i}>
-              <Btn a="cite" arg={citeArg(r, lb)} cls="cite" aria-label={"Đọc " + (d?.title ?? "tài liệu tham khảo") + " " + (r.loc ?? "")}>Đọc</Btn>
+              <Btn a="cite" arg={citeArg(r, lb)} cls="link" aria-label={"Đọc " + (d?.title ?? "tài liệu tham khảo") + " " + (r.loc ?? "")}>Đọc</Btn>
               {d && <TierTag t={d.tier} />}
               <span className="pointer-label">{d?.title}{r.loc && " · " + r.loc}</span>
               {r.sub && <Tag cls="neutral">{r.sub}</Tag>}
@@ -154,30 +166,35 @@ function Diagnostics({ api }: { api: ApiAnswer }) {
   );
 }
 
-/** Copy, plus one "…" menu for what is rarely needed. */
-function Actions({ t, ctl }: ViewProps & { t: Turn }) {
-  const open = ctl.S.chat.menu === t.id;
-  const hasText = ("api" in t && !!t.api.answer) || "gen" in t;
+function Actions({ t }: { t: Turn }) {
+  const cited = "api" in t ? t.api.citations.length > 0 : "gen" in t && !!t.gen.sources?.length;
+  if (!("gen" in t) && !("api" in t && t.api.answer)) return null;
   return (
-    <div className="a-actions">
-      {hasText && <Btn a="copy" arg={t.id} cls="btn small">Sao chép</Btn>}
-      <div className="more">
-        <Btn a="more" arg={t.id} cls="btn small" aria-label="Thao tác khác" aria-expanded={open} aria-controls={"more-" + t.id}>···</Btn>
-        {open && (
-          <div className="more-menu" id={"more-" + t.id}>
-            {hasText && "api" in t && t.api.citations.length > 0 && <Btn a="copy-src" arg={t.id} cls="more-item">Sao chép kèm danh sách nguồn</Btn>}
-            <Btn a="help" arg="answer" cls="more-item">Cách đọc trạng thái và nguồn</Btn>
-          </div>
-        )}
-      </div>
+    <div className="acts">
+      <Btn a="copy" arg={t.id} cls="act"><Ic n="copy" />Sao chép</Btn>
+      {cited && <Btn a="copy-src" arg={t.id} cls="act"><Ic n="file" />Sao chép kèm nguồn</Btn>}
     </div>
+  );
+}
+
+/** B07: one line per document, with every number that points into it, its name and publication date. */
+function Sources({ items, open }: { items: { nums: number[]; title: string; date: string | null; arg: string | null }[]; open: string | null }) {
+  if (!items.length) return null;
+  return (
+    <section className="sources" aria-label="Nguồn của câu trả lời">
+      <h3>Nguồn</h3>
+      <ul>{items.map((s) => {
+        const row = <><span>{s.nums.join(", ")}</span><span className="src-title">{s.title}</span>{s.date && <span className="stamp"><span className="sr-only">Công bố </span>{s.date}</span>}</>;
+        return <li key={s.nums[0]}>{s.arg ? <Btn a="cite" arg={s.arg} cls="src-item" aria-current={open === s.arg || undefined}>{row}</Btn> : <div className="src-item">{row}</div>}</li>;
+      })}</ul>
+    </section>
   );
 }
 
 function ErrorBody({ t, err }: { t: Turn; err: ApiFailure }) {
   return (
     <div className="a err">
-      <div className="a-head"><strong>ScholarLens</strong><Tag>Không thể trả lời lúc này</Tag></div>
+      <strong>Không thể trả lời lúc này</strong>
       <p>{ERRORS[err.code] ?? "Dịch vụ tạm thời chưa sẵn sàng."} Đây là lỗi hệ thống, không phải thiếu bằng chứng.{err.code !== "UNAUTHENTICATED" && " Câu hỏi của bạn vẫn được giữ."}</p>
       {err.code === "UNAUTHENTICATED" && <Btn a="signin" cls="btn">Đăng nhập lại</Btn>}
       {t.retried
@@ -189,26 +206,28 @@ function ErrorBody({ t, err }: { t: Turn; err: ApiFailure }) {
   );
 }
 
+/** The panel argument of the source now open, to mark its number; null when the panel is closed. */
+const openArg = (ctl: ViewProps["ctl"]) => { const d = ctl.S.d; return d ? `${d.src}|${d.loc ?? ""}|${d.lb}` : null; };
+const knownDate = (v: string | null | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? dateText(v) : null);
+
 /** v1.2: an answer generated by the chat provider. Labelled experimental, no citations of its own;
  *  the HUST pointers below it come from the metadata, separately. */
 function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMINI" }> }) {
   const signedIn = ctl.opts.signedIn;
   if (t.gen.provider === "adaptive-rag") {
-    // Phase 8: a RAG answer reopened from the stored history (text and cited sources only).
-    const sources = t.gen.sources ?? [];
+    // Phase 8: a RAG answer reopened from the stored history. It keeps labels and source IDs only, so
+    // a number opens the document's own record when the catalogue has one, and is plain text otherwise.
+    const cited = (t.gen.sources ?? []).map((s) => ({ label: s.label, source_label: s.source, anchor: { source_variant_id: s.source } }));
+    const { numbers, documents } = numberCitations(t.gen.answer, cited);
+    const argOf = (id: string) => (m.byDoc[id] ? id + "||" : null);
+    const marks: Marks = new Map(cited.map((c) => [c.label, { n: numbers.get(c.label)!, arg: argOf(c.anchor.source_variant_id), name: citationTitle(c, m.titles) }]));
     return (
       <div className="a">
-        <div className="a-head"><strong>ScholarLens</strong><Tag>Đã lưu</Tag></div>
-        <AnswerText t={t} text={t.gen.answer} labels={new Set()} />
-        {sources.length > 0 && (
-          <div className="sources">
-            <h3 className="sources-title">Nguồn đã trích khi trả lời</h3>
-            <ul>{sources.map((s) => <li className="ref-line" key={s.label}><span>{s.label.replace(/^E(?=\d+$)/, "")} · {citationTitle({ source_label: s.source }, m.titles)}</span></li>)}</ul>
-          </div>
-        )}
-        <div className="provenance"><p className="stamp">Lịch sử chỉ lưu tên nguồn, không lưu vị trí trích dẫn chi tiết.</p></div>
+        <AnswerText text={t.gen.answer} marks={marks} open={openArg(ctl)} />
+        <Sources open={openArg(ctl)} items={documents.map((d) => ({ nums: d.labels.map((l) => numbers.get(l)!), title: citationTitle(d.first, m.titles), date: knownDate(m.byDoc[d.id]?.pub), arg: argOf(d.id) }))} />
+        {documents.length > 0 && <p className="stamp">Câu trả lời đã lưu chỉ giữ tên nguồn, không giữ đoạn trích. Hỏi lại để xem đoạn trích.</p>}
         <HustPointers t={t} m={m} />
-        <Actions t={t} ctl={ctl} m={m} />
+        <Actions t={t} />
       </div>
     );
   }
@@ -225,8 +244,8 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
       : "Không xác định được dịch vụ đã tạo câu trả lời này. Hãy coi nó là chưa kiểm chứng và kiểm tra trong nguồn chính thức.";
   return (
     <div className="a">
-      <div className="a-head"><strong>ScholarLens</strong><span className="a-tags">{tag}<TrialBadge labels={t.gen.labels} /></span></div>
-      <AnswerText t={t} text={t.gen.answer} labels={new Set()} />
+      <div className="a-tags">{tag}<TrialBadge labels={t.gen.labels} /></div>
+      <AnswerText text={t.gen.answer} />
       {t.gen.truncated && <p className="stamp">Câu trả lời đã bị cắt vì vượt giới hạn độ dài.</p>}
       <div className="provenance">
         <div className="tags"><Tag cls="neutral">CHƯA ĐỐI CHIẾU NGUỒN HUST</Tag></div>
@@ -234,21 +253,20 @@ function GeminiBody({ t, ctl, m }: ViewProps & { t: Extract<Turn, { state: "GEMI
         {signedIn && !t.gen.saved && <p className="stamp">Lượt này chưa được lưu vào lịch sử tài khoản.</p>}
       </div>
       <HustPointers t={t} m={m} />
-      <Actions t={t} ctl={ctl} m={m} />
+      <Actions t={t} />
     </div>
   );
 }
 
 function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn; showDiagnostics: boolean; backend: ChatBackend }) {
   const scope = t.ctx.pid ? [m.byProg[t.ctx.pid]?.name, t.ctx.cid && m.byCycle[t.ctx.cid]?.label].filter(Boolean).join(" · ") : "";
-  const sent = t.state !== "CLARIFY";
   let body: ReactNode;
   if (t.state === "GEMINI") {
     body = <GeminiBody t={t} ctl={ctl} m={m} />;
   } else if (t.state === "CLARIFY" && t.need === "programme") {
     body = (
       <div className="a">
-        <div className="a-head"><strong>ScholarLens</strong><Tag>Cần thêm thông tin</Tag></div>
+        <strong>Cần thêm thông tin</strong>
         <p>Bạn muốn hỏi chương trình nào? Chọn ở ô “{scopeWords(backend).label}”, hoặc tìm trong Khám phá. Không có quy tắc chung cho mọi chương trình.</p>
         <div className="actions"><Btn a="nav" arg="explore">Mở Khám phá</Btn></div>
       </div>
@@ -257,7 +275,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
     const p = m.byProg[t.ctx.pid as string];
     body = (
       <div className="a">
-        <div className="a-head"><strong>ScholarLens</strong><Tag>Cần thêm thông tin</Tag></div>
+        <strong>Cần thêm thông tin</strong>
         <p>Chương trình này có {p.cycles.length} chu kỳ trong nguồn. Bạn muốn hỏi chu kỳ nào?</p>
         <div className="actions">{p.cycles.map((id) => <Btn key={id} a="clarify" arg={t.id + "|" + id}>{m.byCycle[id].label}</Btn>)}</div>
         <small className="stamp">Chỉ cần chọn chu kỳ. Chương trình đã chọn được giữ nguyên. Câu hỏi chưa được gửi.</small>
@@ -266,28 +284,18 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
   } else if (t.state === "ERROR") {
     body = <ErrorBody t={t} err={t.err} />;
   } else if (t.state === "ANSWER") {
+    const { numbers, documents } = numberCitations(t.api.answer ?? null, t.api.citations);
+    const marks: Marks = new Map(t.api.citations.map((c) => [c.label, { n: numbers.get(c.label)!, arg: `${API_SOURCE}|${t.id}|${c.label}`, name: citationTitle(c, m.titles) }]));
     body = (
       <div className="a">
-        <div className="a-head"><strong>ScholarLens</strong><span className="a-tags"><TrialBadge labels={t.api.labels} /></span></div>
-        <AnswerText t={t} text={t.api.answer ?? ""} labels={new Set(t.api.citations.map((c) => c.label))} />
-        {scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
-        {premiseLines(t.api.scope).map((line) => <p className="stamp" key={line}>{line}</p>)}
-        {citationNotes(t.api.answer, t.api.citations).map((line) => <p className="stamp" key={line}>{line}</p>)}
+        <TrialBadge labels={t.api.labels} />
+        <AnswerText text={t.api.answer ?? ""} marks={marks} open={openArg(ctl)} />
         <DeadlineNotice q={t.ctx.q} answer={t.api.answer ?? null} supported={supportedFacts(t.api.citations)} />
-        <details className="sources">
-          <summary className="sources-title">Tài liệu tham khảo ({t.api.citations.length})</summary>
-          <ul>
-            {t.api.citations.map((c) => (
-              <li className="ref-line" key={c.anchor.citation_id}>
-                <Btn a="cite" arg={`${API_SOURCE}|${t.id}|${c.label}`} cls="cite" aria-label={"Mở trích dẫn " + c.label.slice(1)}>{c.label.slice(1)}</Btn>
-                <span>{citationTitle(c, m.titles)} · {locationSummary(c.span_refs)}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
+        <Sources open={openArg(ctl)} items={documents.map((d) => ({ nums: d.labels.map((l) => numbers.get(l)!), title: citationTitle(d.first, m.titles), date: knownDate(d.first.source?.published ?? m.byDoc[d.id]?.pub), arg: `${API_SOURCE}|${t.id}|${d.labels[0]}` }))} />
+        {[scopeStamp(t.api.scope), ...premiseLines(t.api.scope), ...citationNotes(t.api.answer, t.api.citations)].filter(Boolean).map((line) => <p className="stamp" key={line}>{line}</p>)}
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
-        <Actions t={t} ctl={ctl} m={m} />
+        <Actions t={t} />
       </div>
     );
   } else {
@@ -295,10 +303,7 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
     const premise = code === "PREMISE_CONFLICT" ? premiseLines(t.api.scope) : [];
     body = (
       <div className="a">
-        <div className="a-head">
-          <strong>ScholarLens</strong>
-          <span className="a-tags">{premise.length ? <Tag>Cần làm rõ</Tag> : t.state === "ABSTAIN" ? <Tag cls="neutral">Chưa đủ bằng chứng</Tag> : <Tag>Cần thêm thông tin</Tag>}<TrialBadge labels={t.api.labels} /></span>
-        </div>
+        <div className="a-tags"><Tag>{premise.length ? "Cần làm rõ" : t.state === "ABSTAIN" ? "Chưa đủ bằng chứng" : "Cần thêm thông tin"}</Tag><TrialBadge labels={t.api.labels} /></div>
         {premise.length ? (
           <>
             <h3>Cần làm rõ câu hỏi</h3>
@@ -313,10 +318,9 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
         )}
         {!premise.length && scopeStamp(t.api.scope) && <p className="stamp">{scopeStamp(t.api.scope)}</p>}
         {code !== "PREMISE_CONFLICT" && <DeadlineNotice q={t.ctx.q} answer={null} />}
-
         <HustPointers t={t} m={m} />
         {showDiagnostics && <Diagnostics api={t.api} />}
-        <Actions t={t} ctl={ctl} m={m} />
+        <Actions t={t} />
       </div>
     );
   }
@@ -325,7 +329,6 @@ function TurnView({ t, ctl, m, showDiagnostics, backend }: ViewProps & { t: Turn
       <p className="q">{t.ctx.q}</p>
       {(scope || t.retryOf != null) && <p className="stamp turn-scope">
         {scopeWords(backend).turn}: {t.ctx.pid ? scope : scopeWords(backend).none}
-        {sent && t.ctx.pid && scopeReachesBackend(backend) && " · Gửi kèm mã chương trình"}
         {t.retryOf != null && " · Thử lại lượt bị lỗi, giữ nguyên câu hỏi và phạm vi gốc"}
       </p>}
       {body}
@@ -366,42 +369,42 @@ function FollowUps({ ctl }: Pick<ViewProps, "ctl">) {
   );
 }
 
-/** A2: the question scope as one line that opens into the two pickers. Default: every programme.
- *  The note says what the backend really does with it (only Gemini and the synthetic double get it). */
-function ScopePicker({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backend: ChatBackend }) {
-  const S = ctl.S, p = S.p ? m.byProg[S.p] : null, cycles = p ? p.cycles : [], open = S.chat.scopeOpen;
-  const cycle = p && S.c ? m.byCycle[S.c]?.label : null;
-  const w = scopeWords(backend);
+/** The question scope: a button in the composer that opens two pickers. Default: every programme.
+ *  The note says what the backend really does with it. */
+function ScopeButton({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backend: ChatBackend }) {
+  const S = ctl.S, p = S.p ? m.byProg[S.p] : null, open = S.chat.scopeOpen;
+  const cycle = p && (S.c ? m.byCycle[S.c]?.label : "Chọn kỳ");
   return (
-    <section className={"scope-pick" + (open ? " open" : "")} aria-label={w.label}>
-      <div className="scope-line">
-        <Btn a="scope-toggle" cls="btn ghost" id="scope-toggle" title={p?.name}
-          aria-expanded={open} aria-controls={open ? "scope-panel" : undefined}>
-          <Ic n="lib"/><span>{open ? "Xong" : p ? p.name : "Chọn chương trình"}</span>
-          {!open && p && <b>{cycle || "Chọn kỳ"}</b>}<Ic n="chev"/>
-        </Btn>
-        {p && <Btn a="scope-clear" cls="icon-btn" aria-label={w.clear}><Ic n="x"/></Btn>}
+    <button type="button" className={"scope-btn" + (p ? " on" : "")} id="scope-toggle" data-a="scope-toggle" data-arg="" aria-expanded={open} aria-controls={open ? "scope-panel" : undefined}
+      title={p?.name} aria-label={p ? `${scopeWords(backend).label}: ${p.name}, ${cycle}. Đổi` : "Chọn chương trình để hỏi"}>
+      <Ic n="lib" /><span>{p ? p.name : "Chương trình"}</span>{p && <b>{cycle}</b>}
+    </button>
+  );
+}
+
+function ScopePanel({ ctl, m, backend }: Pick<ViewProps, "ctl" | "m"> & { backend: ChatBackend }) {
+  const S = ctl.S, p = S.p ? m.byProg[S.p] : null, w = scopeWords(backend);
+  return (
+    <section id="scope-panel" className="scope-panel" aria-label={w.label}>
+      <div className="scope-row">
+        <label className="field">{w.hint ? w.label : "Chương trình đang hỏi"}
+          <select data-f="scope-p" id="scope-p" value={S.p ?? ""} onChange={ctl.field}>
+            <option value="">{w.none}</option>
+            {m.D.programmes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
+        <label className="field">Kỳ tuyển
+          <select data-f="scope-c" id="scope-c" value={S.c ?? ""} onChange={ctl.field} disabled={!p}>
+            <option value="">Chưa chọn</option>
+            {p?.cycles.map((id) => <option key={id} value={id}>{m.byCycle[id].label}</option>)}
+          </select>
+        </label>
       </div>
-      {open && (
-        <div id="scope-panel" className="scope-panel">
-          <div className="scope-row">
-            <label className="field">{w.hint ? w.label : "Chương trình đang hỏi"}
-              <select data-f="scope-p" id="scope-p" value={S.p ?? ""} onChange={ctl.field}>
-                <option value="">{w.none}</option>
-                {m.D.programmes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
-            </label>
-            <label className="field cycle-field">Kỳ tuyển
-              <select data-f="scope-c" id="scope-c" value={S.c ?? ""} onChange={ctl.field} disabled={!p}>
-                <option value="">Chưa chọn kỳ tuyển</option>
-                {cycles.map((id) => <option key={id} value={id}>{m.byCycle[id].label}</option>)}
-              </select>
-            </label>
-          </div>
-          {p && <strong>{p.name}</strong>}
-          <p className="scope-note">{scopeNote(backend)}</p>
-        </div>
-      )}
+      <p className="stamp">{scopeNote(backend)}</p>
+      <div className="actions">
+        <Btn a="scope-toggle">Xong</Btn>
+        {p && <Btn a="scope-clear" cls="link">{w.clear}</Btn>}
+      </div>
     </section>
   );
 }
@@ -411,32 +414,27 @@ const GENERAL = [
   "Chương trình nào hỗ trợ học phí và sinh hoạt phí?",
   "Tôi cần chuẩn bị những giấy tờ gì để ứng tuyển?",
 ];
-const CONTEXTUAL = [
-  "Điều kiện tham gia chương trình này là gì?",
-  "Tôi cần chuẩn bị những giấy tờ nào?",
-  "Chương trình hỗ trợ những khoản chi phí nào?",
+export const CONTEXTUAL = [
+  "Điều kiện tham gia là gì?",
+  "Cần chuẩn bị giấy tờ nào?",
+  "Được hỗ trợ khoản nào?",
 ];
 
 export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagnostics: boolean; model: string | null }) {
   const c = ctl.S.chat, started = c.turns.length > 0 || c.pending;
   const backend = chatBackend(ctl.opts.mode, model);
-  const storage = ctl.opts.mode === "provider" && ctl.opts.signedIn
-    ? "Hội thoại được lưu vào tài khoản, xóa được trong Lịch sử."
-    : "Lịch sử chỉ giữ trong trang này đến khi tải lại.";
-  const ragProvider = backend === "rag" ? ragLlm(model) : null;
-  const freeTier = ragProvider === "gemini" || backend === "gemini";
-  const help = freeTier
-    ? "Google Gemini (gói miễn phí) có thể dùng " + (ragProvider ? "câu hỏi, lịch sử và đoạn trích" : "câu hỏi và lịch sử") + " để cải thiện sản phẩm. Không nhập thông tin cá nhân nhạy cảm."
-    : ragProvider === "test-double" || backend === "synthetic"
-      ? "Mô phỏng · Không nhập thông tin cá nhân."
-      : composerSentTo(backend, model);
-  const prompts = ctl.S.p ? CONTEXTUAL : GENERAL;
+  const programme = ctl.S.p ? m.byProg[ctl.S.p] : null;
   const input = useRef<HTMLTextAreaElement>(null);
+  // One row until the text needs more, up to five; also after the pane changes width.
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = Math.min(128, el.scrollHeight + 2) + "px";
+    const fit = () => { el.style.height = "auto"; el.style.height = Math.min(148, Math.max(44, el.scrollHeight)) + "px"; };
+    fit();
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; fit(); } });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [c.input, started]);
   const unavailable = !!m.D.publicationPending;
   // Fixed slots keep the composer mounted between the landing and the conversation, so focus stays.
@@ -446,8 +444,10 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
         <h1 className="sr-only" tabIndex={-1}>Chat AI</h1>
       ) : (
         <header className="hero">
-          <h1 tabIndex={-1}>Bạn muốn tìm cơ hội nào?</h1>
-          <p>Khám phá học bổng và chương trình trao đổi quốc tế dành cho sinh viên HUST.</p>
+          <h1 tabIndex={-1}>{programme ? "Hỏi về " + programme.name : "Bạn muốn tìm cơ hội nào?"}</h1>
+          <p>{programme
+            ? scopeNote(backend)
+            : "Học bổng và chương trình trao đổi quốc tế dành cho sinh viên HUST, trả lời kèm nguồn."}</p>
         </header>
       )}
 
@@ -466,33 +466,25 @@ export function Chat({ ctl, m, showDiagnostics, model }: ViewProps & { showDiagn
           <FollowUps ctl={ctl} />
         </section>
       ) : null}
-      {c.newReply != null && <Btn a="new-reply" cls="btn small new-reply">Có câu trả lời mới <Ic n="arrow" /></Btn>}
+      {c.newReply != null && <Btn a="new-reply" cls="btn new-reply">Có câu trả lời mới <Ic n="arrow" /></Btn>}
       {unavailable && (
-        <p className="notice neutral" role="status" id="chat-unavailable">Chat AI chưa khả dụng: dữ liệu chương trình đang được cập nhật và chưa được công bố. Vui lòng quay lại sau.</p>
+        <p className="notice" role="status" id="chat-unavailable">Chat AI chưa khả dụng: dữ liệu chương trình đang được cập nhật và chưa được công bố. Vui lòng quay lại sau.</p>
       )}
       <form className="composer" data-form="chat" onSubmit={ctl.submit}>
         <label className="sr-only" htmlFor="chat-input">Câu hỏi cho ScholarLens</label>
-        <div className="composer-row">
-          <textarea id="chat-input" data-f="chat-input" rows={1} ref={input} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp…" : "Hỏi về điều kiện, quyền lợi, hạn nộp..."} aria-describedby="composer-help" disabled={unavailable} />
-          {!unavailable && <ScopePicker ctl={ctl} m={m} backend={backend} />}
-          <button type="submit" className="btn primary send" aria-label="Gửi câu hỏi" onMouseDown={(e) => e.preventDefault()} disabled={unavailable || !c.input.trim() || c.pending}><Ic n="arrow" /></button>
+        {c.scopeOpen && !unavailable && <ScopePanel ctl={ctl} m={m} backend={backend} />}
+        <div className="composer-box">
+          {!unavailable && <ScopeButton ctl={ctl} m={m} backend={backend} />}
+          <textarea id="chat-input" data-f="chat-input" rows={1} ref={input} maxLength={1000} value={c.input} onChange={ctl.field} placeholder={started ? "Hỏi tiếp…" : "Đặt câu hỏi…"} aria-describedby="composer-help" disabled={unavailable} />
+          <button type="submit" className="send" aria-label="Gửi câu hỏi" onMouseDown={(e) => e.preventDefault()} disabled={unavailable || !c.input.trim() || c.pending}><Ic n="up" /></button>
         </div>
-        <small id="composer-help">
-          {ctl.S.p && !scopeReachesBackend(backend) && <strong>Tham chiếu · AI vẫn tìm trên toàn bộ chỉ mục. </strong>}
-          {help} {(!started || ctl.opts.signedIn) && storage} <Btn a="help" arg="privacy" cls="link">Quyền riêng tư</Btn>
-        </small>
+        {/* D1a: the full notice stands until this page has sent a question, also in a reopened conversation. */}
+        <p className="note" id="composer-help">{c.sent ? shortNotice(backend, model) : composerSentTo(backend, model)} <Btn a="help" arg="privacy" cls="link" aria-label="Chi tiết về quyền riêng tư">Chi tiết</Btn></p>
       </form>
       {started || unavailable ? null : (
-        <div className="landing-more">
-          <div className="prompts" role="group" aria-label="Câu hỏi gợi ý">
-            {prompts.map((label, i) => <Btn key={label} a="suggest" arg={label} cls="chip">
-              <Ic n={["cap","file","cal"][i]}/><span>{label}</span><Ic n="arrow"/>
-            </Btn>)}
-          </div>
-          <div className="landing-info">
-            <Btn a="help" arg="about" cls="link">Phạm vi dữ liệu và giới hạn</Btn>
-          </div>
-        </div>
+        <ul className="prompts" aria-label="Câu hỏi gợi ý">
+          {(programme ? CONTEXTUAL : GENERAL).map((label) => <li key={label}><Btn a="suggest" arg={label} cls="">{label}<Ic n="arrow" /></Btn></li>)}
+        </ul>
       )}
     </div>
   );

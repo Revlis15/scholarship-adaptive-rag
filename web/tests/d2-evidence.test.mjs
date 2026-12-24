@@ -99,7 +99,10 @@ test("deadline: a date no cited source states is flagged, never presented as sou
 
 test("the panel says which answer it belongs to, and closes when a new question is sent", () => {
   const dialogs = readFileSync(new URL("../app/r3/Dialogs.tsx", import.meta.url), "utf8");
-  assert.match(dialogs, /Nguồn \[\{c\.label\.slice\(1\)\}\] của câu trả lời cho:/);
+  // beta.4 B08: the quoted question is replaced by the number of the answer it was opened from, which
+  // stays marked (aria-pressed) beside the panel, and by "Nguồn k trên n" of that answer.
+  assert.match(dialogs, /Nguồn \$\{numbers\.get\(c\.label\)\} trên \$\{order\.length\}/);
+  assert.match(readFileSync(new URL("../app/r3/Chat.tsx", import.meta.url), "utf8"), /aria-pressed=\{open === mark\.arg\}/);
   assert.ok(dialogs.includes("supportLine(c)"));
   const ctl = readFileSync(new URL("../app/r3/controller.ts", import.meta.url), "utf8");
   assert.match(ctl, /private async send\([^)]*\) \{\s*const c = this\.S\.chat;[\s\S]{0,200}if \(this\.S\.d\?\.src === API_SOURCE\) \{ this\.S\.d = null;/);

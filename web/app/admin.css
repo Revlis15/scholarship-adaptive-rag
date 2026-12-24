@@ -196,4 +196,5 @@
   .avatar[data-initials]::before{content:attr(data-initials)}
   .strip-more{background:none;border:0;padding:0 2px;color:inherit;font-size:inherit;text-decoration:underline;cursor:pointer;min-height:24px}
   .about p{margin-top:4px}
+  body.modal-open & .shell{filter:blur(2.5px);height:100vh;overflow:hidden}
 }

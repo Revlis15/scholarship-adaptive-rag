@@ -137,6 +137,13 @@ export function composerSentTo(backend: ChatBackend, model: string | null): stri
   if (backend === "gemini") return "Câu hỏi được gửi tới Google Gemini" + (model ? " (" + model + ")" : "") + " để tạo câu trả lời. Đừng nhập thông tin cá nhân nhạy cảm.";
   return "AI chạy trên dữ liệu tổng hợp.";
 }
+/** B06 (D1a): from the second question of a page on, the composer repeats only this. The full text
+ *  (composerSentTo) is always shown before the first question; the consent header does not change. */
+export function shortNotice(backend: ChatBackend, model: string | null): string {
+  return backend === "rag" && ragLlm(model) === "openai"
+    ? "Câu hỏi được gửi tới OpenAI hoặc Google Gemini. Đừng nhập thông tin nhạy cảm."
+    : composerSentTo(backend, model);
+}
 /** Whether the backend uses the programme scope: the RAG API limits retrieval to it, the Gemini and
  *  synthetic providers receive the programme context (policy.mjs systemFor); /api/ask ignores it. */
 export const scopeReachesBackend = (backend: ChatBackend) => backend === "gemini" || backend === "synthetic" || backend === "rag";
