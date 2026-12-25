@@ -2,6 +2,8 @@
 
 24/12/2026 · **`PRODUCT_OPENAI_DEFAULT_DEPLOYED_AND_VERIFIED`** · tag chỉ ở máy, chưa push
 
+> **25/12/2026:** web đã chuyển sang `v1.0.0-beta.4`; API và cách dùng model vẫn là bản mô tả ở đây. Phần dưới giữ nguyên như lúc phát hành.
+
 Bổ sung cho [PRODUCT_FINAL_RELEASE_REPORT.md](PRODUCT_FINAL_RELEASE_REPORT.md) (bản `v1.0.0-beta.2`). Kho dữ liệu, index, truy hồi, embedding, chính sách trả lời và dữ liệu người dùng **không đổi**; phần đó của báo cáo cũ vẫn đúng.
 
 ## 1. Bản đang chạy

@@ -2,10 +2,13 @@
 
 Sản phẩm đang đóng băng: **chỉ dùng khi owner mở lại và duyệt**. Tài liệu này dành cho trường hợp chỉ đổi mã. Muốn đổi dữ liệu, xem [PRODUCT_CORPUS_UPDATE_RUNBOOK.md](PRODUCT_CORPUS_UPDATE_RUNBOOK.md).
 
+**Ví dụ gần nhất:** beta.4 chỉ đổi web. Kế hoạch, script kiểm tra và kết quả nằm ở `ScholarLens-Refinement-Beta4/20_…`, `deploy/`, `22_…`. Khi chỉ đổi web: bỏ mọi bước của API, không chuyển traffic API.
+
 ## 1. Chuẩn bị
 
 1. Worktree sạch, ghi lại commit.
 2. Toàn bộ test đạt: Python, web unit, web e2e, build, `scripts/check_repo_hygiene.py`.
+   Chạy thêm `npm run build` với `CONTEXT=production`: build thường trên máy không qua cổng kiểm tra dữ liệu, và cổng này từng làm hỏng build production mà không ai biết.
 3. Ghi lại revision đang nhận traffic. Đây là đích rollback.
 4. Tạo backup và chờ `SUCCESSFUL`:
 
@@ -36,7 +39,8 @@ pwsh deploy/product/deploy_private.ps1 -Service web -Image "$AR/web@sha256:<dige
 - Web cũ chạy được với API mới, vì hai service không đổi cùng lúc.
 - Câu trả lời đã lưu vẫn hiển thị đủ.
 - Smoke với model thật, trong số lượt và chi phí owner duyệt. Muốn chắc chắn không gọi Gemini, dùng bản sao script không có `SARAG_GENERATION_FALLBACK_PROVIDER`.
-- Khách dùng chung 30 câu mỗi ngày: smoke qua web làm giảm lượt của khách thật.
+- Mỗi địa chỉ mạng có 30 câu khách mỗi ngày, mọi khách cộng lại 50: smoke qua web làm giảm lượt của khách thật.
+- Đăng nhập Google và chat bằng trình duyệt chỉ chạy trên địa chỉ production, không chạy trên URL của tag.
 
 URL của tag web cũng công khai. Gỡ tag khi kiểm xong.
 

@@ -1,6 +1,6 @@
 # Kiến trúc sản phẩm thực tế
 
-Mô tả ScholarLens Public Beta như đang chạy ngày 24/12/2026. Đây **không** phải kiến trúc thực nghiệm Stage A–G; bảng so sánh ở mục 6.
+Mô tả ScholarLens như đang chạy từ ngày 25/12/2026: web `v1.0.0-beta.4` (`a634f10`), API giữ nguyên bản của `v1.0.0-beta.3` (`a139fa6`). Đây **không** phải kiến trúc thực nghiệm Stage A–G; bảng so sánh ở mục 6.
 
 ## 1. Sơ đồ
 
@@ -8,9 +8,9 @@ Bản ảnh dùng cho luận văn và slide: [product_architecture.png](product_
 
 ```mermaid
 flowchart TB
-  U["Trình duyệt"] --> W["Web Next.js, Cloud Run công khai<br/>giao diện, đăng nhập, hạn mức, cổng công bố"]
+  U["Trình duyệt"] --> W["Web Next.js beta.4, Cloud Run công khai<br/>giao diện V3, đăng nhập, hạn mức, cổng công bố"]
   G["Google Login"] <--> W
-  W -->|"Cloud Run IAM và assertion ký HS256"| A["API FastAPI, Cloud Run riêng tư<br/>phạm vi, truy hồi, context, kiểm trích dẫn"]
+  W -->|"Cloud Run IAM và assertion ký HS256"| A["API FastAPI (mã beta.3), Cloud Run riêng tư<br/>phạm vi, truy hồi, context, kiểm trích dẫn"]
   A -->|"mặc định, có trần USD"| M["OpenAI gpt-6-luna"]
   A -.->|"chỉ khi OpenAI không dùng được"| F["Gemini 3.5 Flash-Lite, Free Tier"]
   subgraph SQL["Cloud SQL sl-dev-pg, PostgreSQL 17 và pgvector"]
@@ -42,6 +42,8 @@ flowchart TB
 5. Tối đa 8 chunk, trong giới hạn 3.000 token, được đưa vào một lần gọi OpenAI `gpt-6-luna`, sau khi giữ chỗ chi phí. OpenAI không dùng được thì gọi Gemini một lần ([quy tắc](PRODUCT_LLM_PROVIDER_AND_COST_RUNBOOK.md)).
 6. API chỉ nhận nhãn trích dẫn thuộc bằng chứng của chính câu hỏi. Web quyết toán token và lưu câu trả lời cùng `index@identity`.
 
+Web chỉ có một đường hỏi đáp là `/api/chat`. Đường `/api/ask` và chế độ `r3` cũ đã bỏ ở beta.4; thiếu cấu hình nhà cung cấp thì web trả 503, không tự chuyển sang backend khác.
+
 ## 4. Index niêm phong và index lịch sử
 
 - Một index chỉ nhận tài liệu có trong allowlist do owner ký. Sau khi niêm phong, trigger của database chặn mọi thay đổi nội dung và thành viên.
@@ -66,14 +68,15 @@ Cấu hình Cloud Run và các con số hạn mức: [runbook runtime](../SCHOLA
 
 ## 6. Khác với kiến trúc thực nghiệm Stage A–G
 
-| | Sản phẩm | Nghiên cứu (Stage G) |
+| | Sản phẩm | Nghiên cứu (Stage A–G) |
 |---|---|---|
 | Mục đích | Phục vụ người dùng | So sánh cấu hình trên tập giữ kín |
 | Kho dữ liệu | 92 nguồn, 453 chunk, cập nhật đến 24/12/2026 | 105 tài liệu, 438 chunk, khóa 16/11/2026 |
 | Embedding, chunk | BGE-M3, 1.200 ký tự | BGE-M3, 1.200 ký tự |
+| Điều phối truy hồi | Cố định | So sánh cấu hình cố định với **Adaptive RAG** |
 | Rerank | Không | Không, luôn, hoặc có chọn lọc |
 | Context | Tối đa 8 đoạn | 5 đoạn |
-| Model sinh | `gpt-6-luna`, dự phòng `gemini-3.5-flash-lite` (trước `v1.0.0-beta.3`: chỉ Gemini) | Qwen3-8B trên CPU |
+| Model sinh | `gpt-6-luna`, dự phòng `gemini-3.5-flash-lite` (trước `v1.0.0-beta.3`: chỉ Gemini) | Qwen3-8B BF16 trên CPU |
 | Kiểm phạm vi và tiền đề | Có | Không thuộc thí nghiệm |
 | Đánh giá | Kiểm thử chức năng, tiền đề sai, UAT | GAS, hai judge LLM |
 

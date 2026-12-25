@@ -1,6 +1,6 @@
 # Hồ sơ dữ liệu sản phẩm
 
-Snapshot 24/12/2026. Đây là dữ liệu của sản phẩm, tách khỏi Research Corpus, Golden Dataset, QREL và Ground Truth.
+Snapshot 24/12/2026, không đổi ở `v1.0.0-beta.4`. Đây là dữ liệu của sản phẩm, tách khỏi Research Corpus, Golden Dataset, QREL và Ground Truth.
 
 ## 1. Quy mô
 
@@ -21,6 +21,10 @@ Khám phá và Chat là hai tập khác nhau, duyệt bằng hai cổng riêng. 
 | Giữ từ index trước / mới thêm | 79 / 13 |
 | Thuộc một chương trình / dùng chung cho nhiều chương trình | 78 / 14 |
 | Có URL công khai / không có | 77 / 15 |
+
+Hai số về URL đếm hai thứ khác nhau. 77/15 là trường URL trong gói nguồn của index. Trên giao diện beta.4, 90/92 nguồn có liên kết chính thức đã xác minh, 2 nguồn không có.
+
+**Tên hiển thị.** Từ beta.4, cả 92 nguồn có tên đã được owner duyệt (`web/content/source-titles.json`). 72 nguồn có ngày công bố xác minh, 20 nguồn chưa có. Khoảng 53 tài liệu ngoài 92 nguồn, chỉ thấy ở trang chi tiết chương trình, giữ tên gốc. Tên hiển thị không làm thay đổi index.
 
 13 nguồn mới **không có trong Research Corpus**: `HUST-043` đến `HUST-050`, `HUST-053` và `DOC-028` đến `DOC-031`.
 
@@ -63,8 +67,9 @@ Dữ liệu đầy đủ có 32 chương trình, 35 kỳ và 86 nguồn. Phần 
 | `allowlist-v2.signed.json` | `ddc4781efc8758835f2cb89782cc348b928b4b939c8798cf0033bce72bcb840b` |
 | `web/publication/PUBLICATION_MANIFEST.json` | `48086af509acc68114b2762a290df49e22ab74f1885d788c160a759812a9cbd7` |
 | Snapshot Khám phá, theo manifest công bố | `e36082fabeec232b8bac3169705eb3ab659c9bed353a8a9e5698d218f344d1d4` |
+| `web/content/source-titles.json` | `b452469bc237c4f7028280c118de0fb83dec9b4f17c22ac4f5bd94f8c4b8052d` |
 
-Bốn file đầu nằm trong `ScholarLens-Product-Corpus-Refresh-20261224/index_package/`. Hai SHA-256 của file trong repo tính trên bản checkout ở máy triển khai.
+Bốn file đầu nằm trong `ScholarLens-Product-Corpus-Refresh-20261224/index_package/`. SHA-256 của các file trong repo tính trên bản checkout ở máy triển khai.
 
 ## 7. Giới hạn
 

@@ -1,6 +1,6 @@
 # Nhà cung cấp model và kiểm soát chi phí
 
-Áp dụng từ `v1.0.0-beta.3`. Cấu hình nằm trong `deploy/product/deploy_private.ps1`.
+Áp dụng từ `v1.0.0-beta.3`, không đổi ở `v1.0.0-beta.4`. Cấu hình nằm trong `deploy/product/deploy_private.ps1`.
 
 ## 1. Khi nào dùng nhà cung cấp nào
 
@@ -32,11 +32,13 @@ gcloud run jobs execute sl-r2-ledger-ro --project=scholarlens-dev --region=asia-
 gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=sl-r2-ledger-ro AND jsonPayload.message=ledger' --project=scholarlens-dev --limit=1 --format="value(jsonPayload.total_usd,jsonPayload.today_usd,jsonPayload.calls)"
 ```
 
+Lần đọc cuối, 25/12/2026 sau khi phát hành beta.4: 14 lượt, 0,00405 USD trên trần 1,50 USD, không có lượt treo. Lệnh trên chạy một Cloud Run job nên tốn một khoản rất nhỏ.
+
 Số chính thức là hóa đơn trên dashboard OpenAI. Giữ Auto recharge ở trạng thái tắt.
 
 ## 3. Ngừng dùng OpenAI ngay
 
-Chuyển web về bản chỉ công bố Gemini. API giữ nguyên và chỉ gọi Gemini:
+Chuyển web về bản chỉ công bố Gemini (giao diện beta.2). API giữ nguyên và chỉ gọi Gemini:
 
 ```powershell
 gcloud run services update-traffic scholarlens-web --project=scholarlens-dev --region=asia-southeast1 --to-revisions=scholarlens-web-r2f-161537a=100

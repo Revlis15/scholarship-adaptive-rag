@@ -38,6 +38,10 @@ sl-product-hust-rolling92-bgem3-v1@6279fd4829f9471eb7ce05ef0e38a4053c3f41b4473ed
 
 Giữ nguyên mục của index 79 nguồn. Không cần sửa mã cho index lịch sử.
 
+## Tên hiển thị của nguồn mới
+
+Từ beta.4, nguồn không có tên đã duyệt hiện là "Tài liệu trên <tên miền>". Thêm tên vào `web/content/source-titles.json` sau khi owner duyệt. Cổng deploy chỉ nhận tệp này khi nó gồm mã nguồn, tên thuần chữ và mọi mục đã duyệt. Đổi tên không cần dựng lại index, nhưng cần deploy web.
+
 ## Công cụ của lần trước
 
 Các script sau có ID và số lượng ghi cứng cho lần 24/12/2026. **Sao chép rồi sửa, không chạy lại nguyên trạng.**
