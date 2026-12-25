@@ -6,7 +6,7 @@ Owner xác nhận UAT production đạt và chọn đây là phiên bản cuối
 
 | Mục | Giá trị |
 |---|---|
-| Tag | `v1.0.0-beta.4` → `a634f10cebb0bfdf6f4b5455061a980fea49bc50` (chỉ ở máy, chưa push) |
+| Tag | `v1.0.0-beta.4` → `a634f10cebb0bfdf6f4b5455061a980fea49bc50` (đã push lên GitHub ngày 25/12/2026) |
 | Web | `scholarlens-web-b4-a634f10`, 100 % traffic từ 05:16Z |
 | Image web | `web@sha256:4495011728ba721dfd806f9fe53b2093dea687578d2bbf1348866b3f15534daa` |
 | API | `scholarlens-api-oai-a139fa6`, không đổi từ beta.3 |
@@ -31,7 +31,7 @@ Hồ sơ triển khai đầy đủ: `ScholarLens-Refinement-Beta4/22_BETA4_DEPLO
 
 # Hồ sơ lịch sử: `v1.0.0-beta.2`
 
-24/12/2026 · **`PRODUCT_RELEASE_CLOSED_AND_FROZEN`** · tag `v1.0.0-beta.2` (chỉ ở máy, chưa push)
+24/12/2026 · **`PRODUCT_RELEASE_CLOSED_AND_FROZEN`** · tag `v1.0.0-beta.2` (đã push ngày 25/12/2026)
 
 > **Bổ sung cùng ngày:** sau đó là `v1.0.0-beta.3`, dùng OpenAI làm mặc định; xem [PRODUCT_RELEASE_BETA3_OPENAI.md](PRODUCT_RELEASE_BETA3_OPENAI.md). Phần dưới là hồ sơ của `v1.0.0-beta.2` và được giữ nguyên. Revision, smoke, chi phí và đích rollback ở mục 1, 3, 5 và 6 thuộc về bản đó.
 

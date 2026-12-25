@@ -1,6 +1,6 @@
 # Bản phát hành `v1.0.0-beta.3`: OpenAI là nhà cung cấp mặc định
 
-24/12/2026 · **`PRODUCT_OPENAI_DEFAULT_DEPLOYED_AND_VERIFIED`** · tag chỉ ở máy, chưa push
+24/12/2026 · **`PRODUCT_OPENAI_DEFAULT_DEPLOYED_AND_VERIFIED`** · tag đã push ngày 25/12/2026
 
 > **25/12/2026:** web đã chuyển sang `v1.0.0-beta.4`; API và cách dùng model vẫn là bản mô tả ở đây. Phần dưới giữ nguyên như lúc phát hành.
 

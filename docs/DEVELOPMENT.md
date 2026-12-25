@@ -40,10 +40,10 @@ git status -sb
 |---|---|---|
 | CLI và artifact | `src/sarag/app/settings.py:Settings.from_env` | Xem `SARAG_FIXTURES_DIR` và backend artifact. CLI có đối số riêng cho từng subcommand. |
 | API | `src/sarag/app/http.py:ApiSettings.from_env` và `create_app` | `SARAG_DEMO_ENABLED` mặc định tắt. Backend mặc định fixtures. Các override tùy chọn rỗng giữ mặc định. `main` dùng `PORT` còn lệnh uvicorn trong README dùng `--port` để bind loopback. |
-| Web | `web/lib/auth.ts`, `web/lib/server/db.ts`, `web/lib/chat/provider.mjs` | Kiểm origin theo `NEXTAUTH_URL`. `SARAG_DATABASE_URL` ưu tiên trước kết nối Netlify. `CHAT_PROVIDER` trống chọn r3. Khởi động lại server của mình sau khi đổi env. |
+| Web | `web/lib/auth.ts`, `web/lib/server/db.ts`, `web/lib/chat/provider.mjs` | Kiểm origin theo `NEXTAUTH_URL`. `SARAG_DATABASE_URL` ưu tiên trước kết nối Netlify. `CHAT_PROVIDER` trống thì Chat trả 503. Khởi động lại server của mình sau khi đổi env. |
 | Nội dung | `web/lib/r3/content.ts`, `web/lib/r3/publication.mjs` và `web/scripts/check-r3-metadata.mjs` | Profile build và quyền công bố là hai bước riêng. `select-content-profile.mjs` thay đổi file trong cây build. Chỉ dùng trong bản đóng gói dùng một lần. |
 | Nghiên cứu | `src/sarag/pipeline/profiles/`, `research/stage_a_harness/exp_config.py` và `env/` | Lock model, revision, tham số và binding riêng. Đừng đồng bộ chúng theo tiện ích local. |
-| Triển khai | Dockerfile ở gốc và web, `render.yaml`, `scripts/gcp/` | Đọc [runbook](SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md) hoặc [Netlify và Render](DEPLOYMENT.md) đúng môi trường. Các script vận hành không phải bước setup. |
+| Triển khai | `deploy/`, Dockerfile ở gốc và web, `scripts/gcp/` | Sản phẩm: [runbook triển khai](product_final/PRODUCT_DEPLOYMENT_RUNBOOK.md) và `deploy/product/`. [Runbook GCP dev](SCHOLARLENS_GCP_OPERATIONS_RUNBOOK.md) và [Netlify, Render](DEPLOYMENT.md) là tài liệu lịch sử. Các script vận hành không phải bước setup. |
 
 Xem [.env.example](../.env.example), [web/.env.example](../web/.env.example) và [kiến trúc mục 4](ARCHITECTURE.md). File mẫu mô tả tên biến. Python đọc môi trường tiến trình. Đừng đưa giá trị thật vào source, ảnh màn hình hay ticket.
 

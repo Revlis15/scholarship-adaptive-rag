@@ -59,4 +59,4 @@ axe tự động không báo lỗi WCAG 2.1 A/AA trên 105 màn hình. Công c�
 
 - Dòng seal approval của lần dựng thất bại được giữ lại, vì bảng này chỉ cho ghi thêm. Không có index nào trong database `scholarlens` tương ứng với nó.
 - Vài revision thử nghiệm không nhận traffic và các job Cloud Run của đợt triển khai vẫn còn. Chúng không chạy khi không được gọi.
-- Mã và tag chỉ ở máy phát triển, chưa push. **Hỏng máy là mất bản này**, trừ image đang chạy trên cloud.
+- Mã và tag đã có trên GitHub từ ngày 25/12/2026. Gói bằng chứng và dữ liệu nghiên cứu giữ kín không nằm trên GitHub; owner chưa xác nhận bản sao lưu của chúng ở thiết bị khác.

@@ -1,5 +1,7 @@
 # ScholarLens: runbook vận hành GCP dev (tài liệu tham chiếu chính)
 
+> **Tài liệu lịch sử của môi trường dev, ngày 07/12/2026.** Bản đang chạy và cách vận hành sản phẩm: [PRODUCT_DEPLOYMENT_RUNBOOK.md](product_final/PRODUCT_DEPLOYMENT_RUNBOOK.md).
+
 Cập nhật 07/12/2026 (OPS-01: cặp synthetic `e50dce2` đang phục vụ; B1: web synthetic chạy bằng `sl-synth-web-run`; xem mục 2, 3a, 5). **GCP dev đóng băng: `GCP_DEV_FROZEN_ACCEPTED_WITH_LIMITATIONS`** (Codex nghiệm thu tập trung trên `09ba982`). Baseline, backup/rollback và danh sách D8 nằm ở `docs/review/SCHOLARLENS_GCP_DEV_FREEZE.md`. Không đổi cấu hình, IAM, traffic hay secret nếu owner chưa duyệt. Project `scholarlens-dev`, region `asia-southeast1`.
 
 Mọi lệnh `gcloud` phải ghi rõ `--account=nguyenxnghia151@gmail.com --project=scholarlens-dev`. Script trong `scripts/gcp/` lấy hai giá trị này (cùng số project và OAuth client ID) từ `scripts/gcp/config.local.ps1` (git-ignored; mẫu `config.example.ps1`). Trên Windows, dùng PowerShell cho các lệnh có đối số `/app/...`, vì Git Bash tự đổi các đường dẫn này thành đường dẫn Windows.

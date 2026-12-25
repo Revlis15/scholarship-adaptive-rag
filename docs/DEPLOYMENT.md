@@ -1,5 +1,7 @@
 # Deployment (ADR-002, $0/month) - STAGING prepared, NOT DEPLOYED
 
+> **Historical, superseded.** ScholarLens runs on Google Cloud Run. Render and Netlify are no longer used, and `render.yaml` was removed after `v1.0.0-beta.4` (the release tags still contain it). For the current release, see [PRODUCT_DEPLOYMENT_RUNBOOK.md](product_final/PRODUCT_DEPLOYMENT_RUNBOOK.md).
+
 ADR-002 (`INFRA_ADR002_ZERO_COST_BETA_20261028`) supersedes ADR-001 for this phase; D604
 authorizes preparing and trialling a protected STAGING, not production. **Nothing is deployed
 yet:** this machine has no Render or Netlify credentials, so the owner must create the two
