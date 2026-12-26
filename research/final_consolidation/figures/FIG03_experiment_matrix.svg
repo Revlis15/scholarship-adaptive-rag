@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="828pt" height="374.4pt" viewBox="0 0 828 374.4" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.5, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 374.4 
+L 828 374.4 
+L 828 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="line2d_1">
+    <path d="M 24.84 91.746353 
+L 811.44 91.746353 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 24.84 119.515765 
+L 811.44 119.515765 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 24.84 147.285176 
+L 811.44 147.285176 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 24.84 175.054588 
+L 811.44 175.054588 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 24.84 202.824 
+L 811.44 202.824 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_6">
+    <path d="M 24.84 230.593412 
+L 811.44 230.593412 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_7">
+    <path d="M 24.84 258.362824 
+L 811.44 258.362824 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_8">
+    <path d="M 24.84 286.132235 
+L 811.44 286.132235 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_9">
+    <path d="M 24.84 313.901647 
+L 811.44 313.901647 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_10">
+    <path d="M 24.84 341.671059 
+L 811.44 341.671059 
+" clip-path="url(#p303ef16a9d)" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="24.84" y="80.235163" transform="rotate(-0 24.84 80.235163)">Stage</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="103.5" y="80.285631" transform="rotate(-0 103.5 80.285631)">Câu hỏi</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="308.016" y="80.285631" transform="rotate(-0 308.016 80.285631)">Phạm vi thử</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="473.202" y="80.285631" transform="rotate(-0 473.202 80.285631)">Dữ liệu</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="583.326" y="80.517194" transform="rotate(-0 583.326 80.517194)">Kết quả</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="108.055043" transform="rotate(-0 24.84 108.055043)">A</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="108.029809" transform="rotate(-0 103.5 108.029809)">Embedding, chunking</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="108.108481" transform="rotate(-0 308.016 108.108481)">12 thí nghiệm retrieval</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="108.055043" transform="rotate(-0 473.202 108.055043)">73 Dev</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="108.055043" transform="rotate(-0 583.326 108.055043)">BGE-M3 hơn E5</text>
+   </g>
+   <g id="text_11">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="135.824455" transform="rotate(-0 24.84 135.824455)">B</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="135.946916" transform="rotate(-0 103.5 135.946916)">Rerank, trộn điểm, chunk token</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="135.824455" transform="rotate(-0 308.016 135.824455)">6 đợt, B-R1 đến B-R6</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="135.824455" transform="rotate(-0 473.202 135.824455)">73 Dev</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="135.877892" transform="rotate(-0 583.326 135.877892)">Rerank tăng Recall@5; RRF không hơn dense</text>
+   </g>
+   <g id="text_16">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="163.593867" transform="rotate(-0 24.84 163.593867)">B-PP</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="163.800195" transform="rotate(-0 103.5 163.800195)">Tiền xử lý</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="164.055507" transform="rotate(-0 308.016 164.055507)">5 biến thể và 1 replay</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="163.593867" transform="rotate(-0 473.202 163.593867)">73 Dev</text>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="163.800195" transform="rotate(-0 583.326 163.800195)">Header giúp, dồn vào một tài liệu</text>
+   </g>
+   <g id="text_21">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="191.363278" transform="rotate(-0 24.84 191.363278)">C</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="191.363278" transform="rotate(-0 103.5 191.363278)">Generator</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="191.363278" transform="rotate(-0 308.016 191.363278)">5 model</text>
+   </g>
+   <g id="text_24">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="191.363278" transform="rotate(-0 473.202 191.363278)">73 Dev</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="191.363278" transform="rotate(-0 583.326 191.363278)">Giữ G010B; model 4B kém hơn</text>
+   </g>
+   <g id="text_26">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="219.13269" transform="rotate(-0 24.84 219.13269)">D</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="219.13269" transform="rotate(-0 103.5 219.13269)">Context</text>
+   </g>
+   <g id="text_28">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="219.13269" transform="rotate(-0 308.016 219.13269)">3 context</text>
+   </g>
+   <g id="text_29">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="219.13269" transform="rotate(-0 473.202 219.13269)">73 Dev</text>
+   </g>
+   <g id="text_30">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="219.186128" transform="rotate(-0 583.326 219.186128)">Chưa xác lập; giữ C00</text>
+   </g>
+   <g id="text_31">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="246.902102" transform="rotate(-0 24.84 246.902102)">E</text>
+   </g>
+   <g id="text_32">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="246.902102" transform="rotate(-0 103.5 246.902102)">Cấu hình cố định</text>
+   </g>
+   <g id="text_33">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="246.902102" transform="rotate(-0 308.016 246.902102)">7 biến thể và C00</text>
+   </g>
+   <g id="text_34">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="246.902102" transform="rotate(-0 473.202 246.902102)">73 Dev</text>
+   </g>
+   <g id="text_35">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="247.293977" transform="rotate(-0 583.326 247.293977)">Chọn G024, bằng chứng mỏng</text>
+   </g>
+   <g id="text_36">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="274.671514" transform="rotate(-0 24.84 274.671514)">F0, A002</text>
+   </g>
+   <g id="text_37">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="274.877842" transform="rotate(-0 103.5 274.877842)">Định tuyến, replay</text>
+   </g>
+   <g id="text_38">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="274.671514" transform="rotate(-0 308.016 274.671514)">2 tín hiệu chính</text>
+   </g>
+   <g id="text_39">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="274.671514" transform="rotate(-0 473.202 274.671514)">73 Dev</text>
+   </g>
+   <g id="text_40">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="274.750186" transform="rotate(-0 583.326 274.750186)">Chưa xác lập; A002 âm</text>
+   </g>
+   <g id="text_41">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="302.440926" transform="rotate(-0 24.84 302.440926)">F1</text>
+   </g>
+   <g id="text_42">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="302.440926" transform="rotate(-0 103.5 302.440926)">Adaptive</text>
+   </g>
+   <g id="text_43">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="302.440926" transform="rotate(-0 308.016 302.440926)">3 chính sách</text>
+   </g>
+   <g id="text_44">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="302.440926" transform="rotate(-0 473.202 302.440926)">73 Dev</text>
+   </g>
+   <g id="text_45">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="302.563386" transform="rotate(-0 583.326 302.563386)">Đủ điều kiện kiểm tra</text>
+   </g>
+   <g id="text_46">
+    <text style="font-weight: 600; font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="24.84" y="330.210337" transform="rotate(-0 24.84 330.210337)">G</text>
+   </g>
+   <g id="text_47">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="103.5" y="330.210337" transform="rotate(-0 103.5 330.210337)">H1, H2, H3</text>
+   </g>
+   <g id="text_48">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="308.016" y="330.210337" transform="rotate(-0 308.016 330.210337)">4 cấu hình</text>
+   </g>
+   <g id="text_49">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="473.202" y="330.210337" transform="rotate(-0 473.202 330.210337)">30 Val + 36 Test</text>
+   </g>
+   <g id="text_50">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="583.326" y="330.416665" transform="rotate(-0 583.326 330.416665)">Không giả thuyết nào được xác lập</text>
+   </g>
+  </g>
+  <g id="text_51">
+   <text style="font-weight: 600; font-size: 13px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="16.56" y="15.428969" transform="rotate(-0 16.56 15.428969)">Ma trận thí nghiệm</text>
+  </g>
+  <g id="text_52">
+   <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="16.56" y="36.152094" transform="rotate(-0 16.56 36.152094)">Chín nhóm thí nghiệm từ Stage A đến G</text>
+  </g>
+  <g id="text_53">
+   <text style="font-size: 8px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="16.56" y="363.8775" transform="rotate(-0 16.56 363.8775)">Chi tiết từng thí nghiệm: EXPERIMENT_MATRIX_FINAL.md.</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p303ef16a9d">
+   <rect x="24.84" y="61.2" width="786.6" height="283.248"/>
+  </clipPath>
+ </defs>
+</svg>

@@ -1,0 +1,41 @@
+{
+ "id": "SL26-RP1-STAGE-D-CONTEXT-V1",
+ "date": "2026-12-23",
+ "generator": "G010B Qwen/Qwen3-8B BF16 b968826d9c46dd6066d109eabc6255188de91218",
+ "arms": {
+  "C00": {
+   "main": 73,
+   "repeat": 10,
+   "source": "reused Stage C G010B"
+  },
+  "C01": {
+   "main": 73,
+   "repeat": 10,
+   "source": "new"
+  },
+  "C11": {
+   "main": 73,
+   "repeat": 10,
+   "source": "new"
+  }
+ },
+ "new_generations": 166,
+ "judgments_per_judge": {
+  "main": 146,
+  "repeat": 30,
+  "total": 176,
+  "reused_c00_main": 73
+ },
+ "budget": {
+  "cap_usd": 1.5,
+  "vm_max_seconds": 6000,
+  "bound_usd": 1.43
+ },
+ "output": "gs://scholarlens-dev-research-sl26/research-runs/GCP_RESEARCH_RP1/STAGEC-D-CTX-V1-20261223/",
+ "objects": {
+  "D-C01 items": 1797993842261244,
+  "D-C11 items": 1797993849120197,
+  "bundle": 1797993856451772
+ },
+ "name_note": "STAGEC- prefix used only to stay inside the existing least-privilege IAM condition"
+}

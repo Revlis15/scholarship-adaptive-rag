@@ -1,0 +1,107 @@
+{
+ "C00": {
+  "source": "E004M top-5",
+  "new_prompts": 0,
+  "identical_to_C00": 73,
+  "evidence_mean": 1569.2,
+  "evidence_max": 2206,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0
+ },
+ "G001": {
+  "source": "E000 dense e5",
+  "new_prompts": 73,
+  "identical_to_C00": 0,
+  "evidence_mean": 1697.2,
+  "evidence_max": 2348,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0.325,
+  "ranking_sha256": "658a4d42b54aff1fa8c339241982902de124bd42b71b1f5b12642ec8d486699c"
+ },
+ "G002": {
+  "source": "E001L BM25",
+  "new_prompts": 73,
+  "identical_to_C00": 0,
+  "evidence_mean": 1852.6,
+  "evidence_max": 2238,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0.343,
+  "ranking_sha256": "c47063f1b7cb98408a57891e1d0e1144f27f25f0ffd7163383f04b1e749e616b"
+ },
+ "G003": {
+  "source": "E002R hybrid RRF",
+  "new_prompts": 73,
+  "identical_to_C00": 0,
+  "evidence_mean": 1857.2,
+  "evidence_max": 2234,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0.344,
+  "ranking_sha256": "e6f1be5caac1c156867d2dbc23de42c5cdd0d10050b05aab37a9ed287e798251"
+ },
+ "G005": {
+  "source": "E004Q dense Qwen3",
+  "new_prompts": 73,
+  "identical_to_C00": 0,
+  "evidence_mean": 1588.3,
+  "evidence_max": 2165,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0.312,
+  "ranking_sha256": "099451e4125b3920ff29c9f0c792fe2c232e0655bef8701e7944f0905a01bc42"
+ },
+ "G021@1500": {
+  "source": "E004M top-5",
+  "new_prompts": 46,
+  "identical_to_C00": 27,
+  "evidence_mean": 1283.8,
+  "evidence_max": 1498,
+  "fewer_than_5": 46,
+  "no_passage": 0,
+  "est_run_hours": 0.207
+ },
+ "G021@3000": {
+  "source": "E004M top-5",
+  "new_prompts": 0,
+  "identical_to_C00": 73,
+  "evidence_mean": 1569.2,
+  "evidence_max": 2206,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0
+ },
+ "G021@6000": {
+  "source": "E004M top-5",
+  "new_prompts": 0,
+  "identical_to_C00": 73,
+  "evidence_mean": 1569.2,
+  "evidence_max": 2206,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0
+ },
+ "G022 reversed": {
+  "source": "E004M top-5",
+  "new_prompts": 73,
+  "identical_to_C00": 0,
+  "evidence_mean": 1569.2,
+  "evidence_max": 2206,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0.31
+ },
+ "G022 grouped": {
+  "source": "E004M top-5",
+  "new_prompts": 20,
+  "identical_to_C00": 53,
+  "evidence_mean": 1569.2,
+  "evidence_max": 2206,
+  "fewer_than_5": 0,
+  "no_passage": 0,
+  "est_run_hours": 0.149
+ },
+ "_usd_per_hour": 0.6755162597260275
+}

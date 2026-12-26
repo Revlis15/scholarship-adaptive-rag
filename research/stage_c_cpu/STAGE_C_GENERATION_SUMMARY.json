@@ -1,0 +1,207 @@
+{
+  "G010A": {
+    "main": {
+      "n": 73,
+      "finish": {
+        "stop": 73
+      },
+      "json_parseable": 73,
+      "final_missing": 0,
+      "prompt": 137608,
+      "output": 6322,
+      "timing": 73,
+      "wall_s": 458.96
+    },
+    "repeat": {
+      "n": 10,
+      "finish": {
+        "stop": 10
+      },
+      "json_parseable": 10,
+      "final_missing": 0,
+      "prompt": 18033,
+      "output": 930,
+      "timing": 10,
+      "wall_s": 88.18
+    },
+    "same_tokens": 10,
+    "load_s": 141.5,
+    "peak_gib": 21.28,
+    "precision": {
+      "activation_dtype": "torch.bfloat16",
+      "kv_cache_dtype_effective": "torch.bfloat16",
+      "quantization_method": null
+    },
+    "probe_ok": true,
+    "formats": {
+      "STRICT": 73
+    },
+    "eligible": 73,
+    "invalid_citations": 0,
+    "judge_repeats": 6
+  },
+  "G010B": {
+    "main": {
+      "n": 73,
+      "finish": {
+        "stop": 73
+      },
+      "json_parseable": 73,
+      "final_missing": 0,
+      "prompt": 137608,
+      "output": 6681,
+      "timing": 73,
+      "wall_s": 799.92
+    },
+    "repeat": {
+      "n": 10,
+      "finish": {
+        "stop": 10
+      },
+      "json_parseable": 10,
+      "final_missing": 0,
+      "prompt": 18033,
+      "output": 970,
+      "timing": 10,
+      "wall_s": 140.77
+    },
+    "same_tokens": 9,
+    "load_s": 156.4,
+    "peak_gib": 30.41,
+    "precision": {
+      "activation_dtype": "torch.bfloat16",
+      "kv_cache_dtype_effective": "torch.bfloat16",
+      "quantization_method": null
+    },
+    "probe_ok": true,
+    "formats": {
+      "STRICT": 73
+    },
+    "eligible": 73,
+    "invalid_citations": 0,
+    "judge_repeats": 6
+  },
+  "G010C": {
+    "main": {
+      "n": 73,
+      "finish": {
+        "stop": 73
+      },
+      "json_parseable": 73,
+      "final_missing": 0,
+      "prompt": 137608,
+      "output": 6555,
+      "timing": 73,
+      "wall_s": 1270.74
+    },
+    "repeat": {
+      "n": 10,
+      "finish": {
+        "stop": 10
+      },
+      "json_parseable": 10,
+      "final_missing": 0,
+      "prompt": 18033,
+      "output": 937,
+      "timing": 10,
+      "wall_s": 200.48
+    },
+    "same_tokens": 9,
+    "load_s": 176.1,
+    "peak_gib": 23.59,
+    "precision": {
+      "activation_dtype": "torch.bfloat16",
+      "kv_cache_dtype_effective": "torch.bfloat16",
+      "quantization_method": "fp8"
+    },
+    "probe_ok": true,
+    "formats": {
+      "STRICT": 73
+    },
+    "eligible": 73,
+    "invalid_citations": 0,
+    "judge_repeats": 6
+  },
+  "G010D": {
+    "main": {
+      "n": 73,
+      "finish": {
+        "stop": 73
+      },
+      "json_parseable": 73,
+      "final_missing": 0,
+      "prompt": 137608,
+      "output": 5767,
+      "timing": 73,
+      "wall_s": 2635.09
+    },
+    "repeat": {
+      "n": 10,
+      "finish": {
+        "stop": 10
+      },
+      "json_parseable": 10,
+      "final_missing": 0,
+      "prompt": 18033,
+      "output": 963,
+      "timing": 10,
+      "wall_s": 412.57
+    },
+    "same_tokens": 10,
+    "load_s": 283.6,
+    "peak_gib": 30.83,
+    "precision": {
+      "activation_dtype": "torch.bfloat16",
+      "kv_cache_dtype_effective": "torch.bfloat16",
+      "quantization_method": "fp8"
+    },
+    "probe_ok": true,
+    "formats": {
+      "STRICT": 73
+    },
+    "eligible": 73,
+    "invalid_citations": 0,
+    "judge_repeats": 6
+  },
+  "G010E": {
+    "main": {
+      "n": 73,
+      "finish": {
+        "stop": 73
+      },
+      "json_parseable": 73,
+      "final_missing": 0,
+      "prompt": 136548,
+      "output": 9053,
+      "timing": 73,
+      "wall_s": 671.97
+    },
+    "repeat": {
+      "n": 10,
+      "finish": {
+        "stop": 10
+      },
+      "json_parseable": 10,
+      "final_missing": 0,
+      "prompt": 17883,
+      "output": 1580,
+      "timing": 10,
+      "wall_s": 113.61
+    },
+    "same_tokens": 5,
+    "load_s": 139.4,
+    "peak_gib": 27.79,
+    "precision": {
+      "activation_dtype": "torch.bfloat16",
+      "kv_cache_dtype_effective": "torch.bfloat16",
+      "quantization_method": "gpt_oss_mxfp4"
+    },
+    "probe_ok": true,
+    "formats": {
+      "STRICT": 73
+    },
+    "eligible": 73,
+    "invalid_citations": 0,
+    "judge_repeats": 6
+  }
+}

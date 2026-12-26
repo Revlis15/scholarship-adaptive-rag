@@ -1,0 +1,116 @@
+{
+  "status": "LUNA_CALIBRATION_PASSED",
+  "scientific_status": "PROVISIONAL_NOT_HUMAN_VALIDATED",
+  "judge": "Codex",
+  "cli": "codex-cli 0.179.0",
+  "configured_model": "gpt-6-luna",
+  "reasoning": "medium",
+  "serving_snapshot": "UNVERIFIED",
+  "first_utc": "2026-12-23T15:32:37.287865+00:00",
+  "last_utc": "2026-12-23T16:04:14.710656+00:00",
+  "unique_sessions": 140,
+  "records": {
+    "cal_run1": 40,
+    "cal_run2": 40,
+    "cal_run3": 40,
+    "cal_order_probe": 20
+  },
+  "provider_usage": {
+    "input_tokens": 1282472,
+    "cached_input_tokens": 663552,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 24068,
+    "reasoning_output_tokens": 243
+  },
+  "first_job_gate": {
+    "planType": "team",
+    "spendControlReached": false,
+    "rateLimitReachedType": null,
+    "primary": {
+      "usedPercent": 17,
+      "windowDurationMins": 300,
+      "resetsAt": 1798049191
+    },
+    "secondary": {
+      "usedPercent": 3,
+      "windowDurationMins": 10080,
+      "resetsAt": 1798635991
+    },
+    "exact_model_listed": true,
+    "medium_supported": true
+  },
+  "last_job_gate": {
+    "planType": "team",
+    "spendControlReached": false,
+    "rateLimitReachedType": null,
+    "primary": {
+      "usedPercent": 19,
+      "windowDurationMins": 300,
+      "resetsAt": 1798049191
+    },
+    "secondary": {
+      "usedPercent": 3,
+      "windowDurationMins": 10080,
+      "resetsAt": 1798635991
+    },
+    "exact_model_listed": true,
+    "medium_supported": true
+  },
+  "post_gate": {
+    "planType": "team",
+    "spendControlReached": false,
+    "rateLimitReachedType": null,
+    "primary": {
+      "usedPercent": 19,
+      "windowDurationMins": 300,
+      "resetsAt": 1798049191
+    },
+    "secondary": {
+      "usedPercent": 3,
+      "windowDurationMins": 10080,
+      "resetsAt": 1798635991
+    },
+    "exact_model_listed": true,
+    "medium_supported": true
+  },
+  "result": {
+    "status": "PASS_TECHNICAL_CHECK",
+    "detected_per_run": [
+      40,
+      40,
+      40
+    ],
+    "critical_misses": [],
+    "stability": 1.0,
+    "field_stability": {
+      "abstention": 1.0,
+      "conflict_handling": 1.0,
+      "context_sufficiency": 1.0
+    },
+    "order_probe": {
+      "items": 20,
+      "detection_same_as_run1": 20,
+      "rate": 1.0,
+      "detected_reversed": 20,
+      "problems": [],
+      "sha256": "f9f66df169d57449b7e986dce967705d8145aedcb6f7d8892ce298b7f3fbfe66",
+      "note": "reported only; no threshold was declared"
+    },
+    "missed": {}
+  },
+  "failed_schema": 0,
+  "missing": 0,
+  "worker_errors": 0,
+  "controller_interruption_recovered": 0,
+  "additional_judgments": 0,
+  "scored_sha256": "d1f4aed5e6d76a762326bde8b8b9f52cc67e97ceff0799d258649118824bd875",
+  "verified_files": 993,
+  "calibration_manifest_sha256": "79abe7cdff22d5d7de78edabeb5e94a599b00559b7c0b8c05dac6ae538b4f7fc",
+  "dev_packets": {
+    "claude_dev": "0d4c22d2a1526b55c92df31e33036ec95a9a97a2363efd5e2f2dba91491b7d43",
+    "codex_dev": "0d4c22d2a1526b55c92df31e33036ec95a9a97a2363efd5e2f2dba91491b7d43"
+  },
+  "dev_items_per_judge": 395,
+  "dev_executed": false,
+  "D_Qwen": "owner approved equal weights A-D"
+}

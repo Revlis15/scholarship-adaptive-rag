@@ -1,0 +1,6 @@
+Final Stage G research freeze (4234 files, kept outside Git): sha256 dcbad67d696be378fc84090c4ea8cd71c10cb77f2ca790e0ff4a2ea0e2f90b31
+Validation freeze: 1ba8fbcd7d95848773ab02452eab57d064431c7513e7e9e5042c8cfdae2e5d4b
+Test output freeze: 61d7faefdcaa8be9e656bfa589e9b9a8ca3b9ba76857a81a064471d63ce46627
+Joint evaluation freeze (before any score): 722ff64bf193d546ad4120bceb76af172048f5b24865347af5f4b280044b8a19
+Sealed judgments (before unblinding): ea2893d4fee2f5faef7979315eaf414ae4369b9ad2ec0e9267c6aa7c4545d088
+Status: STAGE_G_COMPLETE_WITH_ONE_PROTOCOL_DEVIATION. H1, H2, H3 not established. PROVISIONAL_NOT_HUMAN_VALIDATED.

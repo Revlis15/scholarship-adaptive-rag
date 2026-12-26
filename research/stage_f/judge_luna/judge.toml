@@ -1,0 +1,46 @@
+model = "gpt-6-luna"
+model_reasoning_effort = "medium"
+service_tier = "default"
+approval_policy = "never"
+sandbox_mode = "read-only"
+forced_login_method = "chatgpt"
+cli_auth_credentials_store = "file"
+web_search = "disabled"
+
+[history]
+persistence = "none"
+
+[features]
+shell_tool = false
+shell_snapshot = false
+apps = false
+plugins = false
+remote_plugin = false
+plugin_sharing = false
+hooks = false
+multi_agent = false
+memories = false
+external_agent_memory_import = false
+computer_use = false
+browser_use = false
+browser_use_external = false
+in_app_browser = false
+image_generation = false
+view_image = false
+skill_mcp_dependency_install = false
+
+[[skills.config]]
+path = "/job/.codex/skills/.system/imagegen/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/job/.codex/skills/.system/openai-docs/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/job/.codex/skills/.system/skill-creator/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/job/.codex/skills/.system/skill-installer/SKILL.md"
+enabled = false

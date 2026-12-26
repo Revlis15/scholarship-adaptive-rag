@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="684pt" height="259.2pt" viewBox="0 0 684 259.2" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.5, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 259.2 
+L 684 259.2 
+L 684 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 116.28 190.8 
+L 656.64 190.8 
+L 656.64 61.2 
+L 116.28 61.2 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: middle; fill: #666666" x="116.28" y="201.703125" transform="rotate(-0 116.28 201.703125)">0</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_2"/>
+     <g id="text_2">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: middle; fill: #666666" x="224.352" y="201.703125" transform="rotate(-0 224.352 201.703125)">20</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_3"/>
+     <g id="text_3">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: middle; fill: #666666" x="332.424" y="201.703125" transform="rotate(-0 332.424 201.703125)">40</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_4"/>
+     <g id="text_4">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: middle; fill: #666666" x="440.496" y="201.703125" transform="rotate(-0 440.496 201.703125)">60</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_5"/>
+     <g id="text_5">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: middle; fill: #666666" x="548.568" y="201.703125" transform="rotate(-0 548.568 201.703125)">80</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_6"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: middle; fill: #666666" x="656.64" y="201.703125" transform="rotate(-0 656.64 201.703125)">100</text>
+     </g>
+    </g>
+    <g id="text_7">
+     <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: middle; fill: #666666" x="386.46" y="215.40625" transform="rotate(-0 386.46 215.40625)">% câu được rerank; nền nhạt là luôn rerank (100 %)</text>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_7"/>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: end; fill: #191919" x="112.78" y="78.099578" transform="rotate(-0 112.78 78.099578)">Dev (ngoài fold)</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_8"/>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: end; fill: #191919" x="112.78" y="112.476682" transform="rotate(-0 112.78 112.476682)">Validation</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_9"/>
+     <g id="text_10">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: end; fill: #191919" x="112.78" y="146.926443" transform="rotate(-0 112.78 146.926443)">Test</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_10"/>
+     <g id="text_11">
+      <text style="font-size: 10px; font-family: 'Segoe UI'; text-anchor: end; fill: #191919" x="112.78" y="181.459016" transform="rotate(-0 112.78 181.459016)">Gộp giữ kín</text>
+     </g>
+    </g>
+   </g>
+   <g id="patch_3">
+    <path d="M 116.28 67.090909 
+L 656.64 67.090909 
+L 656.64 81.559809 
+L 116.28 81.559809 
+z
+" clip-path="url(#pcaa57792f6)" style="fill: #eef3f9"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 116.28 101.54067 
+L 656.64 101.54067 
+L 656.64 116.009569 
+L 116.28 116.009569 
+z
+" clip-path="url(#pcaa57792f6)" style="fill: #eef3f9"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 116.28 135.990431 
+L 656.64 135.990431 
+L 656.64 150.45933 
+L 116.28 150.45933 
+z
+" clip-path="url(#pcaa57792f6)" style="fill: #eef3f9"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 116.28 170.440191 
+L 656.64 170.440191 
+L 656.64 184.909091 
+L 116.28 184.909091 
+z
+" clip-path="url(#pcaa57792f6)" style="fill: #eef3f9"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 116.28 67.090909 
+L 264.323836 67.090909 
+L 264.323836 81.559809 
+L 116.28 81.559809 
+z
+" clip-path="url(#pcaa57792f6)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 116.28 101.54067 
+L 242.364 101.54067 
+L 242.364 116.009569 
+L 116.28 116.009569 
+z
+" clip-path="url(#pcaa57792f6)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 116.28 135.990431 
+L 206.34 135.990431 
+L 206.34 150.45933 
+L 116.28 150.45933 
+z
+" clip-path="url(#pcaa57792f6)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 116.28 170.440191 
+L 222.714545 170.440191 
+L 222.714545 184.909091 
+L 116.28 184.909091 
+z
+" clip-path="url(#pcaa57792f6)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 116.28 190.8 
+L 656.64 190.8 
+" style="fill: none; stroke: #e4e4e4; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="270.808156" y="76.749343" transform="rotate(-0 270.808156 76.749343)">20/73 câu (27,4 %)</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="248.84832" y="111.199104" transform="rotate(-0 248.84832 111.199104)">7/30 câu (23,3 %)</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="212.82432" y="145.648865" transform="rotate(-0 212.82432 145.648865)">6/36 câu (16,7 %)</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="229.198865" y="180.098626" transform="rotate(-0 229.198865 180.098626)">13/66 câu (19,7 %)</text>
+   </g>
+  </g>
+  <g id="text_16">
+   <text style="font-weight: 600; font-size: 13px; font-family: 'Segoe UI'; text-anchor: start; fill: #191919" x="13.68" y="14.145813" transform="rotate(-0 13.68 14.145813)">Adaptive rerank khoảng một phần năm số câu</text>
+  </g>
+  <g id="text_17">
+   <text style="font-size: 9.5px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="13.68" y="34.934719" transform="rotate(-0 13.68 34.934719)">Tỷ lệ câu được chính sách chuyển sang rerank</text>
+  </g>
+  <g id="text_18">
+   <text style="font-size: 8px; font-family: 'Segoe UI'; text-anchor: start; fill: #666666" x="13.68" y="248.6775" transform="rotate(-0 13.68 248.6775)">Chính sách cuối khi học lại trên 73 câu Dev: 15/73 (20,5 %). Tỷ lệ trên dữ liệu khác không được bảo đảm. Nguồn: F1_REPORT.md, FINAL_RESULT.json.</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pcaa57792f6">
+   <rect x="116.28" y="61.2" width="540.36" height="129.6"/>
+  </clipPath>
+ </defs>
+</svg>

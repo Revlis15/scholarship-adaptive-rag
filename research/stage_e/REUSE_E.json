@@ -1,0 +1,15 @@
+{
+ "status": "REUSE_VALID",
+ "checks": {
+  "stage_d_reuse_status": true,
+  "reused_files_unchanged": true,
+  "configs_differ_only_in_declared_fields": true,
+  "g021_identical_prompts_27": true,
+  "g021_3000_6000_identical_to_c00": true,
+  "g028_greedy": true,
+  "g028_all_stopped_by_eos": true,
+  "g028_longest_output_below_smallest_cap": true
+ },
+ "longest_c00_output": 213,
+ "scope": "C00 with G010B Qwen3-8B BF16, greedy, this prompt and runtime only. Caps 400 and 800 follow from the same evidence."
+}

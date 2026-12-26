@@ -1,0 +1,14 @@
+{
+ "version": "SL26-ADAPTIVE-V1",
+ "status": "ADAPTIVE_CANDIDATE: benefit not established on Dev",
+ "signal": "margin12",
+ "rule": "rerank when cosine(rank1)-cosine(rank2) < threshold",
+ "threshold": 0.008915301635457173,
+ "otherwise": "G024",
+ "when_reranked": "G024R",
+ "fitted_on": "73 Dev questions, Sonnet GAS",
+ "fitted_rerank_rate": 0.2054794520547945,
+ "out_of_fold_rerank_rate": 0.273972602739726,
+ "result_sha256": "f4e3232335278e16e8e743de50ba5cca320f8ad1d12dc93826b80a1c78c3c5bd",
+ "pipeline_sha256": "d268f8cc961c200ec667e4cd4e61b66480f4a059f86b872130cf6da732708503"
+}

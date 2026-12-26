@@ -1,0 +1,24 @@
+{
+  "instance": "sl-stagec-cpu-full-v3-20261221",
+  "id": "394992421383271111",
+  "zone": "asia-southeast1-b",
+  "projectNumber": "799956999127",
+  "external_ip_count": 0,
+  "auto_delete_disk": true,
+  "max_seconds": 27000,
+  "termination_action": "DELETE",
+  "startup_image_layers": 16,
+  "temporary_repo_reader": "added then removed after pull, policy roles empty after verification",
+  "other_iam_changes": 0,
+  "guest": "FINISH COMPLETE",
+  "watcher": "TERMINATED, identity and single auto-delete disk checked, gcloud delete exit 0",
+  "verified_name_matches": {
+    "instances": 0,
+    "disks": 0,
+    "addresses": 0,
+    "snapshots": 0,
+    "images": 0
+  },
+  "cache_preserved": "sha256:b14c3a46a4b08852b32528643e070d57f3731cccb0fa33ef86d4f3b3f8ac36c4",
+  "ongoing_vm_disk_usd_hour": 0
+}

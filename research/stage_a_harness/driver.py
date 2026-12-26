@@ -109,14 +109,12 @@ def step_restore():
     def trust_record(data, source, generation):
         ok = hashlib.sha256(data).hexdigest() == pinned_trust_sha
         doc = json.loads(data)
-        if not (ok and doc.get("schema") == "sl26-trust-anchor-v1"):
-            raise AssertionError("trust anchor bytes do not match the pinned SHA-256")
+        assert ok and doc.get("schema") == "sl26-trust-anchor-v1", "trust anchor bytes do not match the pinned SHA-256"
         return {"keys": doc["keys"], "source": source, "generation": generation, "sha256": pinned_trust_sha}
 
     def ledger_record(data, source, generation):
         doc = json.loads(data)
-        if not (doc.get("schema") == "sl26-revocation-ledger-v1"):
-            raise AssertionError()
+        assert doc.get("schema") == "sl26-revocation-ledger-v1"
         return {"entries": doc["entries"], "source": source, "generation": generation, "sha256": hashlib.sha256(data).hexdigest()}
 
     if LOCAL:  # rehearsal: checkpoint copied from a previous local container (no GCS)
@@ -133,16 +131,14 @@ def step_restore():
     ck.mkdir()
     b = client().bucket(BUCKET)
     rec_blob = b.get_blob(f"{prefix}checkpoint.json", generation=gen)
-    if not (rec_blob is not None and rec_blob.generation == gen):
-        raise AssertionError()
+    assert rec_blob is not None and rec_blob.generation == gen
     record = json.loads(rec_blob.download_as_bytes())
     verified = {"checkpoint.json": gen}
     for name, g in record["object_generations"].items():
         dest = ck / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         blob = b.get_blob(f"{prefix}{name}", generation=g)
-        if not (blob is not None and blob.generation == g):
-            raise AssertionError(f"generation mismatch for {name}")
+        assert blob is not None and blob.generation == g, f"generation mismatch for {name}"
         blob.download_to_filename(str(dest))
         verified[name] = blob.generation
     record["_generations_verified"] = verified
@@ -354,11 +350,15 @@ def step_models_pinned(wanted):
                 left = task_remaining()
                 if left is not None and left <= float(os.environ.get("PUBLICATION_RESERVE_S", "300")):
                     raise DB.BindingDenied("DENY_TASK_DEADLINE", "model staging")
-                blob = b.get_blob(pin["object"], generation=int(pin["generation"]))
+                blob = b.get_blob(pin["object"], generation=int(pin["generation"]),  # metadata request bounded too
+                                  **({} if left is None else {"timeout": max(1.0, left)}))
                 if blob is None or int(blob.generation) != int(pin["generation"]):
                     raise DB.BindingDenied("DENY_MODEL_GENERATION", f"{model_id} {what}")
                 if getattr(blob, "size", None) != pin["bytes"]:
                     raise DB.BindingDenied("DENY_MODEL_SIZE", f"{model_id} {what}")
+                left = task_remaining()
+                if left is not None and left <= float(os.environ.get("PUBLICATION_RESERVE_S", "300")):
+                    raise DB.BindingDenied("DENY_TASK_DEADLINE", "model staging after metadata")
                 return blob, (None if left is None else max(1.0, left))
             blob, timeout = get(p["manifest"], "MANIFEST.json")
             DB.check_manifest(model_id, p, blob.download_as_bytes(**({} if timeout is None else {"timeout": timeout})))
@@ -456,14 +456,11 @@ def load_pins():
     """Input pin list (object, generation, sha256 per staged file), itself pinned by generation + SHA-256 in the job config."""
     b = client().bucket(BUCKET)
     blob = b.get_blob(os.environ["INPUT_PIN_OBJECT"], generation=int(os.environ["INPUT_PIN_GENERATION"]))
-    if not (blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"])):
-        raise AssertionError("input pin generation")
+    assert blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"]), "input pin generation"
     data = blob.download_as_bytes()
-    if not (hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"]):
-        raise AssertionError("input pin bytes differ from the job configuration")
+    assert hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"], "input pin bytes differ from the job configuration"
     doc = json.loads(data)
-    if not (doc["schema"] == "sl26-e000-input-pins-v1" and doc["mode"] == os.environ["E000_MODE"]):
-        raise AssertionError()
+    assert doc["schema"] == "sl26-e000-input-pins-v1" and doc["mode"] == os.environ["E000_MODE"]
     return b, doc
 
 
@@ -471,11 +468,9 @@ def stage_authority(b, dest):
     """Trust anchor (generation + SHA-256 pinned in the job config) and the live revocation ledger (latest generation)."""
     t_obj, t_gen = os.environ["TRUST_OBJECT"], int(os.environ["TRUST_GENERATION"])
     t_blob = b.get_blob(t_obj, generation=t_gen)
-    if not (t_blob is not None and t_blob.generation == t_gen):
-        raise AssertionError("trust anchor generation")
+    assert t_blob is not None and t_blob.generation == t_gen, "trust anchor generation"
     t_data = t_blob.download_as_bytes()
-    if not (hashlib.sha256(t_data).hexdigest() == os.environ["TRUST_SHA256"]):
-        raise AssertionError("trust anchor bytes differ from the pinned SHA-256")
+    assert hashlib.sha256(t_data).hexdigest() == os.environ["TRUST_SHA256"], "trust anchor bytes differ from the pinned SHA-256"
     (dest / "trust.json").write_bytes(t_data)
     r_obj = os.environ["REVOCATION_OBJECT"]
     r_blob = b.get_blob(r_obj)
@@ -508,8 +503,7 @@ def step_e000():
     raise RetiredPath("E000 staging path has no pre-download admission; use the experiment path (step_exp) instead")
     mode = os.environ["E000_MODE"]
     # B2: E000@GCP official is complete (sl-research-e000-nhm6k, Tolerance V2 PASS) and is never executed again.
-    if not (mode == "synthetic"):
-        raise AssertionError("E000 real mode is retired in image B2")
+    assert mode == "synthetic", "E000 real mode is retired in image B2"
     b, pins = load_pins()
     inputs, work = WORK / "e000_inputs", WORK / "e000_work"
     inputs.mkdir()
@@ -571,15 +565,13 @@ def step_e000_restore():
     ck = WORK / "e000_ck"
     ck.mkdir()
     rec_blob = b.get_blob(f"{prefix}checkpoint.json", generation=gen)
-    if not (rec_blob is not None and rec_blob.generation == gen):
-        raise AssertionError()
+    assert rec_blob is not None and rec_blob.generation == gen
     rec_bytes = rec_blob.download_as_bytes()
     (ck / "checkpoint.json").write_bytes(rec_bytes)
     verified = {"checkpoint.json": gen}
     for name, g in json.loads(rec_bytes)["object_generations"].items():
         blob = b.get_blob(f"{prefix}{name}", generation=g)
-        if not (blob is not None and blob.generation == g):
-            raise AssertionError(f"generation mismatch {name}")
+        assert blob is not None and blob.generation == g, f"generation mismatch {name}"
         blob.download_to_filename(str(ck / name))
         verified[name] = g
     stage["checkpoint_generations_verified"] = verified
@@ -601,8 +593,7 @@ EXP_RERANKER = {"E041R": "BAAI/bge-reranker-v2-m3"}  # staged and verified like 
 
 def exp_id():
     eid = os.environ["EXP_ID"]
-    if not (eid in EXP_IDS):
-        raise AssertionError("unknown experiment")
+    assert eid in EXP_IDS, "unknown experiment"
     return eid, os.environ["EXP_MODE"]
 
 
@@ -611,14 +602,11 @@ def load_exp_pins(eid, mode):
     Parent checkpoint objects (E001L, E002R, E021H) are pinned here like every other input."""
     b = client().bucket(BUCKET)
     blob = b.get_blob(os.environ["INPUT_PIN_OBJECT"], generation=int(os.environ["INPUT_PIN_GENERATION"]))
-    if not (blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"])):
-        raise AssertionError("input pin generation")
+    assert blob is not None and blob.generation == int(os.environ["INPUT_PIN_GENERATION"]), "input pin generation"
     data = blob.download_as_bytes()
-    if not (hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"]):
-        raise AssertionError("input pin bytes differ from the job configuration")
+    assert hashlib.sha256(data).hexdigest() == os.environ["INPUT_PIN_SHA256"], "input pin bytes differ from the job configuration"
     doc = json.loads(data)
-    if not (doc["schema"] == "sl26-exp-input-pins-v1" and doc["mode"] == mode and doc["experiment"] == eid):
-        raise AssertionError()
+    assert doc["schema"] == "sl26-exp-input-pins-v1" and doc["mode"] == mode and doc["experiment"] == eid
     return b, doc
 
 
@@ -654,14 +642,11 @@ def exp_expectation(b, pins, eid, mode):
                            owner_fingerprint=C.OWNER_FINGERPRINT, legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY") or None,
                            **scope)
     syn = json.loads(read_pinned(b, pins["synthetic_expect.json"], "synthetic expectation"))
-    if not (syn["experiment"] == eid and syn["synthetic"] is True):
-        raise AssertionError()
+    assert syn["experiment"] == eid and syn["synthetic"] is True
     scope = {}
     if scoped:  # synthetic B-R1 fixtures carry their own synthetic root; never a real root or the real query object
-        if set(syn["root_checkpoints"]) & set(R1.ROOT_CHECKPOINTS):
-            raise AssertionError()
-        if not (syn["queries_object"] != R1.DEV_QUERIES["object"]):
-            raise AssertionError()
+        assert not set(syn["root_checkpoints"]) & set(R1.ROOT_CHECKPOINTS)
+        assert syn["queries_object"] != R1.DEV_QUERIES["object"]
         scope = dict(root_checkpoints=syn["root_checkpoints"], queries_sha256=syn["queries_sha256"],
                      queries_object=syn["queries_object"])
     return Expectation(eid, mode, syn["payload_sha256"], syn["allowlist_id"], syn["index_id"], spec["pipeline_config_hash"],
@@ -761,6 +746,8 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
     Residual (documented, not atomic across services): a revocation between the final refresh and the marker write is
     not seen by this job; it is bounded by the marker write time and caught by the post-run audit (ledger generation and
     marker creation time)."""
+    from datetime import UTC, datetime
+
     import deployment_binding as DB
     import reranker as RR
     from ledger_freshness import LedgerDenied
@@ -787,11 +774,38 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
     files = [(n, work / n) for n in PROTECTED_RESULTS if (work / n).exists()] + [("exp_receipt.json", receipt_path)]
     out = destination_bucket(b, eid)
     written, committed, steps = [], {}, []
+    min_op = float(os.environ.get("PUBLISH_MIN_OP_S", "1"))
+
+    def auth_expiry():
+        """Acceptance A-01: the exclusive end of the tightest applicable authorization (deployment binding, child and
+        every parent approval), as epoch seconds (UTC wall clock; durations use the monotonic-safe task deadline)."""
+        ends = []
+        if BINDING is not None:
+            ends.append(datetime.fromisoformat(BINDING["expires_at"]).timestamp())
+        node = decision.node
+        while node is not None:
+            ends.append(node.expires_at.timestamp())
+            node = node.parent
+        return min(ends) if ends else None
+
+    def budget(step, cap):
+        """Timeout for one storage operation: min(cap, task deadline, authorization expiry); never starts without budget."""
+        left_task, exp = task_remaining(), auth_expiry()
+        left_auth = None if exp is None else exp - time.time()
+        if left_task is not None and left_task <= min_op:
+            raise LedgerDenied("DENY_TASK_DEADLINE", step)
+        if left_auth is not None and left_auth <= min_op:
+            raise LedgerDenied("DENY_AUTHORIZATION_EXPIRY", step)
+        return min(x for x in (cap, left_task, left_auth) if x is not None)
 
     def fresh(step):
         left = task_remaining()
         if left is not None and left <= 0:
             raise LedgerDenied("DENY_TASK_DEADLINE", step)
+        if BINDING is not None:  # acceptance A-01: binding validity enforced at every publication step, not only at entry
+            now = datetime.now(UTC)
+            if not datetime.fromisoformat(BINDING["issued_at"]) <= now < datetime.fromisoformat(BINDING["expires_at"]):
+                raise LedgerDenied("DENY_BINDING_EXPIRED", step)
         try:
             authority.check(step)  # live monitor, bounded staleness
         except LedgerDenied as e:
@@ -809,30 +823,39 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
         return False
 
     try:
+        if os.environ.get("CLOUD_RUN_TASK_ATTEMPT", "0") != "0" or os.environ.get("CLOUD_RUN_TASK_INDEX", "0") != "0":
+            raise LedgerDenied("DENY_TASK_IDENTITY", "only task 0, attempt 0 may publish")
         fresh("publication_start")
         for name, path in files:
             fresh(f"publish_pre:{name}")
-            left = task_remaining()
-            bound = reserve_write if left is None else min(reserve_write, left)
+            # acceptance A-01: every storage call is bounded by the remaining budget; retry=None, so the per-request
+            # timeout IS the whole operation (no client retry can extend it past the deadline)
+            bound = budget(f"write:{name}", reserve_write)
             obj = prefix + name
             blob = out.blob(obj)
             w0 = time.time()
-            blob.upload_from_filename(str(path), if_generation_match=0, timeout=bound)
+            blob.upload_from_filename(str(path), if_generation_match=0, timeout=bound, retry=None)
             took = time.time() - w0
             written.append({"object": obj, "generation": blob.generation})
             if took > bound:
                 return stop("DENIED_UNCOMMITTED", "PUBLISH_WRITE_DURATION", name)
             data = path.read_bytes()
-            back = b.get_blob(obj, generation=int(blob.generation))
-            got = None if back is None else back.download_as_bytes()
+            r0 = time.time()
+            meta_bound = budget(f"readback_meta:{name}", reserve_write)
+            back = b.get_blob(obj, generation=int(blob.generation), timeout=meta_bound, retry=None)
+            bytes_bound = budget(f"readback_bytes:{name}", reserve_write)
+            got = None if back is None else back.download_as_bytes(timeout=bytes_bound, retry=None)
+            if time.time() - r0 > reserve_write:
+                return stop("DENIED_UNCOMMITTED", "PUBLISH_READBACK_DURATION", name)
             if got is None or hashlib.sha256(got).hexdigest() != hashlib.sha256(data).hexdigest() or len(got) != len(data):
                 return stop("DENIED_UNCOMMITTED", "PUBLISH_READBACK_MISMATCH", name)
             fresh(f"publish_post:{name}")
             committed[name] = {"object": obj, "generation": int(blob.generation), "sha256": hashlib.sha256(data).hexdigest(),
                                "bytes": len(data)}
         final = fresh("publication_commit")
+        marker_bound = budget("marker_write", reserve_write)  # live authority was just re-read; the marker is bounded too
         marker = {"schema": DB.PUBLICATION_SCHEMA, "experiment": eid, "mode": mode, "outcome": "COMMITTED",
-                  "project": os.environ.get("GOOGLE_CLOUD_PROJECT"), "job": os.environ.get("CLOUD_RUN_JOB"),
+                  "project": ((BINDING or {}).get("job") or {}).get("project"), "bucket": BUCKET, "job": os.environ.get("CLOUD_RUN_JOB"),
                   "execution": os.environ.get("CLOUD_RUN_EXECUTION"), "task_index": os.environ.get("CLOUD_RUN_TASK_INDEX"),
                   "task_attempt": os.environ.get("CLOUD_RUN_TASK_ATTEMPT"), "run_id": RUN_ID,
                   "deployment_binding": BINDING_RECORD, "approval_chain": decision.node.ids() if decision.node else None,
@@ -844,12 +867,21 @@ def publish_scoped(b, eid, mode, r, work, ledger, decision, authority):
                   "committed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         data = json.dumps(marker, sort_keys=True, separators=(",", ":")).encode()
         mblob = out.blob(prefix + "PUBLICATION_COMMIT.json")
-        mblob.upload_from_string(data, if_generation_match=0, content_type="application/json")
-        save("exp_publication.json", {"status": "COMMITTED", "marker": {"object": prefix + "PUBLICATION_COMMIT.json",
-                                                                        "generation": mblob.generation,
-                                                                        "sha256": hashlib.sha256(data).hexdigest()},
-                                      "artifacts": committed, "checks": steps, "ledger_checks": ledger.history[-50:],
-                                      "residual": "marker write after the final refresh is not atomic with it"})
+        m0 = time.time()
+        mblob.upload_from_string(data, if_generation_match=0, content_type="application/json", timeout=marker_bound, retry=None)
+        took = time.time() - m0
+        tc = getattr(mblob, "time_created", None)
+        record = {"marker": {"object": prefix + "PUBLICATION_COMMIT.json", "generation": mblob.generation,
+                             "sha256": hashlib.sha256(data).hexdigest(),
+                             "server_time_created": tc.isoformat() if hasattr(tc, "isoformat") else tc},
+                  "marker_write_seconds": round(took, 3), "marker_write_bound_s": marker_bound,
+                  "artifacts": committed, "checks": steps, "ledger_checks": ledger.history[-50:],
+                  "residual": "marker write after the final refresh is not atomic with it; the post-run audit compares the "
+                              "marker's server timeCreated with the authoritative ledger history and every expiry"}
+        if took > marker_bound:  # fail closed: summary FAIL, so no official evaluation accepts this run
+            save("exp_publication.json", {"status": "COMMITTED_MARKER_LATE", **record})
+            return False
+        save("exp_publication.json", {"status": "COMMITTED", **record})
         return True
     except LedgerDenied as e:
         return stop("DENIED_UNCOMMITTED" if written else "DENIED", e.code, e.detail or "publication")
@@ -875,6 +907,13 @@ def step_exp():
     if not exp_authorization():  # also checked as the first step of the exp route
         return False
     b, pins = load_exp_pins(eid, mode)
+    if BINDING is not None:  # acceptance C-01: the input inventory uses exactly the binding's generations/hashes
+        import deployment_binding as DB
+        try:
+            DB.cross_check_inputs(BINDING, pins["objects"], mode=mode)
+        except DB.BindingDenied as e:
+            save("exp_staging.json", {"experiment": eid, "mode": mode, "status": "DENIED_BEFORE_DOWNLOAD", "code": e.code})
+            return False
     # A parent's document rows keep the raw_uri of the run that built them (file:///work/<dir>/input/<key>; frozen by the
     # rag.documents_identity_frozen trigger), so a reuse run stages under its parent's work directory name.
     inputs, work = WORK / "exp_inputs", WORK / ("e000_work" if EXP_PARENT.get(eid) == "E000" else "exp_work")
@@ -1014,8 +1053,7 @@ def step_exp_restore():
     inputs.mkdir()
     keep = {k: v for k, v in pins["objects"].items() if k in ("pipeline.json", "synthetic_expect.json", "parent/allowlist.signed.json")}
     prefix, gen = os.environ["CKPT_PREFIX"], int(os.environ["CKPT_JSON_GENERATION"])
-    if not (prefix.startswith(f"db-state/exp/{eid.lower()}/")):
-        raise AssertionError("checkpoint prefix of another experiment")
+    assert prefix.startswith(f"db-state/exp/{eid.lower()}/"), "checkpoint prefix of another experiment"
     record_pin = {"object": f"{prefix}checkpoint.json", "generation": gen, "sha256": os.environ["CKPT_JSON_SHA256"]}  # now mandatory
     ob, ledger, decision = admission_gate(b, keep, eid, mode, restore={"record_pin": record_pin, "prefix": prefix})
     if decision.status != "ALLOWED":  # revoked/expired/invalid: the dump is never downloaded

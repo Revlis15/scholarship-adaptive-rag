@@ -1,0 +1,31 @@
+{
+ "status": "LIST_ESTIMATE_NOT_INVOICE",
+ "cap_usd": 1.0,
+ "runs": {
+  "v_online": {
+   "instance": "sl-stageg-t-v-online-20261224",
+   "id": "2747995137874439834",
+   "seconds": 930.047,
+   "estimate": 0.1745
+  },
+  "v_gen": {
+   "instance": "sl-stageg-t-v-gen-20261224",
+   "id": "365455287043336856",
+   "seconds": 2157.88,
+   "estimate": 0.4049
+  }
+ },
+ "vm_and_disk": 0.5794,
+ "ancillary_allowance": 0.03,
+ "judge_api_usd": 0,
+ "total_estimate": 0.61,
+ "remaining_under_cap": 0.39,
+ "cleanup": {
+  "instances": 0,
+  "disks": 0,
+  "addresses": 0,
+  "snapshots": 0,
+  "temporary_ar_reader": "removed, policy empty",
+  "temporary_model_read": "removed, bucket bindings identical to before"
+ }
+}

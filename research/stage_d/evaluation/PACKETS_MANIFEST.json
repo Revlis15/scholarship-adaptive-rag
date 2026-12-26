@@ -1,0 +1,43 @@
+{
+ "version": "SL26-RP1-STAGED-JUDGE-PACKETS-V1",
+ "seed": 20261223,
+ "main": 146,
+ "repeat": 30,
+ "packets": {
+  "main_packet_01.jsonl": {
+   "items": 25,
+   "sha256": "d351f8a465ac023b2fd74ea9160ba215b3598da7f4e6d6ad1fd80eefba8da111"
+  },
+  "main_packet_02.jsonl": {
+   "items": 25,
+   "sha256": "5d8040028022c36ebdecd90d96a5035576a2ef4a349e9338e38bfd2ad71fa286"
+  },
+  "main_packet_03.jsonl": {
+   "items": 25,
+   "sha256": "ffac51fdec717fe27cbeffc43b8fcaa706f0fa98be8060a741afb35b18685a48"
+  },
+  "main_packet_04.jsonl": {
+   "items": 25,
+   "sha256": "e51a83971e8e18e52d216046a34c3cde6100d6ba4afd6af1fba4fabbd4cc86da"
+  },
+  "main_packet_05.jsonl": {
+   "items": 25,
+   "sha256": "46e8c5b443fb63759f73ec0968f15561eb98cfc2c86acda41ed40f7837569ee0"
+  },
+  "main_packet_06.jsonl": {
+   "items": 21,
+   "sha256": "a312e9e5c1a17149f7c74228be38c866469231cba17809b193b593db92df08f0"
+  },
+  "repeat_packet_01.jsonl": {
+   "items": 25,
+   "sha256": "d0a360ad260fbc8ee7a9e69218745eb4d702723feda01639e32f995cb658766c"
+  },
+  "repeat_packet_02.jsonl": {
+   "items": 5,
+   "sha256": "8e3f209e84c2642ce4bd33c5abb636c443b83a400f5653b21e1cb64f25efb273"
+  }
+ },
+ "generation_failures": 0,
+ "identity_strings_redacted": 0,
+ "mapping_sha256": "1b4d2b87aa2f840a79354865e4443c2ad0c07e0c52f809ea3182c663bc5fc5e1"
+}

@@ -1,0 +1,14 @@
+{
+  "test_file": "test_stage_de_plan.py",
+  "command": "python -I -B test_stage_de_plan.py",
+  "tests": 6,
+  "passed": 6,
+  "failed": 0,
+  "scope": "synthetic fixtures only",
+  "real_corpus_accessed": false,
+  "validation_split_accessed": false,
+  "test_split_accessed": false,
+  "heldout_outcomes_accessed": false,
+  "utc_note": "Recorded locally during preparation",
+  "stderr": "......\r\n----------------------------------------------------------------------\r\nRan 6 tests in 0.001s\r\n\r\nOK\r\n"
+}

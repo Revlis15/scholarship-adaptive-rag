@@ -1,0 +1,11 @@
+Use the Agent tool once with subagent_type sl-stage-c-judge in a fresh context. Do not grade items yourself. Pass exactly this task to that agent.
+
+Run id = {RUN_ID}
+Prompt file = research_profile_20261215/stage_c/judge/JUDGE_PROMPT_V2_1.md
+Schema file = research_profile_20261215/stage_c/judge/JUDGE_OUTPUT_SCHEMA_V2.json
+Packet file = packet.jsonl
+Output file = {RUN_ID}.judgments.jsonl
+
+Use the above V2.1 prompt file in place of the earlier V2 path in your agent definition. Read that V2.1 file and the frozen schema first. Read only this packet. Follow the frozen procedure in packet order. Write one schema-valid JSON object per item as JSONL to the output file. Do not overwrite a file. In your status explicitly confirm that you read SL26-RP1-JUDGE-PROMPT-V2.1 and state the run id, number read, number written and any ungraded IDs with reasons. Do not quote any question, passage or answer in the status.
+
+Return the agent's status verbatim without including any judgment content.

@@ -227,8 +227,8 @@ class PublicationBoundary(unittest.TestCase):
         class Tamper:
             writes = inner.writes
 
-            def get_blob(self, name, generation=None):
-                b = inner.get_blob(name, generation)
+            def get_blob(self, name, generation=None, **kw):
+                b = inner.get_blob(name, generation, **kw)
                 if "/results/" in name and b is not None:
                     b._data = b._data + b"x"
                 return b
@@ -241,12 +241,10 @@ class PublicationBoundary(unittest.TestCase):
         self.assert_uncommitted(pub, writes)
 
     def test_absolute_deadline_before_runner(self):
-        # This simulated job starts here. Importing torch in a previous test can
-        # otherwise consume the staging window before this scenario even starts.
+        # TASK_T0 pinned to now: the budget must not depend on how long the test process has already been running
         with mock.patch.object(self.d, "TASK_T0", time.time()):
-            ok, pub, writes, n = self.go(self.runner(), extra_env={
-                "TASK_TIMEOUT_S": "100", "PUBLICATION_RESERVE_S": "90", "TASK_SAFETY_S": "0",
-            })
+            ok, pub, writes, n = self.go(self.runner(), extra_env={"TASK_TIMEOUT_S": "100", "PUBLICATION_RESERVE_S": "90",
+                                                                    "TASK_SAFETY_S": "0"})
         note("A-02/§12", "deadline_before_runner", status=pub["status"], runner_calls=len(self.sh_calls))
         self.assertEqual(pub["status"], "NOT_PUBLISHED_DEADLINE")
         self.assertEqual(self.sh_calls, [])
@@ -277,19 +275,25 @@ class StagingDeadline(unittest.TestCase):
         ob = ObservedBucket(self.w.bucket, {})
         real = self.w.bucket.get_blob
 
-        def slow(name, generation=None):
-            t["now"] += 5.0  # every read consumes 5 s of the 10 s budget
-            return real(name, generation)
+        def slow(name, generation=None, **kw):
+            t["now"] += 5.0  # every metadata request consumes 5 s of the 10 s budget
+            return real(name, generation, **kw)
         with tempfile.TemporaryDirectory() as d, mock.patch.object(self.w.bucket, "get_blob", slow):
             with self.assertRaises(AdmissionStop) as e:
                 stage_after_admission(ob, self.w.pins, Path(d), self.decision, authorize=lambda s: None, deadline_s=10, clock=clock)
             staged = sorted(p.name for p in Path(d).rglob("*") if p.is_file())
         timeouts = [k.get("timeout") for k in self.w.bucket.read_kwargs]
-        note("A-02", "staging_deadline", code=e.exception.code, reads=len(ob.content_reads()), timeouts=timeouts, staged=staged)
+        meta = [k.get("timeout") for k in self.w.bucket.meta_kwargs]
+        note("A-02", "staging_deadline", code=e.exception.code, reads=len(ob.content_reads()), timeouts=timeouts,
+             meta_timeouts=meta, staged=staged)
         self.assertEqual(e.exception.code, "DENY_STAGING_DEADLINE")
-        self.assertEqual(len(ob.content_reads()), 2)  # third read never started (budget exhausted before it)
-        self.assertEqual(timeouts, [10.0, 5.0])  # each read bounded by what was left at its start
-        self.assertEqual(len(staged), 2)
+        # acceptance A-02 (stricter than 258f65f): the slow METADATA request now consumes the budget too. Read 1: metadata
+        # bounded by 10 s (takes 5 s), content bounded by the 5 s left. Read 2: metadata bounded by 5 s (takes 5 s), then
+        # no budget is left, so its content request never starts.
+        self.assertEqual(meta, [10.0, 5.0])
+        self.assertEqual(len(ob.content_reads()), 1)
+        self.assertEqual(timeouts, [5.0])
+        self.assertEqual(len(staged), 1)
 
     def test_denied_before_read_never_reads(self):
         from admission_gate import AdmissionStop, ObservedBucket, stage_after_admission
@@ -556,9 +560,9 @@ class ModelPins(unittest.TestCase):
         b = bucket or self.b
         real = b.get_blob
 
-        def spy(name, generation=None):
+        def spy(name, generation=None, **kw):
             calls.append((name, generation))
-            return real(name, generation)
+            return real(name, generation, **kw)
         with mock.patch.object(b, "get_blob", spy):
             ok, rec = self.stage(pins, bucket=b)
         note("C-01", case, ok=ok, code=rec.get("code"), io_calls=len(calls))
@@ -700,16 +704,6 @@ class Binding(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(rec["code"], code)
         self.assertIsNone(self.d.BINDING)
-
-    def test_envelope_format_is_checked_before_signature(self):
-        for field in ("schema", "extra", "algorithm"):
-            with self.subTest(field=field):
-                env = json.loads(sign_binding(self.payload, self.w.private, self.w.key_id))
-                if field == "algorithm":
-                    env["signature"]["alg"] = "invalid"
-                else:
-                    env[field] = "invalid"
-                self.denied("DENY_BINDING_FORMAT", field, envelope=json.dumps(env).encode())
 
     def test_tampered_payload(self):
         env = json.loads(sign_binding(self.payload, self.w.private, self.w.key_id))

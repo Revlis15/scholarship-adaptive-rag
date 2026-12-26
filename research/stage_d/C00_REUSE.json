@@ -1,0 +1,30 @@
+{
+ "status": "C00_GENERATION_REUSE_VALID",
+ "checks": {
+  "question_ids_and_order": true,
+  "dataset_split": true,
+  "evidence_text_order_labels_rendering": true,
+  "retrieval_ranking": true,
+  "rendered_prompt": true,
+  "prompt_template": true,
+  "tokenizer": true,
+  "generator_revision_and_files": true,
+  "runtime_and_precision": true,
+  "sampling_seed_max_tokens": true,
+  "thinking_off": true,
+  "generation_order_and_repeats": true,
+  "outputs_intact": true
+ },
+ "main": 73,
+ "repeat": 10,
+ "cpu": "Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz",
+ "reused_files": {
+  "stage_c/execution_cpu/full/raw/G010B/final/1797836840-1/main/generations.jsonl": "05f33e0a728a4223ddf185cb0adb782ddb7b346b4a95f7972fd97115b5626878",
+  "stage_c/execution_cpu/full/raw/G010B/final/1797836840-1/repeat/generations.jsonl": "f17a41f9a4323e1e1b7891339676f3de8ec5272f036960b6b1482cfc10217956",
+  "stage_c/execution_cpu/full/raw/G010B/final/1797836840-1/rendered_prompts.jsonl": "2126fa174b1043a764bcacbd17cbaf242cd489b688a2e477e71fb8774be1552d",
+  "stage_c/execution_cpu/full/configs/G010B.json": "6cd8fe6e97d40d9cd3d07eb0c6e76282e23473ee443ed64e2127582ed30c9f53",
+  "stage_c/execution_cpu/full/j000/G010B.j000.jsonl": "213becec6d74a5e025273954ba4bd77b8a66583c8d06eed8a1eeb2ae3d930054",
+  "stage_c/evaluation/inbox/claude/SEALED_SHA256SUMS.txt": "c0fe5fbd94ee2de399e1217a756adf30b8f77c3287fd02cdec4b5d09cb82bf84",
+  "stage_c/evaluation/inbox/dev_sol/packets/SEALED_SHA256SUMS.txt": "b6ec4304e2f8842a08fb682c0364756aa4ef2d5e8b46c01189af70f485629d4c"
+ }
+}

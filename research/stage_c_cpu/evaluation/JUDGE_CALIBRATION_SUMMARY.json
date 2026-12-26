@@ -1,0 +1,67 @@
+{
+  "status": "STAGE_C_CODEX_CALIBRATION_READY_FOR_ISOLATED_EXECUTION",
+  "scientific_status": "PROVISIONAL_NOT_HUMAN_VALIDATED",
+  "base": "4602cb82186be678be0d974e51871a10d681170a",
+  "codex": {
+    "status": "NOT_RUN",
+    "selected_model": "gpt-6.3-astra",
+    "configured_effort": "medium",
+    "cli": "0.179.0",
+    "provider_snapshot": null,
+    "required": 140,
+    "collected": 0,
+    "missing": 140,
+    "technical_failures": 0,
+    "detected_per_run": null,
+    "critical_misses": null,
+    "stability": null,
+    "order_probe": null,
+    "schema_valid": null,
+    "usage": null,
+    "reason": "No independently verified read isolation from coordinator data and prior outputs"
+  },
+  "claude_v2": {
+    "detected": [
+      39,
+      39,
+      39
+    ],
+    "critical_misses": 3,
+    "stability": 1,
+    "status": "FAIL"
+  },
+  "claude_v21": {
+    "detected": [
+      40,
+      40,
+      40
+    ],
+    "critical_misses": 0,
+    "stability": 1,
+    "order_same": 20,
+    "order_total": 20,
+    "status": "PASS_TECHNICAL_CHECK"
+  },
+  "proxy_tokens": {
+    "codex_calibration": [
+      249818,
+      23195
+    ],
+    "claude_dev": [
+      731445,
+      65443
+    ],
+    "codex_dev": [
+      1278411,
+      65443
+    ]
+  },
+  "new_judge_calls": 0,
+  "additional_charges_usd": 0,
+  "dev": {
+    "main": 365,
+    "repeat": 30,
+    "packets": 17,
+    "launched": false
+  }
+}

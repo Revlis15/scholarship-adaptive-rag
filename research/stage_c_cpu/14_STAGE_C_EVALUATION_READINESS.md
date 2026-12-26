@@ -1,0 +1,5 @@
+# Sẵn sàng cho phê duyệt đánh giá
+
+J000 trên 365 main bằng Gold/QREL Extended trùng SHA E000. Không GENERATION_FAILURE. 292 chính, 73 thăm dò. 15 packet mù trong full/evaluation/packets và 2 packet lặp 30 mục theo mẫu 20261216, giữ thứ tự tương đối của packet chính. Tách TREATMENT_MAPPING_SEALED.jsonl khỏi judge. PACKAGE_SHA256SUMS.txt khóa 17 packet, prompt V2.1 và schema V2. Không gửi mapping, J000, raw, log hay thông tin điều trị. Chưa chuyển dữ liệu.
+
+Claude V2 39/40 mỗi vòng, có critical miss. Sau lần sửa duy nhất V2.1 đạt 40/40 cả ba, không critical miss, ổn định 1,0. Chỉ PASS_TECHNICAL_CHECK. Chưa thấy biên nhận calibration Codex. Cần duyệt riêng, xác minh phiên bản và hiệu chuẩn Codex 3×40 cùng probe 20 đảo thứ tự. Không sửa prompt thêm. Claude phải nộp và băm trước chuyển gói độc lập cho Codex. Áp dụng 06, 07 và V3, GAS từng judge và paired bootstrap theo câu. Kiểm tra agreement, bias, lặp. E chỉ thăm dò. PROVISIONAL_NOT_HUMAN_VALIDATED. Chưa có điểm GAS hay quyết định chọn model.

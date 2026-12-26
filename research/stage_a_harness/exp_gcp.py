@@ -103,8 +103,7 @@ def git_blob(data):
 
 def structure_parser():
     data = (HARNESS / "gold_structure.py").read_bytes()
-    if not (git_blob(data) == STRUCTURE_BLOB):
-        raise AssertionError("vendored structural parser differs from commit 1ec2a893")
+    assert git_blob(data) == STRUCTURE_BLOB, "vendored structural parser differs from commit 1ec2a893"
     from gold_structure import GoldStructuralJsonImporter
     return GoldStructuralJsonImporter
 
@@ -121,23 +120,18 @@ def expectation(eid, mode, inputs):
         return spec | common | {"parent_pins": PARENTS.get(spec["parent"])} | scope
     syn = json.loads((inputs / "synthetic_expect.json").read_bytes())
     real = spec
-    if not (syn["experiment"] == eid and syn["synthetic"] is True):
-        raise AssertionError()
-    if not (syn["payload_sha256"] != real["payload_sha256"] and syn["index_id"] != real["index_id"]):
-        raise AssertionError()
-    if not (syn["allowlist_id"] != real["allowlist_id"] and syn["pipeline_config_hash"] == real["pipeline_config_hash"]):
-        raise AssertionError("synthetic runs must use exactly the signed pipeline of the experiment")
+    assert syn["experiment"] == eid and syn["synthetic"] is True
+    assert syn["payload_sha256"] != real["payload_sha256"] and syn["index_id"] != real["index_id"]
+    assert syn["allowlist_id"] != real["allowlist_id"] and syn["pipeline_config_hash"] == real["pipeline_config_hash"], \
+        "synthetic runs must use exactly the signed pipeline of the experiment"
     if spec["parent"]:
         pins = syn["parent_pins"]
-        if not (pins["payload_sha256"] not in {p["payload_sha256"] for p in PARENTS.values()}):
-            raise AssertionError()
-        if not (pins["index_id"] not in {p["index_id"] for p in PARENTS.values()}):
-            raise AssertionError()
+        assert pins["payload_sha256"] not in {p["payload_sha256"] for p in PARENTS.values()}
+        assert pins["index_id"] not in {p["index_id"] for p in PARENTS.values()}
     keep = {k: syn[k] for k in ("payload_sha256", "allowlist_id", "index_id", "manifest_sha256", "corpus_label", "epoch",
                                 "documents", "queries")}
     if R1.in_scope(eid):  # synthetic B-R1 fixture: its own synthetic root and query pins, never the real ones
-        if set(syn["root_checkpoints"]) & set(R1.ROOT_CHECKPOINTS):
-            raise AssertionError()
+        assert not set(syn["root_checkpoints"]) & set(R1.ROOT_CHECKPOINTS)
         keep |= {"root_checkpoints": syn["root_checkpoints"], "dev_queries": syn["dev_queries"]}
     return spec | keep | {"expected_chunks": None, "parent_pins": syn.get("parent_pins")}
 
@@ -150,12 +144,9 @@ def check_inventory(inputs, mode, parent):
     allowed = required | (base.SYNTHETIC_ONLY if mode == "synthetic" else set())
     corpus = {n for n in names if n.startswith("corpus/")}
     extra = sorted(names - allowed - corpus)
-    if extra:
-        raise AssertionError(f"unexpected staged inputs: {extra[:5]}")
-    if not (required <= names):
-        raise AssertionError(f"missing staged inputs: {sorted(required - names)[:5]}")
-    if not (all(n.startswith("corpus/sanitized-extended/") and n.endswith(".json") for n in corpus)):
-        raise AssertionError("corpus outside namespace")
+    assert not extra, f"unexpected staged inputs: {extra[:5]}"
+    assert required <= names, f"missing staged inputs: {sorted(required - names)[:5]}"
+    assert all(n.startswith("corpus/sanitized-extended/") and n.endswith(".json") for n in corpus), "corpus outside namespace"
     return sorted(names)
 
 
@@ -166,45 +157,29 @@ def controls(inputs, mode, keys, expect, eid):
     catalog = base.load_catalog(inputs, mode, expect)
     owner = verify_allowlist(envelope, keys, corpus_label=expect["corpus_label"], min_epoch=expect["epoch"])
     p = owner.payload
-    if not (owner.digest == expect["payload_sha256"]):
-        raise AssertionError("signed payload digest")
-    if not (p.allowlist_id == expect["allowlist_id"] and p.approval_epoch == expect["epoch"]):
-        raise AssertionError()
-    if not (p.corpus_label == catalog.elt_corpus_label == expect["corpus_label"]):
-        raise AssertionError()
-    if not (p.corpus_class == "research" and p.remote_embedding is None and p.namespace == "sanitized-extended/"):
-        raise AssertionError()
+    assert owner.digest == expect["payload_sha256"], "signed payload digest"
+    assert p.allowlist_id == expect["allowlist_id"] and p.approval_epoch == expect["epoch"]
+    assert p.corpus_label == catalog.elt_corpus_label == expect["corpus_label"]
+    assert p.corpus_class == "research" and p.remote_embedding is None and p.namespace == "sanitized-extended/"
     manifest, base_cfg, original = integration_controls(catalog, issued_at=p.issued_at, expires_at=p.expires_at, epoch=expect["epoch"])
     raw_manifest = (inputs / "corpus" / p.binding.manifest_key).read_bytes()
-    if not (raw_manifest == manifest_bytes(manifest)):
-        raise AssertionError("staged manifest differs from the catalog-derived manifest")
-    if not (sha256_hex(raw_manifest) == p.binding.manifest_sha256 == expect["manifest_sha256"]):
-        raise AssertionError()
-    if not (len(manifest.documents) == expect["documents"] == len(p.entries)):
-        raise AssertionError()
-    if not (p.entries == original.entries and p.binding.manifest_key == original.binding.manifest_key):
-        raise AssertionError()
+    assert raw_manifest == manifest_bytes(manifest), "staged manifest differs from the catalog-derived manifest"
+    assert sha256_hex(raw_manifest) == p.binding.manifest_sha256 == expect["manifest_sha256"]
+    assert len(manifest.documents) == expect["documents"] == len(p.entries)
+    assert p.entries == original.entries and p.binding.manifest_key == original.binding.manifest_key
     parser = structure_parser()(catalog) if spec["parser"] == "structure" else GoldJsonImporter(catalog)
-    if not (p.parsers == {"application/json": parser_key(parser)}):
-        raise AssertionError("signed parser key")
+    assert p.parsers == {"application/json": parser_key(parser)}, "signed parser key"
     if spec["parser"] == "gold":
-        if not (p.parsers == original.parsers):
-            raise AssertionError()
+        assert p.parsers == original.parsers
     if mode == "real":
-        if not (parser_key(parser) == (STRUCTURE_PARSER_KEY if spec["parser"] == "structure" else GOLD_PARSER_KEY)):
-            raise AssertionError()
+        assert parser_key(parser) == (STRUCTURE_PARSER_KEY if spec["parser"] == "structure" else GOLD_PARSER_KEY)
     config = derive_config(base.e000_config(base_cfg), eid)
-    if not ((inputs / "pipeline.json").read_bytes() == canonical_json(config.model_dump(mode="json"))):
-        raise AssertionError("pipeline bytes")
-    if not (config.config_hash == p.binding.pipeline_config_hash == expect["pipeline_config_hash"]):
-        raise AssertionError()
-    if not (config.retrieval.mode == spec["retrieval_mode"] and config.embedding.model_id == spec["model"]["model_id"]):
-        raise AssertionError()
+    assert (inputs / "pipeline.json").read_bytes() == canonical_json(config.model_dump(mode="json")), "pipeline bytes"
+    assert config.config_hash == p.binding.pipeline_config_hash == expect["pipeline_config_hash"]
+    assert config.retrieval.mode == spec["retrieval_mode"] and config.embedding.model_id == spec["model"]["model_id"]
     if spec.get("rerank"):  # E041R: the signed pipeline_id carries exactly this image's reranker specification
-        if not (spec["rerank"]["spec_sha256"] == RR.check_spec(config.pipeline_id)):
-            raise AssertionError()
-    if not (p.binding.index_id == expect["index_id"]):
-        raise AssertionError()
+        assert spec["rerank"]["spec_sha256"] == RR.check_spec(config.pipeline_id)
+    assert p.binding.index_id == expect["index_id"]
     owner.check_run(manifest_key=p.binding.manifest_key, manifest_sha256=sha256_hex(raw_manifest), corpus_label=p.corpus_label,
                     pipeline_config_hash=config.config_hash, index_id=p.binding.index_id)
     return {"envelope": envelope, "catalog": catalog, "manifest": manifest, "raw_manifest": raw_manifest, "config": config,
@@ -232,39 +207,29 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt, ow
         ev["root_parent"] = R1.check_root_record(ev["checkpoint_json_sha256"], rec, roots=expect["root_checkpoints"],
                                                  legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY"))
     if pins.get("checkpoint_json_sha256"):
-        if not (ev["checkpoint_json_sha256"] == pins["checkpoint_json_sha256"]):
-            raise AssertionError("parent checkpoint record differs from the pin")
-    if not (rec["approval_digest"] == pins["payload_sha256"] and rec["allowlist_id"] == pins["allowlist_id"]):
-        raise AssertionError()
-    if not (rec["index"]["index_id"] == pins["index_id"]):
-        raise AssertionError()
+        assert ev["checkpoint_json_sha256"] == pins["checkpoint_json_sha256"], "parent checkpoint record differs from the pin"
+    assert rec["approval_digest"] == pins["payload_sha256"] and rec["allowlist_id"] == pins["allowlist_id"]
+    assert rec["index"]["index_id"] == pins["index_id"]
     for key in IDENTITY:
         if key in pins:
-            if not (rec["index"][key] == pins[key]):
-                raise AssertionError(f"parent {key}")
+            assert rec["index"][key] == pins[key], f"parent {key}"
     if pins.get("db_dump_sha256"):
-        if not (rec["files"]["db.dump"] == pins["db_dump_sha256"]):
-            raise AssertionError()
-    if not (set(rec["files"]) == set(PARENT_FILES) - {"checkpoint.json"}):
-        raise AssertionError()
+        assert rec["files"]["db.dump"] == pins["db_dump_sha256"]
+    assert set(rec["files"]) == set(PARENT_FILES) - {"checkpoint.json"}
     # RA-01 / A-02: the parent approval (a control object) is verified first, so the live gate covers child + parent before
     # any protected parent byte is processed (hashing, pg_restore --list, restore).
     parent = verify_allowlist((pdir / "allowlist.signed.json").read_bytes(), keys, corpus_label=expect["corpus_label"],
                               min_epoch=expect["epoch"])
-    if not (parent.digest == pins["payload_sha256"] and parent.payload.binding.index_id == pins["index_id"]):
-        raise AssertionError()
-    if not (parent.payload.binding.pipeline_config_hash == pins["pipeline_config_hash"]):
-        raise AssertionError()
+    assert parent.digest == pins["payload_sha256"] and parent.payload.binding.index_id == pins["index_id"]
+    assert parent.payload.binding.pipeline_config_hash == pins["pipeline_config_hash"]
     global PARENT_NODE
     PARENT_NODE = ApprovalNode.from_verified(parent)
     if GATE is not None and owner is not None:
         GATE.node = ApprovalNode.from_verified(owner, PARENT_NODE)
     gate_check("parent_verify_pre")  # before the protected parent files are hashed and listed
     for name, digest in rec["files"].items():
-        if not (hashlib.sha256((pdir / name).read_bytes()).hexdigest() == digest):
-            raise AssertionError(f"parent checkpoint file {name} tampered")
-    if not ((pdir / "manifest.json").read_bytes() == (inputs / "corpus" / "sanitized-extended" / "manifest.json").read_bytes()):
-        raise AssertionError()
+        assert hashlib.sha256((pdir / name).read_bytes()).hexdigest() == digest, f"parent checkpoint file {name} tampered"
+    assert (pdir / "manifest.json").read_bytes() == (inputs / "corpus" / "sanitized-extended" / "manifest.json").read_bytes()
     subprocess.run(["pg_restore", "--list", str(pdir / "db.dump")], check=True, capture_output=True,
                    timeout=bounded("parent_restore_list", 300))
     gate_check("parent_restore_pre")  # before roles, database creation and pg_restore
@@ -273,65 +238,93 @@ def restore_parent(admin, migrator_pw, inputs, keys, ledger, expect, receipt, ow
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute(sql.SQL("CREATE DATABASE {} OWNER sl_migrator TEMPLATE template0").format(sql.Identifier(DB)))
         c.execute(sql.SQL("REVOKE CONNECT, TEMPORARY ON DATABASE {} FROM PUBLIC").format(sql.Identifier(DB)))
+    ev["step"] = "parent_created"
+
+    def discard(state, step):
+        """Acceptance A-02: one cleanup path for the restored database; the receipt names the database and the result."""
+        if ev.get("discard") is None:
+            ev["state"], ev["discard_step"], ev["discard"] = state, step, drop_restored(admin)
+            ev["cleanup"] = {"database": DB, "result": ev["discard"], "step": step, "reader_opened": False}
 
     def post_restore(step):
         """A-02: every boundary after the restore drops the restored database on denial (or deadline) before re-raising."""
+        ev["step"] = step
         try:
             gate_check(step)
             bounded(step, 1)
         except (LedgerDenied, DeadlineExceeded):
-            ev["state"] = "DISCARDED_AUTHORITY_LAPSED"
-            ev["discard_step"] = step
-            ev["discard"] = drop_restored(admin)
+            discard("DISCARDED_AUTHORITY_LAPSED", step)
             raise
 
-    # bounded in-flight restore (RA-01): the restored database is used only if authority is re-verified afterwards
-    try:
-        subprocess.run(["pg_restore", "--exit-on-error", "-d", base.url_with(admin, dbname=DB), str(pdir / "db.dump")], check=True,
-                       capture_output=True, timeout=bounded("parent_restore", int(os.environ.get("RESTORE_TIMEOUT_S", "1800"))))
-    except subprocess.TimeoutExpired:
-        ev["state"], ev["discard_step"], ev["discard"] = "DISCARDED_RESTORE_TIMEOUT", "parent_restore", drop_restored(admin)
-        raise
-    post_restore("parent_restore_post")  # immediately after pg_restore, before ANALYZE, passwords or any reader
-    # SA-06 / TB-04: a restored database has no planner statistics; without ANALYZE the dense query plan differs from a
-    # fresh build (same results, different latency). Analyse before any timed query; recorded in db_state.
-    with psycopg.connect(base.url_with(admin, dbname=DB), autocommit=True) as c:
-        c.execute(sql.SQL("SET statement_timeout = {}").format(sql.Literal(f"{bounded('parent_analyze', 300)}s")))
-        c.execute("ANALYZE")
-    ev["analyzed_after_restore"] = True
-    post_restore("parent_analyze_post")
-    import secrets
-    pws = {k: secrets.token_hex(24) for k in rec["roles"]}
-    with psycopg.connect(admin, autocommit=True) as c:
-        for k, role in rec["roles"].items():
-            c.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(pws[k])))
-            c.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(DB), sql.Identifier(role)))
-    if not (set(rec["roles"]) == set(base.ROLE_KINDS)):
-        raise AssertionError()
-    urls = {k: base.url_with(admin, dbname=DB, user=r, password=pws[k]) for k, r in rec["roles"].items()}
-    migrator = base.url_with(admin, dbname=DB, user="sl_migrator", password=migrator_pw)
-    with psycopg.connect(migrator) as c:
-        env = c.execute("SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname = 'vector'").fetchone()
-        applied = [r[0] for r in c.execute("SELECT name FROM public.rag_schema_migrations ORDER BY name")]
-    if not (env[0].split()[0] == "17.12" and env[1] == "0.8.7" and [m[:4] for m in applied] == [f"000{i}" for i in range(1, 9)]):
-        raise AssertionError()
-    ev["live_ledger_applied"] = base.apply_live_ledger(migrator, ledger)
-    post_restore("parent_reader_open")  # RA-01: live authority immediately before the first reader on the restored data
     from sarag.jobs.admission import AdmissionDenied
+    # Acceptance A-02: from CREATE DATABASE on, EVERY failure (deadline while computing a timeout, restore timeout or
+    # cancellation, ANALYZE statement timeout, SQL cancellation, reader timeout/denial, any other exception) goes through
+    # the same DROP before re-raising; nothing after a failure opens a reader.
     try:
-        reader_checks(urls, parent, pins, rec, ev, expect, pdir)
-    except (LedgerDenied, AdmissionDenied, DeadlineExceeded):  # A-02: a denial while the reader verifies also drops the DB
-        ev["state"], ev["discard_step"], ev["discard"] = "DISCARDED_AUTHORITY_LAPSED", "parent_reader", drop_restored(admin)
+        # bounded in-flight restore (RA-01): the restored database is used only if authority is re-verified afterwards
+        ev["step"] = "parent_restore"
+        try:
+            subprocess.run(["pg_restore", "--exit-on-error", "-d", base.url_with(admin, dbname=DB), str(pdir / "db.dump")],
+                           check=True, capture_output=True,
+                           timeout=bounded("parent_restore", int(os.environ.get("RESTORE_TIMEOUT_S", "1800"))))
+        except subprocess.TimeoutExpired:
+            discard("DISCARDED_RESTORE_TIMEOUT", "parent_restore")
+            raise
+        post_restore("parent_restore_post")  # immediately after pg_restore, before ANALYZE, passwords or any reader
+        # SA-06 / TB-04: a restored database has no planner statistics; without ANALYZE the dense query plan differs from a
+        # fresh build (same results, different latency). Analyse before any timed query; recorded in db_state.
+        ev["step"] = "parent_analyze"
+        with psycopg.connect(base.url_with(admin, dbname=DB), autocommit=True) as c:
+            sql_timeout(c, "parent_analyze", 300)
+            c.execute("ANALYZE")
+        ev["analyzed_after_restore"] = True
+        post_restore("parent_analyze_post")
+        import secrets
+        pws = {k: secrets.token_hex(24) for k in rec["roles"]}
+        ev["step"] = "parent_roles"
+        with psycopg.connect(admin, autocommit=True) as c:
+            sql_timeout(c, "parent_roles", 60)
+            for k, role in rec["roles"].items():
+                c.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(pws[k])))
+                c.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(DB), sql.Identifier(role)))
+        assert set(rec["roles"]) == set(base.ROLE_KINDS)
+        urls = {k: base.url_with(admin, dbname=DB, user=r, password=pws[k]) for k, r in rec["roles"].items()}
+        migrator = base.url_with(admin, dbname=DB, user="sl_migrator", password=migrator_pw)
+        ev["step"] = "parent_environment"
+        with psycopg.connect(migrator) as c:
+            sql_timeout(c, "parent_environment", 60)
+            env = c.execute("SELECT current_setting('server_version'), extversion FROM pg_extension WHERE extname = 'vector'").fetchone()
+            applied = [r[0] for r in c.execute("SELECT name FROM public.rag_schema_migrations ORDER BY name")]
+        assert env[0].split()[0] == "17.12" and env[1] == "0.8.7" and [m[:4] for m in applied] == [f"000{i}" for i in range(1, 9)]
+        ev["live_ledger_applied"] = base.apply_live_ledger(migrator, ledger)
+        post_restore("parent_reader_open")  # RA-01: live authority immediately before the first reader on the restored data
+        ev["step"] = "parent_reader"
+        try:
+            reader_checks(urls, parent, pins, rec, ev, expect, pdir)
+        except (LedgerDenied, AdmissionDenied, DeadlineExceeded):  # A-02: a denial while the reader verifies also drops the DB
+            discard("DISCARDED_AUTHORITY_LAPSED", "parent_reader")
+            raise
+    except BaseException as e:  # noqa: BLE001  acceptance A-02: any other failure after CREATE also drops before re-raising
+        discard("DISCARDED_DEADLINE" if isinstance(e, DeadlineExceeded) else "DISCARDED_FAILURE", ev.get("step", "parent_created"))
+        ev.setdefault("failure", type(e).__name__)
         raise
+    ev.pop("step", None)
     ev.update({"state": "RESTORED_VERIFIED", "approval_digest": parent.digest, "index": rec["index"],
                "parent_approval_live": "ALLOWED", "roles": rec["roles"], "environment": {"postgres": env[0], "pgvector": env[1]}})
     return urls, migrator, rec["roles"], {"postgres": env[0], "pgvector": env[1], "migrations": applied}, rec
+
+
+def sql_timeout(conn, step, cap):
+    """Acceptance A-02: a PostgreSQL statement timeout no larger than the remaining run budget (no statement starts with
+    no budget left: ``bounded`` raises DeadlineExceeded first)."""
+    conn.execute(sql.SQL("SET statement_timeout = {}").format(sql.Literal(f"{bounded(step, cap)}s")))
 
 
 def reader_checks(urls, parent, pins, rec, ev, expect, pdir):
     """The first reader on the restored parent: live approval, SA-03 document integrity, sealed index identity."""
     with connect(urls["reader"]) as conn:
         conn.execute("SET default_transaction_read_only=on")
+        sql_timeout(conn, "parent_reader_sql", 600)  # acceptance A-02: reader SQL bounded by the remaining budget
         source = RagRepository(conn) if GATE is None else FreshRevocationSource(
             RagRepository(conn), FreshnessGate(GATE.path, PARENT_NODE, max_staleness=GATE.max), "parent")
         ApprovalPolicy(parent, source=source, min_epoch=expect["epoch"]).assert_active()  # live ledger applied
@@ -343,20 +336,14 @@ def reader_checks(urls, parent, pins, rec, ev, expect, pdir):
                 legacy_policy=os.environ.get("LEGACY_INTEGRITY_POLICY")),
             **metadata_guard.verify_documents(conn, pins["index_id"], expected_docs)}
         r = PgIndexSearch(conn, pins["index_id"])
-        if not (r.state == "SEALED" and r.binding_sha256 == rec["index"]["binding_sha256"]):
-            raise AssertionError()
-        if not (r.member_digest == r.members_digest_now() == rec["index"]["member_digest"]):
-            raise AssertionError()
-        if not (r.content_digest == r.content_digest_now() == rec["index"]["content_digest"]):
-            raise AssertionError()
-        if not (index_identity(r.binding_sha256, r.member_digest) == rec["index"]["index_identity"]):
-            raise AssertionError()
-        if not (r.binding["pipeline_config_hash"] == pins["pipeline_config_hash"]):
-            raise AssertionError()
+        assert r.state == "SEALED" and r.binding_sha256 == rec["index"]["binding_sha256"]
+        assert r.member_digest == r.members_digest_now() == rec["index"]["member_digest"]
+        assert r.content_digest == r.content_digest_now() == rec["index"]["content_digest"]
+        assert index_identity(r.binding_sha256, r.member_digest) == rec["index"]["index_identity"]
+        assert r.binding["pipeline_config_hash"] == pins["pipeline_config_hash"]
         chunks = conn.execute("SELECT count(*) FROM rag.chunks c JOIN rag.index_members m USING(chunk_set_id) WHERE m.index_id=%s",
                               (pins["index_id"],)).fetchone()[0]
-    if not (chunks == rec["index"]["chunks"] == pins.get("chunks", chunks)):
-        raise AssertionError()
+    assert chunks == rec["index"]["chunks"] == pins.get("chunks", chunks)
 
 
 # ---------------------------------------------------------------- build + seal + independent read-back
@@ -381,15 +368,13 @@ def build(inputs, work, ctl, keys, urls, ledger, receipt, expect, parent_rec):
         if reuse:  # the restored document rows are frozen: this run must stage at the parent's raw location
             have = dict(writer.execute("SELECT document_id, raw_uri FROM rag.documents").fetchall())
             want = {d.document_id: raw.uri(d.raw_key) for d in manifest.documents}
-            if not (have == want):
-                raise AssertionError("parent raw_uri differs from this run's staging location")
+            assert have == want, "parent raw_uri differs from this run's staging location"
             ev["parent_raw_location"] = "MATCHED"
     ev["revocations_at_start"] = {"floor": floor, "revoked": sorted(revoked)}
     with connect(urls["approver"]) as approver:
         approval = approve_seal(approver, allowlist_bytes=ctl["envelope"], keys=keys, manifest_bytes=ctl["raw_manifest"],
                                 manifest_key=binding.manifest_key, config=config, index_id=binding.index_id, min_epoch=expect["epoch"])
-    if not (approval.recorded and approval.documents == len(catalog.bindings)):
-        raise AssertionError()
+    assert approval.recorded and approval.documents == len(catalog.bindings)
     timings, failures, new_vectors = {"embedding_milliseconds": []}, [], [0]
 
     def log(level, event, **fields):
@@ -409,22 +394,18 @@ def build(inputs, work, ctl, keys, urls, ledger, receipt, expect, parent_rec):
         if reuse:  # the parent's chunks and vectors only: any document embedding is a failure
             with patch.object(model, "embed_documents", side_effect=AssertionError("document embedding on parent reuse")) as emb:
                 run = run_elt(repo=repo, embedder=model, policy=policy, **kw)
-            if not (emb.call_count == 0):
-                raise AssertionError("parent reuse embedded documents")
+            assert emb.call_count == 0, "parent reuse embedded documents"
         else:
             run = run_elt(repo=repo, embedder=model, policy=policy, **kw)
     timings["total_elapsed_seconds"] = perf_counter() - started
     timings["process_cpu_seconds"] = process_time() - cpu
     timings["embed_stage_seconds_rounded"] = sum(timings.pop("embedding_milliseconds")) / 1000
     ev.update(run=asdict(run), failures=failures, new_document_vectors=new_vectors[0])
-    if not (run.status == "SUCCEEDED" and run.index_state == "SEALED"):
-        raise AssertionError("elt run")
+    assert run.status == "SUCCEEDED" and run.index_state == "SEALED", "elt run"
     n_docs = len(manifest.documents)
-    if not (run.counts["documents:indexed"] == n_docs):
-        raise AssertionError()
+    assert run.counts["documents:indexed"] == n_docs
     if reuse:
-        if not (run.counts["chunk:REUSED"] == run.counts["embed:REUSED"] == n_docs and new_vectors[0] == 0):
-            raise AssertionError()
+        assert run.counts["chunk:REUSED"] == run.counts["embed:REUSED"] == n_docs and new_vectors[0] == 0
     pkey = owner.payload.parsers["application/json"]
     ids, docs, chunk_lengths, token_lengths, scopes = set(), set(catalog.bindings), [], [], {"EXPLICIT": 0, "UNKNOWN": 0}
     count_tokens = config.retrieval.mode != "bm25"  # bm25 loads no model
@@ -432,58 +413,40 @@ def build(inputs, work, ctl, keys, urls, ledger, receipt, expect, parent_rec):
         conn.execute("SET default_transaction_read_only=on")
         ApprovalPolicy(owner, source=policy_source(RagRepository(conn), "reader_open"), min_epoch=expect["epoch"]).assert_active()
         reader = PgIndexSearch(conn, binding.index_id)
-        if not (reader.state == "SEALED" and reader.corpus_label == owner.payload.corpus_label):
-            raise AssertionError()
+        assert reader.state == "SEALED" and reader.corpus_label == owner.payload.corpus_label
         # SA-03: documents of the sealed index against the signed manifest, at the reader boundary
         ev["document_integrity"] = metadata_guard.verify_documents(
             conn, binding.index_id, metadata_guard.expected_from_manifest(ctl["raw_manifest"], binding.manifest_sha256))
-        if not (reader.binding_sha256 == approval.binding_sha256):
-            raise AssertionError()
-        if not (reader.binding["manifest_sha256"] == binding.manifest_sha256):
-            raise AssertionError()
-        if not (reader.binding["pipeline_config_hash"] == config.config_hash):
-            raise AssertionError()
-        if not (reader.binding["namespace"] == owner.payload.namespace):
-            raise AssertionError()
-        if not (reader.model_key == config.embedding.model_key and reader._dim == config.embedding.dimension):
-            raise AssertionError()
-        if not (reader.chunking_hash == config.chunking.config_hash):
-            raise AssertionError()
-        if not (reader.member_digest is not None and reader.member_digest == reader.members_digest_now()):
-            raise AssertionError()
-        if not (reader.content_digest is not None and reader.content_digest == reader.content_digest_now()):
-            raise AssertionError()
+        assert reader.binding_sha256 == approval.binding_sha256
+        assert reader.binding["manifest_sha256"] == binding.manifest_sha256
+        assert reader.binding["pipeline_config_hash"] == config.config_hash
+        assert reader.binding["namespace"] == owner.payload.namespace
+        assert reader.model_key == config.embedding.model_key and reader._dim == config.embedding.dimension
+        assert reader.chunking_hash == config.chunking.config_hash
+        assert reader.member_digest is not None and reader.member_digest == reader.members_digest_now()
+        assert reader.content_digest is not None and reader.content_digest == reader.content_digest_now()
         if reuse:  # same chunk sets and vectors as the parent index
-            if not (reader.member_digest == parent_rec["index"]["member_digest"]):
-                raise AssertionError()
-            if not (reader.content_digest == parent_rec["index"]["content_digest"]):
-                raise AssertionError()
+            assert reader.member_digest == parent_rec["index"]["member_digest"]
+            assert reader.content_digest == parent_rec["index"]["content_digest"]
         registry = {row[0]: row[1:] for row in conn.execute(
             "SELECT d.document_id,d.source_sha256,d.metadata,s.parser_key,m.added_run::text FROM rag.index_members m"
             " JOIN rag.chunk_sets s USING(chunk_set_id) JOIN rag.documents d USING(document_id) WHERE m.index_id=%s", (binding.index_id,))}
-        if not (set(registry) == docs and len(registry) == n_docs):
-            raise AssertionError()
+        assert set(registry) == docs and len(registry) == n_docs
         chunker = make_chunker(config.chunking)
         for doc in manifest.documents:
-            if not (registry[doc.document_id][:3] == (doc.sha256, doc.metadata.model_dump(mode="json", exclude_none=True), pkey)):
-                raise AssertionError()
+            assert registry[doc.document_id][:3] == (doc.sha256, doc.metadata.model_dump(mode="json", exclude_none=True), pkey)
             segments = parser.import_segments((work / "input" / doc.raw_key).read_bytes(), doc.document_id)
-            if not (json.loads(store.read(f"parsed/{doc.sha256}/{pkey}.json"))["segments"] == segments):
-                raise AssertionError()
+            assert json.loads(store.read(f"parsed/{doc.sha256}/{pkey}.json"))["segments"] == segments
             segs = read_segments(segments)
             chunks = chunker.chunk(doc.document_id, pkey, segs)
             expected = {c.chunk_id: c for c in chunks}
-            if not (expected and not ids.intersection(expected)):
-                raise AssertionError()
-            if not (reader.authorize(list(expected), [doc.document_id]) == (set(expected), {doc.document_id})):
-                raise AssertionError()
-            if not (reader.hydrate(list(expected)) == expected):
-                raise AssertionError()
+            assert expected and not ids.intersection(expected)
+            assert reader.authorize(list(expected), [doc.document_id]) == (set(expected), {doc.document_id})
+            assert reader.hydrate(list(expected)) == expected
             if config.chunking.strategy == "section_aware":
                 for c in chunks:
                     paths = {tuple(segs[a["block_ordinal"]].section_path) for a in c.locators}
-                    if not (len(paths) == 1):
-                        raise AssertionError("section-aware chunk crosses a section scope")
+                    assert len(paths) == 1, "section-aware chunk crosses a section scope"
                     scopes["UNKNOWN" if next(iter(paths))[0] == "section:UNKNOWN" else "EXPLICIT"] += 1
             ids.update(expected)
             chunk_lengths.extend(len(c.text) for c in chunks)
@@ -496,22 +459,16 @@ def build(inputs, work, ctl, keys, urls, ledger, receipt, expect, parent_rec):
             "SELECT e.chunk_id,vector_dims(e.embedding),vector_norm(e.embedding),e.embedding::text FROM rag.chunk_embeddings e"
             " JOIN rag.chunks c USING(chunk_id) JOIN rag.index_members m USING(chunk_set_id) WHERE m.index_id=%s AND e.model_key=%s"
             " ORDER BY e.chunk_id", (binding.index_id, reader.model_key)).fetchall()
-        if not (len(vectors) == len(ids) and {v[0] for v in vectors} == ids):
-            raise AssertionError()
+        assert len(vectors) == len(ids) and {v[0] for v in vectors} == ids
         dim = config.embedding.dimension
-        if not (all(n == dim and math.isfinite(norm) and abs(norm - 1) < 1e-6 for _, n, norm, _ in vectors)):
-            raise AssertionError()
+        assert all(n == dim and math.isfinite(norm) and abs(norm - 1) < 1e-6 for _, n, norm, _ in vectors)
         if expect["expected_chunks"] is not None:
-            if not (len(ids) == expect["expected_chunks"]):
-                raise AssertionError("chunk count differs from the local official run")
+            assert len(ids) == expect["expected_chunks"], "chunk count differs from the local official run"
         if not reuse:
             inner = model._inner
-            if not (inner is not None and inner._model.device.type == "cpu"):
-                raise AssertionError()
-            if not (new_vectors[0] == len(ids) == inner.embedded_inputs):
-                raise AssertionError()
-            if not (inner.truncated_inputs == sum(n > config.embedding.max_seq_length for n in token_lengths)):
-                raise AssertionError()
+            assert inner is not None and inner._model.device.type == "cpu"
+            assert new_vectors[0] == len(ids) == inner.embedded_inputs
+            assert inner.truncated_inputs == sum(n > config.embedding.max_seq_length for n in token_lengths)
             with (work / "chunk_vectors.jsonl").open("w", encoding="utf-8") as out:
                 for cid, _, norm, text in vectors:
                     out.write(json.dumps({"chunk_id": cid, "norm": norm, "embedding": json.loads(text)}) + "\n")
@@ -543,13 +500,10 @@ def model_runtime(model, spec):
     out = {"dtype": dtype, "device": st.device.type, "batch_size": model._inner._batch_size, "max_seq_length": st.max_seq_length,
            "torch_threads": torch.get_num_threads(), "pooling_mode": pooling}
     if spec["model"]["model_id"].startswith("Qwen/"):
-        if not (dtype == "torch.bfloat16" and pooling == "lasttoken"):
-            raise AssertionError("E004Q must run bf16 last-token like local")
+        assert dtype == "torch.bfloat16" and pooling == "lasttoken", "E004Q must run bf16 last-token like local"
     else:
-        if not (dtype == "torch.float32"):
-            raise AssertionError()
-    if not (model._inner._batch_size == 4 and st.max_seq_length == 512):
-        raise AssertionError()
+        assert dtype == "torch.float32"
+    assert model._inner._batch_size == 4 and st.max_seq_length == 512
     return out
 
 
@@ -558,27 +512,22 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
     """``scorer`` (E041R): the cross-encoder; the dense top-50 stays the control and the same 50 chunk IDs are reranked."""
     mode, rcfg = config.retrieval.mode, config.retrieval
     rows, errors = [], []
-    if not (scorer is None or mode == "dense"):
-        raise AssertionError("E041R reranks the dense candidates only")
+    assert scorer is None or mode == "dense", "E041R reranks the dense candidates only"
     start_cpu, start_wall, before = process_time(), perf_counter(), base.memory()
     with (work / "rankings.jsonl").open("xb") as out, connect(urls["reader"]) as conn:
         conn.execute("SET default_transaction_read_only=on")
         conn.execute("SET enable_indexscan=off")
         conn.execute("SET enable_bitmapscan=off")
         reader = PgIndexSearch(conn, record["index_id"], k1=rcfg.bm25_k1, b=rcfg.bm25_b)
-        if not (reader.state == "SEALED" and reader.members_digest_now() == reader.member_digest):
-            raise AssertionError()
-        if not (reader.content_digest_now() == reader.content_digest == record["content_digest"]):
-            raise AssertionError()
+        assert reader.state == "SEALED" and reader.members_digest_now() == reader.member_digest
+        assert reader.content_digest_now() == reader.content_digest == record["content_digest"]
         integrity = None if expected_docs is None else metadata_guard.verify_documents(conn, record["index_id"], expected_docs)
         db_profile = measurement.db_state(conn, origin=origin)
         doc_map = dict(conn.execute("SELECT c.chunk_id,c.document_id FROM rag.chunks c JOIN rag.index_members m USING(chunk_set_id)"
                                     " WHERE m.index_id=%s", (record["index_id"],)))
-        if not (len(doc_map) == record["chunks"]):
-            raise AssertionError()
+        assert len(doc_map) == record["chunks"]
         depth = min(rcfg.dense_k, len(doc_map))
-        if not ((rcfg.dense_k, rcfg.bm25_k, rcfg.rrf_k, rcfg.top_k) == (50, 50, 60, 10)):
-            raise AssertionError()
+        assert (rcfg.dense_k, rcfg.bm25_k, rcfg.rrf_k, rcfg.top_k) == (50, 50, 60, 10)
         policy = ApprovalPolicy(owner, source=policy_source(RagRepository(conn), "query"), min_epoch=expect["epoch"])
         policy.assert_active()
 
@@ -599,18 +548,14 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
             return vec, dense, lexical, fused, final
 
         def checked(ranked, exact):
-            if not (len({cid for cid, _ in ranked}) == len(ranked) and (len(ranked) == depth if exact else len(ranked) <= rcfg.dense_k)):
-                raise AssertionError()
-            if not (all(math.isfinite(s) and cid in doc_map for cid, s in ranked)):
-                raise AssertionError()
-            if not (all(a[1] >= b[1] for a, b in zip(ranked, ranked[1:]))):
-                raise AssertionError()
+            assert len({cid for cid, _ in ranked}) == len(ranked) and (len(ranked) == depth if exact else len(ranked) <= rcfg.dense_k)
+            assert all(math.isfinite(s) and cid in doc_map for cid, s in ranked)
+            assert all(a[1] >= b[1] for a, b in zip(ranked, ranked[1:]))
 
         for warm in base.WARMUPS:  # untimed
             r = search(warm, measurement.QueryClock())
             if mode != "bm25":
-                if not (len(r[1]) == depth):
-                    raise AssertionError()
+                assert len(r[1]) == depth
         qvec = (work / "query_vectors.jsonl").open("w", encoding="utf-8") if mode != "bm25" else None
         for q in queries:
             try:
@@ -628,8 +573,7 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
                 sources = {doc_map[c] for c in hits}
                 with clock.stage("authorize"):
                     granted = reader.authorize(sorted(hits), sorted(sources))
-                if not (granted == (hits, sources)):
-                    raise AssertionError()
+                assert granted == (hits, sources)
                 with clock.stage("policy_post"):
                     policy.assert_active()
                 treatment = None
@@ -664,13 +608,11 @@ def run_queries(work, urls, record, model, owner, config, queries, expect, expec
                        "chunk_top10": top[:rcfg.top_k], "union_chunk_depth": len(hits), "latency_ms": clock.record()}
                 if treatment is not None:
                     ranked = [{**r, "document_id": doc_map[r["chunk_id"]]} for r in treatment["chunk_top50"]]
-                    if not (reranked_membership_ok(top, ranked)):
-                        raise AssertionError()
+                    assert reranked_membership_ok(top, ranked)
                     row["control_latency_ms"] = control_latency
                     row["rerank"] = {"spec_sha256": RR.SPEC_SHA256, "chunk_top50": ranked, "chunk_top10": ranked[:rcfg.top_k],
                                      **{k: treatment[k] for k in ("membership_sha256", "pairs", "pairs_truncated", "ties", "timing")}}
-                if not (runtime_inputs.ranking_row_is_label_free(row)):
-                    raise AssertionError()
+                assert runtime_inputs.ranking_row_is_label_free(row)
                 if mode != "dense":
                     row["legs"] = {"dense": shape(dense, "cosine"), "lexical": shape(lexical, "score"), "fused": shape(fused, "score")}
                 if model is not None and mode != "bm25":
@@ -787,11 +729,9 @@ def main():
     args = ap.parse_args()
     if args.phase == "restore":
         return restore_main(args)
-    if not __debug__:
-        raise AssertionError()
+    assert __debug__
     admin = os.environ["E000_ADMIN_URL"]
-    if not (conninfo_to_dict(admin)["host"] == "127.0.0.1"):
-        raise AssertionError()
+    assert conninfo_to_dict(admin)["host"] == "127.0.0.1"
     eid, spec = args.exp, EXPERIMENTS[args.exp]
     receipt = {"status": "STARTED", "experiment": eid, "mode": args.mode, "harness": "b2-unified", "candidate": base.CANDIDATE,
                "structure_parser_blob": STRUCTURE_BLOB if spec["parser"] == "structure" else None,
@@ -808,8 +748,7 @@ def main():
         keys, trusted = base.load_trust(args.inputs, args.mode)
         receipt["trust_anchor_keys"] = trusted
         ledger = json.loads((args.inputs / "ledger.json").read_bytes())
-        if not (ledger.get("schema") == "sl26-revocation-ledger-v1"):
-            raise AssertionError()
+        assert ledger.get("schema") == "sl26-revocation-ledger-v1"
         receipt["live_ledger_entries"] = ledger["entries"]
         ctl = controls(args.inputs, args.mode, keys, expect, eid)
         receipt["controls"] = "VERIFIED"
@@ -849,8 +788,7 @@ def main():
         receipt["inference"] = run_queries(args.work, urls, receipt["index"], query_model, ctl["owner"], ctl["config"], queries, expect,
                                            expected_docs=expected_docs, origin="parent_restored" if parent_rec else "fresh",
                                            scorer=scorer)
-        if not (receipt["inference"]["status"] == "COMPLETED"):
-            raise AssertionError()
+        assert receipt["inference"]["status"] == "COMPLETED"
         receipt["model_runtime"] = model_runtime(query_model, spec)
         ck = args.work / "checkpoint"
         gate_check("checkpoint_export")
@@ -865,8 +803,7 @@ def main():
             with patch.object(base, "GoldJsonImporter", type(ctl["parser"])):
                 receipt["negatives"], neg_ok = base.negatives(args.inputs, keys, t, urls, admin, expect, receipt["index"],
                                                               ctl["config"], ck, receipt["checkpoint"], keys)
-            if not neg_ok:
-                raise AssertionError("negative suite")
+            assert neg_ok, "negative suite"
         receipt["status"] = "EXP_INFERENCE_COMPLETED"
     except Exception as error:  # failure receipt: type and location only
         tb = traceback.extract_tb(error.__traceback__)[-1]
@@ -894,15 +831,11 @@ def restore_main(args):
         expect = expectation(eid, args.mode, args.inputs)
         keys, trusted = base.load_trust(args.inputs, args.mode)
         ledger = json.loads((args.inputs / "ledger.json").read_bytes())
-        if not (ledger.get("schema") == "sl26-revocation-ledger-v1"):
-            raise AssertionError()
+        assert ledger.get("schema") == "sl26-revocation-ledger-v1"
         config = PipelineConfig.model_validate_json((args.inputs / "pipeline.json").read_bytes())
-        if not (config.config_hash == expect["pipeline_config_hash"] == rec["pipeline_config_hash"]):
-            raise AssertionError()
-        if not (rec["experiment"] == eid and rec["approval_digest"] == expect["payload_sha256"]):
-            raise AssertionError()
-        if not (rec["index"]["index_id"] == expect["index_id"] and rec["allowlist_id"] == expect["allowlist_id"]):
-            raise AssertionError()
+        assert config.config_hash == expect["pipeline_config_hash"] == rec["pipeline_config_hash"]
+        assert rec["experiment"] == eid and rec["approval_digest"] == expect["payload_sha256"]
+        assert rec["index"]["index_id"] == expect["index_id"] and rec["allowlist_id"] == expect["allowlist_id"]
         ev.update({"trust_anchor_keys": trusted, "live_ledger_entries": ledger["entries"]})
         with psycopg.connect(admin, autocommit=True) as c:
             import secrets

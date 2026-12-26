@@ -27,8 +27,7 @@ def selected():
     if not only:
         return dict(MODELS)
     unknown = set(only) - set(pins)
-    if unknown:
-        raise AssertionError(f"unpinned model requested: {sorted(unknown)}")
+    assert not unknown, f"unpinned model requested: {sorted(unknown)}"
     return {m: pins[m] for m in only}
 
 
@@ -52,8 +51,7 @@ def main(out, receipt):
     for model_id, pin in selected().items():
         rev = pin["revision"]
         info = api.model_info(model_id, revision=rev)
-        if not (info.sha == rev):
-            raise AssertionError(f"revision mismatch {model_id}")
+        assert info.sha == rev, f"revision mismatch {model_id}"
         license_ = (info.card_data or {}).get("license") if info.card_data else None
         tree = {f.path: f for f in api.list_repo_tree(model_id, recursive=True, revision=rev) if hasattr(f, "blob_id")}
         target = out / model_id / rev
