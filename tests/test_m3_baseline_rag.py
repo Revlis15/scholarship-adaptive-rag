@@ -236,8 +236,12 @@ def test_configured_generation_provider_is_explicit_and_uses_the_existing_port()
     paid = configured_generation_provider({**env, "SARAG_GENERATION_PROVIDER": "openai"})
     assert paid is not None and type(paid).__name__ == "OpenAIResponsesLLM"
     direct = OpenAICompatibleLLM(
-        base_url="https://api.openai.com/v1", model_id="gpt-6-luna", model_version="gpt-6-luna",
-        api_key="fake", provider="openai", transport=transport,
+        base_url="https://api.openai.com/v1",
+        model_id="gpt-6-luna",
+        model_version="gpt-6-luna",
+        api_key="fake",
+        provider="openai",
+        transport=transport,
     )
     assert direct.generate(_request()).text == "{}"
     assert seen[1].full_url == "https://api.openai.com/v1/chat/completions"
@@ -261,8 +265,12 @@ def test_provider_quota_is_reported_never_retried() -> None:
         raise urllib.error.HTTPError(request.full_url, 429, "quota", {}, io.BytesIO(b""))  # type: ignore[arg-type]
 
     llm = OpenAICompatibleLLM(
-        base_url=PROVIDERS["gemini"].endpoint, model_id="m", model_version="m", api_key="fake",
-        provider="gemini", transport=transport,
+        base_url=PROVIDERS["gemini"].endpoint,
+        model_id="m",
+        model_version="m",
+        api_key="fake",
+        provider="gemini",
+        transport=transport,
     )
     with pytest.raises(LLMQuotaError):
         llm.generate(_request())

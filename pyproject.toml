@@ -1,7 +1,7 @@
 [project]
 name = "scholarship-adaptive-rag"
 version = "0.1.0"
-description = "DATN 2026 Adaptive RAG - V3.1 P0 core (M0-M1: synthetic registry, parser, QA, chunking)"
+description = "ScholarLens: question answering on scholarships and exchange programmes, with the Adaptive RAG experiments of the 2026 thesis"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -45,6 +45,8 @@ packages = ["src/sarag"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests", "scripts"]
+# Frozen research code and as-run corpus scripts: kept byte for byte, never reformatted.
+extend-exclude = ["research", "scripts/product_corpus"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -53,6 +55,8 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 # SQL statements read better unbroken.
 "src/sarag/storage/postgres.py" = ["E501"]
+# Browser test: selectors and page expressions read better unbroken.
+"web/tests/v3_browser.py" = ["E501", "E731"]
 
 [tool.mypy]
 files = ["src"]

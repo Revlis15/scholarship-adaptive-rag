@@ -102,7 +102,7 @@ defining it, or (b) inconsistencies to resolve in a versioned V3.2 change log (D
   `UNVERIFIED_TABLE_STRUCTURE` is adjudicable, other CRITICALs need a new extraction.
   Every WARN finding must be covered by a permitted exclusion whatever the status, so a
   PASS cannot make an uncovered WARN indexable (review D565 B4).
-  `QAAssessment.allows_indexing` re-checks this. See `docs/review/PR2_REVIEW_D561_FOLLOWUP.md`.
+  `QAAssessment.allows_indexing` re-checks this. See `docs/review/PR2_REVIEW_D561_FOLLOWUP.md` in tag `v1.0.0-beta.4`.
 - **excluded_from_index (V32-07; review B2).** PC07 removes every block whose locator lies
   within the locator of a finding covered by an effective exclusion with
   `excluded_from_index=true`; a block that only partly overlaps such a locator is
