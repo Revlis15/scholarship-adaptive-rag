@@ -70,6 +70,7 @@ Không thể dựng lại đầy đủ sản phẩm chỉ từ repository này, 
 |---|---|
 | `uv` hoặc `npm` không tìm thấy | Cài rồi mở lại cửa sổ lệnh |
 | Lỗi đường dẫn quá dài khi clone | `git config --global core.longpaths true` |
+| `sarag ask-sandbox` báo `INTERNAL_ERROR` khi ghi kết quả ra file trên Windows | Đặt `$env:PYTHONUTF8 = '1'` trước khi chạy |
 | Cổng đang bận | `scripts/start-local.ps1 -Port 4410` |
 | API trả 404 cho `/api/v1/ask` | `SARAG_DEMO_ENABLED` đang tắt (mặc định) |
 | Chat trả 503 trong chế độ phát triển | `CHAT_PROVIDER` hoặc database chưa cấu hình; dùng `start-local.ps1` để xem luồng |

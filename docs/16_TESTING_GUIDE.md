@@ -17,7 +17,7 @@ pwsh scripts/verify-local.ps1 -Full    # thêm build và E2E
 | Hygiene | `uv run --no-sync python scripts/check_repo_hygiene.py` | – |
 | Nghiên cứu | `uv run --no-sync --with numpy==2.4.2 --with psutil==7.2.2 --with torch==2.15.0 python scripts/research_checks.py` | Tải PyTorch lần đầu. `test_stagec_scoring.py` có một kiểm tra bị bỏ qua vì `jsonschema` và file schema không có ở đây |
 | Kiểu web | `npm --prefix web run typecheck` | – |
-| Web | `npm --prefix web test` | – |
+| Web | `npm --prefix web test` | PostgreSQL thử cho 3 test |
 | Build | `npm --prefix web run build` | – |
 | E2E | `npm --prefix web run test:e2e` | Build xong; cổng 3211–3239 trống |
 | Trình duyệt | `python web/tests/v3_browser.py http://127.0.0.1:4402` | `start-local.ps1` đang chạy; Python Playwright |
@@ -26,7 +26,7 @@ Kết quả ghi trong quyển đồ án (Bảng 4.7): Python 867, web 309, E2E 7
 
 ## Test cần PostgreSQL
 
-92 test Python báo **skip** khi không có database. Skip không phải là đạt. Dùng một server **thử nghiệm riêng**, vì test tạo và xóa database, vai trò:
+92 test Python và 3 test web báo **skip** khi không có database. Skip không phải là đạt. Dùng một server **thử nghiệm riêng**, vì test tạo và xóa database, vai trò:
 
 ```powershell
 docker run --rm -d --name sl-test-pg -e POSTGRES_PASSWORD=localtest -p 127.0.0.1:55432:5432 pgvector/pgvector:pg17

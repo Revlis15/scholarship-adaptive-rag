@@ -44,6 +44,7 @@ JWT HS256, `iss=sarag-bff`, `aud=sarag-api`, sống 60 giây (`web/lib/assertion
 | HTTP | Mã | Nghĩa |
 |---|---|---|
 | 401 | `UNAUTHENTICATED` | Assertion thiếu, sai, hết hạn hoặc đã dùng |
+| 403 | `AUTH_DENIED` | Principal không có trong `SARAG_TESTERS` |
 | 403 | `DISPATCH_REQUIRED` | Không có giữ chỗ |
 | 409 | `GENERATION_MODE_MISMATCH` | Web và API cấu hình model khác nhau |
 | 409 | `DISPATCH_PAYLOAD_MISMATCH` | Body khác với bản đã ký |
@@ -52,7 +53,7 @@ JWT HS256, `iss=sarag-bff`, `aud=sarag-api`, sống 60 giây (`web/lib/assertion
 | 422 | `BUDGET_TOO_SMALL`, `INPUT_INVALID` | Phần giữ chỗ không đủ; dữ liệu sai |
 | 429 | `RATE_LIMITED`, `UPSTREAM_QUOTA_EXHAUSTED` | API nhận quá nhiều request; nhà cung cấp hết hạn mức |
 | 502 | `OUTPUT_SCHEMA_INVALID` | Model trả sai định dạng |
-| 503 | `REPLAY_STORE_UNAVAILABLE`, `MODEL_PROVIDER_ERROR` | Phụ thuộc không sẵn sàng |
+| 503 | `RETRIEVER_UNAVAILABLE`, `REPLAY_STORE_UNAVAILABLE`, `MODEL_PROVIDER_ERROR` | Phụ thuộc không sẵn sàng |
 | 504 | `UPSTREAM_TIMEOUT`, `DEADLINE_TOO_SHORT` | Hết thời gian |
 
 Trình duyệt không thấy trực tiếp các mã này. `mapAnswerFailure` trong `web/lib/chat/rag-provider.mjs` đổi chúng thành mã `PROVIDER_*`.

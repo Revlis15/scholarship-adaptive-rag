@@ -39,5 +39,7 @@ if ($Full) {
 $results | Format-Table -AutoSize | Out-Host
 $tests = Join-Path $logs 'pytest.log'
 Write-Host "pytest: $((Get-Content -LiteralPath $tests -Tail 1).Trim())"
+$web = Get-Content -LiteralPath (Join-Path $logs 'web-tests.log') | Where-Object { $_ -match '^# (pass|fail|skipped) ' }
+Write-Host "web-tests: $(($web -replace '^# ') -join ', ')"
 Write-Host "Logs: $logs"
 if ($results | Where-Object ExitCode -NE 0) { exit 1 }

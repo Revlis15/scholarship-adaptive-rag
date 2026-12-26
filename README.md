@@ -119,7 +119,7 @@ pwsh scripts/verify-local.ps1          # lint, kiểu, test Python và web
 pwsh scripts/verify-local.ps1 -Full    # thêm build và E2E
 ```
 
-92 test Python cần PostgreSQL thử và bị bỏ qua nếu chưa cấu hình. Xem [hướng dẫn kiểm thử](docs/16_TESTING_GUIDE.md).
+92 test Python và 3 test web cần PostgreSQL thử; chúng bị bỏ qua nếu chưa cấu hình. Xem [hướng dẫn kiểm thử](docs/16_TESTING_GUIDE.md).
 
 ## Đánh giá
 
