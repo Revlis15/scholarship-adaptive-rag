@@ -81,7 +81,7 @@ Chi tiết: [kiến trúc hệ thống](docs/02_SYSTEM_ARCHITECTURE.md).
 **Cần có:** Git, [uv](https://docs.astral.sh/uv/) (tự tải Python 3.12), Node.js 22, PowerShell 7. Không cần API key, tài khoản cloud, và không tốn phí.
 
 ```powershell
-git clone https://github.com/Revlis15/scholarship-adaptive-rag.git ScholarLens
+git clone --branch main https://github.com/Revlis15/scholarship-adaptive-rag.git ScholarLens
 cd ScholarLens
 pwsh scripts/setup.ps1
 pwsh scripts/start-local.ps1
