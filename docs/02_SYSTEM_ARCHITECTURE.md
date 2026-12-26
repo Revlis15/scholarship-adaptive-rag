@@ -42,16 +42,16 @@ Web có thể hiển thị danh mục khi API chưa bật. Mọi quyền đượ
 ## Năm quyết định thiết kế nên nhớ
 
 1. **Index niêm phong.** Owner ký danh sách nguồn; job dựng index; trigger trong database chặn sửa nội dung sau khi niêm phong. Xem `src/sarag/storage/migrations/0003_sealed_content_integrity.sql`.
-2. **Giữ chỗ hạn mức trước khi gọi model.** `reserveBudget` → `runReserved` → `settleBudget`. Lỗi hoặc timeout sau khi đã gửi được tính đủ phần đã giữ.
+2. **Giữ chỗ hạn mức trước khi gọi model.** `reserveBudget` → `runReserved` → `settleBudget`. Timeout hoặc lỗi không rõ được tính đủ phần đã giữ; nhà cung cấp từ chối trước khi sinh thì chỉ tính phần đầu vào.
 3. **Assertion dùng một lần.** Web ký HS256, sống 60 giây, gắn với hash của body và mã giữ chỗ. API tiêu thụ mã này trước khi gọi model, nên phát lại không sinh thêm chi phí.
 4. **Model chỉ được trích dẫn nhãn đã cấp.** `GroundedGenerator` từ chối đầu ra có nhãn không nằm trong context.
 5. **Kiểm quyền nguồn hai lần.** Trước khi gửi cho model và trước khi trả lời. Nguồn bị thu hồi giữa chừng thì câu trả lời không được trả ra.
 
 ## Thang thời gian chờ
 
-Model 20 s < web chờ API 55 s < assertion 60 s = request API 60 s < request web 90 s.
+Model 25 s < web chờ API 55 s < assertion 60 s = request API 60 s < request web 90 s.
 
-API chỉ cho model phần thời gian web còn chờ: thời điểm assertion hết hạn trừ 8 s. Còn dưới 3 s thì không gọi model.
+API chỉ cho model phần thời gian web còn chờ: thời điểm assertion hết hạn trừ 8 s. Còn dưới 3 s thì không gọi model. Trong 25 s đó, OpenAI được tối đa 17 s để còn 8 s cho Gemini.
 
 ## Hai database
 

@@ -5,7 +5,7 @@
 | Module | Vai trò |
 |---|---|
 | `stage_c/execution/stagec_gas.py` | Công thức GAS (Grounded Answer Score) |
-| `stage_c/design/stage_c_prompt.py`, `stage_c/prompt/grounded-v2.json` | Prompt sinh câu trả lời của mọi thí nghiệm từ Stage C |
+| `stage_c/design/stage_c_prompt.py`, `stage_c/prompt/grounded-v2.json` | Prompt sinh câu trả lời gốc (`grounded-v2`). G024, G024R và Adaptive dùng bản sửa quy tắc từ chối `grounded-v2-g024` |
 | `stage_c/execution/stagec_judge_packets.py`, `stagec_judge_schema.py` | Gói chấm mù và schema kết quả chấm |
 | `stage_c/execution_cpu/stagec_gen_cpu.py` | Sinh câu trả lời bằng vLLM trên CPU |
 | `stage_a/local_baseline/e000_metrics.py` | nDCG, Recall, MRR ở cấp tài liệu |
@@ -16,5 +16,5 @@
 **Cần biết khi đọc**
 
 - Thư mục ở đây được sắp lại theo Stage. Lúc chạy, các file nằm phẳng trong thư mục làm việc, nên một số script tính đường dẫn theo cấu trúc cũ và không chạy được nếu thiếu dữ liệu khóa.
-- Vài file `preprocessing/` còn đường dẫn tuyệt đối của máy đã chạy. Chúng được giữ để đúng với bản gốc.
-- Script vận hành cloud, sổ chi phí và công cụ đóng gói không có trong thư mục này.
+- Vài file (`preprocessing/`, `stage_a/`, `stage_c/`) còn đường dẫn tuyệt đối của máy đã chạy. Chúng được giữ để đúng với bản gốc.
+- Phần lớn script vận hành cloud, sổ chi phí và công cụ đóng gói không có trong thư mục này. `stage_a/cloud/b2_official_run.py` là bộ khởi chạy Cloud Run, chỉ để đọc.

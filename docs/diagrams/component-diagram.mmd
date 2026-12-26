@@ -16,8 +16,10 @@ flowchart TB
     jobs --> pipeline
     jobs --> adapters
     pipeline --> domain
+    pipeline --> adapters
     domain --> contracts[contracts]
     storage --> pipeline
     adapters --> domain
+    adapters --> jobs
   end
   chat -->|HTTPS| app

@@ -61,11 +61,14 @@ sequenceDiagram
 
 | Mã | Khi nào |
 |---|---|
-| 403 | Origin lạ; assertion sai; thiếu `rid`/`tok` (`DISPATCH_REQUIRED`) |
-| 409 | Assertion bị phát lại, body không khớp, chế độ model đã đổi |
+| 401 | Khách gửi `threadId` |
+| 403 | Origin lạ |
 | 422 | Câu hỏi quá dài, chương trình không tồn tại, phần giữ chỗ không đủ |
 | 429 | Hết lượt, đang có câu khác chạy, hết ngân sách |
-| 503, 504 | Database, API hoặc model không sẵn sàng; hết thời gian |
+| 502 | API từ chối assertion (`PROVIDER_AUTH`), model trả sai định dạng |
+| 503, 504 | Hệ thống đang đầy (`CAPACITY`), database hoặc API không sẵn sàng; hết thời gian |
+
+Đây là mã trình duyệt nhìn thấy. Mã riêng của API Python ở [tham chiếu API](12_API_REFERENCE.md).
 
 **Test:** `web/tests/phase8.test.mjs`, `web/tests/v12.e2e.test.mjs`, `tests/test_phase8_unified_answer.py`, `tests/test_phase9c_focused.py`.
 
@@ -111,4 +114,4 @@ flowchart LR
 
 ## F8. Xóa tài khoản
 
-`DELETE /api/account` → `deleteUser`. Khóa ngoại `ON DELETE CASCADE` xóa hội thoại và chương trình đã lưu. Bộ đếm hạn mức chỉ chứa hash có khóa, không chứa email hay IP.
+`DELETE /api/account` → `deleteUser`. Khóa ngoại `ON DELETE CASCADE` xóa hội thoại và chương trình đã lưu. Bộ đếm và bản ghi giữ chỗ hạn mức không bị xóa theo. Chúng không chứa email hay IP, nhưng với người đăng nhập vẫn còn mã tài khoản nội bộ (`u:<id>`, một UUID ngẫu nhiên).

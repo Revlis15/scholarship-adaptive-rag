@@ -2,3 +2,56 @@
 # The exact historical finding matches the placeholder plus the following rate-limit
 # variable on line 8. No rule, path, current/future credential, or other commit is exempt.
 ec09331309cd48cf25e651da07062b8a618d3d90:web/tests/r3.browser.mjs:generic-api-key:8
+
+# Adjudicated 26/12/2026, each value classified: 38 SHA-256 digests of tokenizer, parser and
+# evidence files, 4 Cloud Run revision names, 7 synthetic or variable-name strings in tests and
+# examples. Exact findings only: no rule, path or later commit is exempt.
+046ad9073a6b5ae48ca61bb066e0e1c420ab377d:research/experiment_scripts/preprocessing/pp_semantic_dup.py:generic-api-key:24
+046ad9073a6b5ae48ca61bb066e0e1c420ab377d:research/experiment_scripts/preprocessing/pp_semantic_dup.py:generic-api-key:26
+046ad9073a6b5ae48ca61bb066e0e1c420ab377d:research/experiment_scripts/stage_a/cloud/evaluate_b4.py:generic-api-key:64
+06eb4693ed566c9bf9ec360e7080e96da44f5a96:research/stage_c_cpu/evaluation/final_c/C00_TOKEN_ACCOUNTING.json:generic-api-key:68
+08968148a75ef2e351f788de02d1996ec80afdcc:research/stage_a_harness/reranker.py:generic-api-key:40
+08968148a75ef2e351f788de02d1996ec80afdcc:research/stage_a_harness/reranker.py:generic-api-key:41
+08968148a75ef2e351f788de02d1996ec80afdcc:research/stage_a_harness/reranker.py:generic-api-key:42
+09ba9825f3647bfb3a2b0374abd2baa5ad537424:docs/review/gcp_dev_deploy_evidence/ops01_gcp_b1_harness_post_cutover.log:generic-api-key:1
+09ba9825f3647bfb3a2b0374abd2baa5ad537424:docs/review/gcp_dev_deploy_evidence/ops01_gcp_b1_harness_post_cutover.log:generic-api-key:2
+09ba9825f3647bfb3a2b0374abd2baa5ad537424:docs/review/gcp_dev_deploy_evidence/ops01_gcp_b1_harness_pre_cutover.log:generic-api-key:1
+09ba9825f3647bfb3a2b0374abd2baa5ad537424:docs/review/gcp_dev_deploy_evidence/ops01_gcp_b1_harness_pre_cutover.log:generic-api-key:2
+37f5d2dbabe311c39c027bf6636829364cfdb604:research/stage_d/configs/D-C01.json:generic-api-key:132
+37f5d2dbabe311c39c027bf6636829364cfdb604:research/stage_d/configs/D-C01.json:generic-api-key:133
+37f5d2dbabe311c39c027bf6636829364cfdb604:research/stage_d/configs/D-C11.json:generic-api-key:132
+37f5d2dbabe311c39c027bf6636829364cfdb604:research/stage_d/configs/D-C11.json:generic-api-key:133
+37f5d2dbabe311c39c027bf6636829364cfdb604:research/stage_d/scripts/build_contexts.py:generic-api-key:19
+71cec0d700e87a30c0e212be49e9390251dbd3b4:.env.example:generic-api-key:41
+71cec0d700e87a30c0e212be49e9390251dbd3b4:tests/test_security_phase9c.py:generic-api-key:327
+71cec0d700e87a30c0e212be49e9390251dbd3b4:tests/test_security_phase9c.py:generic-api-key:738
+977d7cf13b6cdddfd688f6d5becfdf629dfb8ad2:research/stage_a_harness/ckpt.py:generic-api-key:39
+977d7cf13b6cdddfd688f6d5becfdf629dfb8ad2:research/stage_a_harness/exp_config.py:generic-api-key:23
+977d7cf13b6cdddfd688f6d5becfdf629dfb8ad2:research/stage_a_harness/exp_config.py:generic-api-key:24
+977d7cf13b6cdddfd688f6d5becfdf629dfb8ad2:research/stage_a_harness/models.py:generic-api-key:19
+977d7cf13b6cdddfd688f6d5becfdf629dfb8ad2:research/stage_a_harness/models.py:generic-api-key:20
+977d7cf13b6cdddfd688f6d5becfdf629dfb8ad2:research/stage_a_harness/models.py:generic-api-key:21
+99a0b6838f3635c436a61c08da774c9703c6886f:research/stage_c_cpu/evaluation/FREEZE_INTEGRITY.json:generic-api-key:205
+9e3934a27bdfedf4c8e35ff7d7aa5285d3696ec4:scripts/gcp/scholarlens-synthetic.ps1:generic-api-key:26
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G001.json:generic-api-key:132
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G001.json:generic-api-key:133
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G002.json:generic-api-key:132
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G002.json:generic-api-key:133
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G003.json:generic-api-key:132
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G003.json:generic-api-key:133
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G005.json:generic-api-key:132
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G005.json:generic-api-key:133
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G021.json:generic-api-key:132
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G021.json:generic-api-key:133
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G023.json:generic-api-key:132
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G023.json:generic-api-key:133
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G024.json:generic-api-key:132
+b4d4dab311a51a98a98494c83f32c2a04fed5e31:research/stage_e/configs/E-G024.json:generic-api-key:133
+bc57e844f1f6a80699ebebb3f735b4af252e9215:tests/test_phase9c_remediation.py:generic-api-key:759
+bc57e844f1f6a80699ebebb3f735b4af252e9215:tests/test_phase9c_remediation.py:generic-api-key:99
+bc57e844f1f6a80699ebebb3f735b4af252e9215:tests/test_security_phase9c.py:generic-api-key:355
+dea77e827ef7509e58e5bce830e7fa45128d4d75:docs/review/gcp_dev_deploy_evidence/p3_07_push.log:generic-api-key:3
+e3e33f12b6b6f44dee7d3fcda652f6091c1448da:docs/review/gcp_dev_deploy_evidence/ops01_gcp_f12_live_harness_pass.log:generic-api-key:1
+e3e33f12b6b6f44dee7d3fcda652f6091c1448da:docs/review/gcp_dev_deploy_evidence/ops01_gcp_f12_tag_harness_401.log:generic-api-key:1
+e3e33f12b6b6f44dee7d3fcda652f6091c1448da:docs/review/gcp_dev_deploy_evidence/ops01_gcp_f12_tag_harness_pass.log:generic-api-key:1
+e3e33f12b6b6f44dee7d3fcda652f6091c1448da:scripts/gcp/scholarlens-synthetic.ps1:generic-api-key:42

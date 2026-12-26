@@ -123,7 +123,7 @@ pwsh scripts/verify-local.ps1 -Full    # thêm build và E2E
 
 ## Đánh giá
 
-> **`PROVISIONAL_NOT_HUMAN_VALIDATED`.** Mọi điểm do hai model ngôn ngữ chấm. Không có đánh giá độc lập của người.
+> **`PROVISIONAL_NOT_HUMAN_VALIDATED`.** Mọi điểm trong bảng do hai model ngôn ngữ chấm. Không có đánh giá độc lập của người.
 
 **Câu hỏi:** chỉ rerank những câu mà bước tìm đầu còn lưỡng lự (Adaptive) có tốt hơn pipeline cố định không? Cấu hình được chọn trên 73 câu phát triển, rồi kiểm định một lần trên 66 câu giữ kín. GAS là tỷ lệ ý bắt buộc được trả lời đúng và có căn cứ (0–1).
 
@@ -167,7 +167,7 @@ Bằng chứng: [báo cáo đánh giá](research/stage_g/FINAL_EVALUATION_REPORT
 
 | Tag | Nội dung |
 |---|---|
-| `v1.0.0-thesis` | Bản mã nguồn đi cùng đồ án: sản phẩm beta.4, toàn bộ mã nghiên cứu, tài liệu |
+| `v1.0.0-thesis` | Mã nguồn đi cùng đồ án: sản phẩm beta.4, mã nghiên cứu chính, tài liệu. Script Stage A–C được đưa vào Git sau khi nộp quyển |
 | `v1.0.0-beta.4` | Bản sản phẩm đang triển khai |
 | `v1.0.0-beta.1` đến `beta.3` | Các bản trước |
 

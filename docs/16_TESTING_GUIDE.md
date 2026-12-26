@@ -15,11 +15,11 @@ pwsh scripts/verify-local.ps1 -Full    # thêm build và E2E
 | Kiểu Python | `uv run --no-sync python -m mypy` | – |
 | Python | `uv run --no-sync python -m pytest -q` | PostgreSQL thử cho 92 test |
 | Hygiene | `uv run --no-sync python scripts/check_repo_hygiene.py` | – |
-| Nghiên cứu | `uv run --no-sync --with numpy==2.4.2 --with psutil==7.2.2 --with torch==2.15.0 python scripts/research_checks.py` | Tải PyTorch lần đầu |
+| Nghiên cứu | `uv run --no-sync --with numpy==2.4.2 --with psutil==7.2.2 --with torch==2.15.0 python scripts/research_checks.py` | Tải PyTorch lần đầu. `test_stagec_scoring.py` có một kiểm tra bị bỏ qua vì `jsonschema` và file schema không có ở đây |
 | Kiểu web | `npm --prefix web run typecheck` | – |
 | Web | `npm --prefix web test` | – |
 | Build | `npm --prefix web run build` | – |
-| E2E | `npm --prefix web run test:e2e` | Build xong; cổng 3211–3237 trống |
+| E2E | `npm --prefix web run test:e2e` | Build xong; cổng 3211–3239 trống |
 | Trình duyệt | `python web/tests/v3_browser.py http://127.0.0.1:4402` | `start-local.ps1` đang chạy; Python Playwright |
 
 Kết quả ghi trong quyển đồ án (Bảng 4.7): Python 867, web 309, E2E 70, trình duyệt 138, khả năng tiếp cận 105. Test khả năng tiếp cận dùng axe và nằm trong hồ sơ nghiệm thu, không nằm trong repository.

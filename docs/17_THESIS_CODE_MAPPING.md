@@ -47,16 +47,19 @@
 | Mục | Mã | Dữ liệu tổng hợp | Kết quả |
 |---|---|---|---|
 | Bảng 5.2 Sản phẩm và thí nghiệm | [01](01_PROJECT_OVERVIEW.md) | – | Khớp |
-| Bảng 5.4 Biến thể chunk | `research/experiment_scripts/stage_a/`, `stage_b/` | `research/final_consolidation/docs/EXPERIMENT_MATRIX_FINAL.md` | Khớp |
+| Bảng 5.4 Biến thể chunk | `research/experiment_scripts/stage_a/`, `stage_b/`, `preprocessing/` | `research/final_consolidation/docs/EXPERIMENT_MATRIX_FINAL.md` | Có điều kiện: repository có chênh lệch, không có đủ giá trị tuyệt đối và số đoạn của biến thể tiền xử lý |
 | Bảng 5.5 Phương pháp truy hồi | `research/experiment_scripts/stage_a/local_baseline/e000_metrics.py` | như trên | Khớp |
-| Hình 5.2 Trọng số BM25 | `research/experiment_scripts/stage_b/br4_weighted_rrf.py` | như trên | Khớp |
+| Hình 5.2 Trọng số BM25 | `research/experiment_scripts/stage_b/br4_weighted_rrf.py` | như trên | Có điều kiện: báo cáo tổng hợp thiếu các trọng số 25, 40 và 75 % |
 | Bảng 5.6 Chất lượng trên Dev | `research/stage_e/scripts/analyze_e.py` | `research/final_consolidation/docs/EXPERIMENT_MATRIX_FINAL.md` | Khớp |
 | Hình 5.3 Rerank có chọn lọc | `research/stage_f/adaptive/pipeline.py` | `research/stage_f/FINAL_ADAPTIVE_POLICY.json` | Khớp |
 | Hình 5.4 Khoảng cách điểm | `research/stage_f/scripts/router.py` | `research/stage_f/F1_REPORT.md` | Khớp |
+| Bảng 5.7 Chiến lược rerank trên Dev | `research/stage_f/scripts/analyze_fg.py` | `research/stage_f/F1_REPORT.md` | Khớp |
 | Bảng 5.8 Bộ câu hỏi | – | `research/final_consolidation/docs/DATASET_AND_CORPUS_PROFILE.md` | Khớp; câu hỏi không công bố |
 | Bảng 5.9 GAS | `research/experiment_scripts/stage_c/execution/stagec_gas.py` | – | Khớp |
 | Bảng 5.10 H1–H3 | `research/stage_g/scripts/analyze_g.py`, `analyze_g3.py` | `research/stage_g/FINAL_EVALUATION_REPORT.md` | Khớp |
-| Bảng 5.12 Thời gian chuẩn bị prompt | `research/stage_f/scripts/rerank_latency.py`, `research/stage_g/scripts/` | `research/stage_g/LATENCY_POOLED.json` | Khớp |
+| Hình 5.6, 5.7 GAS và chênh lệch trên tập giữ kín | `research/stage_g/scripts/analyze_g3.py` | `research/stage_g/FINAL_EVALUATION_REPORT.md` | Khớp |
+| Bảng 5.11 Loại lỗi | như trên | như trên | Khớp |
+| Bảng 5.12 Thời gian chuẩn bị prompt | `research/stage_f/adaptive/pipeline.py` `Pipeline.prepare`, `research/stage_f/adaptive/online.py` | `research/stage_g/LATENCY_POOLED.json` | Khớp |
 
 "Khớp" ở Chương 5 nghĩa là mã, cấu hình và số liệu tổng hợp nhất quán với quyển. Phép đo **không** được chạy lại.
 

@@ -6,14 +6,14 @@ Trạng thái: đã hoàn thành, `PROVISIONAL_NOT_HUMAN_VALIDATED`. Mã và bá
 
 | Thư mục | Stage | Nội dung | Mục trong quyển đồ án |
 |---|---|---|---|
-| `experiment_scripts/stage_a/` | A | Chạy và đánh giá thí nghiệm embedding, chunking, BM25, RRF | 5.4 |
-| `stage_a_harness/` | A, B | Runtime có kiểm soát trên cloud, reranker, chunk theo token | 5.3, 5.4 |
-| `experiment_scripts/stage_b/` | B | Phân tích độ sâu rerank, weighted RRF, chunk 512 token | 5.4 |
-| `experiment_scripts/preprocessing/` | B | Các biến thể tiền xử lý văn bản | 5.4 |
-| `experiment_scripts/stage_c/`, `stage_c_cpu/` | C | Chọn model sinh, prompt, GAS, gói chấm điểm mù | 5.2, 5.4 |
-| `stage_d/`, `stage_e/` | D, E | Chọn context và cấu hình cố định tốt nhất (G024) | 5.4 |
+| `experiment_scripts/stage_a/` | A | Chạy và đánh giá thí nghiệm embedding, chunking, BM25, RRF | 5.2, 5.3 |
+| `stage_a_harness/` | A, B | Runtime có kiểm soát trên cloud, reranker, chunk theo token | 5.2, 5.4 |
+| `experiment_scripts/stage_b/` | B | Phân tích độ sâu rerank, weighted RRF, chunk 512 token | 5.2–5.4 |
+| `experiment_scripts/preprocessing/` | B | Các biến thể tiền xử lý văn bản | 5.2 |
+| `experiment_scripts/stage_c/`, `stage_c_cpu/` | C | Chọn model sinh, prompt, GAS, gói chấm điểm mù | 5.6.2, 5.6.3 |
+| `stage_d/`, `stage_e/` | D, E | Chọn context và cấu hình cố định tốt nhất (G024) | 5.3, 5.5 |
 | `stage_e_f_preparation/` | E, F | Ước lượng khối lượng trước khi chạy | |
-| `stage_f/` | F | Chính sách Adaptive, pipeline và phân tích trên Dev | 5.5 |
+| `stage_f/` | F | Chính sách Adaptive, pipeline và phân tích trên Dev | 5.4 |
 | `stage_g/` | G | Đánh giá trên 66 câu giữ kín, kiểm định H1–H3 | 5.6 |
 | `final_consolidation/` | tất cả | Bảng, hình và báo cáo tổng hợp cuối cùng | 5, 6 |
 

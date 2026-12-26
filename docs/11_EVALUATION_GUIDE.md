@@ -31,6 +31,19 @@ Số liệu từng thí nghiệm: [ma trận thí nghiệm](../research/final_co
 
 Thời gian dừng ở lúc có prompt; **không** gồm sinh câu trả lời, nên không phải độ trễ đầu cuối.
 
+## Ba giả thuyết
+
+| Giả thuyết | Chênh lệch GAS (Sonnet, CI 95 %) | Kết luận |
+|---|---|---|
+| H1: Adaptive tốt hơn G024 | +0,068 [+0,011; +0,134], p Holm 0,086 | Chưa xác lập |
+| H2: G024 tốt hơn C00 | −0,004 [−0,044; +0,043], p Holm 0,908 | Chưa xác lập |
+| H3: Adaptive kém G024R không quá 0,05 | −0,003, cận dưới một phía −0,071 | Chưa xác lập |
+
+Hai điều cần nêu cùng H1:
+
+- Tính theo cụm câu chung nguồn, khoảng tin cậy là [−0,009; +0,165], chứa 0.
+- Phần lớn chênh lệch đến từ Validation (+0,133). Trên Test chỉ +0,013 [−0,006; +0,039].
+
 ## Cách chấm
 
 - Hai judge chấm độc lập: Claude Sonnet (chính), GPT-6 Luna (thứ hai, trung vị ba lượt ở Stage G). GPT Sol là judge thứ hai đến đầu Stage F rồi được thay. Không gộp điểm Luna và Sol.

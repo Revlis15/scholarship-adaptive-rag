@@ -48,7 +48,7 @@ Toàn bộ `web/app/api/**/route.ts` chạy ở server. Chúng kiểm Origin, ph
 
 ## Dữ liệu Khám phá
 
-`web/content/hust_r3/data.json` là ảnh chụp 30 chương trình, 33 kỳ, 68 nguồn. `web/publication/PUBLICATION_MANIFEST.json` liệt kê từng trường được owner duyệt. Cổng này kiểm ở lúc build (`web/scripts/check-r3-metadata.mjs`) và lúc chạy.
+`web/content/hust_r3/data.json` là ảnh chụp metadata: 32 chương trình, 35 kỳ, 86 tài liệu. `web/publication/PUBLICATION_MANIFEST.json` liệt kê từng trường được owner duyệt. Người dùng chỉ thấy phần đã duyệt: 30 chương trình, 33 kỳ, 68 nguồn. Cổng này kiểm ở lúc build (`web/scripts/check-r3-metadata.mjs`) và lúc chạy.
 
 ## Giao diện và khả năng tiếp cận
 

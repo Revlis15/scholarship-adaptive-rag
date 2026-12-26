@@ -202,13 +202,13 @@ Vào: request của trình duyệt. Ra: JSON.
 
 | File | Ưu tiên | Dòng | Việc làm | Hàm, lớp chính | Dùng | Được dùng bởi | Test |
 |---|---|---:|---|---|---|---|---|
-| `account/route.ts` | P2 | 33 | DELETE: xóa tài khoản và toàn bộ dữ liệu | `DELETE` | `lib/auth.ts`, `lib/server/api.ts`, `lib/server/db.ts` | – | – |
+| `account/route.ts` | P2 | 33 | DELETE: xóa tài khoản và toàn bộ dữ liệu | `DELETE` | `lib/auth.ts`, `lib/server/api.ts`, `lib/server/db.ts` +1 | – | – |
 | `auth/[...nextauth]/route.ts` | P2 | 5 | Route của NextAuth | – | `lib/auth.ts` | – | – |
-| `chat/route.ts` | P0 | 230 | POST: chuỗi kiểm tra, giữ hạn mức, gọi provider, lưu hội thoại | `POST` | `lib/auth.ts`, `lib/r3/snapshot.ts`, `lib/server/api.ts` +1 | – | – |
+| `chat/route.ts` | P0 | 230 | POST: chuỗi kiểm tra, giữ hạn mức, gọi provider, lưu hội thoại | `POST` | `lib/auth.ts`, `lib/chat/answer-provenance.mjs`, `lib/chat/guest-ref.mjs` +13 | – | – |
 | `health/route.ts` | P3 | 11 | GET: báo tiến trình web còn sống | `GET` | – | – | – |
-| `saved/route.ts` | P2 | 66 | GET, POST, DELETE: chương trình đã lưu | `GET`, `POST`, `DELETE` | `lib/auth.ts`, `lib/r3/snapshot.ts`, `lib/server/api.ts` +1 | – | – |
-| `threads/[id]/route.ts` | P2 | 74 | GET, DELETE: một hội thoại; kiểm lại nguồn trước khi trả | `GET`, `DELETE` | `lib/auth.ts`, `lib/server/api.ts`, `lib/server/db.ts` | – | – |
-| `threads/route.ts` | P2 | 37 | GET, DELETE: danh sách hội thoại | `GET`, `DELETE` | `lib/auth.ts`, `lib/server/api.ts`, `lib/server/db.ts` | – | – |
+| `saved/route.ts` | P2 | 66 | GET, POST, DELETE: chương trình đã lưu | `GET`, `POST`, `DELETE` | `lib/auth.ts`, `lib/r3/snapshot.ts`, `lib/server/api.ts` +2 | – | – |
+| `threads/[id]/route.ts` | P2 | 74 | GET, DELETE: một hội thoại; kiểm lại nguồn trước khi trả | `GET`, `DELETE` | `lib/auth.ts`, `lib/chat/answer-provenance.mjs`, `lib/chat/rag-provider.mjs` +3 | – | – |
+| `threads/route.ts` | P2 | 37 | GET, DELETE: danh sách hội thoại | `GET`, `DELETE` | `lib/auth.ts`, `lib/server/api.ts`, `lib/server/db.ts` +1 | – | – |
 
 ### `web/app/`: Trang và component
 
@@ -219,16 +219,16 @@ Vào: snapshot, phiên. Ra: giao diện.
 | `admin.css` | P3 | 200 | CSS của màn hình quản trị chỉ đọc | – | – | – | – |
 | `globals.css` | P2 | 315 | CSS chung: màu, chữ, bố cục | – | – | – | – |
 | `layout.tsx` | P2 | 36 | Khung HTML chung và metadata trang | `RootLayout` | – | – | – |
-| `page.tsx` | P0 | 60 | Trang chính: đọc phiên, lọc dữ liệu công khai, dựng `R3App` | `Home` | `app/r3/App.tsx`, `lib/auth.ts`, `lib/r3/content.ts` +3 | – | – |
+| `page.tsx` | P0 | 60 | Trang chính: đọc phiên, lọc dữ liệu công khai, dựng `R3App` | `Home` | `app/r3/App.tsx`, `lib/auth.ts`, `lib/chat/provider.mjs` +5 | – | – |
 | `privacy/page.tsx` | P2 | 134 | Trang chính sách dữ liệu | `PrivacyPage` | `app/r3/Legal.tsx` | – | – |
 | `r3/Admin.tsx` | P3 | 367 | Màn hình quản trị chỉ đọc | `Sources`, `SourceDetail`, `Approval`, `Builds`, `AdminNav` | `app/r3/App.tsx`, `app/r3/ui.tsx`, `lib/r3/model.ts` | `app/r3/App.tsx` | – |
 | `r3/App.tsx` | P0 | 125 | Component gốc phía trình duyệt; nối controller với React | `R3App` | `app/r3/Admin.tsx`, `app/r3/Chat.tsx`, `app/r3/Dialogs.tsx` +5 | `app/page.tsx`, `app/r3/Admin.tsx`, `app/r3/Shell.tsx` +1 | – |
-| `r3/Chat.tsx` | P0 | 473 | Màn hình hỏi đáp và câu trả lời có trích dẫn | `Chat` | `app/r3/controller.ts`, `app/r3/ui.tsx`, `lib/r3/model.ts` | `app/r3/App.tsx` | – |
-| `r3/Dialogs.tsx` | P1 | 229 | Ngăn nguồn và các hộp thoại | `Drawer`, `Help` | `app/r3/controller.ts`, `app/r3/ui.tsx`, `lib/r3/model.ts` | `app/r3/App.tsx` | – |
-| `r3/Learner.tsx` | P1 | 239 | Khám phá, chi tiết chương trình, danh sách đã lưu | `Explore`, `Detail`, `fold` | `app/r3/ui.tsx`, `lib/r3/model.ts` | `app/r3/App.tsx` | – |
+| `r3/Chat.tsx` | P0 | 473 | Màn hình hỏi đáp và câu trả lời có trích dẫn | `Chat` | `app/r3/controller.ts`, `app/r3/ui.tsx`, `lib/chat/provenance.mjs` +5 | `app/r3/App.tsx` | – |
+| `r3/Dialogs.tsx` | P1 | 229 | Ngăn nguồn và các hộp thoại | `Drawer`, `Help` | `app/r3/controller.ts`, `app/r3/ui.tsx`, `lib/r3/evidence.mjs` +1 | `app/r3/App.tsx` | – |
+| `r3/Learner.tsx` | P1 | 239 | Khám phá, chi tiết chương trình, danh sách đã lưu | `Explore`, `Detail`, `fold` | `app/r3/ui.tsx`, `lib/r3/deadline.mjs`, `lib/r3/model.ts` | `app/r3/App.tsx` | – |
 | `r3/Legal.tsx` | P3 | 43 | Khung chung của hai trang pháp lý | `ContactText`, `LegalPage` | – | `app/privacy/page.tsx`, `app/terms/page.tsx` | – |
 | `r3/Shell.tsx` | P1 | 117 | Khung giao diện: thanh bên, menu, thanh trên | `TopBar`, `Sidebar` | `app/r3/App.tsx`, `app/r3/ui.tsx`, `lib/r3/model.ts` | `app/r3/App.tsx` | – |
-| `r3/controller.ts` | P0 | 720 | Trạng thái phiên, định tuyến theo hash, xử lý sự kiện, gọi API | `Controller` | `lib/r3/model.ts` | `app/r3/App.tsx`, `app/r3/Chat.tsx`, `app/r3/Dialogs.tsx` +1 | – |
+| `r3/controller.ts` | P0 | 720 | Trạng thái phiên, định tuyến theo hash, xử lý sự kiện, gọi API | `Controller` | `lib/chat/chat-client.mjs`, `lib/chat/provenance.mjs`, `lib/r3/evidence.mjs` +1 | `app/r3/App.tsx`, `app/r3/Chat.tsx`, `app/r3/Dialogs.tsx` +1 | – |
 | `r3/ui.tsx` | P2 | 67 | Thành phần giao diện nhỏ dùng chung | `Btn`, `Ic`, `Tag`, `TierTag`, `FilterSelect` | `app/r3/App.tsx`, `app/r3/controller.ts`, `lib/r3/model.ts` | `app/r3/Admin.tsx`, `app/r3/App.tsx`, `app/r3/Chat.tsx` +3 | – |
 | `terms/page.tsx` | P2 | 74 | Trang điều khoản | `TermsPage` | `app/r3/Legal.tsx` | – | – |
 
@@ -236,43 +236,43 @@ Vào: snapshot, phiên. Ra: giao diện.
 
 | File | Ưu tiên | Dòng | Việc làm | Hàm, lớp chính | Dùng | Được dùng bởi | Test |
 |---|---|---:|---|---|---|---|---|
-| `answer-provenance.mjs` | P1 | 185 | Lưu và kiểm danh sách nguồn của câu trả lời cũ | `dependenciesOf`, `storedDependencies`, `historyTurn`, `historyFor`, `fitRagHistory` | – | `lib/chat/guest-ref.mjs`, `lib/chat/rag-provider.mjs` | `tests/pda.test.mjs`, `tests/pfr.test.mjs` +2 |
-| `chat-client.mjs` | P1 | 96 | Trình duyệt gọi API và phân loại kết quả | `validGenAnswer`, `validRagChat`, `classifyChatResponse`, `guestHistory`, `sendChat` | `lib/chat/provenance.mjs`, `lib/r3/ask-client.mjs` | `lib/r3/model.ts` | `tests/ask-client.test.mjs`, `tests/pda.test.mjs` +4 |
-| `guest-ref.mjs` | P2 | 64 | Dấu niêm phong để khách hỏi nhiều lượt mà không lưu server | `signGuestRef`, `verifyGuestRef` | `lib/chat/answer-provenance.mjs` | `lib/chat/policy.mjs` | `tests/pda.test.mjs`, `tests/pfr.test.mjs` |
-| `policy.mjs` | P1 | 126 | Kiểm request chat, cắt lịch sử, dựng ngữ cảnh chương trình | `parseChatRequest`, `trimHistory`, `programmeContext`, `systemFor` | `lib/chat/guest-ref.mjs` | – | `tests/multi-llm.test.mjs`, `tests/pda.test.mjs` +6 |
+| `answer-provenance.mjs` | P1 | 185 | Lưu và kiểm danh sách nguồn của câu trả lời cũ | `dependenciesOf`, `storedDependencies`, `historyTurn`, `historyFor`, `fitRagHistory` | – | `app/api/chat/route.ts`, `app/api/threads/[id]/route.ts`, `lib/chat/guest-ref.mjs` +1 | `tests/pda.test.mjs`, `tests/pfr.test.mjs` +2 |
+| `chat-client.mjs` | P1 | 96 | Trình duyệt gọi API và phân loại kết quả | `validGenAnswer`, `validRagChat`, `classifyChatResponse`, `guestHistory`, `sendChat` | `lib/chat/provenance.mjs`, `lib/r3/ask-client.mjs` | `app/r3/controller.ts`, `lib/r3/model.ts` | `tests/ask-client.test.mjs`, `tests/pda.test.mjs` +4 |
+| `guest-ref.mjs` | P2 | 64 | Dấu niêm phong để khách hỏi nhiều lượt mà không lưu server | `signGuestRef`, `verifyGuestRef` | `lib/chat/answer-provenance.mjs` | `app/api/chat/route.ts`, `lib/chat/policy.mjs` | `tests/pda.test.mjs`, `tests/pfr.test.mjs` |
+| `policy.mjs` | P1 | 126 | Kiểm request chat, cắt lịch sử, dựng ngữ cảnh chương trình | `parseChatRequest`, `trimHistory`, `programmeContext`, `systemFor` | `lib/chat/guest-ref.mjs` | `app/api/chat/route.ts` | `tests/multi-llm.test.mjs`, `tests/pda.test.mjs` +6 |
 | `profile-provider.mjs` | P3 | 6 | Chỗ gắn provider giả lúc build | `profileProvider` | – | `lib/chat/provider.mjs` | – |
-| `provenance.mjs` | P2 | 32 | Nhãn bắt buộc theo từng provider | `labelsFor`, `provenanceMatches`, `provenanceOf` | – | `lib/chat/chat-client.mjs` | `tests/phase9c-remediation.test.mjs` |
+| `provenance.mjs` | P2 | 32 | Nhãn bắt buộc theo từng provider | `labelsFor`, `provenanceMatches`, `provenanceOf` | – | `app/api/chat/route.ts`, `app/r3/Chat.tsx`, `app/r3/controller.ts` +1 | `tests/phase9c-remediation.test.mjs` |
 | `provider-error.mjs` | P3 | 19 | Kiểu lỗi provider | `ProviderError` | – | `lib/chat/provider.mjs`, `lib/chat/rag-provider.mjs`, `lib/chat/synthetic-double.mjs` | `tests/d2-uat.test.mjs`, `tests/phase9c-remediation.test.mjs` |
-| `provider.mjs` | P2 | 232 | Chọn provider; gọi Gemini, OpenAI trực tiếp | `estimateOpenAICost`, `modelAllowed`, `mapGeminiError`, `createGeminiProvider`, `readGeminiResponse` | `lib/chat/profile-provider.mjs`, `lib/chat/provider-error.mjs`, `lib/chat/rag-provider.mjs` +1 | `scripts/gcp-llm-smoke.mjs` | `tests/multi-llm.test.mjs`, `tests/phase7.test.mjs` +4 |
-| `rag-provider.mjs` | P0 | 234 | Gọi API `/api/v1/answer` và kiểm kết quả trả về | `disclosedEnv`, `mapAnswerFailure`, `publicAnswer`, `createProvenanceCheck`, `createRagProvider` | `lib/assertion.mjs`, `lib/chat/answer-provenance.mjs`, `lib/chat/provider-error.mjs` +2 | `lib/chat/provider.mjs` | `tests/d2-uat.test.mjs`, `tests/pfr.test.mjs` +4 |
+| `provider.mjs` | P2 | 232 | Chọn provider; gọi Gemini, OpenAI trực tiếp | `estimateOpenAICost`, `modelAllowed`, `mapGeminiError`, `createGeminiProvider`, `readGeminiResponse` | `lib/chat/profile-provider.mjs`, `lib/chat/provider-error.mjs`, `lib/chat/rag-provider.mjs` +1 | `app/api/chat/route.ts`, `app/page.tsx`, `scripts/gcp-llm-smoke.mjs` | `tests/multi-llm.test.mjs`, `tests/phase7.test.mjs` +4 |
+| `rag-provider.mjs` | P0 | 234 | Gọi API `/api/v1/answer` và kiểm kết quả trả về | `disclosedEnv`, `mapAnswerFailure`, `publicAnswer`, `createProvenanceCheck`, `createRagProvider` | `lib/assertion.mjs`, `lib/chat/answer-provenance.mjs`, `lib/chat/provider-error.mjs` +2 | `app/api/chat/route.ts`, `app/api/threads/[id]/route.ts`, `lib/chat/provider.mjs` | `tests/d2-uat.test.mjs`, `tests/pfr.test.mjs` +4 |
 | `synthetic-double.mjs` | P3 | 67 | Provider giả của bản dữ liệu tổng hợp | `createSyntheticDouble` | `lib/chat/provider-error.mjs` | – | `tests/phase7.test.mjs` |
 
 ### `web/lib/server/`: Hạn mức, database, bảo mật
 
 | File | Ưu tiên | Dòng | Việc làm | Hàm, lớp chính | Dùng | Được dùng bởi | Test |
 |---|---|---:|---|---|---|---|---|
-| `api.ts` | P2 | 41 | Hàm chung của route: kiểm origin, đọc JSON, trả lỗi | `fail`, `storeUnavailable`, `ok`, `unauthenticated`, `originGuard` | – | `app/api/account/route.ts`, `app/api/chat/route.ts`, `app/api/saved/route.ts` +2 | – |
-| `body.mjs` | P3 | 28 | Đọc body có giới hạn byte | `readBounded` | – | `lib/server/egress.mjs` | `tests/phase9c-security.test.mjs` |
-| `client-identity.mjs` | P1 | 58 | Xác định địa chỉ khách có đáng tin hay không | `onNetlifyRuntime`, `identityMode`, `clientIdentity` | – | – | `tests/v12-security.test.mjs` |
+| `api.ts` | P2 | 41 | Hàm chung của route: kiểm origin, đọc JSON, trả lỗi | `fail`, `storeUnavailable`, `ok`, `unauthenticated`, `originGuard` | `lib/origin.mjs`, `lib/server/body.mjs` | `app/api/account/route.ts`, `app/api/chat/route.ts`, `app/api/saved/route.ts` +2 | – |
+| `body.mjs` | P3 | 28 | Đọc body có giới hạn byte | `readBounded` | – | `lib/server/api.ts`, `lib/server/egress.mjs` | `tests/phase9c-security.test.mjs` |
+| `client-identity.mjs` | P1 | 58 | Xác định địa chỉ khách có đáng tin hay không | `onNetlifyRuntime`, `identityMode`, `clientIdentity` | – | `app/api/chat/route.ts` | `tests/v12-security.test.mjs` |
 | `db.ts` | P2 | 38 | Pool PostgreSQL của web | `getDb` | – | `app/api/account/route.ts`, `app/api/chat/route.ts`, `app/api/saved/route.ts` +4 | – |
-| `dispatch.mjs` | P0 | 67 | Đường duy nhất từ giữ chỗ hạn mức đến lần gọi model | `runReserved` | `lib/server/ratelimit.mjs` | `scripts/gcp-llm-smoke.mjs` | `tests/v12-dispatch.test.mjs` |
+| `dispatch.mjs` | P0 | 67 | Đường duy nhất từ giữ chỗ hạn mức đến lần gọi model | `runReserved` | `lib/server/ratelimit.mjs` | `app/api/chat/route.ts`, `scripts/gcp-llm-smoke.mjs` | `tests/v12-dispatch.test.mjs` |
 | `egress.mjs` | P2 | 65 | Kênh HTTP ra ngoài của web | `EgressError`, `destinationAllowed`, `egressFetch`, `jsonOf` | `lib/server/body.mjs` | `lib/chat/provider.mjs`, `lib/chat/rag-provider.mjs`, `lib/server/gcp-id-token.mjs` | `tests/phase9c-remediation.test.mjs` |
 | `gcp-id-token.mjs` | P2 | 59 | Lấy ID token Cloud Run để gọi API riêng tư | `idTokenFor`, `backendIamHeaders`, `_clearIdTokenCache` | `lib/server/egress.mjs` | `lib/chat/rag-provider.mjs`, `scripts/gcp-llm-smoke.mjs`, `scripts/phase7-functional.mjs` | `tests/gcp.test.mjs`, `tests/phase9c-remediation.test.mjs` |
-| `ratelimit.mjs` | P0 | 355 | Giới hạn lượt, ngân sách token, slot đồng thời, quyết toán | `limitsFromEnv`, `subjectKey`, `dayOf`, `serverNow`, `geminiQuota` | – | `lib/server/dispatch.mjs`, `scripts/gcp-llm-smoke.mjs` | `tests/v12-dispatch.test.mjs`, `tests/v12-security.e2e.test.mjs` +4 |
+| `ratelimit.mjs` | P0 | 355 | Giới hạn lượt, ngân sách token, slot đồng thời, quyết toán | `limitsFromEnv`, `subjectKey`, `dayOf`, `serverNow`, `geminiQuota` | – | `app/api/chat/route.ts`, `lib/server/dispatch.mjs`, `scripts/gcp-llm-smoke.mjs` | `tests/v12-dispatch.test.mjs`, `tests/v12-security.e2e.test.mjs` +4 |
 | `signin.mjs` | P3 | 12 | Quy tắc email được đăng nhập | `maySignIn` | – | `lib/auth.ts` | `tests/legal.e2e.test.mjs`, `tests/v12-unit.test.mjs` |
-| `store.mjs` | P1 | 173 | SQL của tài khoản, hội thoại, chương trình đã lưu | `isUuid`, `upsertGoogleUser`, `findUser`, `deleteUser`, `listSaved` | – | `lib/auth.ts` | `tests/legal.e2e.test.mjs`, `tests/local-server.mjs` +5 |
+| `store.mjs` | P1 | 173 | SQL của tài khoản, hội thoại, chương trình đã lưu | `isUuid`, `upsertGoogleUser`, `findUser`, `deleteUser`, `listSaved` | – | `app/api/account/route.ts`, `app/api/chat/route.ts`, `app/api/saved/route.ts` +4 | `tests/legal.e2e.test.mjs`, `tests/local-server.mjs` +5 |
 
 ### `web/lib/r3/`: Dữ liệu Khám phá và hiển thị câu trả lời
 
 | File | Ưu tiên | Dòng | Việc làm | Hàm, lớp chính | Dùng | Được dùng bởi | Test |
 |---|---|---:|---|---|---|---|---|
-| `ask-client.mjs` | P1 | 183 | Kiểm cấu trúc câu trả lời trước khi hiển thị; đọc vị trí trích dẫn | `validApiAnswer`, `locatorText` | – | `lib/chat/chat-client.mjs`, `lib/r3/evidence.mjs`, `lib/r3/model.ts` | `tests/ask-client.test.mjs`, `tests/d2-evidence.test.mjs` +1 |
+| `ask-client.mjs` | P1 | 183 | Kiểm cấu trúc câu trả lời trước khi hiển thị; đọc vị trí trích dẫn | `validApiAnswer`, `locatorText` | – | `app/r3/Chat.tsx`, `lib/chat/chat-client.mjs`, `lib/r3/evidence.mjs` +1 | `tests/ask-client.test.mjs`, `tests/d2-evidence.test.mjs` +1 |
 | `content.ts` | P3 | 12 | Chọn bộ dữ liệu lúc build | – | – | `app/page.tsx`, `lib/r3/snapshot.ts` | – |
-| `deadline.mjs` | P1 | 195 | Quy tắc hiển thị hạn nộp dùng chung mọi màn hình | `todayIso`, `dateVi`, `isDeadlineQuestion`, `classifiedDates`, `deadlineDates` | – | – | `tests/d2-deadline.test.mjs`, `tests/d2-evidence.test.mjs` |
-| `evidence.mjs` | P1 | 146 | Cách trình bày đoạn trích, tên nguồn và ghi chú trích dẫn | `citationTitle`, `readableExcerpt`, `locationSummary`, `technicalLocators`, `supportedFacts` | `lib/r3/ask-client.mjs` | – | `tests/beta4.test.mjs`, `tests/d2-evidence.test.mjs` |
+| `deadline.mjs` | P1 | 195 | Quy tắc hiển thị hạn nộp dùng chung mọi màn hình | `todayIso`, `dateVi`, `isDeadlineQuestion`, `classifiedDates`, `deadlineDates` | – | `app/api/chat/route.ts`, `app/r3/Chat.tsx`, `app/r3/Learner.tsx` | `tests/d2-deadline.test.mjs`, `tests/d2-evidence.test.mjs` |
+| `evidence.mjs` | P1 | 146 | Cách trình bày đoạn trích, tên nguồn và ghi chú trích dẫn | `citationTitle`, `readableExcerpt`, `locationSummary`, `technicalLocators`, `supportedFacts` | `lib/r3/ask-client.mjs` | `app/api/chat/route.ts`, `app/r3/Chat.tsx`, `app/r3/Dialogs.tsx` +1 | `tests/beta4.test.mjs`, `tests/d2-evidence.test.mjs` |
 | `metadata.mjs` | P2 | 163 | Schema dữ liệu HUST và phép lọc theo người xem | `linkAuditOf`, `checkUrlPolicy`, `validateSnapshot`, `projectSnapshot`, `exportSnapshot` | `lib/r3/safe-url.mjs` | `lib/r3/snapshot.ts`, `scripts/check-r3-metadata.mjs`, `scripts/export-r3-metadata.mjs` +1 | `tests/emit-model.mjs`, `tests/metadata.test.mjs` +4 |
 | `model.ts` | P1 | 449 | Bảng tra chương trình, kỳ, nguồn; phân loại câu hỏi; phạm vi lượt hỏi | `dateText`, `textOrUnverified`, `citeArg`, `chatBackend`, `scopeStamp` | `lib/chat/chat-client.mjs`, `lib/r3/ask-client.mjs` | `app/page.tsx`, `app/r3/Admin.tsx`, `app/r3/App.tsx` +7 | – |
-| `premise.mjs` | P2 | 39 | Câu giải thích khi tiền đề của câu hỏi sai | `premiseLines` | – | – | `tests/pda.test.mjs` |
+| `premise.mjs` | P2 | 39 | Câu giải thích khi tiền đề của câu hỏi sai | `premiseLines` | – | `app/r3/Chat.tsx` | `tests/pda.test.mjs` |
 | `publication.mjs` | P1 | 170 | Cổng công bố: chỉ dữ liệu được owner duyệt mới ra ngoài | `validatePublication`, `publicProjection`, `publicationDecision`, `publicationEnforced` | – | `lib/r3/snapshot.ts`, `lib/r3/source-titles.mjs`, `scripts/check-r3-metadata.mjs` +2 | `tests/emit-model.mjs`, `tests/phase7.test.mjs` +4 |
 | `safe-url.mjs` | P2 | 24 | Chỉ cho liên kết công khai, sạch tham số truy cập | `publicLink` | – | `lib/r3/metadata.mjs` | `tests/safe-url.test.mjs` |
 | `snapshot.ts` | P1 | 56 | Nạp dữ liệu Khám phá phía server | `PublicationUnavailable`, `publicSnapshot`, `loadSnapshot`, `pendingSnapshot` | `lib/r3/content.ts`, `lib/r3/metadata.mjs`, `lib/r3/model.ts` +2 | `app/api/chat/route.ts`, `app/api/saved/route.ts`, `app/page.tsx` | – |
@@ -284,7 +284,7 @@ Vào: snapshot, phiên. Ra: giao diện.
 |---|---|---:|---|---|---|---|---|
 | `assertion.mjs` | P1 | 52 | Web ký assertion HS256 gửi API | `signAssertion`, `isInvited` | – | `lib/auth.ts`, `lib/chat/rag-provider.mjs`, `scripts/smoke-api.mjs` | `tests/assertion.test.mjs`, `tests/phase8.test.mjs` |
 | `auth.ts` | P1 | 110 | Cấu hình đăng nhập Google; tìm người dùng hiện tại | `currentViewer`, `isAdminPreview` | `lib/assertion.mjs`, `lib/server/db.ts`, `lib/server/signin.mjs` +1 | `app/api/account/route.ts`, `app/api/auth/[...nextauth]/route.ts`, `app/api/chat/route.ts` +4 | – |
-| `origin.mjs` | P1 | 49 | Kiểm Origin chống CSRF | `canonicalOrigin`, `checkSameOrigin` | – | – | `tests/origin.test.mjs` |
+| `origin.mjs` | P1 | 49 | Kiểm Origin chống CSRF | `canonicalOrigin`, `checkSameOrigin` | – | `lib/server/api.ts` | `tests/origin.test.mjs` |
 
 ### `web/netlify/`: Migration của web
 

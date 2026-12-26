@@ -23,7 +23,7 @@ Hai backend:
 
 `src/sarag/app/pg_rag.py`, phương thức `answer`:
 
-1. `_decide` gọi `resolve` và `check_premise` trong `product_scope.py`. Chương trình không tồn tại, tiền đề sai quốc gia hoặc sai kỳ thì dừng, không gọi model.
+1. `_decide` gọi `resolve` và `check_premise` trong `product_scope.py`. Chương trình không tồn tại, sai quốc gia hoặc sai loại chương trình thì dừng, không gọi model. Câu hỏi nêu sai năm chỉ tạo ghi chú `CYCLE_YEAR` hiện cùng câu trả lời; model vẫn được gọi.
 2. `_retrieve` chạy `Retriever` trên các tài liệu trong phạm vi, rồi `assemble_context_batch`.
 3. `_authorize` kiểm mọi đoạn và mọi nguồn của lịch sử còn được phép.
 4. `_fit_history` giữ các lượt cũ còn hợp lệ và đúng phạm vi.
@@ -41,7 +41,11 @@ Hai backend:
 | `app/llm_budget.py` | `PgSpendLedger` giữ trần USD, `FallbackLLM` chuyển Gemini |
 | `app/citation_support.py` | Chọn đoạn trích, gắn nhãn khi câu trả lời thiếu |
 
-Đầu ra không đúng schema hoặc trích nhãn không tồn tại bị từ chối với `OUTPUT_SCHEMA_INVALID`. Không có bước sửa đầu ra.
+Ba cách từ chối đầu ra của model, không có bước sửa:
+
+- JSON sai cấu trúc: lỗi 502 `OUTPUT_SCHEMA_INVALID`.
+- Câu trả lời không có nhãn: ABSTAIN, `UNCITED_ANSWER`.
+- Nhãn không có trong context, ví dụ `[E9]`: ABSTAIN, `INVALID_CITATION`.
 
 ## Bảo mật
 

@@ -56,9 +56,11 @@ File mẫu: [`.env.example`](../.env.example) cho API và job, [`web/.env.exampl
 |---|---|---|
 | Đăng nhập Google | OAuth client của bạn | `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 | Hội thoại, hạn mức | PostgreSQL | `SARAG_DATABASE_URL` |
-| Chat | API key của model. **OpenAI tính phí** | `CHAT_PROVIDER`, `SARAG_GENERATION_PROVIDER`, `OPENAI_ENABLED`, `OPENAI_API_KEY`, `GEMINI_API_KEY` |
-| Câu trả lời có nguồn | PostgreSQL + pgvector, index tự dựng, trọng số BGE-M3 | `SARAG_RAG_BACKEND`, `SARAG_RAG_DATABASE_URL`, `SARAG_RAG_INDEX_ID` |
-| Web gọi API | Khóa ngẫu nhiên chung | `SARAG_API_URL`, `SARAG_API_ASSERTION_KEY` |
+| Chat | API key của model. **OpenAI tính phí** | Web: `CHAT_PROVIDER=rag`, `SARAG_RAG_GENERATION_LABEL`. API: `SARAG_GENERATION_PROVIDER`, `OPENAI_ENABLED`, `OPENAI_MODEL`, `OPENAI_API_KEY`, `OPENAI_DAILY_USD_CAP`, `OPENAI_TOTAL_USD_CAP`, `GEMINI_API_KEY` |
+| Câu trả lời có nguồn | PostgreSQL + pgvector, index tự dựng, trọng số BGE-M3 | `SARAG_RAG_BACKEND=postgres`, `SARAG_RAG_DATABASE_URL`, `SARAG_RAG_INDEX_ID`, `SARAG_RAG_PIPELINE`, `SARAG_RAG_PUBLICATION_APPROVED_INDEX` |
+| Web gọi API | Khóa ngẫu nhiên chung | Web: `SARAG_API_URL`, `SARAG_API_ASSERTION_KEY`, `SARAG_RAG_PRINCIPAL`. API: `SARAG_DEMO_ENABLED=true`, cùng khóa, `SARAG_TESTERS` (chứa principal đó), `SARAG_REPLAY_DATABASE_URL` |
+
+Bộ giá trị đầy đủ đang dùng nằm trong `deploy/product/deploy_private.ps1`. Phần chat thật **chưa được dựng lại và kiểm** trên máy cục bộ trong đợt phát hành này.
 
 Không thể dựng lại đầy đủ sản phẩm chỉ từ repository này, vì tài liệu nguồn và index không được công bố.
 

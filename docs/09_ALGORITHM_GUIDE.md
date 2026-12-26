@@ -37,7 +37,7 @@ trả về k chunk điểm cao nhất
 
 **Bằng chứng.** nDCG@10 trên 73 câu Dev: BGE-M3 0,776; E5-small 0,602; BM25 0,574. Qwen3 Embedding 0,788, chênh +0,012 [−0,034; +0,060] so với BGE-M3.
 
-**Ưu:** hiểu diễn đạt khác từ, đa ngôn ngữ. **Nhược:** kém với mã số, tên riêng hiếm; cần chạy model.
+**Ưu:** nhận ra câu cùng nghĩa dù dùng từ khác; đa ngôn ngữ. **Nhược:** kém với mã số, tên riêng hiếm; cần chạy model.
 
 **Hỏi ở hội đồng:** *Vì sao chọn BGE-M3?* Tốt hơn rõ rệt hai lựa chọn đầu; Qwen3 không được chứng minh tốt hơn.
 
@@ -47,7 +47,7 @@ trả về k chunk điểm cao nhất
 
 | Lớp | Cách làm |
 |---|---|
-| `FixedSizeChunker` | Ghép khối liên tiếp đến 1.200 ký tự. **Sản phẩm** |
+| `FixedSizeChunker` | Nối các khối rồi cắt cửa sổ 1.200 ký tự, có thể cắt giữa từ. **Sản phẩm** |
 | `RecursiveChunker` | Cắt theo đoạn, dòng, câu, rồi khoảng trắng |
 | `SectionAwareChunker` | Không vượt ranh giới mục |
 
@@ -68,6 +68,8 @@ IDF(t) = ln(1 + (N − df + 0,5) / (df + 0,5))
 
 **Mã.** `src/sarag/pipeline/retrieval.py` `InMemoryLexicalIndex`; tách từ `src/sarag/domain/retrieval/tokenizer.py` `VietnameseTokenizer`. Sản phẩm có mã này nhưng cấu hình `mode: dense` không gọi tới.
 
+**Độ phức tạp.** O(|q| · n) cho mỗi câu, vì mã quét mọi chunk với từng từ của câu hỏi; cộng O(n log n) để xếp hạng.
+
 **Ưu:** rẻ, giải thích được. **Nhược:** không hiểu từ đồng nghĩa; thông báo dùng nhiều từ chung.
 
 ## 4. Reciprocal Rank Fusion
@@ -77,6 +79,8 @@ IDF(t) = ln(1 + (N − df + 0,5) / (df + 0,5))
 **Ví dụ.** Chunk đứng 1 ở dense, 3 ở BM25: 1/61 + 1/63 ≈ 0,0323.
 
 **Mã.** `src/sarag/pipeline/retrieval.py` `rrf`; trọng số `research/experiment_scripts/stage_b/br4_weighted_rrf.py` `wrrf`.
+
+**Độ phức tạp.** O(m log m) với m là số chunk trong các danh sách.
 
 **Bằng chứng.** Trộn đều làm nDCG@10 giảm 0,091 [−0,172; −0,012]. Không trọng số nào hơn dense. *Suy luận của tác giả, chưa kiểm riêng:* BM25 kém hơn nhiều nên kéo đoạn không phù hợp lên.
 
@@ -91,6 +95,8 @@ xếp theo điểm giảm dần; hòa thì theo hạng dense
 ```
 
 **Mã.** `research/stage_f/adaptive/pipeline.py` `rerank`; `research/stage_a_harness/reranker.py` `CrossEncoderScorer`. **Tham số:** 30 ứng viên, lô 4.
+
+**Độ phức tạp.** Mỗi câu hỏi chạy model cho 30 cặp, nên chi phí tăng tuyến tính theo số ứng viên và độ dài đoạn.
 
 **Bằng chứng.** Trên Dev +0,033 nDCG@10 [−0,023; +0,093]. Thời gian chuẩn bị prompt trên CPU: 15,81 s so với 0,13 s.
 
@@ -148,7 +154,9 @@ GAS(cấu hình) = trung bình trên các câu
 - `MRR@10`: 1/hạng của tài liệu liên quan nhất đầu tiên.
 - `nDCG@10 = DCG / IDCG`, `DCG = Σ mức / log2(hạng + 1)`, mức 0–3, dạng tuyến tính.
 
-**Ví dụ nDCG.** Hai tài liệu mức 3 và 1, kết quả xếp ngược: DCG = 1 + 3/1,585 = 2,893; IDCG = 3 + 1/1,585 = 3,631; nDCG = 0,797.
+Quyển đồ án (công thức 5.2) viết nDCG với mức nhị phân. Hai cách cho cùng kết quả, vì cả 165 phán quyết của bộ dữ liệu đều có mức 3 và hệ số chung triệt tiêu trong tỷ số.
+
+**Ví dụ nDCG** (minh họa công thức tổng quát, không lấy từ bộ dữ liệu). Hai tài liệu mức 3 và 1, kết quả xếp ngược: DCG = 1 + 3/1,585 = 2,893; IDCG = 3 + 1/1,585 = 3,631; nDCG = 0,797.
 
 ## 10. Kiểm định thống kê
 
@@ -162,18 +170,21 @@ GAS(cấu hình) = trung bình trên các câu
 
 `analyze_fg.py` ở `research/stage_f/scripts/`; `analyze_g.py`, `analyze_g3.py` và `luna3.py` ở `research/stage_g/scripts/`.
 
-**Vì sao H1 có khoảng tin cậy không chứa 0 mà vẫn "chưa xác lập"?** Quy tắc đặt trước đòi cả p Holm ≤ 0,05. p là 0,086, dựa trên 9 câu có điểm khác nhau.
+**Vì sao H1 có khoảng tin cậy không chứa 0 mà vẫn "chưa xác lập"?** Quy tắc đặt trước đòi cả p Holm ≤ 0,05. p là 0,086, dựa trên 9 câu có điểm khác nhau. Khi các câu chung nguồn được lấy cùng nhau, khoảng tin cậy là [−0,009; +0,165] và chứa 0.
 
 ## 11. Xác định phạm vi và tiền đề (sản phẩm)
 
-`src/sarag/app/product_scope.py`. `entities` tìm tên riêng hoặc viết tắt; từ xuất hiện ở hơn 25 % tài liệu (`GENERIC_SHARE`) bị coi là từ chung. `resolve` chọn tập tài liệu; `check_premise` so quốc gia, loại chương trình, năm và bậc học với danh mục. Quy tắc cố định, không học máy; có thể bỏ sót cách diễn đạt lạ.
+`src/sarag/app/product_scope.py`. `entities` tìm tên riêng hoặc viết tắt; từ xuất hiện ở hơn 25 % tài liệu (`GENERIC_SHARE`) bị coi là từ chung. `resolve` chọn tập tài liệu; Nhiều chương trình được nêu cùng lúc thì mỗi nhóm tài liệu được tìm riêng và kết quả xếp xen kẽ. `check_premise` so câu hỏi với danh mục: sai quốc gia hoặc loại chương trình thì dừng; lệch năm hoặc bậc học chỉ thêm ghi chú. Quy tắc cố định, không học máy; có thể bỏ sót cách diễn đạt lạ.
 
 ## 12. Giữ chỗ ngân sách (sản phẩm)
 
 ```text
 giữ chỗ = ước lượng token vào + token ra tối đa, trong một transaction
 đánh dấu DISPATCHED ngay trước khi gọi
-xong: tính đúng usage; không rõ usage hoặc lỗi: tính đủ phần đã giữ
+xong: tính đúng usage; không rõ usage thì tính đủ phần đã giữ
+API báo chưa gọi model: 0
+nhà cung cấp từ chối trước khi sinh: phần ước lượng đầu vào
+timeout hoặc lỗi khác: tính đủ phần đã giữ
 ```
 
 `web/lib/server/ratelimit.mjs` `reserveBudget`, `settleBudget`; `web/lib/server/dispatch.mjs` `runReserved`. Chi phí USD được giữ riêng ở API: `src/sarag/app/llm_budget.py` `PgSpendLedger`.

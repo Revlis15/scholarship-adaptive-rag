@@ -23,7 +23,7 @@
 
 ### 4. Khung giao diện
 - **Đọc:** `web/app/page.tsx` → `web/app/r3/App.tsx` → `web/app/r3/Shell.tsx`.
-- **Hàm chính:** `Page`, `R3App`, `Sidebar`.
+- **Hàm chính:** `Home`, `R3App`, `Sidebar`.
 - **Tự hỏi:** Dữ liệu nào được lọc ở server trước khi xuống trình duyệt?
 - **Kết quả:** thêm được một dòng chữ vào thanh bên và thấy nó.
 

@@ -158,7 +158,7 @@ $leaks = Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object {
 if ($leaks) { throw "credential patterns found: $($leaks.Path -join ', ')" }
 
 $profileText = if ($contentProfile -eq 'dev-synthetic') {
-  "Snapshot metadata HUST **không** có trong gói vì manifest công bố vẫn ở trạng thái ``PENDING_OWNER_PUBLICATION_APPROVAL``. " +
+  "Snapshot metadata HUST **không** có trong gói vì script được chạy không có ``-IncludeHustSnapshot``. " +
   "Gói dùng bộ dữ liệu thử nghiệm hư cấu ``web/content/dev_synthetic`` (DEV-SYNTHETIC-1). Hồ sơ này bị từ chối trong mọi bản build triển khai " +
   "(``web/scripts/content-profile.mjs``), nên publication gate không bị vượt qua.`n`n" +
   "- Build web: ``cd web; npm ci; `$env:SARAG_CONTENT_PROFILE='dev-synthetic'; npm run build`` (bash: ``SARAG_CONTENT_PROFILE=dev-synthetic npm run build``).`n" +
@@ -170,8 +170,7 @@ $notes = @(
   '## Biến đổi khi đóng gói', '',
   ($transforms | ForEach-Object { "- $_" }), '',
   "## Hồ sơ nội dung: ``$contentProfile``", '', $profileText, '',
-  '## Vận hành GCP', '',
-  '`scripts/gcp/*.ps1` đọc tài khoản, project và OAuth client ID từ `scripts/gcp/config.local.ps1` (xem `config.example.ps1`) hoặc biến môi trường. Tài liệu dùng placeholder `owner@example.com` và số project `000000000000`.'
+  'Tài liệu dùng placeholder `owner@example.com` và số project `000000000000`.'
 ) | ForEach-Object { $_ }
 Set-Content -LiteralPath (Join-Path $root 'SUBMISSION_NOTES.md') -Value $notes -Encoding utf8
 

@@ -19,8 +19,9 @@ Mọi giá trị dưới đây đều có trong `deploy/product/deploy_private.p
 | Identity của index | `6279fd4829f9471eb7ce05ef0e38a4053c3f41b4473edf023213b31fb6173eea` |
 | Index lịch sử (chỉ xác minh câu trả lời cũ) | `sl-product-hust-strict79-bgem3-v1`, 79 nguồn, 378 chunk, trong database `scholarlens`; identity `5f81f7edccf68cf6896dc6ec9257a1b7756738d4967b506ab9e5a04803863378` |
 | Manifest Khám phá | 30 chương trình, 33 kỳ, 68 nguồn (snapshot 2.2.1) |
-| Gemini | Model chính `gemini-3.5-flash-lite`; dự phòng `gemini-3.1-flash-lite` (chỉ đổi thủ công giá trị `GEMINI_MODEL`); secret `gemini-api-key` version **2**; Free Tier (`GEMINI_FREE_TIER_VERIFIED=1`); không dùng Paid Tier |
-| Đầu ra model | Tối đa 400 token, timeout 20 s |
+| OpenAI | Model chính `gpt-6-luna` (tính phí): trần 0,05 USD/ngày, 1,50 USD tổng; secret `openai-api-key` version **2** |
+| Gemini | Dự phòng `gemini-3.5-flash-lite`, dùng khi OpenAI lỗi hoặc chạm trần; có thể thay bằng `gemini-3.1-flash-lite` (chỉ đổi thủ công giá trị `GEMINI_MODEL`); secret `gemini-api-key` version **2**; Free Tier (`GEMINI_FREE_TIER_VERIFIED=1`); không dùng Paid Tier |
+| Đầu ra model | Tối đa 1.024 token, timeout 25 s (OpenAI tối đa 17 s, chừa 8 s cho Gemini) |
 
 ### Hai database trên `sl-dev-pg`
 
@@ -61,12 +62,12 @@ Ghi chú:
 
 ## 3. Timeout giữa các tầng
 
-Gemini 20 s < BFF 55 s (`PROVIDER_DEADLINE_MS`) < assertion 60 s = API request 60 s < web request 90 s.
+Model 25 s < BFF 55 s (`PROVIDER_DEADLINE_MS`) < assertion 60 s = API request 60 s < web request 90 s.
 
-- API chỉ cho model phần thời gian BFF còn chờ: thời điểm assertion hết hạn trừ 8 s, và không quá 20 s.
+- API chỉ cho model phần thời gian BFF còn chờ: thời điểm assertion hết hạn trừ 8 s, và không quá 25 s.
 - Nếu còn dưới 3 s, API không gọi model và trả `DEADLINE_TOO_SHORT` (504).
 - BFF hủy request khi tới deadline của mình.
-- Cold start khoảng 40 s, cộng Gemini 2–4 s, vẫn nằm trong 55 s.
+- Cold start khoảng 40 s, cộng thời gian gọi model, vẫn nằm trong 55 s.
 
 ## 4. Giới hạn và ngân sách (BFF, PostgreSQL)
 

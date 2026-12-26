@@ -12,13 +12,13 @@ Migration: `web/netlify/database/migrations/` (4 file).
 | `saved_programmes` | `user_id`, `programme_id` | Chương trình đã lưu |
 | `chat_threads` | `id` → `users` | Hội thoại |
 | `chat_messages` | `id` → `chat_threads` | Vai trò, nội dung, provider, `metadata` JSON |
-| `rate_counters` | `bucket`, `window_start` | Bộ đếm; `bucket` là hash có khóa |
+| `rate_counters` | `bucket`, `window_start` | Bộ đếm; `bucket` chứa mã tài khoản nội bộ, hoặc hash có khóa của địa chỉ khách, hoặc một mã chung cho mọi khách |
 | `chat_leases` | `subject` | Mỗi người một câu đang chạy |
 | `chat_budget_days` | ngày | Token đã giữ và đã dùng |
 | `chat_reservations` | `id` | Giữ chỗ: `RESERVED`, `DISPATCHED`, đã quyết toán, hết hạn |
 | `chat_global_slots` | số slot | Số request đồng thời toàn hệ thống |
 
-Xóa `users` kéo theo xóa hội thoại, tin nhắn và chương trình đã lưu.
+Xóa `users` kéo theo xóa hội thoại, tin nhắn và chương trình đã lưu. `rate_counters` và `chat_reservations` không có khóa ngoại tới `users`, nên mã tài khoản nội bộ còn lại ở đó.
 
 ## Schema `replay`
 
