@@ -1,0 +1,196 @@
+{
+ "bucket": "scholarlens-dev-research-sl26",
+ "expect": {
+  "binding_sha256": "49dc233fcb1178fe4160b614ce9ff9ec90b26a9917337be1912f9e604a32a6b0",
+  "checkpoint_json_sha256": "b0f58527d61c38d373089423eb136d8fc9a74636f13a4e15d71ad075fdde5ba3",
+  "chunks": 438,
+  "content_digest": "390b27b08ebb60d1250791f8984aea0e50dc4f38950e974f82e8475f89a8d5ab",
+  "index_id": "sl26-gcp-wave2-e004m-extended-v1",
+  "index_identity": "14c140b25e857f9b5487146c20309f58743642b7a425142b7d55d9963c1d565e",
+  "manifest_sha256": "f777e6a8774d77961f8197260c6af6800510ef2718477f96746908d214ca6556",
+  "member_digest": "44fcd0521829118695cf5a7f1acc4815d2393bbd903e1a228a7ba15d50ab62ef",
+  "pipeline_config_hash": "c71be4c96a3fbb6d05f40626d08aabddc50bd1438786da8bb99ce4f6d3ae7c8c",
+  "queries": 73,
+  "queries_qids_sha256": "f62ab0e95385dae4f24c411dd2499bf44d109b954b974bad32c36efd164d86f3",
+  "queries_sha256": "da58a633b011af24c4e0aeea28ebdc70a0cac41703744c2bb6a56b731cd24c8c",
+  "spec_sha256": "e461ed513314fb1e0834b85041d643eeb8264720687d98cb8737b07b31ba3e2c"
+ },
+ "experiment": "E041R-RP1",
+ "inputs": {
+  "parent/checkpoint.json": {
+   "bytes": 1721,
+   "generation": 1796960805140783,
+   "object": "db-state/exp/e004m/20261211T034106Z-sl-research-b2-vpzbb/checkpoint.json",
+   "sha256": "b0f58527d61c38d373089423eb136d8fc9a74636f13a4e15d71ad075fdde5ba3"
+  },
+  "parent/db.dump": {
+   "bytes": 2764042,
+   "generation": 1796960804911399,
+   "object": "db-state/exp/e004m/20261211T034106Z-sl-research-b2-vpzbb/db.dump",
+   "sha256": "a754064a8945bdef040e22426aea7e5c25c5c149868a47dd5be941611e3bb110"
+  },
+  "parent/manifest.json": {
+   "bytes": 97089,
+   "generation": 1796960804982589,
+   "object": "db-state/exp/e004m/20261211T034106Z-sl-research-b2-vpzbb/manifest.json",
+   "sha256": "f777e6a8774d77961f8197260c6af6800510ef2718477f96746908d214ca6556"
+  },
+  "parent/roles.sql": {
+   "bytes": 1768,
+   "generation": 1796960805070017,
+   "object": "db-state/exp/e004m/20261211T034106Z-sl-research-b2-vpzbb/roles.sql",
+   "sha256": "2c10d42a3f00cf35000b6427c029666af2e89c0f6ec7ba4d751be013904cce6a"
+  },
+  "pipeline.json": {
+   "bytes": 804,
+   "generation": 1796960375366718,
+   "object": "approvals/e004m-gcp-epoch8/pipeline.json",
+   "sha256": "418507aa7954ee3a41d8534841e97c7381f595fe127826c2f7929ea8ad6c0324"
+  },
+  "queries.jsonl": {
+   "bytes": 9383,
+   "generation": 1797324387563088,
+   "object": "research-runs/inputs/dev73-labelfree-v1.jsonl",
+   "sha256": "da58a633b011af24c4e0aeea28ebdc70a0cac41703744c2bb6a56b731cd24c8c"
+  }
+ },
+ "lineage": {
+  "note": "E041R scientific design (E004M vpzbb dense top-50 control; same 50 candidates reranked by BAAI/bge-reranker-v2-m3 @953dc6f6, FP32, batch 4, max pair length 512, top-10) under the owner-approved research profile GCP_RESEARCH_RP1 (15/12/2026); not official E041R",
+  "official": false,
+  "scientific_design": "E041R"
+ },
+ "models": {
+  "BAAI/bge-m3": {
+   "files": {
+    "1_Pooling/config.json": {
+     "bytes": 191,
+     "generation": 1796807670522416,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/1_Pooling/config.json",
+     "sha256": "e54c164a07274f2eb45bb724f54a79d1efcc90c41573887cd9a29aeee0597352"
+    },
+    "config.json": {
+     "bytes": 687,
+     "generation": 1796807671322584,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/config.json",
+     "sha256": "26159e7ad065073448460117eb24b7a4572f6f4e78eadff65dc0a11c052449fa"
+    },
+    "config_sentence_transformers.json": {
+     "bytes": 123,
+     "generation": 1796807671625621,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/config_sentence_transformers.json",
+     "sha256": "1eef72430e7194a1e59680e635aed81ffa083f05668dbc5bb1c56c04c0999c38"
+    },
+    "model.safetensors": {
+     "bytes": 2271064456,
+     "generation": 1796807714133492,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/model.safetensors",
+     "sha256": "993b2248881724788dcab8c644a91dfd63584b6e5604ff2037cb5541e1e38e7e"
+    },
+    "modules.json": {
+     "bytes": 349,
+     "generation": 1796807714527478,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/modules.json",
+     "sha256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf"
+    },
+    "sentence_bert_config.json": {
+     "bytes": 54,
+     "generation": 1796807714932047,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/sentence_bert_config.json",
+     "sha256": "eb9b44b13c0f52a3b3685c3b1cbdea1ba8b04bea123b98f61610048940776eb1"
+    },
+    "sentencepiece.bpe.model": {
+     "bytes": 5069051,
+     "generation": 1796807715419092,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/sentencepiece.bpe.model",
+     "sha256": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865"
+    },
+    "special_tokens_map.json": {
+     "bytes": 964,
+     "generation": 1796807715729549,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/special_tokens_map.json",
+     "sha256": "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835"
+    },
+    "tokenizer.json": {
+     "bytes": 17098108,
+     "generation": 1796807716318508,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/tokenizer.json",
+     "sha256": "21106b6d7dab2952c1d496fb21d5dc9db75c28ed361a05f5020bbba27810dd08"
+    },
+    "tokenizer_config.json": {
+     "bytes": 444,
+     "generation": 1796807716739573,
+     "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/tokenizer_config.json",
+     "sha256": "a62b2b6784f990259fddef5f16388693a8043be4f69179e6a5257eeb3f9abac4"
+    }
+   },
+   "manifest": {
+    "bytes": 2338,
+    "generation": 1796807670936732,
+    "object": "models/BAAI/bge-m3/57aacf8560157b7c1d4f771ce1a199877aeeec74/MANIFEST.json",
+    "sha256": "c5e95dfc0ecb9fe714f98812c6dc7dde84f0e28f28e59c600e67a0f0144afe0e"
+   },
+   "revision": "57aacf8560157b7c1d4f771ce1a199877aeeec74"
+  },
+  "BAAI/bge-reranker-v2-m3": {
+   "files": {
+    "config.json": {
+     "bytes": 795,
+     "generation": 1797324288317989,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/config.json",
+     "sha256": "13dcd6c31d9fec9d1d8e158702072f62d7fa7d312a64b9fe057bec9a08cfe41a"
+    },
+    "model.safetensors": {
+     "bytes": 2271071852,
+     "generation": 1797324337299256,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/model.safetensors",
+     "sha256": "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286"
+    },
+    "sentencepiece.bpe.model": {
+     "bytes": 5069051,
+     "generation": 1797324337509599,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/sentencepiece.bpe.model",
+     "sha256": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865"
+    },
+    "special_tokens_map.json": {
+     "bytes": 964,
+     "generation": 1797324337589271,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/special_tokens_map.json",
+     "sha256": "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835"
+    },
+    "tokenizer.json": {
+     "bytes": 17098273,
+     "generation": 1797324338015039,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/tokenizer.json",
+     "sha256": "69564b696052886ed0ac63fa393e928384e0f8caada38c1f4864a9bfbf379c15"
+    },
+    "tokenizer_config.json": {
+     "bytes": 1173,
+     "generation": 1797324338096830,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/tokenizer_config.json",
+     "sha256": "7e4c1cc848840aeccdd763458c18dd525eb0f795c992e00ebe9c28554e7db2d4"
+    }
+   },
+   "manifest": {
+    "bytes": 1476,
+    "generation": 1797324288224760,
+    "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/MANIFEST.json",
+    "sha256": "deeffe1652e3f2b1a8e32f143f917ba53c68a3649e720a337b733dd45edcc4ea"
+   },
+   "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+  }
+ },
+ "output_prefix": "research-runs/GCP_RESEARCH_RP1/E041R-RP1/",
+ "profile": {
+  "budget_usd": 1.5,
+  "cpu": "8",
+  "max_retries": 0,
+  "memory": "16Gi",
+  "task_timeout_s": 4800
+ },
+ "schema": "sl26-research-rp-config-v1",
+ "series": "GCP_RESEARCH_RP1",
+ "source": {
+  "commit": "eaae39b8973a9c34a8d1d49bb5a7a40a258893ad",
+  "image": "asia-southeast1-docker.pkg.dev/scholarlens-dev/research/research-cpu-v1@sha256:99dcc42e4b6d75e3abf8276d583f51388faa73596ded8e16042d7c6e2ab2d595"
+ }
+}

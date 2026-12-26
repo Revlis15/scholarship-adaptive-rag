@@ -1,6 +1,0 @@
-Cloud Run Job scholarlens-s2s-check (web image, service account sl-web-run), execution scholarlens-s2s-check-4rnvd:
-metadata_status=200
-token_claims: aud=https://scholarlens-api-799956999127.asia-southeast1.run.app, email=sl-web-run@scholarlens-dev.iam.gserviceaccount.com, ttl_s=3600
-API /ready with X-Serverless-Authorization (+ app Authorization header): 200 {"ready":true,"demo_enabled":false,"env":"gcp-dev"}
-API /ready without token: 403
-API /ready with tampered token: 401

@@ -1,2 +1,0 @@
-# python -I scripts/gcp/ops01_config_diff.py (07/12 19:19Z): scholarlens-web-ops01iso-e50dce2 -> scholarlens-web-ops01isotest-e50dce2 (owner-approved budget test exception)
-{"env.CHAT_DAILY_TOKEN_BUDGET": ["60000", "120000"]}

@@ -1,2 +1,0 @@
-Container called exit(0).
-{"charged_today_utc":18933,"database":"scholarlens_synth","message":"phase7 synth state","open":{"leases":0,"reservations":0,"slots_held":0,"slots_total":64},"reservations_by_status_outcome":[{"charged":2480,"n":2,"outcome":"PROVIDER_ERROR","reserved":2480,"status":"SETTLED"},{"charged":2492,"n":2,"outcome":"PROVIDER_TIMEOUT","reserved":2492,"status":"SETTLED"},{"charged":13961,"n":33,"outcome":"SUCCESS","reserved":42934,"status":"SETTLED"}],"users":{"n":2,"test":0}}

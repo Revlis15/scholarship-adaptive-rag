@@ -1,9 +1,0 @@
-# python -I scripts/gcp/ops01_config_diff.py <before> <after> (gcloud describe --format=json, 07/12 17:48-17:50Z)
-scholarlens-web-ops01-e50dce2 -> scholarlens-web-ops01iso-e50dce2: 
-{"serviceAccountName": ["sl-web-run@scholarlens-dev.iam.gserviceaccount.com", "sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com"]}
-scholarlens-synth-approve-seal: {}
-scholarlens-synth-db-roles: {}
-scholarlens-synth-elt: {"serviceAccountName": ["sl-elt-job@scholarlens-dev.iam.gserviceaccount.com", "sl-synth-elt-job@scholarlens-dev.iam.gserviceaccount.com"]}
-scholarlens-synth-functional: {"serviceAccountName": ["sl-web-run@scholarlens-dev.iam.gserviceaccount.com", "sl-synth-web-run@scholarlens-dev.iam.gserviceaccount.com"]}
-scholarlens-synth-rag-migrate: {}
-scholarlens-synth-web-migrate: {}

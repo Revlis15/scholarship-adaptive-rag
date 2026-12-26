@@ -1,6 +1,0 @@
-execution scholarlens-synth-functional-8sdsf
-/api/health	200	{"status":"ok"}
-/	200	23606
-requests by revision:
-scholarlens-web-ops01iso-e50dce2	https://scholarlens-web-799956999127.asia-southeast1.run.app/	200
-scholarlens-web-ops01iso-e50dce2	https://scholarlens-web-799956999127.asia-southeast1.run.app/api/health	200

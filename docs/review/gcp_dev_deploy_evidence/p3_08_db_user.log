@@ -1,2 +1,0 @@
-project: scholarlens-dev
-create user sl_migrator: HTTP 200 DONE CREATE_USER

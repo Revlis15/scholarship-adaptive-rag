@@ -1,9 +1,0 @@
-scholarlens-synth-web-migrate -> scholarlens-synth-web-migrate-s64px
-web migrations			
-			Container called exit(0).
-scholarlens-synth-rag-migrate -> scholarlens-synth-rag-migrate-mhqtb
-migrations			
-			Container called exit(0).
-scholarlens-synth-db-roles -> scholarlens-synth-db-roles-l8h8t
-			database runtime roles configured
-			Container called exit(0).

@@ -1,6 +1,0 @@
-Autoclass Archive Storage Singapore | gibibyte month | [{"from":0,"usd":0.0015}] | regions 1
-Autoclass Archive Storage Singapore Dual-region | gibibyte month | [{"from":0,"usd":0.0017}] | regions 1
-Autoclass Standard Storage Singapore Dual-region | gibibyte month | [{"from":0,"usd":0.022}] | regions 1
-Standard Storage Singapore | gibibyte month | [{"from":0,"usd":0.02}] | regions 1
-Standard Storage Singapore Dual-region | gibibyte month | [{"from":0,"usd":0.022}] | regions 1
-Autoclass Standard Storage Singapore | gibibyte month | [{"from":0,"usd":0.02}] | regions 1

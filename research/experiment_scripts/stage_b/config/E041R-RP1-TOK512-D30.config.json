@@ -1,0 +1,105 @@
+{
+ "bucket": "scholarlens-dev-research-sl26",
+ "expect": {
+  "chunk_ids_sha256": "c39cc8bea2cf91993d1277e1e524d6964fa4825872b175555ce33cca043363d9",
+  "chunking_hash": "d582fb62f5729bbb049897c571375c803a9311456e66661a3a3e6aa6309c47e7",
+  "chunks": 293,
+  "chunks_jsonl_sha256": "49c837e5a08bc00a93d1f6cdf9ad1b4821c11a8bb962c2e2eb3530930ec69c29",
+  "dense_execution": "sl-research-rp-vq2qv",
+  "dense_rankings_sha256": "52c603e2981f98fd5a65e75635ac2306345936b0ce9aa74963eab08b20333e83",
+  "documents": 105,
+  "queries": 73,
+  "queries_qids_sha256": "f62ab0e95385dae4f24c411dd2499bf44d109b954b974bad32c36efd164d86f3",
+  "queries_sha256": "da58a633b011af24c4e0aeea28ebdc70a0cac41703744c2bb6a56b731cd24c8c",
+  "spec_sha256": "e461ed513314fb1e0834b85041d643eeb8264720687d98cb8737b07b31ba3e2c"
+ },
+ "experiment": "E041R-RP1-TOK512-D30",
+ "inputs": {
+  "chunks.jsonl": {
+   "bytes": 4064420,
+   "generation": 1797403574934628,
+   "object": "research-runs/inputs/br5-tok512-chunks-v1.jsonl",
+   "sha256": "49c837e5a08bc00a93d1f6cdf9ad1b4821c11a8bb962c2e2eb3530930ec69c29"
+  },
+  "dense_rankings.jsonl": {
+   "bytes": 626310,
+   "generation": 1797404147348901,
+   "object": "research-runs/GCP_RESEARCH_RP1/E041R-RP1-TOK512/main/sl-research-rp-vq2qv/rankings.jsonl",
+   "sha256": "52c603e2981f98fd5a65e75635ac2306345936b0ce9aa74963eab08b20333e83"
+  },
+  "queries.jsonl": {
+   "bytes": 9383,
+   "generation": 1797324387563088,
+   "object": "research-runs/inputs/dev73-labelfree-v1.jsonl",
+   "sha256": "da58a633b011af24c4e0aeea28ebdc70a0cac41703744c2bb6a56b731cd24c8c"
+  }
+ },
+ "lineage": {
+  "note": "B-R6 exploratory interaction cell C11 (owner-approved protocol amendment after B-R5, 16/12/2026, before any B-R6 result): R30 with the unchanged reranker SPEC (BAAI/bge-reranker-v2-m3 @953dc6f6, FP32, batch 4, max pair length 512, only_second) on the verified B-R5 TOK512 dense top-50 (sl-research-rp-vq2qv); candidates 31-50 keep dense order; top-10; Dev only; 2x2 factorial with C00 E004M, C01 B-R2 R30, C10 B-R5 TOK512",
+  "official": false,
+  "scientific_design": "B-R6"
+ },
+ "models": {
+  "BAAI/bge-reranker-v2-m3": {
+   "files": {
+    "config.json": {
+     "bytes": 795,
+     "generation": 1797324288317989,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/config.json",
+     "sha256": "13dcd6c31d9fec9d1d8e158702072f62d7fa7d312a64b9fe057bec9a08cfe41a"
+    },
+    "model.safetensors": {
+     "bytes": 2271071852,
+     "generation": 1797324337299256,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/model.safetensors",
+     "sha256": "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286"
+    },
+    "sentencepiece.bpe.model": {
+     "bytes": 5069051,
+     "generation": 1797324337509599,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/sentencepiece.bpe.model",
+     "sha256": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865"
+    },
+    "special_tokens_map.json": {
+     "bytes": 964,
+     "generation": 1797324337589271,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/special_tokens_map.json",
+     "sha256": "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835"
+    },
+    "tokenizer.json": {
+     "bytes": 17098273,
+     "generation": 1797324338015039,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/tokenizer.json",
+     "sha256": "69564b696052886ed0ac63fa393e928384e0f8caada38c1f4864a9bfbf379c15"
+    },
+    "tokenizer_config.json": {
+     "bytes": 1173,
+     "generation": 1797324338096830,
+     "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/tokenizer_config.json",
+     "sha256": "7e4c1cc848840aeccdd763458c18dd525eb0f795c992e00ebe9c28554e7db2d4"
+    }
+   },
+   "manifest": {
+    "bytes": 1476,
+    "generation": 1797324288224760,
+    "object": "models/BAAI/bge-reranker-v2-m3/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e/MANIFEST.json",
+    "sha256": "deeffe1652e3f2b1a8e32f143f917ba53c68a3649e720a337b733dd45edcc4ea"
+   },
+   "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+  }
+ },
+ "output_prefix": "research-runs/GCP_RESEARCH_RP1/E041R-RP1-TOK512-D30/",
+ "profile": {
+  "budget_usd": 0.7,
+  "cpu": "8",
+  "max_retries": 0,
+  "memory": "16Gi",
+  "task_timeout_s": 3240
+ },
+ "schema": "sl26-research-rp-config-v1",
+ "series": "GCP_RESEARCH_RP1",
+ "source": {
+  "commit": "b3e630b9246df104800564c315ebf85f580a7fd2",
+  "image": "asia-southeast1-docker.pkg.dev/scholarlens-dev/research/research-cpu-v1@sha256:c659959dfb87a1e081c40159f780cd08c418fa192701a8780bf22d916e16d95f"
+ }
+}
