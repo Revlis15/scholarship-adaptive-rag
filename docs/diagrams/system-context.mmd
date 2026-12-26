@@ -1,0 +1,9 @@
+flowchart TB
+  guest([Khách]) --> sl
+  student([Sinh viên đăng nhập]) --> sl
+  owner([Owner]) -->|ký danh sách nguồn, triển khai| sl
+  sl[ScholarLens]
+  sl -->|xác thực| google[Google OAuth]
+  sl -->|sinh câu trả lời| openai[OpenAI]
+  sl -.->|dự phòng| gemini[Google Gemini]
+  notices[Thông báo của HUST và đối tác] -->|thu thập thủ công| sl

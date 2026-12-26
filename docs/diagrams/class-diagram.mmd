@@ -1,0 +1,36 @@
+classDiagram
+  class PgRag {
+    +answer(query, history, generator, budget_tokens, trace_id, scope)
+    +ask(query, trace_id)
+    +admitted_documents(index_ref, documents)
+  }
+  class Retriever {
+    +retrieve(query) RetrievalOutcome
+  }
+  class PgIndexSearch {
+    +search_dense(vector, k)
+    +search_lexical(query, k)
+    +hydrate(chunk_ids)
+    +authorize(...)
+  }
+  class GroundedGenerator {
+    +generate(question, history, pack, budget_tokens) Generated
+  }
+  class LLMPort {
+    <<interface>>
+  }
+  class FallbackLLM
+  class OpenAIResponsesLLM
+  class OpenAICompatibleLLM
+  class PgSpendLedger
+  class ContextPack
+  PgRag --> Retriever
+  PgRag --> PgIndexSearch
+  PgRag ..> GroundedGenerator
+  PgRag ..> ContextPack
+  Retriever --> PgIndexSearch
+  GroundedGenerator --> LLMPort
+  FallbackLLM ..|> LLMPort
+  OpenAIResponsesLLM ..|> LLMPort
+  OpenAICompatibleLLM ..|> LLMPort
+  FallbackLLM --> PgSpendLedger

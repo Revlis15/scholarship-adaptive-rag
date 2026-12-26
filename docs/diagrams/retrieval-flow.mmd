@@ -1,0 +1,11 @@
+flowchart TB
+  Q[Câu hỏi] --> R["resolve: chương trình, tên riêng"]
+  R --> P{"check_premise: tiền đề đúng?"}
+  P -- không --> S[Dừng, giải thích, không gọi model]
+  P -- có --> E["embed_query: BGE-M3"]
+  E --> D["search_dense: 50 gần nhất trong phạm vi"]
+  D --> T["Retriever: giữ 10"]
+  T --> C["assemble_context: bỏ trùng, tối đa 8 đoạn"]
+  C --> A{"authorize: nguồn còn được phép?"}
+  A -- không còn đoạn --> N[ABSTAIN]
+  A -- có --> G[Sang bước sinh]

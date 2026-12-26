@@ -39,7 +39,7 @@ pwsh deploy/product/deploy_private.ps1 -Service web -Image "$AR/web@sha256:<dige
 - Web cũ chạy được với API mới, vì hai service không đổi cùng lúc.
 - Câu trả lời đã lưu vẫn hiển thị đủ.
 - Smoke với model thật, trong số lượt và chi phí owner duyệt. Muốn chắc chắn không gọi Gemini, dùng bản sao script không có `SARAG_GENERATION_FALLBACK_PROVIDER`.
-- Mỗi địa chỉ mạng có 30 câu khách mỗi ngày, mọi khách cộng lại 50: smoke qua web làm giảm lượt của khách thật.
+- Mọi khách dùng chung 30 câu mỗi ngày (đính chính 26/12/2026): smoke qua web làm giảm lượt của khách thật.
 - Đăng nhập Google và chat bằng trình duyệt chỉ chạy trên địa chỉ production, không chạy trên URL của tag.
 
 URL của tag web cũng công khai. Gỡ tag khi kiểm xong.

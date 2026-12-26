@@ -1,0 +1,11 @@
+flowchart TB
+  A[Stage A: embedding, chunk] --> B[Stage B: rerank, trộn, tiền xử lý]
+  B --> C[Stage C: model sinh] --> D[Stage D: context] --> E[Stage E: G024]
+  E --> F[Stage F: ngưỡng margin12 trên Dev]
+  F --> L[Khóa cấu hình và phép phân tích]
+  L --> G[Stage G: 66 câu giữ kín]
+  G --> J1[Judge Sonnet] & J2[Judge Luna, trung vị 3 lượt]
+  J1 --> S[GAS theo câu]
+  J2 --> S
+  S --> H[Bootstrap, sign-flip, Holm]
+  H --> R[H1, H2, H3: chưa xác lập]

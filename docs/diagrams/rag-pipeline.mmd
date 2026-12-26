@@ -1,0 +1,8 @@
+flowchart LR
+  subgraph offline[Offline]
+    N[Thông báo] --> C1[Che dữ liệu cá nhân] --> C2[Chunk 1.200 ký tự] --> C3[BGE-M3] --> IX[(Index 453 chunk)]
+  end
+  subgraph online[Online]
+    Q[Câu hỏi] --> SC[Phạm vi] --> QE[BGE-M3] --> TOP[Top 10] --> CTX[Tối đa 8 đoạn] --> LLM[Model sinh] --> CK[Kiểm nhãn và quyền] --> ANS[Trả lời có trích dẫn]
+  end
+  IX --> TOP

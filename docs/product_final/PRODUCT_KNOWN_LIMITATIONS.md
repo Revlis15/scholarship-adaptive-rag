@@ -44,7 +44,7 @@ Chỉ làm khi owner mở lại sản phẩm.
 ## Vận hành
 
 - API tự tắt khi rảnh. Câu hỏi đầu tiên sau khi nghỉ chờ khoảng 40 giây (đo 19/12) đến 54 giây (đo 25/12). Khi đã khởi động, bốn câu trong lần kiểm tra ngày 25/12 mất khoảng 2 đến 5 giây; mẫu nhỏ, không phải benchmark.
-- Mỗi địa chỉ mạng có 30 câu khách mỗi ngày, mọi khách cộng lại 50 câu; mỗi tài khoản có 20 câu. Hạn mức làm mới lúc 07:00 giờ Việt Nam. Buổi demo cần tính trước hạn mức này.
+- Mọi khách dùng chung một bộ đếm 30 câu mỗi ngày, vì ứng dụng không tin địa chỉ IP trên Cloud Run; giới hạn tổng 50 câu vì thế chưa chạm tới (đính chính 26/12/2026, trước ghi "mỗi địa chỉ mạng"); mỗi tài khoản có 20 câu. Hạn mức làm mới lúc 07:00 giờ Việt Nam. Buổi demo cần tính trước hạn mức này.
 - Một instance API, một instance Cloud SQL cấu hình nhỏ nhất, không có dự phòng. Không bật khôi phục theo thời điểm.
 - OpenAI là dịch vụ trả phí, dùng số dư nạp trước. Chạm trần 0,05 USD/ngày hoặc 1,50 USD tổng cộng, hoặc hết số dư, thì hệ thống chuyển sang Gemini Free Tier.
 - Giao diện công bố cả hai nhà cung cấp nhưng không ghi rõ câu trả lời nào do Gemini dự phòng tạo ra; nhật ký API có ghi.

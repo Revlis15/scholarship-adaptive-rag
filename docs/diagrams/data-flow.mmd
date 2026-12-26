@@ -1,0 +1,20 @@
+flowchart LR
+  subgraph public_data[Công khai trong repository]
+    ex[Metadata Khám phá]
+    src[Danh mục nguồn sản phẩm]
+    fx[Fixture tổng hợp]
+  end
+  subgraph closed[Không công bố]
+    raw[Tài liệu nguồn]
+    idx[(Index)]
+    gold[Câu hỏi, đáp án, QREL]
+    usr[(Tài khoản, hội thoại)]
+  end
+  raw --> idx --> api[API]
+  src --> api
+  ex --> web[Web]
+  usr <--> web
+  web <--> api
+  fx --> tests[Test]
+  gold --> study[Nghiên cứu Stage A–G]
+  study --> agg[Số liệu tổng hợp trong research/]

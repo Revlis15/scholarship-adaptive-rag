@@ -1,0 +1,18 @@
+flowchart TB
+  user[Trình duyệt] --> web
+  subgraph gcp["Google Cloud, asia-southeast1"]
+    web["Cloud Run: scholarlens-web<br/>1 vCPU, 512 MiB, 0–2 instance"]
+    api["Cloud Run: scholarlens-api<br/>1 vCPU, 4 GiB, 0–1 instance"]
+    sql[("Cloud SQL PostgreSQL 17<br/>scholarlens, scholarlens_r2")]
+    gcs[Cloud Storage]
+    sm[Secret Manager]
+    ar[Artifact Registry]
+    web -->|IAM + assertion| api
+    web --> sql
+    api --> sql
+    sm --> web & api
+    ar --> web & api
+    gcs --> job[Job ELT] --> sql
+  end
+  api --> llm[OpenAI, Gemini]
+  web --> goog[Google OAuth]

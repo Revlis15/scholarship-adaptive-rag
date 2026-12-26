@@ -1,6 +1,6 @@
 # Mã nghiên cứu Adaptive RAG (Stage A–G)
 
-Trạng thái: `RESEARCH_COMPLETED`, `PROVISIONAL_NOT_HUMAN_VALIDATED`. Mã và báo cáo trong thư mục này đã khóa: giữ nguyên từng byte, không format lại, không chạy lại để thay kết quả. Sản phẩm **không** dùng mã này khi phục vụ người dùng; xem [khác biệt giữa nghiên cứu và sản phẩm](../docs/01_PROJECT_OVERVIEW.md).
+Trạng thái: đã hoàn thành, `PROVISIONAL_NOT_HUMAN_VALIDATED`. Mã và báo cáo trong thư mục này đã khóa: giữ nguyên từng byte, không format lại, không chạy lại để thay kết quả. Sản phẩm **không** dùng mã này khi phục vụ người dùng; xem [khác biệt giữa nghiên cứu và sản phẩm](../docs/01_PROJECT_OVERVIEW.md).
 
 Đọc theo thứ tự: [hướng dẫn thuật toán](../docs/09_ALGORITHM_GUIDE.md), [hướng dẫn đánh giá](../docs/11_EVALUATION_GUIDE.md), rồi [ma trận thí nghiệm](final_consolidation/docs/EXPERIMENT_MATRIX_FINAL.md).
 

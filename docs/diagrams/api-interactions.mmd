@@ -1,0 +1,19 @@
+flowchart LR
+  B[Trình duyệt]
+  subgraph Web
+    c["POST /api/chat"]
+    t["GET, DELETE /api/threads"]
+    ti["GET, DELETE /api/threads/[id]"]
+    s["GET, POST, DELETE /api/saved"]
+    d["DELETE /api/account"]
+  end
+  subgraph API
+    an["POST /api/v1/answer"]
+    pr["POST /api/v1/provenance"]
+    as["POST /api/v1/ask"]
+    me["GET /api/v1/meta"]
+    rd["GET /ready, /health"]
+  end
+  B --> c & t & ti & s & d
+  c -->|assertion có dispatch| an
+  ti -->|assertion| pr

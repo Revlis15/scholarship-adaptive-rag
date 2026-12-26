@@ -99,7 +99,7 @@ Bố cục được đo trên ứng dụng thật với cùng màn hình và cù
 **Trước buổi demo:**
 - Tải lại trang, không dùng tab đã mở từ trước ngày 25/12/2026.
 - Gửi một câu để đánh thức API; câu này có thể mất gần một phút.
-- Nên đăng nhập: khách chung một mạng dùng chung 30 câu mỗi ngày, tài khoản có 20 câu riêng.
+- Nên đăng nhập: mọi khách dùng chung 30 câu mỗi ngày (đính chính 26/12/2026), tài khoản có 20 câu riêng.
 - Xem sổ chi tiêu và số dư OpenAI.
 
  Kỳ đang mở có thể đã hết hạn vào ngày bảo vệ.

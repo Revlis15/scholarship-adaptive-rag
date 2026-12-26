@@ -1,0 +1,12 @@
+flowchart TB
+  A[Manifest và allowlist] --> B{Chữ ký, hash, cấu hình khớp?}
+  B -- không --> X[Từ chối lượt chạy]
+  B -- có --> C[Với từng tài liệu]
+  C --> D{Còn được phép?}
+  D -- không --> Y[EXCLUDED, không đọc]
+  D -- có --> E[Đọc có giới hạn] --> F{SHA-256 và MIME đúng?}
+  F -- không --> Z[FAILED]
+  F -- có --> G[Parse hoặc nhập JSON] --> H[Kiểm kỹ thuật] --> I[Chia chunk] --> K[Embedding]
+  K --> L{Mọi tài liệu xong, phê duyệt còn hiệu lực?}
+  L -- có --> M[rag.seal_index]
+  L -- không --> N[Index không được phục vụ]

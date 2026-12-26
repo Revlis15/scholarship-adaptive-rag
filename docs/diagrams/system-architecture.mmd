@@ -1,0 +1,10 @@
+flowchart LR
+  U[Trình duyệt] --> W["Web: Next.js + BFF<br/>Cloud Run công khai"]
+  W <--> G[Google sign-in]
+  W -->|"IAM + assertion HS256"| A["API: FastAPI<br/>Cloud Run riêng tư"]
+  A -->|mặc định| O[OpenAI gpt-6-luna]
+  A -.->|dự phòng| F[Gemini 3.5 Flash-Lite]
+  W --> D[("PostgreSQL ứng dụng")]
+  A -->|"replay, sổ chi tiêu"| D
+  A -->|chỉ đọc| I[("PostgreSQL + pgvector<br/>index niêm phong")]
+  S[Allowlist owner ký] --> J[Job ELT] --> I

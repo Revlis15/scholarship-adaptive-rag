@@ -1,0 +1,23 @@
+flowchart TB
+  subgraph web["web/"]
+    pages[app/page.tsx, app/r3] --> bff[app/api]
+    bff --> chat[lib/chat]
+    bff --> server[lib/server]
+    pages --> r3[lib/r3]
+    bff --> r3
+    content[content, publication] --> r3
+  end
+  subgraph api["src/sarag/"]
+    app[app] --> pipeline[pipeline]
+    app --> domain[domain]
+    app --> storage[storage]
+    app --> adapters[adapters]
+    jobs[jobs] --> storage
+    jobs --> pipeline
+    jobs --> adapters
+    pipeline --> domain
+    domain --> contracts[contracts]
+    storage --> pipeline
+    adapters --> domain
+  end
+  chat -->|HTTPS| app

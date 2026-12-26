@@ -1,0 +1,12 @@
+flowchart LR
+  guest([Khách])
+  student([Sinh viên đăng nhập])
+  student -.->|kế thừa| guest
+  guest --- uc01(UC01 Đăng nhập bằng Google)
+  guest --- uc02(UC02 Khám phá chương trình)
+  guest --- uc03(UC03 Xem chi tiết)
+  guest --- uc04(UC04 Hỏi đáp)
+  guest --- uc05(UC05 Kiểm tra nguồn)
+  student --- uc06(UC06 Lưu chương trình)
+  student --- uc07(UC07 Quản lý hội thoại)
+  student --- uc08(UC08 Xóa tài khoản và dữ liệu)

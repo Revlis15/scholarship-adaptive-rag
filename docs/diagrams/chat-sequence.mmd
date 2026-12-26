@@ -1,0 +1,25 @@
+sequenceDiagram
+  participant B as Trình duyệt
+  participant W as Web /api/chat
+  participant P as PostgreSQL ứng dụng
+  participant A as API /api/v1/answer
+  participant I as Index pgvector
+  participant M as Model sinh
+  B->>W: message, programmeId, threadId hoặc history
+  W->>W: Origin, schema, chương trình
+  W->>P: admit, acquireLease, reserveBudget
+  W->>P: authorizeDispatch
+  W->>A: body + assertion
+  A->>P: consume(rid)
+  alt đã dùng
+    A-->>W: 409 DISPATCH_REPLAYED
+  else lần đầu
+    A->>A: resolve, check_premise
+    A->>I: search_dense, authorize
+    A->>M: một lần gọi
+    M-->>A: JSON
+    A->>I: kiểm quyền lần hai
+    A-->>W: trả lời, trích dẫn, usage
+  end
+  W->>P: settleBudget, saveTurn, releaseLease
+  W-->>B: kết quả

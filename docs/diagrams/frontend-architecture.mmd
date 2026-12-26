@@ -1,0 +1,14 @@
+flowchart TB
+  page["app/page.tsx (server)"] -->|snapshot, viewer, chat| app["R3App"]
+  app --> ctl["Controller"]
+  app --> model["createModel"]
+  ctl -->|trạng thái| screens
+  subgraph screens[Màn hình]
+    shell[TopBar, Sidebar]
+    chat[Chat]
+    learner[Explore, Detail]
+    dialogs[Drawer, Help]
+  end
+  screens -->|"data-* events"| ctl
+  ctl --> client["chat-client.mjs"]
+  client --> bff["app/api/*"]

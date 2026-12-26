@@ -1,0 +1,14 @@
+sequenceDiagram
+  participant B as Trình duyệt
+  participant N as NextAuth trong web
+  participant G as Google
+  participant P as PostgreSQL ứng dụng
+  B->>N: signIn
+  N->>G: chuyển hướng, PKCE và state
+  G-->>N: mã xác thực
+  N->>G: đổi lấy hồ sơ
+  N->>N: maySignIn
+  N->>P: upsertGoogleUser
+  N-->>B: cookie phiên mã hóa, 8 giờ
+  B->>N: request tiếp theo
+  N->>P: currentViewer đọc lại tài khoản

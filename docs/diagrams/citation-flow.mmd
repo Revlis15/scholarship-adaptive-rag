@@ -1,0 +1,9 @@
+flowchart TB
+  M["Model trả answer và citations"] --> V{"Nhãn nằm trong context?"}
+  V -- không --> E[OUTPUT_SCHEMA_INVALID]
+  V -- có --> B["bind_markers: gắn nhãn cho câu còn thiếu"]
+  B --> X["best_excerpt: đoạn trích tối đa 360 ký tự"]
+  X --> F["supported_facts: ngày, số tiền có trong đoạn"]
+  F --> W["validApiAnswer: web kiểm cấu trúc"]
+  W --> N["numberCitations: đánh số"]
+  N --> D["Drawer: đoạn trích, ngày công bố, liên kết"]
