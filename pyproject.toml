@@ -73,6 +73,16 @@ ignore_missing_imports = true
 module = ["google.cloud", "google.cloud.*", "google.api_core.*"]
 ignore_missing_imports = true
 
+# The gcp extra is not installed in CI.
+[[tool.mypy.overrides]]
+module = ["psycopg", "psycopg.*"]
+ignore_missing_imports = true
+
+# _windows_handle_matches uses the Windows API, which the type stubs lack on Linux.
+[[tool.mypy.overrides]]
+module = ["sarag.adapters.gold"]
+disable_error_code = ["attr-defined"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"

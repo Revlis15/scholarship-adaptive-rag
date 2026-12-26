@@ -62,4 +62,4 @@ Chúng cần corpus, câu hỏi, đáp án hoặc gói chấm không công bố:
 
 ## CI
 
-`.github/workflows/ci.yml` chạy khi push vào `main` hoặc mở PR: Python trên Ubuntu và Windows, web, image Docker, quét secret toàn lịch sử. CI không có PostgreSQL nên 92 test trên bị skip ở đó.
+`.github/workflows/ci.yml` chạy khi push vào `main` hoặc mở PR: Python trên Ubuntu và Windows, web, image Docker, quét secret toàn lịch sử. CI không có PostgreSQL và gói tùy chọn `gcp`, nên ở đó 93 test Python bị skip.
